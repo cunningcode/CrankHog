@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.15',
+    title: 'Road mode: the trainer feels a journey’s hills. Route rides get the map and 3D.',
+    points: [
+      'Road mode puts a journey’s real grade on your trainer, and a free ride on a journey starts in it. ↑/↓ drops to Slope for that ride; ERG steps keep their watts.',
+      'Coast down a descent in Road and the ride keeps going until the road levels out. In ERG, Level or Slope, stopping pauses as before.',
+      'Route rides of a real road get the Map and 3D views. A crew race course saved with Ride this course shows on the real map.',
+      'An imported course gets its bridges, towns and missing heights from the map, so the trainer no longer feels a fake dip under a bridge.',
+    ],
+  },
+  {
     version: '2.2.14',
     title: 'Find friends by name, as on Strava.',
     points: [
