@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.11',
+    title: 'Profiles: everyone who rides on one Mac, iPad or browser can have a CrankHog of their own.',
+    points: [
+      'Add a profile in Settings → Profiles. Each one has its own rides, FTP, calendar, coach, settings and CrankHog account.',
+      "With more than one profile, CrankHog asks who's riding when it opens. Switch any time with the button beside your name.",
+      'Signing in to a different account on a profile that already synced with one now asks first, and offers a profile of their own.',
+    ],
+  },
+  {
     version: '2.2.10',
     title: 'Race predictions now live in Settings, under Community.',
     points: [
