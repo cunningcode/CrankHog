@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.16',
+    title: 'Your coach now stands in the infield on Home.',
+    points: [
+      'They wander about and shout every line at you with a hand signal. Click them, or press Enter, for another.',
+      'Every coach stands there: the pixel coaches as themselves, the famous faces and your own coaches as bobbleheads.',
+      'Under Reduce Motion they stand still.',
+    ],
+  },
+  {
     version: '2.2.15',
     title: 'Road mode: the trainer feels a journey’s hills. Route rides get the map and 3D.',
     points: [
