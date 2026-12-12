@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.12',
+    title: 'A Community Inbox, friends’ dots on every face, calories on the ride screen and steadier ERG.',
+    points: [
+      'Community has an Inbox: friend requests, workouts sent, duels and invites waiting on you, then kudos, comments, cheers and mentions from friends.',
+      'A friend’s face shows their dot wherever it appears: green while they ride, blue while they’re on CrankHog.',
+      'The ride screen shows calories, with the kJ they come from under them. Saved rides and History show them too.',
+      'ERG holds steady above 100 rpm on trainers that sometimes misreport a moment of 0 W or 0 rpm.',
+    ],
+  },
+  {
     version: '2.2.11',
     title: 'Profiles: everyone who rides on one Mac, iPad or browser can have a CrankHog of their own.',
     points: [
