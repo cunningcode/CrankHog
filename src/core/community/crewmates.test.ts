@@ -31,7 +31,7 @@ describe('friendOffers', () => {
 
 describe('askedWords', () => {
   it('names the one rider asked', () => {
-    expect(askedWords([{ name: 'Jax', result: 'requested' }])).toBe('Asked Jax. They’ll see it under Community → Friends.')
+    expect(askedWords([{ name: 'Jax', result: 'requested' }])).toBe('Asked Jax. They’ll see it in their Community Inbox.')
     expect(askedWords([{ name: 'Jax', result: 'accepted' }])).toBe('You and Jax are friends now: they had already asked.')
     expect(askedWords([{ name: 'Jax', result: 'not_found' }])).toMatch(/aren’t in a crew with you/)
   })
@@ -44,12 +44,12 @@ describe('askedWords', () => {
         { name: 'Cy', result: 'accepted' },
         { name: 'Di', result: 'accepted' },
       ]),
-    ).toBe('Asked 2 crew-mates. They’ll see it under Community → Friends. You’re friends with Cy and Di now: they all had already asked.')
+    ).toBe('Asked 2 crew-mates. They’ll see it in their Community Inbox. You’re friends with Cy and Di now: they all had already asked.')
   })
 
   it('says what went wrong for anyone it couldn’t ask', () => {
     expect(askedWords([{ name: 'Ann', result: 'requested' }, { name: 'Bo', result: 'blocked' }])).toBe(
-      'Asked Ann. They’ll see it under Community → Friends. You blocked Bo. Unblock them in Settings → Community first.',
+      'Asked Ann. They’ll see it in their Community Inbox. You blocked Bo. Unblock them in Settings → Community first.',
     )
     expect(askedWords([{ name: 'Ann', result: 'already' }, { name: 'Bo', result: 'already' }])).toBe('You’re already friends with all of them.')
   })

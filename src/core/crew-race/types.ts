@@ -70,6 +70,8 @@ export interface Bet {
   /** Play money, whole dollars. */
   stake: number
   at: number
+  /** When someone took an offer (or the book matched it); null while nobody has. Optional: older rows and tests leave it out. */
+  takenAt?: number | null
 }
 
 /** How a leg or a bet came out. `pending` while results it needs aren't in. */

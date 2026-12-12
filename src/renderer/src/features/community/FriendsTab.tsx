@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Check, Copy, UserCircle, UserPlus, X } from 'lucide-react'
+import { Check, ChevronRight, Copy, Inbox, UserCircle, UserPlus, X } from 'lucide-react'
 import { formatFriendCode } from '@core/community/boards'
 import type { AddFriendResult, FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
-import { refreshCommunity, useCommunity } from '../../community/runtime'
+import { refreshCommunity, useCommunity, waitingCount } from '../../community/runtime'
 import { useFreshPresence } from '../../community/fresh-presence'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section } from '../../ui/form'
 import { ContactEmail } from '../support/ContactEmail'
-import { Inbox } from './Inbox'
 import { SafetyMenu } from './safety'
 import { WaveButton } from './WaveButton'
 import { Empty, RiderFace } from './shared'
@@ -19,7 +18,7 @@ import { PresenceDot, PresenceWords } from './Presence'
 import { usePresence } from '../../community/use-presence'
 
 const SAID: Record<AddFriendResult, string> = {
-  requested: 'Request sent. They’ll see it in Community → Friends.',
+  requested: 'Request sent. They’ll see it in their Community Inbox.',
   accepted: 'You’re friends now: they had already asked.',
   pending: 'You’ve already asked them. It’s up to them now.',
   already: 'You’re already friends.',
@@ -75,9 +74,10 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
   )
 }
 
-/** Your friend code, adding friends, requests either way, and your friends. */
-export function FriendsTab() {
+/** Your friend code, adding friends, requests either way, and your friends; a way to the Inbox while anything waits there. */
+export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   const navigate = useNavigate()
+  const waiting = useCommunity(waitingCount)
   const profile = useCommunity((s) => s.profile)
   const friends = useCommunity((s) => s.friends)
   const share = useSettings((s) => s.community.shareRides)
@@ -128,7 +128,15 @@ export function FriendsTab() {
           <UserCircle className="size-4 text-ink-faint" />
         </Link>
       )}
-      <Inbox />
+      {waiting > 0 && (
+        <button type="button" onClick={onInbox} className="flex w-full items-center gap-3 rounded-2xl border border-accent/40 bg-accent/5 px-4 py-3 text-left text-sm hover:border-accent" data-testid="inbox-waiting">
+          <Inbox className="size-4 text-accent" />
+          <span className="min-w-0 flex-1">
+            {waiting === 1 ? 'One thing is' : `${waiting} things are`} waiting for you in your Inbox.
+          </span>
+          <ChevronRight className="size-4 text-ink-faint" />
+        </button>
+      )}
       {profile?.displayName === 'Rider' && (
         <div className="rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm">
           Friends see you as “Rider”.{' '}

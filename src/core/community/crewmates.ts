@@ -48,7 +48,7 @@ const list = (names: readonly string[]): string =>
 function oneSaid(name: string, r: AddFriendResult): string {
   switch (r) {
     case 'requested':
-      return `Asked ${name}. They’ll see it under Community → Friends.`
+      return `Asked ${name}. They’ll see it in their Community Inbox.`
     case 'accepted':
       return `You and ${name} are friends now: they had already asked.`
     case 'pending':
@@ -76,7 +76,7 @@ export function askedWords(results: readonly { name: string; result: AddFriendRe
   const asked = [...by('requested'), ...by('pending')]
   const made = by('accepted')
   const parts: string[] = []
-  if (asked.length > 0) parts.push(`Asked ${asked.length === 1 ? asked[0] : `${asked.length} crew-mates`}. They’ll see it under Community → Friends.`)
+  if (asked.length > 0) parts.push(`Asked ${asked.length === 1 ? asked[0] : `${asked.length} crew-mates`}. They’ll see it in their Community Inbox.`)
   if (made.length > 0) parts.push(`You’re friends with ${list(made)} now: ${made.length === 1 ? 'they' : 'they all'} had already asked.`)
   const other = results.find((x) => !['requested', 'pending', 'accepted', 'already'].includes(x.result))
   if (other) parts.push(oneSaid(other.name, other.result))

@@ -1,17 +1,19 @@
-// What's waiting on the rider in Community: duels a friend started, workouts
-// friends sent, and invitations to crews and challenges. Friend requests stay
-// in their own list below it.
-import { useEffect, useState } from 'react'
+// What's waiting on the rider's answer in Community, at the top of the Inbox
+// tab: friend requests, duels a friend started, workouts friends sent, and
+// invitations to crews, challenges and the book. What friends did that needs
+// no answer is Recent, under it (InboxTab.tsx).
+import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AtSign, Check, Flag, Gift as GiftIcon, HandCoins, ListPlus, Swords, Trophy, Users, X } from 'lucide-react'
+import { Check, Flag, Gift as GiftIcon, HandCoins, ListPlus, Swords, Trophy, UserPlus, Users, X } from 'lucide-react'
 import type { Gift } from '@cloud/community'
 import { giftMinutes, workoutFromGift } from '@core/community/gift'
 import { METRIC_LABEL } from '@core/community/social'
 import { dateKey } from '@core/workout/schedule'
 import { community } from '../../community/client'
 import { namesOf } from '../../community/riders'
-import { markMentionsSeen, refreshCommunity, useCommunity } from '../../community/runtime'
+import { refreshCommunity, useCommunity } from '../../community/runtime'
 import { openReport } from '../../community/safety'
+import { SafetyMenu } from './safety'
 import { currentFtp } from '../../db/athlete-repo'
 import { scheduleWorkout } from '../../plan/schedule-repo'
 import { saveWorkout } from '../../workouts/library'
@@ -88,8 +90,8 @@ function GiftLine({ g, from }: { g: Gift; from: { userId: string; name: string; 
   )
 }
 
-/** Duels, gifts and invitations waiting for an answer; nothing when there are none. */
-export function Inbox() {
+/** Friend requests, duels, gifts and invitations waiting for an answer; nothing when there are none. */
+export function WaitingForYou() {
   const navigate = useNavigate()
   const state = useCommunity((s) => s)
   const names = namesOf(state)
@@ -102,14 +104,9 @@ export function Inbox() {
   const crews = state.crews.filter((c) => c.myStatus === 'invited')
   const challenges = state.challenges.filter((c) => c.myStatus === 'invited' && c.endsAt > now)
   const asks = state.bookieAsks
-  const mentions = state.mentions
   const listAsks = state.listAsks
-  // shown here, they no longer count as waiting
-  const newest = mentions[0]?.at ?? 0
-  useEffect(() => {
-    if (newest) markMentionsSeen(newest)
-  }, [newest])
-  if (duels.length + gifts.length + crews.length + challenges.length + asks.length + mentions.length + listAsks.length === 0) return null
+  const requests = state.friends.filter((f) => f.direction === 'incoming')
+  if (requests.length + duels.length + gifts.length + crews.length + challenges.length + asks.length + listAsks.length === 0) return null
   const who = (id: string) => names.get(id) ?? { userId: id, name: 'A friend', photo: null, ftpW: null, weightKg: null }
   const answer = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -126,10 +123,26 @@ export function Inbox() {
   return (
     <Section title="Waiting for you">
       <ul className="divide-y divide-line pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
+        {requests.map((f) => (
+          <li key={f.userId} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="friend-request">
+            <RiderFace rider={f} size="sm" />
+            <span className="min-w-0 flex-1 basis-48">
+              <span className="font-semibold">{f.name}</span> wants to be friends.
+            </span>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerFriend(f.userId, true))}>
+              <UserPlus className="size-3.5" /> Accept
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerFriend(f.userId, false))} aria-label={`Decline ${f.name}’s request`}>
+              <X className="size-3.5" />
+            </Button>
+            {/* a stranger's name and photo are first seen here: report or block them as on the Friends tab */}
+            <SafetyMenu rider={{ userId: f.userId, name: f.name }} onBlocked={() => void refreshCommunity()} />
+          </li>
+        ))}
         {duels.map((d) => (
-          <li key={d.id} className="flex items-center gap-3 py-3 text-sm" data-testid="duel-invite">
+          <li key={d.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="duel-invite">
             <Swords className="size-4 shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-48">
               <span className="font-semibold">{who(d.challenger).name}</span> challenged you to a duel this week: most {METRIC_LABEL[d.metric].toLowerCase()} by Monday. The loser owes a coffee.
             </span>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerDuel(d.id, true))}>
@@ -144,9 +157,9 @@ export function Inbox() {
           <GiftLine key={g.id} g={g} from={who(g.from)} />
         ))}
         {crews.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 py-3 text-sm">
+          <li key={c.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
             <Users className="size-4 shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-48">
               {c.invitedBy ?? 'A friend'} asked you into the crew <span className="font-semibold">{c.name}</span>.
             </span>
             <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/community', search: { tab: 'crews' } })}>
@@ -163,9 +176,9 @@ export function Inbox() {
           </li>
         ))}
         {asks.map((a) => (
-          <li key={a.raceId} className="flex items-center gap-3 py-3 text-sm" data-testid="bookie-ask">
+          <li key={a.raceId} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="bookie-ask">
             <HandCoins className="size-4 shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-48">
               <span className="font-semibold">{a.crewName}</span> wants you to run the book on <span className="font-semibold">{a.raceName}</span>: every bet placed with the book is against you. Play money, settled between you.
             </span>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerBookie(a.raceId, true))}>
@@ -177,9 +190,9 @@ export function Inbox() {
           </li>
         ))}
         {listAsks.map((a) => (
-          <li key={a.id} className="flex items-center gap-3 py-3 text-sm" data-testid="race-list-ask">
+          <li key={a.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="race-list-ask">
             <ListPlus className="size-4 shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-48">
               <span className="font-semibold">{a.authorName}</span> asked to add “{a.body}” to the {a.list === 'week' ? 'race week list' : 'packing list'} for <span className="font-semibold">{a.raceName}</span> ({a.crewName}).
             </span>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerRaceListItem(a.id, true))}>
@@ -198,21 +211,10 @@ export function Inbox() {
             </button>
           </li>
         ))}
-        {mentions.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 py-3 text-sm" data-testid="crew-mention">
-            <AtSign className="size-4 shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1">
-              <span className="font-semibold">{m.name}</span> mentioned you on {m.crewName}’s smack board{m.body ? `: “${m.body.length > 90 ? `${m.body.slice(0, 90)}…` : m.body}”` : '.'}
-            </span>
-            <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/community/crew/$crewId', params: { crewId: m.crewId }, search: { tab: 'smack' } })}>
-              See it
-            </Button>
-          </li>
-        ))}
         {challenges.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 py-3 text-sm">
+          <li key={c.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
             <Trophy className="size-4 shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-48">
               {c.ownerName} asked you to the challenge <span className="font-semibold">{c.title}</span>.
             </span>
             <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/community', search: { tab: 'challenges' } })}>

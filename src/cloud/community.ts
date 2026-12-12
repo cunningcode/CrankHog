@@ -239,6 +239,25 @@ export interface Feed {
   reactions: Reaction[]
 }
 
+/** Something a friend did on one of this rider's own rides, for the Inbox. */
+export interface OnMyRide {
+  kind: 'kudos' | 'comment' | 'reaction'
+  /** The comment's id; kudos and reactions have none of their own. */
+  id: string | null
+  activityId: string
+  rideName: string
+  userId: string
+  at: number
+  body?: string
+  reaction?: ReactionKind
+}
+
+/** What concerns this rider in Community since a time: on their rides, and friend requests of theirs accepted. */
+export interface InboxActivity {
+  onMyRides: OnMyRide[]
+  accepted: { userId: string; at: number }[]
+}
+
 const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,avg_hr,ftp_w,weight_kg,power_trace,has_detail,streams_path,extras'
 
 interface ActivityRow {
@@ -587,7 +606,16 @@ export class CommunityApi {
   async feed(limit = 30, before?: number): Promise<Feed> {
     let q = this.client.from('activities').select(ACTIVITY_COLUMNS).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`).order('started_at', { ascending: false }).limit(limit)
     if (before !== undefined) q = q.lt('started_at', new Date(before).toISOString())
-    const activities = ((await this.check(q)) as ActivityRow[]).map(fromActivity)
+    return this.withSocial(((await this.check(q)) as ActivityRow[]).map(fromActivity))
+  }
+
+  /** One ride as the feed has it, with its kudos and comments (the Inbox opens a ride older than the feed's first page). */
+  async feedRide(activityId: string): Promise<Feed> {
+    const q = this.client.from('activities').select(ACTIVITY_COLUMNS).eq('id', activityId).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`)
+    return this.withSocial(((await this.check(q)) as ActivityRow[]).map(fromActivity))
+  }
+
+  private async withSocial(activities: FeedActivity[]): Promise<Feed> {
     const ids = activities.map((a) => a.id)
     if (ids.length === 0) return { activities, kudos: [], comments: [], reactions: [] }
     const [kudos, comments, reactions] = await Promise.all([
@@ -620,6 +648,45 @@ export class CommunityApi {
 
   async deleteComment(id: string): Promise<void> {
     await this.check(this.client.from('comments').delete().eq('id', id))
+  }
+
+  /**
+   * Kudos, comments and reactions friends gave this rider's own rides since `since`, newest first, and friend requests
+   * of theirs accepted since then. Row-level security already keeps out anyone kept apart and anything held back.
+   */
+  async inboxActivity(since: number): Promise<InboxActivity> {
+    const uid = await this.userId()
+    const from = iso(since)
+    // the ride it's on, for its owner and name: !inner keeps only rows on this rider's own rides
+    const ride = 'activities!inner(user_id,name)'
+    const on = <T>(table: string, columns: string) =>
+      this.check(
+        this.client
+          .from(table)
+          .select(`${columns},${ride}`)
+          .eq('activities.user_id', uid)
+          .neq('user_id', uid)
+          .gte('created_at', from)
+          .order('created_at', { ascending: false })
+          .limit(100),
+      ) as Promise<T[]>
+    type RideOf = { activities: { name: string } | { name: string }[] | null }
+    const rideName = (r: RideOf) => cleanText((Array.isArray(r.activities) ? r.activities[0]?.name : r.activities?.name) ?? '')
+    const [kudos, comments, reactions, accepted] = await Promise.all([
+      on<RideOf & { activity_id: string; user_id: string; created_at: string }>('kudos', 'activity_id,user_id,created_at'),
+      on<RideOf & { id: string; activity_id: string; user_id: string; body: string; created_at: string }>('comments', 'id,activity_id,user_id,body,created_at'),
+      // an older database without reactions still gives the rest
+      on<RideOf & { activity_id: string; user_id: string; kind: ReactionKind; created_at: string }>('reactions', 'activity_id,user_id,kind,created_at').catch(() => []),
+      this.check(this.client.from('friendships').select('addressee,accepted_at').eq('requester', uid).eq('status', 'accepted').gte('accepted_at', from)) as Promise<{ addressee: string; accepted_at: string }[]>,
+    ])
+    return {
+      onMyRides: [
+        ...kudos.map((k): OnMyRide => ({ kind: 'kudos', id: null, activityId: k.activity_id, rideName: rideName(k), userId: k.user_id, at: Date.parse(k.created_at) })),
+        ...comments.map((c): OnMyRide => ({ kind: 'comment', id: c.id, activityId: c.activity_id, rideName: rideName(c), userId: c.user_id, at: Date.parse(c.created_at), body: cleanText(c.body) })),
+        ...reactions.map((r): OnMyRide => ({ kind: 'reaction', id: null, activityId: r.activity_id, rideName: rideName(r), userId: r.user_id, at: Date.parse(r.created_at), reaction: r.kind })),
+      ].sort((a, b) => b.at - a.at),
+      accepted: (accepted ?? []).map((f) => ({ userId: f.addressee, at: Date.parse(f.accepted_at) })),
+    }
   }
 
   async react(activityId: string, kind: ReactionKind, on: boolean): Promise<void> {

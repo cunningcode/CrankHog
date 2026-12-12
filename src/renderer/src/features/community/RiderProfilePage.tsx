@@ -438,7 +438,7 @@ function Header({
           <>
             {riding && <WaveButton userId={shown.userId} name={shown.name} variant="primary" />}
             {thisWeek?.status === 'pending' && thisWeek.challenger !== meId ? (
-              <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/community', search: { tab: 'friends' } })}>
+              <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/community', search: { tab: 'inbox' } })}>
                 <Swords className="size-3.5" /> Answer their duel
               </Button>
             ) : (

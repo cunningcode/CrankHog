@@ -40,7 +40,7 @@ describe('the crew page’s crew-mates who aren’t friends yet', () => {
     const rows = screen.getAllByTestId('crewmate-offer')
     expect(rows.map((r) => r.textContent)).toEqual(['DDiAsked to be your friendAccept', 'AAnnAdd friend', 'CCyAsked'])
     fireEvent.click(screen.getByTestId('add-all-crewmates'))
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Asked Ann. They’ll see it under Community → Friends. You’re friends with Di now: they had already asked.'))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Asked Ann. They’ll see it in their Community Inbox. You’re friends with Di now: they had already asked.'))
     expect(askCrewmate.mock.calls.map((c) => c[0])).toEqual(['di', 'ann'])
     expect(refreshCommunity).toHaveBeenCalled()
   })
@@ -72,7 +72,7 @@ describe('the Friends tab’s crew-mates', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'Add Ann as a friend' }))
     await waitFor(() => expect(crewmates).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByText('In Tri Hogs')).toBeNull())
-    expect(screen.getByRole('status').textContent).toBe('Asked Ann. They’ll see it under Community → Friends.')
+    expect(screen.getByRole('status').textContent).toBe('Asked Ann. They’ll see it in their Community Inbox.')
   })
 
   it('shows nothing without crew-mates to add, or on a database that can’t list them', async () => {

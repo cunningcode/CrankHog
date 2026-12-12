@@ -86,6 +86,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.friendsNow()
     case 'kudosCounts':
       return api.kudosCounts(op.other)
+    case 'inboxActivity':
+      return api.inboxActivity(op.since)
+    case 'feedRide':
+      return api.feedRide(op.activityId)
     case 'react':
       return api.react(op.activityId, op.kind, op.on)
     case 'duels':

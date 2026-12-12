@@ -13,6 +13,7 @@ import { community } from '../../community/client'
 import { friendCoach } from '../../community/friend-coach'
 import { namesOf } from '../../community/riders'
 import { useCommunity } from '../../community/runtime'
+import { withRide } from '../../community/with-ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/form'
@@ -75,6 +76,7 @@ function ActivityCard({
   onComment,
   onDeleteComment,
   onHide,
+  pinned = false,
 }: {
   a: FeedActivity
   names: Map<string, Rider>
@@ -88,13 +90,15 @@ function ActivityCard({
   onDeleteComment: (id: string) => void
   /** After a report or a block: take the ride, a comment, or everything of a rider's off the feed. */
   onHide: (what: { activityId?: string; commentId?: string; userId?: string }) => void
+  /** Opened from the Inbox: first, marked, its comments open. */
+  pinned?: boolean
 }) {
   const units = useSettings((s) => s.units)
   const now = useNow()
   const rider = names.get(a.userId) ?? unknown(a.userId)
   const mine = a.userId === me
   const gave = kudos.some((k) => k.userId === me)
-  const [open, setOpen] = useState(comments.length > 0)
+  const [open, setOpen] = useState(pinned || comments.length > 0)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
@@ -118,7 +122,8 @@ function ActivityCard({
   }
   const riderRef = { userId: a.userId, name: rider.name }
   return (
-    <article className="rounded-2xl border border-line bg-panel p-4 md:p-5" data-testid="feed-card">
+    <article className={cn('rounded-2xl border bg-panel p-4 md:p-5', pinned ? 'border-accent' : 'border-line')} data-testid="feed-card" data-pinned={pinned || undefined}>
+      {pinned && <div className="eyebrow mb-2 text-accent">From your Inbox</div>}
       <header className="flex items-center gap-3">
         <Link to="/community/rider/$userId" params={{ userId: a.userId }} aria-label={`${mine ? 'Your' : `${rider.name}’s`} profile`} className="rounded-full">
           <RiderFace rider={rider} />
@@ -241,8 +246,8 @@ function ActivityCard({
   )
 }
 
-/** Friends' rides and your own, newest first, with kudos and comments. */
-export function FeedTab({ onFindFriends }: { onFindFriends: () => void }) {
+/** Friends' rides and your own, newest first, with kudos and comments; `focus` (a ride from the Inbox) first, marked. */
+export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; focus?: string | undefined }) {
   const state = useCommunity((s) => s)
   const names = namesOf(state)
   const me = state.profile?.userId ?? null
@@ -252,11 +257,16 @@ export function FeedTab({ onFindFriends }: { onFindFriends: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(true)
 
+  // the ride from the Inbox may be older than the first page: it's read on its own (one gone since leaves the feed as it is)
+  const fetchFeed = async () => {
+    const [f, one] = await Promise.all([community.feed(30), focus ? community.feedRide(focus).catch(() => null) : Promise.resolve(null)])
+    return { f: withRide(f, one), full: f.activities.length === 30 }
+  }
   const load = async () => {
     try {
-      const f = await community.feed(30)
+      const { f, full } = await fetchFeed()
       setFeed(f)
-      setMore(f.activities.length === 30)
+      setMore(full)
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -264,24 +274,34 @@ export function FeedTab({ onFindFriends }: { onFindFriends: () => void }) {
   }
   useEffect(() => {
     let live = true
-    community
-      .feed(30)
-      .then((f) => {
+    fetchFeed()
+      .then(({ f, full }) => {
         if (!live) return
         setFeed(f)
-        setMore(f.activities.length === 30)
+        setMore(full)
       })
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
     return () => {
       live = false
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchFeed reads only `focus`
+  }, [focus])
 
   const loadMore = async () => {
     if (!feed || feed.activities.length === 0) return
-    const next = await community.feed(30, feed.activities.at(-1)!.startedAt)
+    // on from the oldest of the pages, not the ride from the Inbox, which may have been put after them
+    const paged = feed.activities.filter((a) => a.id !== focus)
+    const next = await community.feed(30, (paged.at(-1) ?? feed.activities.at(-1)!).startedAt)
     setMore(next.activities.length === 30)
-    setFeed({ activities: [...feed.activities, ...next.activities], kudos: [...feed.kudos, ...next.kudos], comments: [...feed.comments, ...next.comments], reactions: [...feed.reactions, ...next.reactions] })
+    // that ride comes round again in its place: it's already here, with its kudos and comments
+    const had = new Set(feed.activities.map((a) => a.id))
+    const fresh = <T extends { activityId: string }>(xs: T[]) => xs.filter((x) => !had.has(x.activityId))
+    setFeed({
+      activities: [...feed.activities, ...next.activities.filter((a) => !had.has(a.id))],
+      kudos: [...feed.kudos, ...fresh(next.kudos)],
+      comments: [...feed.comments, ...fresh(next.comments)],
+      reactions: [...feed.reactions, ...fresh(next.reactions)],
+    })
   }
 
   const kudos = async (a: FeedActivity, on: boolean) => {
@@ -331,9 +351,10 @@ export function FeedTab({ onFindFriends }: { onFindFriends: () => void }) {
         </Empty>
       )}
       {feed.activities.length === 0 && friendCount > 0 && <Empty title="No rides yet">Rides from the last five weeks show up here, yours and your friends'.</Empty>}
-      {feed.activities.map((a) => (
+      {[...feed.activities.filter((a) => a.id === focus), ...feed.activities.filter((a) => a.id !== focus)].map((a) => (
         <ActivityCard
           key={a.id}
+          pinned={a.id === focus}
           a={a}
           names={names}
           me={me}

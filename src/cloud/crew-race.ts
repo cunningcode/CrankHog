@@ -367,8 +367,10 @@ export class CrewRaceApi {
   }
 
   async bets(race: string): Promise<Bet[]> {
-    const rows = await this.rpc<{ id: string; bettor: string; counter: string | null; via: Bet['via']; legs: unknown; odds: number; stake: number; created_at: string }[]>('crew_race_bets', { p_race: race })
-    return (rows ?? []).map((r) => ({ id: r.id, bettor: r.bettor, counter: r.counter, via: r.via, legs: readLegs(r.legs), odds: r.odds, stake: r.stake, at: ms(r.created_at) })).filter((b) => b.legs.length > 0)
+    const rows = await this.rpc<{ id: string; bettor: string; counter: string | null; via: Bet['via']; legs: unknown; odds: number; stake: number; created_at: string; taken_at?: string | null }[]>('crew_race_bets', { p_race: race })
+    return (rows ?? [])
+      .map((r) => ({ id: r.id, bettor: r.bettor, counter: r.counter, via: r.via, legs: readLegs(r.legs), odds: r.odds, stake: r.stake, at: ms(r.created_at), takenAt: r.taken_at ? ms(r.taken_at) : null }))
+      .filter((b) => b.legs.length > 0)
   }
 
   async markSquare(race: string, payer: string, amount: number, on: boolean): Promise<void> {

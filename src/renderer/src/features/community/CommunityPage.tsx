@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { Tabs } from 'radix-ui'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Medal, Newspaper, Shield, Trophy, Users } from 'lucide-react'
+import { Inbox, Medal, Newspaper, Shield, Trophy, Users } from 'lucide-react'
 import { useCloud } from '../../cloud/runtime'
-import { refreshCommunity, useCommunity, waitingCount } from '../../community/runtime'
+import { inboxCount, refreshCommunity, useCommunity } from '../../community/runtime'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
 import { TierBadge } from '../account/AccountButton'
@@ -12,18 +12,20 @@ import { ChallengesTab } from './ChallengesTab'
 import { CrewsTab } from './CrewsTab'
 import { FeedTab } from './FeedTab'
 import { FriendsTab } from './FriendsTab'
+import { InboxTab } from './InboxTab'
 import { SafetyDialogs } from './safety'
 import { Empty } from './shared'
 import { TermsGate } from './TermsGate'
 
-const TABS = ['feed', 'boards', 'challenges', 'crews', 'friends'] as const
+const TABS = ['feed', 'inbox', 'boards', 'challenges', 'crews', 'friends'] as const
 type Tab = (typeof TABS)[number]
 
 export function CommunityPage() {
-  const { tab } = useSearch({ from: '/community' })
+  const { tab, ride } = useSearch({ from: '/community' })
   const navigate = useNavigate()
   const status = useCloud((s) => s.status)
-  const incoming = useCommunity(waitingCount)
+  const inbox = useCommunity(inboxCount)
+  const requests = useCommunity((s) => s.friends.filter((f) => f.direction === 'incoming').length)
   const current: Tab = (TABS as readonly string[]).includes(tab ?? '') ? (tab as Tab) : 'feed'
   const go = (t: Tab) => void navigate({ to: '/community', search: { tab: t } })
 
@@ -62,6 +64,10 @@ export function CommunityPage() {
             <Tabs.Trigger value="feed" className={trigger}>
               <Newspaper className="size-4" /> Feed
             </Tabs.Trigger>
+            <Tabs.Trigger value="inbox" className={trigger} data-testid="inbox-tab">
+              <Inbox className="size-4" /> Inbox
+              {inbox > 0 && <Count n={inbox} label={`${inbox} new`} />}
+            </Tabs.Trigger>
             <Tabs.Trigger value="boards" className={trigger}>
               <Medal className="size-4" /> Leaderboards
             </Tabs.Trigger>
@@ -73,15 +79,14 @@ export function CommunityPage() {
             </Tabs.Trigger>
             <Tabs.Trigger value="friends" className={trigger}>
               <Users className="size-4" /> Friends
-              {incoming > 0 && (
-                <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-on-accent" aria-label={`${incoming} waiting`}>
-                  {incoming}
-                </span>
-              )}
+              {requests > 0 && <Count n={requests} label={`${requests} ${requests === 1 ? 'request' : 'requests'}`} />}
             </Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content value="feed" className="focus:outline-none">
-            <FeedTab onFindFriends={() => go('friends')} />
+            <FeedTab onFindFriends={() => go('friends')} focus={ride} />
+          </Tabs.Content>
+          <Tabs.Content value="inbox" className="focus:outline-none">
+            <InboxTab />
           </Tabs.Content>
           <Tabs.Content value="boards" className="focus:outline-none">
             <BoardsTab />
@@ -93,11 +98,19 @@ export function CommunityPage() {
             <CrewsTab />
           </Tabs.Content>
           <Tabs.Content value="friends" className="focus:outline-none">
-            <FriendsTab />
+            <FriendsTab onInbox={() => go('inbox')} />
           </Tabs.Content>
         </Tabs.Root>
         <SafetyDialogs />
       </TermsGate>
     </div>
+  )
+}
+
+function Count({ n, label }: { n: number; label: string }) {
+  return (
+    <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-on-accent" aria-label={label}>
+      {n}
+    </span>
   )
 }

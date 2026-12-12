@@ -76,7 +76,11 @@ const wardrobeRoute = createRoute({
 const communityRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community',
-  validateSearch: (s: Record<string, unknown>): { tab?: string } => (typeof s.tab === 'string' ? { tab: s.tab } : {}),
+  // the tab, and on the feed a ride to put first (from the Inbox)
+  validateSearch: (s: Record<string, unknown>): { tab?: string; ride?: string } => ({
+    ...(typeof s.tab === 'string' ? { tab: s.tab } : {}),
+    ...(typeof s.ride === 'string' ? { ride: s.ride } : {}),
+  }),
   component: CommunityPage,
 })
 const friendRideRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/ride/$activityId', component: FriendRidePage })
