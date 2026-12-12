@@ -18,6 +18,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.17',
+    title: 'No more hump on a bridge where a steep climb levels off before it.',
+    points: [
+      'An imported course whose road levels off just before a bridge no longer gets a bump on the deck. Courses already prepared are read again once.',
+    ],
+  },
+  {
     version: '2.2.16',
     title: 'Your coach now stands in the infield on Home.',
     points: [
