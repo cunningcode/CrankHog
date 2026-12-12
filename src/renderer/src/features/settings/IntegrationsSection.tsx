@@ -34,6 +34,8 @@ export function IntegrationsSection() {
   const [icuAthlete, setIcuAthlete] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** The rider's own API app's setup, folded under Connect with Strava (open when one is saved already). */
+  const [ownOpen, setOwnOpen] = useState(false)
   /** Rides saved before Strava was connected, offered once it is. */
   const [earlier, setEarlier] = useState<RideSummary[] | null>(null)
 
@@ -45,7 +47,11 @@ export function IntegrationsSection() {
   const refresh = async () => apply(await loadStatus())
   useEffect(() => {
     let live = true
-    void loadStatus().then((r) => live && apply(r))
+    void loadStatus().then((r) => {
+      if (!live) return
+      apply(r)
+      if (r[0].configured) setOwnOpen(true)
+    })
     return () => {
       live = false
     }
@@ -63,17 +69,68 @@ export function IntegrationsSection() {
     }
   }
 
-  const connect = async () => {
+  const connect = async (via: 'crankhog' | 'own') => {
     setBusy(true)
     setMsg('Finish authorizing in your browser…')
-    const r = await bridge().invoke('strava.connect', {})
+    const r = await bridge().invoke('strava.connect', { via })
     setBusy(false)
-    setMsg(r.ok ? `Connected as ${r.athleteName ?? 'you'}. Rides now upload when you finish; switch Auto-upload off below if you’d rather not.` : (r.error ?? 'Connection failed'))
+    const failed = (r.error ?? 'Connection failed').replace(/\.$/, '')
+    setMsg(
+      r.ok
+        ? `Connected as ${r.athleteName ?? 'you'}. Rides now upload when you finish; switch Auto-upload off below if you’d rather not.`
+        : via === 'crankhog' && !/access_denied/.test(failed)
+          ? `${failed}. Strava lets CrankHog’s app connect a limited number of riders for now; if it says the app is full, use your own Strava API app below.`
+          : `${failed}.`,
+    )
     await refresh()
     if (!r.ok) return
     const rides = await stravaBackfillRides().catch(() => [])
     if (rides.length > 0) setEarlier(rides)
   }
+
+  /** The rider's own Strava API app: the only way before CrankHog had one, and still there for anyone who'd rather. */
+  const ownApp = (
+    <>
+      <Field
+        label="One-time setup"
+        hint={
+          strava?.shared
+            ? 'Already have a Strava API app of your own? It works too. Strava only lets subscribers make one.'
+            : 'Strava requires each user to create their own API app, and since June 2026 that needs a Strava subscription. No subscription? Use “Upload manually” after a ride.'
+        }
+      >
+        <ol className="list-decimal space-y-1.5 pl-5 pt-2 text-sm text-ink-dim">
+          <li>
+            Open{' '}
+            <button type="button" className="text-accent underline" onClick={() => open('https://www.strava.com/settings/api')}>
+              strava.com/settings/api
+            </button>{' '}
+            and create an app (any name, e.g. “CrankHog personal”).
+          </li>
+          <li>
+            Set <b className="text-ink">Authorization Callback Domain</b> to <code className="rounded bg-panel-3 px-1">127.0.0.1</code>
+          </li>
+          <li>Paste the Client ID and Client Secret below, save, then Connect.</li>
+        </ol>
+      </Field>
+      <Field label="Client ID">
+        <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={strava?.clientId ?? '123456'} inputMode="numeric" className="max-w-xs" />
+      </Field>
+      <Field label="Client Secret" hint="Stored encrypted in your Keychain; never shown again.">
+        <Input value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} type="password" placeholder={strava?.configured ? '•••••• (saved)' : ''} className="max-w-md" />
+      </Field>
+      <Field label="">
+        <div className="flex gap-2">
+          <Button size="sm" disabled={!clientId || !clientSecret} onClick={() => void saveStravaApp()}>
+            Save app
+          </Button>
+          <Button size="sm" variant={strava?.shared ? 'secondary' : 'primary'} disabled={!strava?.configured || busy} onClick={() => void connect('own')}>
+            Connect Strava
+          </Button>
+        </div>
+      </Field>
+    </>
+  )
 
   return (
     <>
@@ -90,7 +147,7 @@ export function IntegrationsSection() {
 
       <Section title="Strava" description="CrankHog uploads your rides as Virtual Rides. It never reads anything from Strava.">
         {strava?.connected ? (
-          <Field label="Status">
+          <Field label="Status" hint={strava.via === 'crankhog' ? 'Through CrankHog’s Strava app.' : 'Through your own Strava API app.'}>
             <div className="flex items-center gap-3 pt-2 text-sm">
               <CheckCircle2 className="size-4 text-good" /> Connected{strava.athleteName ? ` as ${strava.athleteName}` : ''}
               <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('strava.disconnect', {}).then(refresh)}>
@@ -98,43 +155,22 @@ export function IntegrationsSection() {
               </Button>
             </div>
           </Field>
-        ) : (
+        ) : strava?.shared ? (
           <>
-            <Field
-              label="One-time setup"
-              hint="Strava requires each user to create their own API app, and since June 2026 that needs a Strava subscription. No subscription? Use “Upload manually” after a ride."
-            >
-              <ol className="list-decimal space-y-1.5 pl-5 pt-2 text-sm text-ink-dim">
-                <li>
-                  Open{' '}
-                  <button type="button" className="text-accent underline" onClick={() => open('https://www.strava.com/settings/api')}>
-                    strava.com/settings/api
-                  </button>{' '}
-                  and create an app (any name, e.g. “CrankHog personal”).
-                </li>
-                <li>
-                  Set <b className="text-ink">Authorization Callback Domain</b> to <code className="rounded bg-panel-3 px-1">127.0.0.1</code>
-                </li>
-                <li>Paste the Client ID and Client Secret below, save, then Connect.</li>
-              </ol>
-            </Field>
-            <Field label="Client ID">
-              <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={strava?.clientId ?? '123456'} inputMode="numeric" className="max-w-xs" />
-            </Field>
-            <Field label="Client Secret" hint="Stored encrypted in your Keychain; never shown again.">
-              <Input value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} type="password" placeholder={strava?.configured ? '•••••• (saved)' : ''} className="max-w-md" />
-            </Field>
-            <Field label="">
-              <div className="flex gap-2">
-                <Button size="sm" disabled={!clientId || !clientSecret} onClick={() => void saveStravaApp()}>
-                  Save app
+            <Field label="Connect" hint="Any Strava account works, free or subscribed. You approve it on Strava’s own page.">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button size="sm" variant="primary" disabled={busy} onClick={() => void connect('crankhog')} data-testid="strava-connect">
+                  Connect with Strava
                 </Button>
-                <Button size="sm" variant="primary" disabled={!strava?.configured || busy} onClick={() => void connect()}>
-                  Connect Strava
+                <Button size="sm" variant="ghost" aria-expanded={ownOpen} onClick={() => setOwnOpen((o) => !o)} data-testid="strava-own-app">
+                  Use your own Strava API app instead
                 </Button>
               </div>
             </Field>
+            {ownOpen && ownApp}
           </>
+        ) : (
+          ownApp
         )}
         <Field label="Auto-upload" hint="Upload every real (non-simulated) ride when you finish.">
           <Switch checked={autoUpload.strava} disabled={!strava?.connected} onChange={(v) => void patchSettings({ autoUpload: { ...autoUpload, strava: v } })} label={autoUpload.strava ? 'On' : 'Off'} />

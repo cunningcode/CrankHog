@@ -472,6 +472,13 @@
     // },
   },
 
+  // Edge Functions. strava-oauth swaps Strava sign-in codes and tokens with the
+  // secret of CrankHog's own Strava app; riders without a CrankHog account use it
+  // too, so it doesn't ask for a signed-in user (`--no-verify-jwt` on deploy).
+  "functions": {
+    "strava-oauth": { "verify_jwt": false }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

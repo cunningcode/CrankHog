@@ -172,6 +172,27 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    A build without them has no Account tab and works exactly as before.
 
+8. **CrankHog's Strava app.** Riders connect Strava to one app of CrankHog's (Client ID `283634`, on Ray's Strava account, strava.com/settings/api), so they need neither an API app nor a Strava subscription of their own. Its secret must never ship in the app (Strava's API Policy §5.16), so the `strava-oauth` Edge Function holds it and does the code swap, refreshes and revokes for the Mac app (`supabase/functions/strava-oauth/`). It keeps and logs nothing.
+   - Give the function the secret: **Edge Functions → Secrets** in the dashboard, `STRAVA_CLIENT_SECRET` (and `STRAVA_CLIENT_ID` only if the app ever changes), or:
+
+     ```bash
+     npx supabase@3.4.0 secrets set STRAVA_CLIENT_SECRET=<the app's Client Secret>
+     ```
+
+   - Deploy it with JWT checks off, since riders without a CrankHog account connect Strava too:
+
+     ```bash
+     npx supabase@3.4.0 functions deploy strava-oauth --no-verify-jwt
+     ```
+
+   - Check it answers (a refused code, 400, means it reached Strava with the secret; 503 means the secret isn't set):
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/strava-oauth" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"exchange","code":"nope"}'
+     ```
+
+   Strava lets the app connect 10 riders until it reviews it (the count is on strava.com/settings/api; Disconnect in CrankHog revokes, which should free a place). For more, fill in Strava's Developer Program form (share.hsforms.com/1VXSwPUYqSH6IxK0y51FjHwcnkd8) with screenshots of the Connect with Strava button. Riders on their own API app carry on as they were. A build without a cloud project offers only that.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:

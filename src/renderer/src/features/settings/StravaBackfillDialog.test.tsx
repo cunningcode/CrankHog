@@ -23,13 +23,18 @@ const ride = (id: string, name: string, daysAgo: number, extra: Partial<RideSumm
 
 const invoke = vi.fn()
 let connected = false
+/** The build can connect riders to CrankHog's own Strava app. */
+let shared = false
+/** What a connect answers; null connects. */
+let connectError: string | null = null
 /** Main with a Strava app saved but not connected yet, and a queue that takes what it's given unless `refuse` says no. */
 function fakeMain(refuse: (rideId: string) => boolean = () => false) {
   invoke.mockImplementation(async (channel: string, req: { rideId?: string }) => {
     switch (channel) {
       case 'strava.status':
-        return { configured: true, connected, ...(connected ? { athleteName: 'Jess' } : {}) }
+        return { configured: !shared, connected, shared, ...(connected ? { athleteName: 'Jess', via: shared ? 'crankhog' : 'own' } : {}) }
       case 'strava.connect':
+        if (connectError) return { ok: false, error: connectError }
         connected = true
         return { ok: true, athleteName: 'Jess' }
       case 'intervals.status':
@@ -52,6 +57,8 @@ const enqueued = () => invoke.mock.calls.filter(([c]) => c === 'uploads.enqueue'
 beforeEach(async () => {
   invoke.mockReset()
   connected = false
+  shared = false
+  connectError = null
   window.crankhog = { invoke, on: () => () => undefined, send: () => undefined } as unknown as CrankHogBridge
   settingsStore.setState(DEFAULT_SETTINGS, true)
   await db().delete()
@@ -93,6 +100,37 @@ describe('Connecting Strava offers the rides saved before it', () => {
     await act(async () => fireEvent.click(connect))
     await screen.findByText(/Rides now upload when you finish/)
     expect(screen.queryByTestId('strava-backfill')).toBeNull()
+  })
+})
+
+describe("Connecting through CrankHog's own Strava app", () => {
+  it('is one button, with the rider’s own API app folded away under it', async () => {
+    shared = true
+    fakeMain()
+    render(<IntegrationsSection />)
+    const connect = await screen.findByTestId('strava-connect')
+    expect(connect.textContent).toBe('Connect with Strava')
+    expect(screen.queryByPlaceholderText('123456')).toBeNull() // the rider's own app (its Client ID box) is folded away until asked for
+    fireEvent.click(screen.getByTestId('strava-own-app'))
+    screen.getByPlaceholderText('123456')
+    await act(async () => fireEvent.click(connect))
+    expect(invoke).toHaveBeenCalledWith('strava.connect', { via: 'crankhog' })
+    await screen.findByText(/Connected as Jess\. Rides now upload when you finish/)
+    screen.getByText('Through CrankHog’s Strava app.')
+  })
+
+  it('points to the rider’s own app when it fails, but not when the rider said no on Strava', async () => {
+    shared = true
+    connectError = 'Timed out waiting for Strava authorization'
+    fakeMain()
+    render(<IntegrationsSection />)
+    const connect = await screen.findByTestId('strava-connect')
+    await act(async () => fireEvent.click(connect))
+    await screen.findByText(/^Timed out waiting for Strava authorization\. .*if it says the app is full, use your own Strava API app below\.$/)
+
+    connectError = 'Strava authorization access_denied'
+    await act(async () => fireEvent.click(connect))
+    await screen.findByText('Strava authorization access_denied.')
   })
 })
 

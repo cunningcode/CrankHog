@@ -358,12 +358,11 @@ Apple doesn't let any iPhone browser use Bluetooth devices, so the iPhone app ca
 
 ## Connecting services (all optional)
 
-**Strava.** Strava only lets each user connect their own API app, and since June 2026 creating one needs a **Strava subscription**.
-1. Go to [strava.com/settings/api](https://www.strava.com/settings/api) and create an app. Set **Authorization Callback Domain** to `127.0.0.1`.
-2. In CrankHog, open **Settings → Integrations**. Paste the app's Client ID and Client Secret, press **Connect**, and approve in your browser.
-3. Auto-upload is on, so every real ride goes up when you finish it; switch it off there to upload by hand. Rides go up as Virtual Rides and are marked as trainer rides.
+**Strava.** In **Settings → Integrations**, press **Connect with Strava** and approve on Strava's page. Any Strava account works, free or subscribed. Auto-upload is on, so every real ride goes up when you finish it; switch it off there to upload by hand. Rides go up as Virtual Rides.
+- **CrankHog's app has room for a limited number of riders for now.** Strava caps an app's riders until it reviews the app, and we're asking for more as people join. If it's full, use your own Strava API app instead (it needs a Strava subscription): create one at [strava.com/settings/api](https://www.strava.com/settings/api) with **Authorization Callback Domain** set to `127.0.0.1`, then open **Use your own Strava API app instead** under the button, paste its Client ID and Client Secret, and press **Connect Strava**. Riders already on their own app don't need to change anything.
+- **What goes through CrankHog's server.** Connecting, and renewing the Strava sign-in when it's about to run out, goes through CrankHog's server, which holds the app's secret. Strava's rules say an app can't hand its secret to its users. The server keeps nothing: the tokens come straight back to your Mac. Your rides go from your Mac to Strava directly.
 
-CrankHog only uploads. It never reads your Strava data. Without a subscription, use **Strava upload** on any ride: it opens Strava's upload page and shows you the FIT file to drag in.
+CrankHog only uploads. It never reads your Strava data. Without connecting, use **Strava upload** on any ride: it opens Strava's upload page and shows you the FIT file to drag in.
 
 **Ride moments.** Every ride also saves two pictures next to its FIT file: your hardest 30 seconds, and a coach line picked at random, speech bubble included (or, for a coach with a photo head, the banner with their talking head). They show the Pixel Road, the big numbers and the workout chart, like the shots Zwift adds to your post. Strava only lets partner apps attach photos, so CrankHog can't add them itself. The saved-ride card has **Copy** and **Open on Strava**, so adding one takes a paste. Turn them off in **Settings → Integrations**.
 

@@ -28,7 +28,7 @@ export default defineConfig({
         test: {
           name: 'main',
           environment: 'node',
-          include: ['src/main/**/*.test.ts', 'src/cloud/**/*.test.ts'],
+          include: ['src/main/**/*.test.ts', 'src/cloud/**/*.test.ts', 'supabase/functions/**/*.test.ts'],
         },
       },
       {

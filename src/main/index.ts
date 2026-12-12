@@ -19,6 +19,7 @@ import { registerVoiceHandlers } from './ipc/voice-handlers'
 import { holdForRide } from './voices/natural-voices'
 import { CloudService } from './cloud/service'
 import { cloudConfig } from './cloud/config'
+import { tokenServer as stravaTokenServer } from './integrations/strava'
 import { SecretStore, type Cipher } from './secrets/secret-store'
 import { JournalStore } from './ride/journal-store'
 import { emit } from './ipc/register'
@@ -95,6 +96,7 @@ void app.whenReady().then(() => {
     onStravaConnected: () => settings.patch({ autoUpload: { ...settings.get().autoUpload, strava: true } }),
     onIntervalsConfigured: () => settings.patch({ autoUpload: { ...settings.get().autoUpload, intervals: true }, intervalsSync: { ...settings.get().intervalsSync, activities: true } }),
     onStravaRefreshRefused: () => cloud.syncSecrets(),
+    stravaServer: stravaTokenServer(cloudConfig()),
   })
   registerGoogleHandlers({
     secrets,

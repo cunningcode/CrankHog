@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { IntervalsClient } from '../integrations/intervals'
 import { MusicControl } from '../integrations/music'
 import { UploadOutbox } from '../integrations/outbox'
-import { StravaClient } from '../integrations/strava'
+import { STRAVA_ENDPOINTS, StravaClient, type StravaTokenServer } from '../integrations/strava'
 import type { SecretStore } from '../secrets/secret-store'
 import { emit, handle } from './register'
 
@@ -18,8 +18,10 @@ export function registerIntegrationHandlers(deps: {
   onIntervalsConfigured?: () => void
   /** Strava refused the refresh token: fetch the newest tokens from the cloud (another Mac may have rotated them). */
   onStravaRefreshRefused?: () => Promise<void>
+  /** CrankHog's Strava token server, for riders on CrankHog's own Strava app (null: own apps only). */
+  stravaServer?: StravaTokenServer | null
 }): UploadOutbox {
-  const strava = new StravaClient(deps.secrets)
+  const strava = new StravaClient(deps.secrets, STRAVA_ENDPOINTS, undefined, deps.stravaServer ?? null)
   strava.refreshRefused = deps.onStravaRefreshRefused ?? null
   const intervals = new IntervalsClient(deps.secrets)
 
@@ -45,19 +47,22 @@ export function registerIntegrationHandlers(deps: {
     strava.setApp({ clientId, clientSecret })
     return { ok: true }
   })
-  handle('strava.connect', async () => {
+  handle('strava.connect', async ({ via }) => {
     try {
-      const t = await strava.connect(async (url) => {
-        await shell.openExternal(url)
-      })
+      const t = await strava.connect(
+        async (url) => {
+          await shell.openExternal(url)
+        },
+        { via },
+      )
       deps.onStravaConnected?.()
       return { ok: true, athleteName: t.athleteName }
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
   })
-  handle('strava.disconnect', () => {
-    strava.disconnect()
+  handle('strava.disconnect', async () => {
+    await strava.disconnect()
     return { ok: true }
   })
 

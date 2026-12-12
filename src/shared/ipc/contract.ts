@@ -573,13 +573,22 @@ export const invoke = {
   // ---- integrations (secrets never leave main) ----
   'strava.status': {
     req: Empty,
-    res: z.object({ configured: z.boolean(), connected: z.boolean(), athleteName: z.string().optional(), clientId: z.string().optional() }),
+    res: z.object({
+      configured: z.boolean(),
+      connected: z.boolean(),
+      athleteName: z.string().optional(),
+      clientId: z.string().optional(),
+      /** Whose app the connection is through: CrankHog's own, or the rider's own API app. */
+      via: z.enum(['crankhog', 'own']).optional(),
+      /** This build can connect riders to CrankHog's own Strava app. */
+      shared: z.boolean().optional(),
+    }),
   },
   'strava.setApp': {
     req: z.object({ clientId: z.string().regex(/^\d{1,12}$/), clientSecret: z.string().regex(/^[A-Za-z0-9]{20,80}$/) }),
     res: Ok,
   },
-  'strava.connect': { req: Empty, res: z.object({ ok: z.boolean(), athleteName: z.string().optional(), error: z.string().optional() }) },
+  'strava.connect': { req: z.object({ via: z.enum(['crankhog', 'own']).optional() }).strict(), res: z.object({ ok: z.boolean(), athleteName: z.string().optional(), error: z.string().optional() }) },
   'strava.disconnect': { req: Empty, res: Ok },
   'intervals.status': { req: Empty, res: z.object({ configured: z.boolean(), athleteId: z.string().optional() }) },
   'intervals.configure': { req: z.object({ apiKey: z.string().min(8).max(200), athleteId: z.string().max(40).default('0') }), res: Ok },
