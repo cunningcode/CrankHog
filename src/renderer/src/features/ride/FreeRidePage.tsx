@@ -4,9 +4,12 @@ import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Minus, Plus
 import type { Desired } from '@core/control/trainer-controller'
 import { SLOPE_STEP } from '@core/ride/slope-step'
 import type { TrainerMode } from '@shared/live'
+import { useJourneyChoice } from '../../journeys/choice'
+import { chooseRoad, dropRoadThisRide, endRoadDrop, nextRideOnJourney, useWantsRoad } from '../../journeys/road'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
 import { rideStore, useRide } from '../../stores/ride'
+import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { MetricTile } from '../../ui/MetricTile'
 import { PageHeader } from '../../ui/PageHeader'
@@ -25,6 +28,8 @@ import { SavedRideCard } from './SavedRideCard'
 import { chooseRide } from './setup'
 
 type Mode = Exclude<TrainerMode, 'idle'>
+/** What the page shows: a mode of the trainer's own, or Road (a journey's grade, which reaches the trainer as a slope). */
+type Shown = Mode | 'road'
 
 interface Targets {
   erg: number
@@ -33,11 +38,12 @@ interface Targets {
   hr: number
 }
 
-const MODE_OPTIONS = [
-  { value: 'erg' as const, label: 'ERG', hint: 'Trainer holds the target watts no matter your cadence' },
-  { value: 'resistance' as const, label: 'Level', hint: 'Fixed resistance; you choose the effort' },
-  { value: 'sim' as const, label: 'Slope', hint: 'Simulated gradient; shift gears like outside' },
-  { value: 'hr' as const, label: 'HR', hint: 'Trainer adjusts watts to hold your heart rate' },
+const MODE_OPTIONS: { value: Shown; label: string; hint: string }[] = [
+  { value: 'erg', label: 'ERG', hint: 'Trainer holds the target watts no matter your cadence' },
+  { value: 'resistance', label: 'Level', hint: 'Fixed resistance; you choose the effort' },
+  { value: 'sim', label: 'Slope', hint: 'Simulated gradient; shift gears like outside' },
+  { value: 'road', label: 'Road', hint: 'The journey’s own gradient: feel its climbs and descents' },
+  { value: 'hr', label: 'HR', hint: 'Trainer adjusts watts to hold your heart rate' },
 ]
 
 const STEP: Record<Mode, { small: number; big: number; unit: string; min: number; max: number; decimals: number }> = {
@@ -71,40 +77,80 @@ function initialFromController(): { mode: Mode; targets: Targets } {
   return { mode: d.mode === 'idle' ? 'resistance' : d.mode, targets }
 }
 
+/**
+ * Whether Road is offered: on a journey the ride really rides (never scenery, never "No journey"), the one recording
+ * or, before it starts, the one Where to? will start.
+ */
+function useRoadOffered(): boolean {
+  const recording = useRide((s) => s.active)
+  const riding = useRide((s) => !!s.plan?.journey && !s.plan.journey.scenery)
+  const prefs = useSettings((s) => s.journeys)
+  const choice = useJourneyChoice()
+  return recording ? riding : nextRideOnJourney(prefs, choice)
+}
+
+/** The grade Road has the trainer on now: the road's under the dot while a ride records, flat before. */
+function roadGradeNow(): number {
+  const { active, plan } = rideStore.getState()
+  return active && plan?.journey && !plan.journey.scenery ? plan.journey.gradePct : 0
+}
+
 export function FreeRidePage() {
   const [{ mode, targets }, setState] = useState(initialFromController)
   const trainerConnected = useLive((f) => f.trainer.connected)
   const recording = useRide((s) => s.active)
+  // a free ride on a journey starts in Road, unless the rider picked another mode (journeys/road.ts)
+  const offered = useRoadOffered()
+  const road = useWantsRoad() && offered
+  const shown: Shown = road ? 'road' : mode
 
-  // Push the desired state to the controller whenever it changes, and again when a ride starts or ends.
+  // Push the desired state to the controller whenever it changes, and again when a ride starts or ends. In Road the
+  // ride's journey then sets the grade every tick (src/core/journeys/layer.ts); before the ride, the road is flat.
   useEffect(() => {
-    getRuntime().controller.setDesired(toDesired(mode, targets))
-  }, [mode, targets, recording])
-  // Leaving the page with nothing recording lets the trainer go, rather than holding ERG (or chasing a heart rate) with no one watching.
+    getRuntime().controller.setDesired(road ? { mode: 'sim', gradePct: roadGradeNow() } : toDesired(mode, targets))
+  }, [road, mode, targets, recording])
+  // Leaving the page with nothing recording lets the trainer go, rather than holding ERG (or chasing a heart rate) with no one watching,
+  // and a drop from Road to Slope for a ride that never started goes with it.
   useEffect(
     () => () => {
-      if (!rideStore.getState().active) getRuntime().controller.setDesired({ mode: 'idle' })
+      if (rideStore.getState().active) return
+      getRuntime().controller.setDesired({ mode: 'idle' })
+      endRoadDrop()
     },
     [],
   )
 
-  const nudge = (delta: number) =>
+  const choose = (next: Shown) => {
+    if (next === 'road') return chooseRoad(true)
+    // another mode on a journey is remembered over Road until the rider picks Road again
+    if (offered) chooseRoad(false)
+    setState((s) => ({ ...s, mode: next }))
+  }
+
+  // ↑/↓ in Road drops this ride to Slope at the grade the rider is on (Ray's call), then moves it as Slope does; the
+  // next ride starts in Road again unless the rider picked another mode from the switch
+  const nudge = (delta: number) => {
+    const from = road ? Math.round(roadGradeNow() * 10) / 10 : null
+    if (road) dropRoadThisRide()
     setState((s) => {
-      const st = STEP[s.mode]
-      const next = Math.round(Math.min(st.max, Math.max(st.min, s.targets[s.mode] + delta)) * 10 ** st.decimals) / 10 ** st.decimals
-      return { mode: s.mode, targets: { ...s.targets, [s.mode]: next } }
+      const m: Mode = from === null ? s.mode : 'sim'
+      const st = STEP[m]
+      const at = from ?? s.targets[m]
+      const next = Math.round(Math.min(st.max, Math.max(st.min, at + delta)) * 10 ** st.decimals) / 10 ** st.decimals
+      return { mode: m, targets: { ...s.targets, [m]: next } }
     })
+  }
 
   // Keyboard: ↑/↓ small step, Shift for big step, M cycles mode.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      const st = STEP[mode]
+      const st = STEP[road ? 'sim' : mode]
       if (e.key === 'ArrowUp') nudge(e.shiftKey ? st.big : st.small)
       else if (e.key === 'ArrowDown') nudge(-(e.shiftKey ? st.big : st.small))
       else if (e.key === 'm' || e.key === 'M') {
-        const order: Mode[] = ['erg', 'resistance', 'sim', 'hr']
-        setState((s) => ({ ...s, mode: order[(order.indexOf(s.mode) + 1) % order.length]! }))
+        const order: Shown[] = offered ? ['erg', 'resistance', 'sim', 'road', 'hr'] : ['erg', 'resistance', 'sim', 'hr']
+        choose(order[(order.indexOf(shown) + 1) % order.length]!)
       } else return
       e.preventDefault()
     }
@@ -112,7 +158,7 @@ export function FreeRidePage() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const st = STEP[mode]
+  const st = STEP[road ? 'sim' : mode]
   const value = targets[mode]
 
   return (
@@ -128,7 +174,7 @@ export function FreeRidePage() {
               </Button>
             )}
             <NowPlaying />
-            <Segmented ariaLabel="Trainer mode" value={mode} onChange={(m) => setState((s) => ({ ...s, mode: m }))} options={MODE_OPTIONS} />
+            <Segmented ariaLabel="Trainer mode" value={shown} onChange={choose} options={offered ? MODE_OPTIONS : MODE_OPTIONS.filter((o) => o.value !== 'road')} />
           </>
         }
       />
@@ -164,35 +210,41 @@ export function FreeRidePage() {
         <PowerHero />
         <div className="flex flex-col rounded-2xl border border-line bg-panel p-5" data-testid="target-panel">
           <div className="eyebrow text-ink-faint">
-            {mode === 'erg' ? 'ERG target' : mode === 'resistance' ? 'Resistance level' : mode === 'sim' ? 'Gradient' : 'Target heart rate'}
+            {road ? 'Road gradient' : mode === 'erg' ? 'ERG target' : mode === 'resistance' ? 'Resistance level' : mode === 'sim' ? 'Gradient' : 'Target heart rate'}
           </div>
-          <div className="flex flex-1 items-center justify-center gap-4 py-4">
-            <Button size="icon" variant="secondary" aria-label="Decrease a lot" onClick={() => nudge(-st.big)}>
+          <div className="flex flex-1 items-center justify-center gap-2 py-4 sm:gap-4">
+            <Button size="icon" variant="secondary" aria-label="Decrease a lot" onClick={() => nudge(-st.big)} className="max-sm:hidden">
               <Minus className="size-5" />
               <Minus className="-ml-3 size-5" />
             </Button>
             <Button size="icon" variant="secondary" aria-label="Decrease" onClick={() => nudge(-st.small)}>
               <Minus className="size-5" />
             </Button>
-            <div className="min-w-44 text-center">
+            <div className="min-w-36 text-center sm:min-w-44">
               <span className="tabular font-display text-7xl font-bold" data-testid="target-value">
-                {value.toFixed(st.decimals)}
+                {road ? <RoadGrade /> : value.toFixed(st.decimals)}
               </span>
               <span className="ml-2 text-lg text-ink-dim">{st.unit}</span>
             </div>
             <Button size="icon" variant="secondary" aria-label="Increase" onClick={() => nudge(st.small)}>
               <Plus className="size-5" />
             </Button>
-            <Button size="icon" variant="secondary" aria-label="Increase a lot" onClick={() => nudge(st.big)}>
+            <Button size="icon" variant="secondary" aria-label="Increase a lot" onClick={() => nudge(st.big)} className="max-sm:hidden">
               <Plus className="size-5" />
               <Plus className="-ml-3 size-5" />
             </Button>
           </div>
-          <SentToTrainer mode={mode} />
+          <SentToTrainer mode={road ? 'sim' : mode} road={road} />
           <div className="mt-3 text-center text-[11px] text-ink-faint" data-snap-hide>
-            ↑/↓ ±{st.small}
-            {st.unit} · Shift ±{st.big}
-            {st.unit} · M switches mode
+            {road ? (
+              <>↑/↓ drops to Slope from here · M switches mode</>
+            ) : (
+              <>
+                ↑/↓ ±{st.small}
+                {st.unit} · Shift ±{st.big}
+                {st.unit} · M switches mode
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -247,15 +299,23 @@ function ComplianceChip({ state, delta }: { state: 'on' | 'low' | 'high'; delta:
   )
 }
 
-function SentToTrainer({ mode }: { mode: Mode }) {
+/** Road's grade: the road's under the dot while a ride records; before it, the trainer waits on a flat road. */
+function RoadGrade() {
+  const g = useRide((s) => (s.active && s.plan?.journey?.trainerOnRoad ? s.plan.journey.gradePct : 0))
+  return <>{g.toFixed(1)}</>
+}
+
+function SentToTrainer({ mode, road = false }: { mode: Mode; road?: boolean }) {
   const grade = useLive((f) => f.trainer.gradePct)
   const raw = useLive((f) => f.trainer.rawGradePct)
   const resistance = useLive((f) => f.trainer.resistancePct)
   const target = useLive((f) => f.trainer.targetW)
   const intensity = useLive((f) => f.trainer.intensityPct)
   const powerMatch = useLive((f) => f.trainer.powerMatch)
+  const recording = useRide((s) => s.active)
   let text = ''
-  if (mode === 'sim' && grade !== null) text = raw !== null && raw !== grade ? `Trainer feels ${grade.toFixed(1)} % (slope scaling)` : `Trainer at ${grade.toFixed(1)} %`
+  if (road && !recording) text = 'Flat until you start, then the road’s gradient'
+  else if (mode === 'sim' && grade !== null) text = raw !== null && Math.abs(raw - grade) >= 0.05 ? `Trainer feels ${grade.toFixed(1)} % (slope scaling)` : `Trainer at ${grade.toFixed(1)} %`
   if (mode === 'resistance' && resistance !== null) text = `Resistance ${resistance.toFixed(0)} %`
   if ((mode === 'erg' || mode === 'hr') && target !== null) {
     const pm = powerMatch !== null && Math.abs(powerMatch - 1) >= 0.005 ? `, PowerMatch ${powerMatch > 1 ? '+' : ''}${((powerMatch - 1) * 100).toFixed(1)} %` : ''

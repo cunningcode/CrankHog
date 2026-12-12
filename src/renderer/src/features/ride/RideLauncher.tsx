@@ -30,7 +30,7 @@ import { chooseRide, type RideChoice } from './setup'
 
 const CHOICES: { id: RideChoice; title: string; text: string; icon: LucideIcon }[] = [
   { id: 'time', title: 'Ride for time', text: 'Pick how long. The trainer holds your watts, or you set the pace.', icon: Timer },
-  { id: 'free', title: 'Free ride', text: 'No plan and no clock. ERG, level, slope or heart rate, changed any time.', icon: Bike },
+  { id: 'free', title: 'Free ride', text: 'No plan and no clock. ERG, level, slope, heart rate or the road’s own climbs, changed any time.', icon: Bike },
   { id: 'route', title: 'Route', text: 'Ride a real road in slope mode, at your own pace or racing a past effort.', icon: Mountain },
   { id: 'workout', title: 'Workout', text: 'Structured intervals sized to your FTP, FTP tests included.', icon: ListChecks },
 ]

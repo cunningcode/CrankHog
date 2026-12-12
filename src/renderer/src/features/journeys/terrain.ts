@@ -5,7 +5,7 @@ import { TERRAIN_TILES } from '@shared/map-tiles'
 // The 3D ground's elevation tiles for a journey come through here: fetched as
 // the map would, then pressed into the journey's profile along its road
 // (src/core/journeys/carve.ts), so the slopes drawn are the ones the grade
-// readout goes by (a journey never changes the trainer). Tiles the road doesn't reach go through as
+// readout and Road's trainer go by. Tiles the road doesn't reach go through as
 // they came. The 2D map's hill shading reads the tiles untouched.
 
 const SCHEME = 'ch-dem'

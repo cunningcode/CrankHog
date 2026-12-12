@@ -12,8 +12,10 @@
 // trainer controller applies the rider's uphill/downhill/limit feel.
 // Records get the true grade, the elevation, the virtual speed (a 1-second
 // mean, so the recorded distance tracks the route position) and FIT gets
-// them from there. Reactive speed freewheels: a rider who stops pedalling
-// rolls on, and auto-pause waits until they have nearly stopped.
+// them from there. Reactive speed freewheels: while the trainer rides the
+// route's grade (no Level or ERG over it), a rider who stops pedalling rolls
+// on, and auto-pause waits until they have nearly stopped. Under Level or ERG,
+// in Steady, or past the finish (the trainer flat), a stop is a stop.
 //
 // Time is moving time: the plan advances by the change in PlanInput.movingS,
 // not by the tick's nominal dt, so the position, the 1 Hz records and a
@@ -302,7 +304,8 @@ export class RoutePlan implements RidePlan {
       case 'routeMode':
         return this.setMode(cmd.mode)
       case 'mode':
-        if (cmd.mode === 'hr') return false
+        // a route is its own road: 'road' is a journey's
+        if (cmd.mode === 'hr' || cmd.mode === 'road') return false
         if (cmd.mode === 'sim') this.override = null
         else if (cmd.mode === 'resistance') this.override = { mode: 'resistance', pct: this.levelPct }
         else this.override = { mode: 'erg', watts: this.ergW ?? this.startingErgW() }
@@ -471,8 +474,9 @@ export class RoutePlan implements RidePlan {
       grade: round2(grade),
       altitude: Math.round(s.ele * 10) / 10,
       speed: this.recordSpeed(t, speedMps),
-      // Reactive speed (and the cool-down past the line) is physics, so it rolls on; Steady's pace never slows
-      freewheels: done || this.playback === 'reactive',
+      // Reactive speed on the route's own grade rolls on past auto-pause (Ray's call: only where the rider rides the
+      // real course); Level or ERG over it, Steady's pace and the flat cool-down past the line stop as a flat ride does
+      freewheels: !done && this.playback === 'reactive' && this.override === null,
       distanceM: position,
       // a real course goes in the FIT as GPS; the demo routes are shapes at an arbitrary spot, so they stay off the map
       ...(this.route.source !== 'synthetic' ? { lat: s.lat, lon: s.lon } : {}),

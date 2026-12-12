@@ -193,6 +193,108 @@ describe('JourneyLayer', () => {
     expect(t.journey!.name).toBe('Test Road')
   })
 
+  it('leaves the trainer alone, and says so, unless the ride follows the road', () => {
+    const t = ride(plan({ startM: 12_000 }), 0, 10, 200).at(-1)!
+    expect(t.desired).toBeNull()
+    expect(t.journey!.trainerOnRoad).toBe(false)
+  })
+
+  describe('Road', () => {
+    const onRoad: PlanTick = { ...IDLE_TICK, followsRoad: true }
+
+    it('lets a coast roll on past auto-pause only in Road on real terrain, where the rider rides the real course', () => {
+      expect(ride(plan({ startM: 12_000 }), 0, 4, 250, onRoad).at(-1)!.freewheels).toBe(true)
+      // ERG, Level or Slope (or a drop from Road): a stop is a stop
+      expect(ride(plan({ startM: 12_000 }), 0, 4, 250).at(-1)!.freewheels).toBe(false)
+      // flat terrain gives the trainer 0 %, not the course's grade
+      expect(ride(plan({ startM: 12_000, terrain: 'flat' }), 0, 4, 250, onRoad).at(-1)!.freewheels).toBe(false)
+      expect(ride(plan({ startM: 12_000, scenery: true }), 0, 4, 250, onRoad).at(-1)!.freewheels).toBeUndefined()
+    })
+
+    it("gives the trainer the road's grade under the dot, flat then up the climb", () => {
+      const flat = ride(plan({ startM: 9_000 }), 0, 4, 250, onRoad).at(-1)!
+      expect(flat.desired).toEqual({ mode: 'sim', gradePct: 0 })
+      expect(flat.journey!.trainerOnRoad).toBe(true)
+      const climb = ride(plan({ startM: 12_000 }), 0, 30, 250, onRoad).at(-1)!
+      expect(climb.desired).toEqual({ mode: 'sim', gradePct: climb.journey!.gradePct })
+      expect(climb.journey!.gradePct).toBeCloseTo(5, 0)
+      // the grade the ride records is the same one
+      expect(climb.grade).toBe(climb.journey!.gradePct)
+    })
+
+    it('follows the dot from the flat onto the climb as it rides', () => {
+      const ticks = ride(plan({ startM: 9_000 }), 0, 300, 250, onRoad)
+      const grades = ticks.map((t) => (t.desired as { gradePct: number }).gradePct)
+      expect(grades[0]).toBe(0)
+      expect(grades.at(-1)).toBeGreaterThan(4)
+      // never ahead of the dot: each tick's grade is the one where the dot is
+      expect(ticks.every((t) => (t.desired as { gradePct: number }).gradePct === t.journey!.gradePct)).toBe(true)
+    })
+
+    it('rides back down past the end of an out-and-back: the climb is a descent the other way', () => {
+      const t = ride(plan({ startM: 20_500 }), 0, 10, 100, onRoad).at(-1)!
+      expect(t.journey!.reversed).toBe(true)
+      expect(t.desired).toEqual({ mode: 'sim', gradePct: t.journey!.gradePct })
+      expect(t.journey!.gradePct).toBeLessThan(-4)
+    })
+
+    it('on flat terrain the road is flat, climb or not', () => {
+      const t = ride(plan({ startM: 12_000, terrain: 'flat' }), 0, 10, 250, onRoad).at(-1)!
+      expect(t.desired).toEqual({ mode: 'sim', gradePct: 0 })
+      expect(t.journey!.trainerOnRoad).toBe(true)
+    })
+
+    it('never on scenery: the trainer stays as the ride had it', () => {
+      const t = ride(plan({ startM: 12_000, scenery: true }), 0, 10, 250, onRoad).at(-1)!
+      expect(t.desired).toBeNull()
+      expect(t.journey!.trainerOnRoad).toBe(false)
+      const flatRoad = new FlatRoadLayer({}).tick(input(1, 250), onRoad)
+      expect(flatRoad.desired).toBeNull()
+    })
+
+    it("an ERG-off step's road becomes the journey's, and ERG steps keep their watts", () => {
+      const ergOff: PlanTick = { ...IDLE_TICK, desired: { mode: 'sim', gradePct: 0 }, road: { mode: 'sim', gradePct: 0 }, followsRoad: true, segmentLabel: 'Free ride' }
+      const t = ride(plan({ startM: 12_000 }), 0, 10, 250, ergOff).at(-1)!
+      expect(t.desired).toEqual({ mode: 'sim', gradePct: t.journey!.gradePct })
+      expect(t.road).toEqual(t.desired)
+      expect(t.segmentLabel).toBe('Free ride')
+      const erg: PlanTick = { ...IDLE_TICK, desired: { mode: 'erg', watts: 280 }, targetW: 280 }
+      const e = ride(plan({ startM: 12_000 }), 0, 10, 250, erg).at(-1)!
+      expect(e.desired).toEqual({ mode: 'erg', watts: 280 })
+      expect(e.road).toBeUndefined()
+      expect(e.journey!.trainerOnRoad).toBe(false)
+    })
+
+    it("coasting down, a trainer's flywheel spinning down never slows the dot", () => {
+      const p = plan({ startM: 20_200 })
+      ride(p, 0, 20, 150, onRoad)
+      // no pedalling: 0 W while the trainer's flywheel slows and stops, then the power pedals go to sleep (no power
+      // reading at all) while the trainer still says its flywheel is standing still
+      let t = IDLE_TICK
+      for (let k = 21 * 4; k <= 140 * 4; k++) {
+        const s = k / 4
+        const flywheel = Math.max(0, 9 - (s - 20) * 0.5)
+        t = p.tick({ ...input(s, s < 60 ? 0 : null), cadence: s < 60 ? 0 : null, speed: flywheel }, onRoad)
+      }
+      expect(t.journey!.gradePct).toBeLessThan(-4)
+      expect(t.journey!.speedMps).toBeGreaterThan(12)
+      expect(t.speed).toBe(t.journey!.speedMps)
+      expect(t.desired).toEqual({ mode: 'sim', gradePct: t.journey!.gradePct })
+    })
+
+    it('a power meter that dies mid-ride: a minute of coasting, then the dot rides on the wheel that is still turning', () => {
+      const p = plan()
+      let t = IDLE_TICK
+      for (let k = 1; k <= 120 * 4; k++) t = p.tick({ ...input(k / 4, 200), speed: 8 }, IDLE_TICK)
+      // the meter's battery goes; the classic trainer's speed sensor still says 8 m/s
+      for (let k = 120 * 4 + 1; k <= 170 * 4; k++) t = p.tick({ ...input(k / 4, null), speed: 8 }, IDLE_TICK)
+      expect(t.journey!.speedMps).toBeLessThan(7)
+      for (let k = 170 * 4 + 1; k <= 200 * 4; k++) t = p.tick({ ...input(k / 4, null), speed: 8 }, IDLE_TICK)
+      expect(t.journey!.speedMps).toBe(8)
+      expect('speed' in t).toBe(false)
+    })
+  })
+
   it('lists the places passed this ride, for the Strava description', () => {
     const p = plan({ startM: 4_900 })
     ride(p, 0, 1800, 250)

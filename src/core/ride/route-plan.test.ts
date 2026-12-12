@@ -99,6 +99,26 @@ describe('RoutePlan: Reactive', () => {
   })
 })
 
+describe('RoutePlan: coasting', () => {
+  it("rolls on past auto-pause only in Reactive on the route's own grade: Level, ERG, Steady and the finish stop as a flat ride does", () => {
+    const p = plan(flat(3000))
+    expect(run(p, 0, 10).at(-1)!.freewheels).toBe(true)
+    p.command({ type: 'mode', mode: 'resistance' })
+    expect(p.tick(input(10.25)).freewheels).toBe(false)
+    p.command({ type: 'mode', mode: 'erg' })
+    expect(p.tick(input(10.5)).freewheels).toBe(false)
+    p.command({ type: 'mode', mode: 'sim' })
+    expect(p.tick(input(10.75)).freewheels).toBe(true)
+    // a journey's 'road' means nothing on a route
+    expect(p.command({ type: 'mode', mode: 'road' })).toBe(false)
+    expect(run(plan(flat(3000), { mode: 'steady' }), 0, 10).at(-1)!.freewheels).toBe(false)
+    // past the line the trainer is flat: a stop is a stop
+    const done = run(plan(flat(300)), 0, 120, { power: 300 }).at(-1)!
+    expect(done.finished).toBe(true)
+    expect(done.freewheels).toBe(false)
+  })
+})
+
 describe('RoutePlan: moving time', () => {
   it('advances by moving time, whatever the tick spacing', () => {
     const a = plan(flat(5000))

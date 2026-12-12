@@ -14,6 +14,8 @@ import { matchesEffortLabel } from '../workout/labels'
 import type { FtpTestSpec, PowerTarget, Workout } from '../workout/model'
 import { formatClock } from '../workout/numbers'
 import type { RideCommand } from '../../shared/live'
+
+type RideMode = Extract<RideCommand, { type: 'mode' }>['mode']
 import type { EffortProgress, ErgOffDesired, PlanInput, PlanNext, PlanTick, RescueOffer, RidePlan } from './plan'
 import type { RideKind } from './types'
 
@@ -87,6 +89,11 @@ export class WorkoutPlan implements RidePlan {
   private gradePct = 0
   /** The rider's ↑/↓ on ERG-off steps, by the road the step started on, kept for the rest of the ride. */
   private readonly roads = new Map<string, ErgOffDesired>()
+  /**
+   * On a journey's road (Road), ↑/↓ drops the ERG-off step under way to a slope of the rider's own, from the grade they
+   * were on, until the step ends (the next one rides the road again) or they go back to the road (mode 'road').
+   */
+  private dropped: { key: string; road: ErgOffDesired } | null = null
   private readonly cues: string[] = []
 
   private troubleSince: number | null = null
@@ -158,7 +165,7 @@ export class WorkoutPlan implements RidePlan {
     return this.stepTick(cur, pos, input)
   }
 
-  command(cmd: RideCommand, movingS: number): boolean {
+  command(cmd: RideCommand, movingS: number, roadGradePct: number | null = null): boolean {
     switch (cmd.type) {
       case 'skip':
         return this.skip(movingS)
@@ -167,9 +174,9 @@ export class WorkoutPlan implements RidePlan {
       case 'extend':
         return this.extend(movingS, cmd.seconds)
       case 'mode':
-        return this.setMode(cmd.mode, movingS)
+        return this.setMode(cmd.mode, movingS, roadGradePct)
       case 'nudge':
-        return this.nudge(cmd.delta, movingS)
+        return this.nudge(cmd.delta, movingS, roadGradePct)
       case 'rescue':
         if (cmd.choice === 'rest') return this.rest(movingS)
         this.pendingRescue = null
@@ -208,6 +215,8 @@ export class WorkoutPlan implements RidePlan {
       desired: this.desired(cur, pos),
       manual: this.override,
       road: cur.ergOff ? this.road(step) : null,
+      ...(cur.ergOff && this.followsRoad(step) ? { followsRoad: true } : {}),
+      ...(cur.ergOff && this.offRoad(step) ? { leftRoad: true } : {}),
       targetW,
       segmentIndex: step.index,
       segmentLabel: this.label(step),
@@ -238,6 +247,8 @@ export class WorkoutPlan implements RidePlan {
       desired,
       manual: this.override,
       road,
+      ...(last?.ergOff && this.followsRoad(last) ? { followsRoad: true } : {}),
+      ...(last?.ergOff && this.offRoad(last) ? { leftRoad: true } : {}),
       targetW: null,
       segmentIndex: this.tl.steps.length,
       segmentLabel: 'Workout complete',
@@ -301,19 +312,29 @@ export class WorkoutPlan implements RidePlan {
     return true
   }
 
-  private setMode(mode: 'erg' | 'resistance' | 'sim' | 'hr', movingS: number): boolean {
+  private setMode(mode: RideMode, movingS: number, roadGradePct: number | null): boolean {
     if (mode === 'hr') return false
-    // Leaving ERG during an ERG-off step keeps the road the rider is already on.
+    if (mode === 'road') {
+      // back on the journey's road: ERG as written, and an ERG-off step the rider took a slope on rides the road again
+      this.override = null
+      this.dropped = null
+      return true
+    }
+    // Leaving ERG during an ERG-off step keeps the road the rider is already on (a journey's, in Road).
     const step = this.stepOrLast(movingS)
-    const road = step?.ergOff && !this.override ? this.road(step) : null
+    const onJourney = step && roadGradePct !== null && this.followsRoad(step) ? ({ mode: 'sim', gradePct: roadGradePct } as const) : null
+    const road = step?.ergOff && !this.override ? (onJourney ? adjust(onJourney, 0) : this.road(step)) : null
     if (road?.mode === 'sim') this.gradePct = road.gradePct
     if (road?.mode === 'resistance') this.resistancePct = road.pct
     this.override = mode === 'erg' ? null : mode === 'resistance' ? { mode, pct: this.resistancePct } : { mode, gradePct: this.gradePct }
     return true
   }
 
-  /** ↑/↓: the rider's level or slope, or, riding ERG as written, the road under an ERG-off step. */
-  private nudge(delta: number, movingS: number): boolean {
+  /**
+   * ↑/↓: the rider's level or slope, or, riding ERG as written, the road under an ERG-off step. On a journey's road
+   * (Road, `roadGradePct` the grade the trainer is on) it drops the step to a slope of the rider's own from that grade.
+   */
+  private nudge(delta: number, movingS: number, roadGradePct: number | null): boolean {
     const o = this.override
     if (o) {
       this.override = adjust(o, delta)
@@ -323,8 +344,39 @@ export class WorkoutPlan implements RidePlan {
     }
     const step = this.stepOrLast(movingS)
     if (!step?.ergOff) return false
+    const dropped = this.droppedOn(step)
+    if (dropped || (roadGradePct !== null && this.followsRoad(step))) {
+      this.dropped = { key: stepKey(step), road: adjust(dropped ?? { mode: 'sim', gradePct: roadGradePct! }, delta) }
+      return true
+    }
     this.roads.set(roadKey(this.baseRoad(step)), adjust(this.road(step), delta))
     return true
+  }
+
+  /**
+   * Whether a journey's road may take the place of this ERG-off step's own (Road): a free-ride step on its own slope.
+   * Never a max effort or an FTP test, which need their steady road (a sprint spins out down a descent, and a test is
+   * measured on it).
+   */
+  private roadStep(step: TimelineStep): boolean {
+    if (!step.ergOff || step.kind === 'maxeffort' || this.kind === 'ftp-test') return false
+    const base = this.baseRoad(step)
+    return base.mode === 'sim' && !this.roads.has(roadKey(base))
+  }
+
+  /** A road step riding the journey's road: no level or slope of the rider's over it. */
+  private followsRoad(step: TimelineStep): boolean {
+    return this.roadStep(step) && !this.override && this.droppedOn(step) === null
+  }
+
+  /** A road step the rider took off the journey's road, with ↑/↓ or Level or Slope from the switch: mode 'road' puts it back. */
+  private offRoad(step: TimelineStep): boolean {
+    return this.roadStep(step) && (this.override !== null || this.droppedOn(step) !== null)
+  }
+
+  /** The slope ↑/↓ dropped this step to off a journey's road, or null. */
+  private droppedOn(step: TimelineStep): ErgOffDesired | null {
+    return this.dropped?.key === stepKey(step) ? this.dropped.road : null
   }
 
   /** The step at the rider's position; past the end, the last one (whose road the finished workout keeps). */
@@ -344,7 +396,7 @@ export class WorkoutPlan implements RidePlan {
 
   private road(step: TimelineStep): ErgOffDesired {
     const base = this.baseRoad(step)
-    return this.roads.get(roadKey(base)) ?? base
+    return this.droppedOn(step) ?? this.roads.get(roadKey(base)) ?? base
   }
 
   // ---- position and cues --------------------------------------------------------
@@ -461,7 +513,7 @@ export class WorkoutPlan implements RidePlan {
 
   private checkRescue(cur: TargetAt, input: PlanInput): void {
     const step = cur.step
-    const key = rescueKey(step)
+    const key = stepKey(step)
     const eligible =
       this.opts.rescue !== false &&
       !this.workout.ftpTest &&
@@ -601,7 +653,8 @@ function roadKey(road: ErgOffDesired): string {
   return road.mode === 'resistance' ? `level:${road.pct}` : `sim:${road.gradePct}`
 }
 
-function rescueKey(step: TimelineStep): string {
+/** A step, kept through edits of the timeline (extend, a breather before it). */
+function stepKey(step: TimelineStep): string {
   return `${step.segmentIndex}:${step.repIndex ?? -1}:${step.kind}`
 }
 

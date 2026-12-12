@@ -13,7 +13,7 @@ import type { SensorHub } from '../sensors/hub'
 import type { Clock } from '../time/clock'
 import type { LiveRide, RideCommand } from '../../shared/live'
 import { encodeEvent, encodeMeta, encodeRecord, type JournalEvent } from './journal'
-import { IDLE_TICK, type PlanTick, type RescueOffer, type RidePlan, freeRidePlan } from './plan'
+import { IDLE_TICK, type PlanTick, type RescueOffer, type RidePlan, freeRidePlan, rollsOn } from './plan'
 import type { PlanLayer } from '../journeys/layer'
 import { RideRecorder, type RideRecord } from './recorder'
 
@@ -61,14 +61,18 @@ export type SessionEvent =
 
 const AUTO_PAUSE_ZERO_MS = 3000
 const SENSOR_LOST_MS = 30_000
+/**
+ * Every sensor silent while the dot still rolls on a virtual road: a real coast keeps sending zeros (or a wheel speed),
+ * so this is a trainer switched off or gone halfway down a descent, which could otherwise record until the road
+ * flattens. It gets longer than a stop, but not the whole descent.
+ */
+const SENSOR_LOST_ROLLING_MS = 180_000
 /** While waiting, a stroke has to last this long to start the clock: a foot on a pedal or trainer noise doesn't. */
 const START_HOLD_MS = 2000
 /** Less than this is noise from the trainer, not someone pedaling. */
 const START_POWER_W = 20
 /** A bike without power or cadence starts on its wheel: about 7 km/h. */
 const START_SPEED_MPS = 2
-/** On a virtual road, a rider still rolling faster than this (about 3 km/h) is coasting, not stopped. */
-const ROLLING_MPS = 3 / 3.6
 const PR_DURATIONS = [5, 60, 300, 1200]
 
 export class RideSession {
@@ -275,7 +279,10 @@ export class RideSession {
         return
       default: {
         const now = this.deps.clock.now()
-        if (!this.plan.command?.(cmd, this.movingPrecise(now))) return
+        // on a journey's road ↑/↓ (or a new mode) starts the rider's own slope from its grade, even in the first tick of a
+        // step, before the trainer has been put on it
+        const j = this.lastTick.journey
+        if (!this.plan.command?.(cmd, this.movingPrecise(now), j && !j.scenery ? j.gradePct : null)) return
         this.logEvent('note', { command: cmd.type })
         // A new mode or level reaches the trainer (and the screen) now, not on the next tick.
         // While waiting there is no next tick, so a skip does too.
@@ -441,16 +448,15 @@ export class RideSession {
     // a bike with no power or cadence (a classic trainer's speed sensor) goes by its wheel
     const cranks = power !== null || cadence !== null
     // on a route or a journey the rider rolls on without pedalling, down a hill or slowing on the flat,
-    // so that isn't a stop until the virtual speed is down to a crawl
-    const t = this.lastTick
-    const rolling = t.freewheels === true && (t.speed ?? 0) >= ROLLING_MPS
+    // so that isn't a stop until the virtual speed is down to a crawl; sensors gone quiet meanwhile get a while longer
+    const rolling = rollsOn(this.lastTick)
     const zero = !rolling && (cranks ? power === 0 && (cadence === 0 || cadence === null) : speed === 0)
     const silent = !cranks && speed === null
     if (this.state === 'riding') {
       this.zeroSince = zero ? (this.zeroSince ?? now) : null
       this.silentSince = silent ? (this.silentSince ?? now) : null
       if (this.zeroSince !== null && now - this.zeroSince >= AUTO_PAUSE_ZERO_MS) this.pause('auto')
-      else if (this.silentSince !== null && now - this.silentSince >= SENSOR_LOST_MS) this.pause('sensor-lost')
+      else if (this.silentSince !== null && now - this.silentSince >= (rolling ? SENSOR_LOST_ROLLING_MS : SENSOR_LOST_MS)) this.pause('sensor-lost')
     } else if (this.state === 'paused' && (this.pausedBy === 'auto' || this.pausedBy === 'sensor-lost')) {
       if ((power !== null && power > 0) || (cadence !== null && cadence > 0) || (!cranks && speed !== null && speed > 0)) this.resume()
     }

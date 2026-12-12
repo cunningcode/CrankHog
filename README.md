@@ -154,6 +154,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 - **Journeys** (Settings → Journeys, on by default).
   - **Where to?** on the ride screen: a random famous start, a particular one, the journey you're on, a new grand journey, or any GPX you imported. Don't choose, and the ride is dropped at a famous start picked at random and stays on that road the whole way (past its end, you ride back the way you came), so every ride has a map.
   - Distance comes from your power, weight and bike through the same physics as route rides. Real terrain slows you on the climbs; flat is watts to distance only. No power, no progress.
+  - **Road**, the trainer mode a free ride on a journey starts in: the trainer gets the road's gradient where you are, through your trainer feel settings, so you feel its climbs and descents and can practise a real course. A workout's free-ride blocks follow the road too, while ERG blocks hold their watts and max efforts and FTP tests keep their own steady road. ↑/↓ drops the ride (or the block) to Slope from the gradient you're on. Stop pedalling down a descent in Road and you roll on, recording; the ride pauses only once you've rolled to a stop. In any other mode, stopping pauses the ride as it does anywhere.
   - On the 3D road and the **Map** tab: today's trail, the whole journey, the road coloured by grade, and the next town ("Lyon in 41 km"). The map is OpenFreeMap with hill shading and terrain from the AWS Terrain Tiles, and the 3D view adds the aerial photos, so those services see your IP address and which part of the world is on screen (the road you're riding, not where you are). Your own imported routes stay off it unless you say otherwise, and **Real map: Off** draws the road on its own, with nothing downloaded. Offline, it falls back to the drawn road.
   - The FIT file gets the road as GPS, so Strava draws the map. It stays a virtual ride, so you can't take anyone's real-world KOM. The title and description say where you went ("Paris → Rome, day 9: 38.4 km today, 312 of 1421 km"). You can turn the map off.
   - Multi-day journeys keep their progress, celebrate halfway and the finish, and end with a card showing the whole road. Simulated rides never move them.
@@ -172,7 +173,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
   - **Ramp.** It ends itself when you can't turn the pedals any more.
   - **Saving the result:** a valid, plausible result is saved automatically, with one-click undo. A drop of more than 3 %, a jump of more than 15 %, or a test with problems asks first. Simulated rides never change your FTP.
 - **Routes.** Import GPX or TCX, and the trainer follows the elevation in three modes:
-  - **Reactive:** your power drives the speed, through real physics.
+  - **Reactive:** your power drives the speed, through real physics. With the trainer on the route's gradient, stop pedalling and you coast on until you roll to a stop; under Level or ERG, stopping pauses the ride.
   - **Steady:** the recorded pace.
   - **Challenge:** race a ghost of a previous ride.
 - **Uphill/downhill scaling** (default 100 % / 50 %, with a 20 % limit) changes only how a climb feels. Speed always uses the true grade.

@@ -3,7 +3,7 @@
 // The map's elevation tiles are radar from space outside a few countries: it
 // measures the tops of buildings and trees, so a city street drawn on it climbs
 // over every block (20-30 m humps), while the journey's profile (what the grade
-// readout and the road ahead chart go by; a journey never changes the trainer)
+// readout, the road ahead chart and Road's trainer go by)
 // was smoothed out of the same data. To make the road drawn match the numbers,
 // the elevation tiles for the 3D ground are pressed into the road's profile
 // along it: flat at the profile's height for a road's width or so either side,

@@ -72,11 +72,17 @@ export interface PlanTick {
   altitude?: number | null
   speed?: number | null
   /**
-   * Routes and journeys: the rider is on a virtual road and rolls on without
-   * pedalling (down a hill, or slowing on the flat), so auto-pause waits for
-   * `speed` to fall to a crawl.
+   * The trainer rides a real course's grade (a route in Reactive on the route's grade, a journey in Road on real
+   * terrain), so a rider who stops pedalling coasts on (down a hill, or slowing on the flat), and auto-pause, the
+   * lost-sensor wait and the coach's stop wait for `speed` to fall to a crawl (`rollsOn`). Anywhere else a stop is a stop.
    */
   freewheels?: boolean
+  /**
+   * The trainer may ride a journey's road here: a free ride in Road mode, or a workout's ERG-off step on its own
+   * road. On a journey the rider really rides (not scenery), the journey layer gives the trainer the road's grade
+   * where the dot is, in place of `desired` (and `road`); anywhere else the plan's own `desired` stands.
+   */
+  followsRoad?: boolean
   distanceM?: number | null
   /** Where on a real-world route, degrees (routes only). */
   lat?: number | null
@@ -99,6 +105,11 @@ export interface PlanTick {
   manual?: ErgOffDesired | null
   /** Workouts: the road under the current ERG-off step, with the rider's ↑/↓ applied (null while ERG holds a target). */
   road?: ErgOffDesired | null
+  /**
+   * Workouts: this ERG-off step would ride a journey's road, but the rider took it off (↑/↓, or Level or Slope from the
+   * switch); mode 'road' puts it back. Only means anything on a journey the ride really rides.
+   */
+  leftRoad?: boolean
   /** Journeys: where on the virtual road the rider is. */
   journey?: JourneyTick | null
   /** Journeys: set on the one tick that passes a milestone. */
@@ -111,8 +122,23 @@ export interface RidePlan {
   readonly workoutId?: string
   readonly workoutJson?: string
   tick(input: PlanInput): PlanTick
-  /** Workout controls (skip/back/extend). Returns true if handled. */
-  command?(cmd: RideCommand, movingS: number): boolean
+  /**
+   * Workout controls (skip/back/extend). Returns true if handled. `roadGradePct` is the journey's grade where the dot
+   * is, on a journey the ride really rides (else null): ↑/↓ on a step riding that road drops to a slope at that grade.
+   */
+  command?(cmd: RideCommand, movingS: number, roadGradePct?: number | null): boolean
+}
+
+/** On a virtual road, a rider still rolling faster than this (about 3 km/h) is coasting, not stopped. */
+export const ROLLING_MPS = 3 / 3.6
+
+/**
+ * The rider is coasting on a real course's grade (a route in Reactive, a journey in Road): not pedalling, maybe, but
+ * still rolling, down a descent or slowing on the flat, so it isn't a stop (auto-pause, the coach) until the speed falls
+ * to a crawl.
+ */
+export function rollsOn(tick: Pick<PlanTick, 'freewheels' | 'speed'>): boolean {
+  return tick.freewheels === true && (tick.speed ?? 0) >= ROLLING_MPS
 }
 
 /** The FTP-test effort under way with ERG off (a 20- or 8-minute effort), or null. A ramp test's steps are ERG. */
@@ -142,7 +168,12 @@ export const IDLE_TICK: PlanTick = {
   finished: false,
 }
 
-/** Free ride: no plan, the rider controls the trainer from the UI. */
-export function freeRidePlan(name = 'Free ride'): RidePlan {
-  return { kind: 'free', name, tick: () => IDLE_TICK }
+const ON_THE_ROAD: PlanTick = { ...IDLE_TICK, followsRoad: true }
+
+/**
+ * Free ride: no plan, the rider controls the trainer from the UI. `road` says whether they chose Road, where a
+ * journey's road sets the trainer (asked every tick, so a switch on the ride screen takes effect at once).
+ */
+export function freeRidePlan(name = 'Free ride', road: () => boolean = () => false): RidePlan {
+  return { kind: 'free', name, tick: () => (road() ? ON_THE_ROAD : IDLE_TICK) }
 }

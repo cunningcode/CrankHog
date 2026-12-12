@@ -143,7 +143,7 @@ export const WIDGETS: readonly WidgetDef[] = [
   } },
   { id: 'distance', label: 'Distance', group: 'Speed & distance', unit: (s) => distanceUnit(s.units), read: (s) => (s.ride.snapshot ? formatLongDistanceFixed(s.ride.snapshot.distanceM, s.units, 2) : null) },
   { id: 'grade', label: 'Grade', group: 'Speed & distance', unit: '%', read: (s) => {
-    // on a journey, the trainer's slope when it's on one, never the mountain behind it
+    // on a journey, what the legs feel: the road's grade in Road, the trainer's slope when it's on one of its own, never the mountain behind it
     const j = courseTickOf(s.ride)
     const g = j ? shownGrade(j, s.frame.trainer.rawGradePct).gradePct : (s.ride.plan?.grade ?? s.frame.trainer.rawGradePct)
     return g === null || g === undefined ? null : g.toFixed(1)
@@ -164,7 +164,7 @@ export const WIDGETS: readonly WidgetDef[] = [
     return k === null ? null : Math.round((k * carbShare(s.ride.metrics?.if ?? null)) / 4)
   }, sub: () => 'Estimate' },
   // ---- trainer
-  { id: 'mode', label: 'Trainer mode', group: 'Trainer', read: (s) => ({ idle: 'Idle', erg: 'ERG', resistance: 'Level', sim: 'Slope', hr: 'HR' })[s.frame.trainer.mode] },
+  { id: 'mode', label: 'Trainer mode', group: 'Trainer', read: (s) => (s.frame.trainer.mode === 'sim' && s.ride.plan?.journey?.trainerOnRoad ? 'Road' : ({ idle: 'Idle', erg: 'ERG', resistance: 'Level', sim: 'Slope', hr: 'HR' })[s.frame.trainer.mode]) },
   { id: 'trainerTarget', label: 'Sent to trainer', group: 'Trainer', read: (s) => {
     const t = s.frame.trainer
     return t.targetW !== null ? `${t.targetW} W` : t.gradePct !== null ? `${t.gradePct.toFixed(1)} %` : t.resistancePct !== null ? `L ${Math.round(t.resistancePct)} %` : null

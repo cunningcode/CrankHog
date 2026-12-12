@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { shownTargetW, type ErgOffDesired } from '@core/ride/plan'
 import { SLOPE_STEP } from '@core/ride/slope-step'
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronsRight, Minus, Plus, RotateCcw, TimerReset, Trophy } from 'lucide-react'
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronsRight, Minus, Mountain, Plus, RotateCcw, TimerReset, Trophy } from 'lucide-react'
 import { WorkoutChart } from '../../charts/WorkoutChart'
 import { dialogOpen } from '../../app/hotkeys'
 import { getRuntime } from '../../runtime/composition'
@@ -120,17 +120,28 @@ function Intensity() {
   )
 }
 
-/** Level or slope: the rider's own in place of ERG, or (`ergOff`) the road under a free ride or test effort. */
+/**
+ * Level or slope: the rider's own in place of ERG, or (`ergOff`) the road under a free ride or test effort. On a
+ * journey that road is the journey's (Road): ↑/↓ drops the block to a slope of the rider's own, and Road takes it back,
+ * as it does a Level or Slope picked from the switch.
+ */
 function ManualLevel({ mode, value, ergOff }: { mode: Level; value: number; ergOff: boolean }) {
   const n = NUDGE[mode]
-  const what = mode === 'resistance' ? 'Resistance level' : 'Virtual gradient'
+  const onRoad = useRide((s) => s.plan?.journey?.trainerOnRoad === true)
+  // off the journey's road on a block that could ride it (↑/↓, or Level or Slope from the switch): the way back
+  const leftRoad = useRide((s) => s.plan?.leftRoad === true && !!s.plan.journey && !s.plan.journey.scenery)
+  const what = onRoad ? 'The journey’s gradient (↑/↓ drops to a slope of your own for this block)' : `${mode === 'resistance' ? 'Resistance level' : 'Virtual gradient'} (↑/↓, Shift for more)`
   return (
     <div
       className="flex items-center gap-1 rounded-xl border border-line bg-panel px-1.5 py-1"
-      title={ergOff ? `ERG is off for this block. ${what} (↑/↓, Shift for more)` : `${what} (↑/↓, Shift for more)`}
+      title={ergOff ? `ERG is off for this block. ${what}` : what}
       data-testid="trainer-level"
     >
-      {ergOff && <span className="pl-1.5 text-xs text-ink-faint">{mode === 'sim' ? 'Slope' : 'Level'}</span>}
+      {ergOff && (
+        <span className="pl-1.5 text-xs text-ink-faint" data-testid="trainer-level-kind">
+          {onRoad ? 'Road' : mode === 'sim' ? 'Slope' : 'Level'}
+        </span>
+      )}
       <Button size="iconSm" variant="ghost" aria-label="Easier" onClick={() => command({ type: 'nudge', delta: -n.small })}>
         <Minus className="size-4" />
       </Button>
@@ -140,6 +151,11 @@ function ManualLevel({ mode, value, ergOff }: { mode: Level; value: number; ergO
       <Button size="iconSm" variant="ghost" aria-label="Harder" onClick={() => command({ type: 'nudge', delta: n.small })}>
         <Plus className="size-4" />
       </Button>
+      {leftRoad && (
+        <Button size="sm" variant="ghost" onClick={() => command({ type: 'mode', mode: 'road' })} title="Back to the workout as written, on the journey’s gradient" data-testid="back-to-road">
+          <Mountain className="size-3.5" /> Road
+        </Button>
+      )}
     </div>
   )
 }

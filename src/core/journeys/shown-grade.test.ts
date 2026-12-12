@@ -25,4 +25,13 @@ describe('shownGrade', () => {
     // Level or ERG while the route plays: still that road under the wheels
     expect(shownGrade(route, null)).toEqual({ gradePct: 6.3, road: true })
   })
+
+  it("in Road shows the road's grade and the road ahead, the grade the trainer is given", () => {
+    expect(shownGrade({ ...on, trainerOnRoad: true }, 6.3)).toEqual({ gradePct: 6.3, road: true })
+    // a tick behind the trainer for a moment is still the road
+    expect(shownGrade({ ...on, trainerOnRoad: true }, 6.1)).toEqual({ gradePct: 6.3, road: true })
+    expect(shownGrade({ gradePct: 0, terrain: 'flat', scenery: false, trainerOnRoad: true }, 0)).toEqual({ gradePct: 0, road: false })
+    // never scenery's
+    expect(shownGrade({ ...on, scenery: true, trainerOnRoad: true }, 0)).toEqual({ gradePct: 0, road: false })
+  })
 })

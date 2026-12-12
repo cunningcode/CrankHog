@@ -40,7 +40,7 @@ export function JourneysSection() {
     <>
       <Section
         title="Journeys"
-        description="Free rides and workouts go somewhere real: a dot moves along a real road at the speed your watts would take you, and the ride lands on Strava with a map. The trainer is never changed by a journey. Off, a ride can still go somewhere at random just for the view (nothing of it is kept), or show no map at all."
+        description="Free rides and workouts go somewhere real: a dot moves along a real road at the speed your watts would take you, and the ride lands on Strava with a map. In Road, a free ride’s mode on a journey, the trainer feels the road’s climbs and descents, and a workout’s ERG-off blocks follow them too; ERG, Level and Slope stay yours. Off, a ride can still go somewhere at random just for the view (nothing of it is kept), or show no map at all."
       >
         <Field label="Journeys">
           <Switch checked={prefs.enabled} onChange={(v) => setPrefs({ enabled: v })} label={prefs.enabled ? 'On' : 'Off'} />
@@ -65,7 +65,7 @@ export function JourneysSection() {
             </Select>
           </Field>
         )}
-        <Field label="Terrain" hint="Real terrain: the road's hills slow you down and speed you up. Flat: watts to distance only.">
+        <Field label="Terrain" hint="Real terrain: the road's hills slow you down and speed you up, and in Road the trainer feels them. Flat: watts to distance only, and Road stays flat.">
           <Segmented
             ariaLabel="Terrain"
             value={prefs.terrain}

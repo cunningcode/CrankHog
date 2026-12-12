@@ -1,20 +1,37 @@
 // JourneyLayer: a free ride or workout, somewhere. The ride session applies
-// it on top of the ride's own plan, which keeps every say over the trainer
-// (so a workout is still a WorkoutPlan everywhere that matters; a journey never
-// sets `desired`), and it moves a dot along the journey's road at the speed the
-// rider's power would give them there (the same physics as route rides). The
-// dot's position goes into the FIT file as GPS, and its speed into the ride's
-// speed and distance, so the activity's numbers match its map. Zero watts is
-// freewheeling (auto-pause waits until the dot has nearly stopped), and a pause
-// stands still. A bike with no power reading but a wheel speed (a classic
-// trainer's speed sensor) rides at its wheel speed, which the ride keeps.
+// it on top of the ride's own plan, which keeps its say over the trainer (so a
+// workout is still a WorkoutPlan everywhere that matters), and it moves a dot
+// along the journey's road at the speed the rider's power would give them there
+// (the same physics as route rides). The dot's position goes into the FIT file
+// as GPS, and its speed into the ride's speed and distance, so the activity's
+// numbers match its map.
+//
+// Road (December 2026, Ray's decision): where the plan says the trainer may
+// ride the journey's road (`PlanTick.followsRoad`: a free ride in Road mode, a
+// workout's ERG-off step), the layer gives it the road's grade under the dot,
+// `{ mode: 'sim' }`, so the rider feels the climbs and descents through their
+// Trainer feel scaling, as on a route. Anywhere else a journey never sets the
+// trainer: ERG holds its watts, and Level or the rider's own Slope stay as set.
+//
+// Zero watts is freewheeling: the dot rolls on (faster down a descent). In
+// Road on real terrain, where the rider rides the real course (Ray's call),
+// that's a coast, not a stop: auto-pause waits until the dot has nearly
+// stopped (`freewheels`, `rollsOn`), with no limit for now. In any other mode
+// (ERG, Level, Slope, a drop from Road) a stop is a stop, as on a flat ride. A
+// pause stands still. A bike that has given no power reading this ride but a wheel speed (a
+// classic trainer's speed sensor) rides at its wheel speed, which the ride
+// keeps. Once a power reading has come, a missing one is coasting (pedals that
+// sleep when the cranks stop), so a trainer's flywheel spinning down never
+// slows the dot on a descent; only after a minute without one does a wheel
+// still turning say the meter is gone, and the dot rides on the wheel again.
 //
 // Scenery (Journeys off, a road just to look at) records exactly what a flat
 // road would (FlatRoadLayer: the same speed, wheel speed passed through, no
-// freewheeling past auto-pause), and the dot only follows that distance.
+// freewheeling past auto-pause), never sets the trainer, and the dot only
+// follows that distance.
 import { DEFAULT_BIKE, stepSpeed, type BikeParams } from '../physics/bike'
 import { FlatRoadLayer } from '../ride/flat-road'
-import type { PlanInput, PlanTick } from '../ride/plan'
+import type { ErgOffDesired, PlanInput, PlanTick } from '../ride/plan'
 import { sampleAt } from '../routes/lookup'
 import type { JourneyCourse } from './course'
 import type { JourneyTick, MilestoneEvent } from './types'
@@ -47,6 +64,10 @@ export interface JourneyLayerOptions {
 
 /** Moving time standing still this long (a pause) means the dot has stopped. */
 const STOPPED_AFTER_MS = 1500
+/** After a power reading, none for this long and a wheel still turning means the meter is gone, not a coast. */
+const POWER_GONE_MS = 60_000
+/** A wheel turning at least this fast (about 7 km/h) after that minute is being pedalled. */
+const WHEEL_TURNING_MPS = 2
 
 const positiveOr = (v: number | undefined, fallback: number) => (v !== undefined && Number.isFinite(v) && v > 0 ? v : fallback)
 
@@ -71,6 +92,8 @@ export class JourneyLayer implements PlanLayer {
   private lastAdvanceAt = 0
   private rideM = 0
   private speedMps = 0
+  /** When the last power reading came (null: none this ride, a bike that rides on its wheel). */
+  private lastPowerAt: number | null = null
   private passed: number
   private readonly passedNames: string[] = []
   private readonly startedFinished: boolean
@@ -114,8 +137,12 @@ export class JourneyLayer implements PlanLayer {
     const wheel = input.speed !== undefined && input.speed !== null && Number.isFinite(input.speed) ? Math.max(0, input.speed) : null
     // scenery: the ride's record is a flat road's, worked out whatever the dot does
     const flat = this.flat?.tick(input, base) ?? null
-    // a bike with no power reading but a wheel speed rides at that speed, which the ride keeps
-    const onWheel = !flat && power === null && wheel !== null
+    if (power !== null) this.lastPowerAt = input.now
+    // a bike with no power reading but a wheel speed rides at that speed, which the ride keeps; one that has had power
+    // and lost it (pedals that sleep when the cranks stop) is coasting, whatever the trainer's flywheel says, until a
+    // minute on with the wheel still turning says the meter is gone
+    const powerGone = this.lastPowerAt === null || (input.now - this.lastPowerAt >= POWER_GONE_MS && wheel !== null && wheel >= WHEEL_TURNING_MPS)
+    const onWheel = !flat && power === null && wheel !== null && powerGone
     if (dt > 0) {
       this.lastMovingS = t
       this.lastAdvanceAt = input.now
@@ -141,6 +168,8 @@ export class JourneyLayer implements PlanLayer {
     const { positionM, reversed } = foldPosition(this.opts.startM + this.rideM, course.lengthM)
     const here = sampleAt(course.route.profile, positionM)
     const gradePct = terrain === 'flat' ? 0 : Math.round(here.gradePct * (reversed ? -1 : 1) * 100) / 100
+    // Road: the trainer gets the grade under the dot (scenery is only to look at, and never does)
+    const onRoad = !this.flat && base.followsRoad === true
     const progressM = Math.min(course.lengthM, this.opts.startM + this.rideM)
     const finished = this.startedFinished || progressM >= course.lengthM
 
@@ -177,6 +206,7 @@ export class JourneyLayer implements PlanLayer {
       gradePct,
       terrain,
       scenery: this.flat !== null,
+      trainerOnRoad: onRoad,
       speedMps: this.speedMps,
       finished,
       next: upcoming && !reversed ? { name: upcoming.name, kind: upcoming.kind, inM: Math.max(0, upcoming.atM - progressM) } : null,
@@ -185,12 +215,16 @@ export class JourneyLayer implements PlanLayer {
     const cue = base.cue ?? (milestone ? milestoneCue(milestone) : null)
     // just for the view: the ride is the flat road's, with nothing of where in it
     if (flat) return { ...flat, cue, journey, milestone }
+    const road: ErgOffDesired = { mode: 'sim', gradePct }
     return {
       ...base,
+      // the rider rides the road: the trainer feels its grade (a workout's ERG-off step shows it as its road)
+      ...(onRoad ? { desired: road, ...(base.road ? { road } : {}) } : {}),
       // the virtual road sets speed and distance, so the activity's numbers match its map
       // (on a wheel speed, the ride keeps the wheel's own)
       ...(onWheel ? {} : { speed: this.speedMps }),
-      freewheels: true,
+      // a coast rolls on past auto-pause only while the trainer rides the real course's grade
+      freewheels: onRoad && terrain === 'real',
       ...(base.altitude === undefined || base.altitude === null ? { altitude: journey.ele } : {}),
       ...(base.grade === undefined || base.grade === null ? { grade: gradePct } : {}),
       ...(this.opts.gps ? { lat: here.lat, lon: here.lon } : {}),

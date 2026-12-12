@@ -26,6 +26,11 @@ export interface JourneyTick {
   terrain: 'real' | 'flat'
   /** Just to look at (Journeys off): the ride is recorded as a flat road's. */
   scenery: boolean
+  /**
+   * Road: the trainer is given this road's grade where the dot is (`gradePct`), so the legs feel the climbs and
+   * descents (a free ride in Road mode, a workout's ERG-off step). Never on scenery.
+   */
+  trainerOnRoad?: boolean
   speedMps: number
   /** The course's end has been reached (this ride or before). */
   finished: boolean

@@ -514,6 +514,19 @@ describe('stops', () => {
     expect(of(said, 'stopped_pedaling')).toEqual([])
   })
 
+  it('coasting down a virtual road is no stop while the dot rolls on, and is one once it has stopped', () => {
+    const rolling = (t: number) => ({ ...IDLE_TICK, freewheels: true, speed: t < 460 ? 15 : 0.5 })
+    const said = ride(detector(null), null, { toS: 500, rider: (t) => (t >= 400 ? { power: 0, cadence: 0, plan: rolling(t) } : {}) })
+    expect(times(said, 'stopped_pedaling')).toEqual([463])
+    expect(of(said, 'distress')).toEqual([])
+  })
+
+  it('a sudden stop under ERG is distress at once on a journey too, though the dot rolls on', () => {
+    const rolling = (plan: PlanTick) => ({ ...plan, freewheels: true, speed: 10 })
+    const said = ride(detector(hard()), hard(), { toS: 200, rider: (t, plan) => (t >= 150 ? { power: 0, cadence: 0, plan: rolling(plan) } : {}) })
+    expect(of(said, 'distress').map((s) => s.t)).toEqual([153])
+  })
+
   it('stopping in an easy segment is just a stop, and resuming is welcomed back', () => {
     const said = ride(detector(hard()), hard(), { toS: 480, rider: zeroFrom(400, 430) })
     expect(of(said, 'stopped_pedaling').map((s) => [s.t, s.data.elapsedS])).toEqual([[403, 403]])

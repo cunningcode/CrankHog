@@ -43,7 +43,7 @@ const MIN_RIDE_M = 100
 
 let lastDrop: string | null = null
 
-function defaultChoice(prefs: JourneyPrefs): JourneyChoice {
+export function defaultChoice(prefs: JourneyPrefs): JourneyChoice {
   if (prefs.mode === 'continue' && prefs.activeId) return { kind: 'continue', journeyId: prefs.activeId }
   if (prefs.mode === 'none') return { kind: 'none' }
   return { kind: 'drop', courseId: null }

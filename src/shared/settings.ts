@@ -117,7 +117,10 @@ export const JourneyPrefsSchema = z.object({
   enabled: z.boolean().default(true),
   /** What a free ride or workout does when the rider doesn't choose: carry on the active journey, drop somewhere, or nothing. */
   mode: z.enum(['continue', 'drop', 'none']).default('drop'),
-  /** Real terrain slows you on climbs; flat is watts to distance only. The trainer is never changed by a journey. */
+  /**
+   * Real terrain slows you on climbs; flat is watts to distance only. The trainer gets the journey's grade only in Road
+   * (a free ride's default on a journey, and a workout's ERG-off blocks), flat on flat terrain; never on scenery.
+   */
   terrain: z.enum(['real', 'flat']).default('real'),
   /** Write the track into the FIT file, so Strava draws the map. */
   gps: z.boolean().default(true),

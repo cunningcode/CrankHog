@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import FitParser from 'fit-file-parser'
 import { launchApp, openFreeRide, type Launched } from './launch'
 
@@ -90,6 +90,114 @@ test('a grand journey started on a simulated ride is saved, but the simulator ne
   const row = page.getByTestId('journey-row').filter({ hasText: 'Land’s End → John o’ Groats' })
   await expect(row).toContainText(/0(\.0)? km of 1,?\d{3} km · 0 rides/)
   await expect(row).toContainText('Next ride')
+})
+
+/** What the ride and the trainer are doing now, read from the running app. */
+const now = (page: Page) =>
+  page.evaluate(() => {
+    const rt = (window as unknown as { __crankhogTest: { runtime: Record<string, unknown> } }).__crankhogTest.runtime as unknown as {
+      controller: { snapshot: { desired: { mode: string; gradePct?: number } } }
+      rides: { session: { movingSeconds: number; currentState: string; planTick: { speed?: number; journey?: { gradePct: number; positionM: number; trainerOnRoad?: boolean } } } | null }
+      sim: { trainer: { mode: string; gradePct: number }; setBehavior(b: unknown): void }
+    }
+    const s = rt.rides.session
+    return {
+      desired: rt.controller.snapshot.desired,
+      simTrainer: { mode: rt.sim.trainer.mode, gradePct: rt.sim.trainer.gradePct },
+      state: s?.currentState ?? null,
+      movingS: s?.movingSeconds ?? 0,
+      speed: s?.planTick.speed ?? null,
+      journey: s?.planTick.journey ?? null,
+    }
+  })
+const simRider = (page: Page, behavior: unknown) =>
+  page.evaluate((b) => {
+    ;(window as unknown as { __crankhogTest: { runtime: { sim: { setBehavior(b: unknown): void } } } }).__crankhogTest.runtime.sim.setBehavior(b)
+  }, behavior)
+
+test("in Road on Mont Ventoux the trainer gets the road's grade where the dot is, and ↑ drops to Slope from it", async () => {
+  const { page } = ctx
+  await openFreeRide(page)
+  // on a journey a free ride starts in Road
+  const modes = page.getByRole('radiogroup', { name: 'Trainer mode' })
+  await expect(modes.getByRole('radio', { name: 'Road' })).toHaveAttribute('aria-checked', 'true')
+  await page.getByTestId('where-to-select').selectOption('drop:ventoux')
+  await page.getByTestId('start-ride').click()
+  await expect(page.getByTestId('journey-name')).toContainText('Ventoux')
+
+  // up the first ramps: the trainer's grade is the road's under the dot, all the way to the simulated KICKR
+  await expect.poll(async () => (await now(page)).journey?.gradePct ?? 0, { timeout: 60_000 }).toBeGreaterThan(4)
+  const climbing = await now(page)
+  expect(climbing.journey!.trainerOnRoad).toBe(true)
+  expect(climbing.desired).toEqual({ mode: 'sim', gradePct: climbing.journey!.gradePct })
+  await expect.poll(async () => (await now(page)).simTrainer.mode).toBe('sim')
+  await expect.poll(async () => (await now(page)).simTrainer.gradePct, { timeout: 5_000 }).toBeGreaterThan(3.5)
+  await expect(page.getByTestId('target-panel')).toContainText('Road gradient')
+  await expect(page.getByTestId('target-panel')).toContainText(/Trainer (at|feels) \d/)
+
+  // ↑ drops to Slope at the grade the rider is on, 0.2 % harder, and it stays there while the road goes on
+  const before = (await now(page)).desired.gradePct!
+  await page.locator('body').press('ArrowUp')
+  await expect(modes.getByRole('radio', { name: 'Slope' })).toHaveAttribute('aria-checked', 'true')
+  const slope = Number(await page.getByTestId('target-value').textContent())
+  expect(Math.abs(slope - (before + 0.2))).toBeLessThanOrEqual(0.2)
+  await page.waitForTimeout(1500)
+  expect((await now(page)).desired).toEqual({ mode: 'sim', gradePct: slope })
+  expect((await now(page)).journey!.trainerOnRoad).toBe(false)
+  // and Road takes it back
+  await modes.getByRole('radio', { name: 'Road' }).click()
+  await expect.poll(async () => (await now(page)).journey?.trainerOnRoad).toBe(true)
+  // a ↑ again leaves this ride in Slope to the end; the next free ride still starts in Road (the next test)
+  await page.locator('body').press('ArrowUp')
+  await expect(modes.getByRole('radio', { name: 'Slope' })).toHaveAttribute('aria-checked', 'true')
+
+  await page.getByTestId('finish-ride').click()
+  await page.getByTestId('confirm-finish').click()
+  await expect(page.getByTestId('saved-ride')).toBeVisible({ timeout: 15_000 })
+})
+
+test("coasting down Table Mountain's descent at 0 W in Road never pauses the ride, and every second is recorded", async () => {
+  const { page } = ctx
+  await openFreeRide(page)
+  // the last ride's ↑ out of Road was for that ride only
+  await expect(page.getByRole('radiogroup', { name: 'Trainer mode' }).getByRole('radio', { name: 'Road' })).toHaveAttribute('aria-checked', 'true')
+  await page.getByTestId('where-to-select').selectOption('drop:table-mountain')
+  await page.getByTestId('start-ride').click()
+  await expect(page.getByTestId('ride-state')).toHaveText('Recording', { timeout: 15_000 })
+  await expect.poll(async () => (await now(page)).movingS, { timeout: 15_000 }).toBeGreaterThan(20)
+
+  // the rider stops pedalling at the top of the descent: 0 W, 0 rpm from the trainer
+  await simRider(page, { kind: 'coast' })
+  const start = await now(page)
+  expect(start.journey!.gradePct).toBeLessThan(-3)
+  // two minutes of the descent (at 30×) without a pedal stroke: still recording, rolling faster than pedalling took it
+  await expect.poll(async () => (await now(page)).movingS, { timeout: 30_000 }).toBeGreaterThan(start.movingS + 120)
+  const down = await now(page)
+  expect(down.state).toBe('riding')
+  await expect(page.getByTestId('ride-state')).toHaveText('Recording')
+  expect(down.speed!).toBeGreaterThan(12)
+  expect(down.desired).toEqual({ mode: 'sim', gradePct: down.journey!.gradePct })
+  expect(down.journey!.gradePct).toBeLessThan(-3)
+
+  // at the bottom the road flattens: the dot rolls to a crawl, and only then does the ride pause
+  await expect(page.getByTestId('ride-state')).toHaveText('Paused', { timeout: 60_000 })
+  const stopped = await now(page)
+  expect(stopped.journey!.positionM).toBeGreaterThan(3_500)
+  expect(stopped.speed!).toBeLessThan(1)
+
+  await simRider(page, { kind: 'auto' })
+  await page.getByTestId('finish-ride').click()
+  await page.getByTestId('confirm-finish').click()
+  await expect(page.getByTestId('saved-ride')).toBeVisible({ timeout: 15_000 })
+
+  // the FIT file has the coast: a second for every moving second, at 0 W and down the hill
+  const dir = join(ctx.userData, 'Documents', 'CrankHog', 'Rides')
+  const file = readdirSync(dir).find((f) => f.includes('Table Mountain') && f.endsWith('.fit'))!
+  const fit = (await new FitParser({ mode: 'list', force: true }).parseAsync(readFileSync(join(dir, file)))) as unknown as {
+    records: { power?: number; enhanced_speed?: number; grade?: number }[]
+  }
+  const coast = fit.records.filter((r) => r.power === 0 && (r.enhanced_speed ?? 0) > 10 && (r.grade ?? 0) < -3)
+  expect(coast.length).toBeGreaterThan(120)
 })
 
 test('the page hears when its window is out of sight, so the 3D view can rest while the ride ticks on', async () => {

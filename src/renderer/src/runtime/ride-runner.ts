@@ -5,7 +5,7 @@ import { MIN_RIDE_S } from '@core/ride/finalize'
 import { FlatRoadLayer } from '@core/ride/flat-road'
 import { decideFtpUpdate, FTP_SOURCE } from '@core/ride/ftp-update'
 import { FuelingTimer } from '@core/ride/fueling'
-import type { RidePlan } from '@core/ride/plan'
+import { freeRidePlan, type RidePlan } from '@core/ride/plan'
 import type { RideRecord } from '@core/ride/recorder'
 import { RideSession, type JournalSink } from '@core/ride/session'
 import { rideName } from '@core/ride/upload-text'
@@ -26,6 +26,7 @@ import { powerCurve } from '../db/fitness'
 import { discardRecovery, pendingRecoveries, recoverRide, saveFinishedRide } from '../db/rides-repo'
 import { finishRideJourney, prepareRideJourney, type RideJourney } from '../journeys/ride'
 import { getJourney } from '../journeys/repo'
+import { endRoadDrop, wantsRoad } from '../journeys/road'
 import { dropMoments } from '../moments/store'
 import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
@@ -107,6 +108,8 @@ export class RideRunner {
     const bests = await bestPowers([5, 60, 300, 1200]).catch(() => ({}))
     const rideId = newRideId()
     const name = opts.plan?.name ?? opts.name ?? defaultName()
+    // a free ride rides a journey's road in Road (the layer gives the trainer its grade; never on scenery)
+    const plan = opts.plan ?? ((opts.kind ?? 'free') === 'free' ? freeRidePlan(name, wantsRoad) : undefined)
     const journey = await prepareRideJourney({ plan: opts.plan, athlete })
     const t = settingsStore.getState().trainer
     // a journey is the ride's road; without one, the watts move the rider along a flat one
@@ -122,7 +125,7 @@ export class RideRunner {
         simulated: this.deps.simulated,
         athlete,
         autoPause: t.autoPause,
-        plan: opts.plan,
+        plan,
         layer,
         bests,
       },
@@ -379,6 +382,8 @@ export class RideRunner {
     this.offSession?.()
     this.offTick = this.offSession = null
     this.stopExtras()
+    // ↑/↓ out of Road was for that ride: the next free ride on a journey starts as the rider last picked
+    endRoadDrop()
   }
 }
 

@@ -97,7 +97,8 @@ export const RideCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('lap') }),
   z.object({ type: z.literal('intensity'), deltaPct: z.number().int().min(-20).max(20) }),
   z.object({ type: z.literal('nudge'), delta: z.number().min(-100).max(100) }),
-  z.object({ type: z.literal('mode'), mode: z.enum(['erg', 'resistance', 'sim', 'hr']) }),
+  // 'road': on a journey, back on its road (a workout's ERG-off steps follow its grade again)
+  z.object({ type: z.literal('mode'), mode: z.enum(['erg', 'resistance', 'sim', 'hr', 'road']) }),
   z.object({ type: z.literal('muteCoach') }),
   // Routes: switch between Reactive (your watts) and Steady (the route's pace).
   z.object({ type: z.literal('routeMode'), mode: z.enum(['reactive', 'steady']) }),
