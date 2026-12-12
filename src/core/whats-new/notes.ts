@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.13',
+    title: 'Crew race courses on Strava’s own card, and a course you can ride at home.',
+    points: [
+      'A crew race course that’s a Strava route shows on Strava’s own card. The eye in its corner switches to CrankHog’s map, remembered on this device.',
+      'A course file exported from Strava brings its card with it, or whoever runs the crew can paste the route’s Strava link.',
+      'Ride this course puts the bike course in your routes, so the trainer gives you its real climbs. Download GPX takes the bike or run course to a watch.',
+    ],
+  },
+  {
     version: '2.2.12',
     title: 'A Community Inbox, friends’ dots on every face, calories on the ride screen and steadier ERG.',
     points: [
