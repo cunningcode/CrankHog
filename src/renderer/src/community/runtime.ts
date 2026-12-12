@@ -9,7 +9,7 @@ import { INBOX_WINDOW_MS, unseenCount, type InboxEvent } from '@core/community/i
 import { avatarCard } from '@core/avatar/card'
 import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
-import { answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
+import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
 import { currentFtp, currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -139,6 +139,8 @@ export async function myProfile(): Promise<ProfilePush> {
     status: cleanText(prefs.status?.trim() ?? '').slice(0, 80) || null,
     card,
     avatar,
+    // found by name only with the terms agreed and sharing not paused, as "On CrankHog"
+    findable: prefs.findable && agreedToTerms(prefs) && !prefs.sharingPaused,
   }
 }
 

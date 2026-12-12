@@ -29,6 +29,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.askCrewmate(op.other)
     case 'crewmates':
       return api.crewmates()
+    case 'searchRiders':
+      return api.searchRiders(op.query)
+    case 'askRider':
+      return api.askRider(op.other)
     case 'answerFriend':
       return api.answerFriend(op.from, op.accept)
     case 'removeFriend':

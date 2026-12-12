@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity } from '@core/community/activity'
 import type { AddFriendResult } from '@core/community/crewmates'
+import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import { giftTexts } from '@core/community/gift'
@@ -37,6 +38,8 @@ export type ProfilePush = Omit<MyProfile, 'friendCode' | 'userId'> & {
   card: ProfileCard | null | undefined
   /** What the rider wears, for their avatar (core/avatar/card.ts). Undefined leaves the one in the cloud as it is. */
   avatar?: AvatarCard | null
+  /** Whether other riders can find them by name (*_rider_search.sql). Undefined leaves the cloud's as it is. */
+  findable?: boolean
 }
 
 /** A friend waving at this rider (or waving back), with their name and avatar (waves_since()). */
@@ -173,6 +176,18 @@ export interface Crewmate {
   photo: string | null
   /** The crews they share, by id. */
   crewIds: string[]
+}
+
+/** A rider found by name (search_riders()): their name and photo only, and where they stand with this rider. */
+export interface FoundRider {
+  userId: string
+  name: string
+  photo: string | null
+  relation: RiderRelation
+  /** Friends this rider and they both have. */
+  friendsInCommon: number
+  /** In a crew with this rider. */
+  sharesCrew: boolean
 }
 
 export interface FriendRow {
@@ -402,6 +417,7 @@ export class CommunityApi {
             // left out of the row when undefined: the card (or avatar) already up stays
             ...(p.card !== undefined ? { card: p.card } : {}),
             ...(p.avatar !== undefined ? { avatar: p.avatar } : {}),
+            ...(p.findable !== undefined ? { findable: p.findable } : {}),
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id' },
@@ -526,6 +542,31 @@ export class CommunityApi {
   /** A crew-mate, by who they are: no email or friend code needed (*_crew_friends.sql). */
   async askCrewmate(other: string): Promise<AddFriendResult> {
     return (await this.check(this.client.rpc('ask_crewmate', { p_other: other }))) as AddFriendResult
+  }
+
+  /** Riders whose name has a word starting with each word of `query` (*_rider_search.sql): twenty at most. */
+  async searchRiders(query: string): Promise<FoundRider[]> {
+    const rows = (await this.check(this.client.rpc('search_riders', { p_query: query }))) as {
+      user_id: string
+      display_name: string
+      photo: string | null
+      relation: string
+      friends_in_common: number | null
+      shares_crew: boolean | null
+    }[]
+    return (rows ?? []).map((r) => ({
+      userId: r.user_id,
+      name: cleanText(r.display_name),
+      photo: r.photo,
+      relation: readRelation(r.relation),
+      friendsInCommon: r.friends_in_common ?? 0,
+      sharesCrew: !!r.shares_crew,
+    }))
+  }
+
+  /** A rider found by name, by who they are: no email or friend code needed. */
+  async askRider(other: string): Promise<AddFriendResult> {
+    return (await this.check(this.client.rpc('ask_rider', { p_other: other }))) as AddFriendResult
   }
 
   /** Crew-mates with no friendship or request either way yet. */

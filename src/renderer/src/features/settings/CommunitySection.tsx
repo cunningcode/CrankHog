@@ -181,6 +181,16 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
       <Field label="Show when you’re on CrankHog" hint="Friends see “On CrankHog” while you’re using the app, then how long ago you were (“Active 2 h ago”), for up to a week. Off, they see neither, from any of your devices. “Riding now” is separate: it shows while you ride when Share my rides with friends is on.">
         <Switch checked={prefs.showActive} onChange={(v) => void patchSettings({ community: { showActive: v } })} label={prefs.showActive ? 'On' : 'Off'} />
       </Field>
+      <Field
+        label="Let riders find you by name"
+        hint="Anyone signed in to CrankHog can search for your name under Community → Friends, see your name and photo (nothing else), and ask to be your friend. Off, only your friends and crew-mates find you that way; anyone can still add you by your email or friend code."
+      >
+        <Switch
+          checked={prefs.findable}
+          onChange={(v) => void save({ findable: v }, setMsg, v ? 'Riders can find you by name now.' : 'Only your friends and crew-mates can find you by name now.')}
+          label={prefs.findable ? 'On' : 'Off'}
+        />
+      </Field>
       <Field label="The wire" hint={`The latest from your crew running across the top of a crew’s page: ${bookShown() ? 'bets, ' : ''}results, posts and lines on the move. Hidden there, it comes back here.`}>
         <Switch checked={prefs.wire} onChange={(v) => void patchSettings({ community: { wire: v } })} label={prefs.wire ? 'On' : 'Off'} />
       </Field>

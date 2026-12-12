@@ -12,6 +12,7 @@ import type {
   Crewmate,
   CustomChallenge,
   Feed,
+  FoundRider,
   FriendNow,
   FriendRow,
   Gift,
@@ -93,6 +94,9 @@ export const community = {
   addFriend: (who: string) => call<AddFriendResult>({ op: 'addFriend', who }),
   askCrewmate: (other: string) => call<AddFriendResult>({ op: 'askCrewmate', other }),
   crewmates: () => call<Crewmate[]>({ op: 'crewmates' }),
+  /** Riders by name: anyone who lets themselves be found, and anyone this rider already knows. */
+  searchRiders: (query: string) => call<FoundRider[]>({ op: 'searchRiders', query }),
+  askRider: (other: string) => call<AddFriendResult>({ op: 'askRider', other }),
   answerFriend: (from: string, accept: boolean) => call<void>({ op: 'answerFriend', from, accept }),
   removeFriend: (other: string) => call<void>({ op: 'removeFriend', other }),
   /** `keep`: only where nothing is up; `refresh`: only over the same kind of row (totals never take a full ride's place). */

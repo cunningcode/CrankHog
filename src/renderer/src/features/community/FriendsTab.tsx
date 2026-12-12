@@ -14,6 +14,7 @@ import { SafetyMenu } from './safety'
 import { WaveButton } from './WaveButton'
 import { Empty, RiderFace } from './shared'
 import { CrewmatesSection } from './CrewmateFriends'
+import { RiderSearch } from './RiderSearch'
 import { PresenceDot, PresenceWords } from './Presence'
 import { usePresence } from '../../community/use-presence'
 
@@ -74,7 +75,7 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
   )
 }
 
-/** Your friend code, adding friends, requests either way, and your friends; a way to the Inbox while anything waits there. */
+/** Your friend code, finding and adding friends, requests either way, and your friends; a way to the Inbox while anything waits there. */
 export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   const navigate = useNavigate()
   const waiting = useCommunity(waitingCount)
@@ -147,7 +148,10 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
         </div>
       )}
 
-      <Section title="Add a friend" description="By the email they signed in with, or their friend code. They get a request to accept.">
+      <Section title="Add a friend" description="Search for riders by name, or add someone by the email they signed in with or their friend code. They get a request to accept.">
+        <Field label="Search by name" hint="Riders who let others find them, and anyone you already know.">
+          <RiderSearch />
+        </Field>
         <Field label="Your friend code" hint="Give it to a friend so they can add you.">
           <div className="flex items-center gap-2 pt-1">
             <span className="font-display text-2xl font-bold tracking-widest" data-testid="friend-code">

@@ -272,6 +272,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
       weightKg: z.number().min(25).max(250).nullable(),
       shareRides: z.boolean(),
       status: Said(80).nullable().optional(),
+      // whether other riders can find them by name; left out, the cloud's stays as it is
+      findable: z.boolean().optional(),
       // the profile card (core/community/profile-card.ts): checked for size here as the database counts it, and by the database.
       // Left out, the card in the cloud stays as it is.
       card: z
@@ -392,6 +394,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('addFriend'), who: z.string().min(1).max(320) }),
   z.object({ op: z.literal('askCrewmate'), other: Uuid }),
   z.object({ op: z.literal('crewmates') }),
+  z.object({ op: z.literal('searchRiders'), query: z.string().min(1).max(60) }),
+  z.object({ op: z.literal('askRider'), other: Uuid }),
   z.object({ op: z.literal('answerFriend'), from: Uuid, accept: z.boolean() }),
   z.object({ op: z.literal('removeFriend'), other: Uuid }),
   z.object({ op: z.literal('publish'), activities: z.array(ActivityPushSchema).max(200), how: z.enum(['keep', 'refresh']).optional() }),

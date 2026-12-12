@@ -36,8 +36,8 @@ export interface ChartBlobs {
   remove(paths: string[]): Promise<void>
 }
 
-/** What PostgREST and Postgres say for a profiles table with no avatar column. */
-const NO_AVATAR_COLUMN = /PGRST204|42703|avatar/i
+/** What PostgREST and Postgres say for a profiles table with no avatar (or findable) column. */
+const NO_AVATAR_COLUMN = /PGRST204|42703|avatar|findable/i
 
 export async function publishCommunity(deps: {
   db: CrankHogDb
@@ -71,17 +71,17 @@ export async function publishCommunity(deps: {
       await client.saveProfile(profile)
       next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
     } catch (e) {
-      // A database from before avatars turns the avatar down: the rest of the profile goes without it, card and all
-      // (or the card taken down, with awards off), and its hash is kept so it isn't sent twice on every pass; the
-      // avatar goes when anything in the profile changes. Anything else (no network, a card the cloud won't take)
+      // A database from before avatars (or before riders could be found by name) turns the avatar (or the switch)
+      // down: the rest of the profile goes without them, card and all (or the card taken down, with awards off), and
+      // its hash is kept so it isn't sent twice on every pass; they go when anything in the profile changes. Anything else (no network, a card the cloud won't take)
       // keeps no hash, so the next pass sends the whole profile again; a card too big mustn't keep the rides back.
-      if (profile.avatar !== undefined && NO_AVATAR_COLUMN.test(e instanceof Error ? e.message : String(e))) {
+      if ((profile.avatar !== undefined || profile.findable !== undefined) && NO_AVATAR_COLUMN.test(e instanceof Error ? e.message : String(e))) {
         try {
-          await client.saveProfile({ ...profile, avatar: undefined })
+          await client.saveProfile({ ...profile, avatar: undefined, findable: undefined })
           next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
         } catch (again) {
           if (!profile.card) throw again
-          await client.saveProfile({ ...profile, card: undefined, avatar: undefined })
+          await client.saveProfile({ ...profile, card: undefined, avatar: undefined, findable: undefined })
         }
       } else {
         if (!profile.card) throw e
