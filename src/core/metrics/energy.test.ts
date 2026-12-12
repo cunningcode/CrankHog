@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { carbFraction, carbsBurnedG, kcalFromKj, KJ_PER_KCAL } from './energy'
+import { carbFraction, carbsBurnedG, kcalFromKj, kcalShown, KJ_PER_KCAL } from './energy'
+
+describe('kcalShown', () => {
+  it('is the work in whole kcal', () => {
+    expect(kcalShown(812, true)).toBe(812)
+    expect(kcalShown(811.6, true)).toBe(812)
+    expect(kcalShown(0, true)).toBe(0)
+  })
+
+  it('shows nothing without power to count from, never 0', () => {
+    expect(kcalShown(0, false)).toBeNull()
+    expect(kcalShown(null, true)).toBeNull()
+    expect(kcalShown(undefined, true)).toBeNull()
+  })
+})
 
 describe('kcalFromKj', () => {
   it('is 1:1 by default (≈ 24 % gross efficiency cancels 4.184 kJ/kcal)', () => {

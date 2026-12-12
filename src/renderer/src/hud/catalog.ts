@@ -4,6 +4,7 @@
 import type { LiveFrame } from '@shared/live'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { shownGrade } from '@core/journeys/shown-grade'
+import { kcalShown } from '@core/metrics/energy'
 import { COGGAN_POWER, FRIEL_HR_LTHR } from '@core/metrics/zones'
 import { shownTargetW } from '@core/ride/plan'
 import { displayElevation, distanceUnit, elevationUnit, formatLongDistanceFixed, formatSpeedKmh, formatTempC, speedUnit, tempUnit, type SpeedUnitSetting, type UnitSystem } from '@core/units'
@@ -76,7 +77,8 @@ const zoneName = (frac: number | null, scheme: typeof COGGAN_POWER) => {
 }
 // none during an FTP-test effort with ERG off: its pacing target isn't one to hold (shownTargetW)
 const target = (s: HudState) => shownTargetW(s.ride.plan) ?? s.frame.trainer.targetW
-const kcal = (kj: number | null | undefined) => (kj === null || kj === undefined ? null : Math.round(kj)) // ~24 % efficiency makes kJ ≈ kcal
+/** Calories burned so far (~24 % efficiency makes 1 kJ ≈ 1 kcal), or none until the ride has had power to count from. */
+const kcal = (s: HudState) => kcalShown(s.ride.snapshot?.kj, s.ride.metrics?.avgPower != null)
 
 /** Rough carbohydrate share of energy by intensity (estimate, labelled as such). */
 export function carbShare(intensity: number | null): number {
@@ -154,9 +156,9 @@ export const WIDGETS: readonly WidgetDef[] = [
   } },
   // ---- energy
   { id: 'kj', label: 'Work', group: 'Energy', unit: 'kJ', read: (s) => s.ride.snapshot?.kj ?? null },
-  { id: 'kcal', label: 'Calories', group: 'Energy', unit: 'kcal', read: (s) => kcal(s.ride.snapshot?.kj), sub: () => 'Estimate (≈ kJ)' },
+  { id: 'kcal', label: 'Calories', group: 'Energy', unit: 'kcal', read: kcal, sub: (s) => (kcal(s) === null ? 'Estimate' : `${s.ride.snapshot!.kj}\u00a0kJ · estimate`) }, // the kJ never wraps away from its number
   { id: 'carbs', label: 'Carbs burned', group: 'Energy', unit: 'g', read: (s) => {
-    const k = kcal(s.ride.snapshot?.kj)
+    const k = kcal(s)
     return k === null ? null : Math.round((k * carbShare(s.ride.metrics?.if ?? null)) / 4)
   }, sub: () => 'Estimate' },
   // ---- trainer
@@ -189,15 +191,16 @@ export interface HudPreset {
 }
 
 export const PRESETS: readonly HudPreset[] = [
-  { id: 'workout', name: 'Workout', tiles: ['hr', 'cadence', 'lapPower', 'np', 'tss', 'kj', 'wbal', 'workoutLeft'] },
-  { id: 'data', name: 'Everything', tiles: ['hr', 'cadence', 'power10s', 'power30s', 'lapPower', 'avgPower', 'np', 'if', 'tss', 'kj', 'wbal', 'wkg', 'pctFtp', 'powerZone', 'hrZone', 'decoupling', 'moving', 'workoutLeft', 'speed', 'distance', 'carbs', 'balance'] },
+  { id: 'workout', name: 'Workout', tiles: ['hr', 'cadence', 'lapPower', 'np', 'tss', 'kcal', 'wbal', 'workoutLeft'] },
+  { id: 'data', name: 'Everything', tiles: ['hr', 'cadence', 'power10s', 'power30s', 'lapPower', 'avgPower', 'np', 'if', 'tss', 'kj', 'kcal', 'wbal', 'wkg', 'pctFtp', 'powerZone', 'hrZone', 'decoupling', 'moving', 'workoutLeft', 'speed', 'distance', 'carbs', 'balance'] },
   { id: 'ftp', name: 'FTP test', tiles: ['hr', 'cadence', 'power10s', 'power30s', 'lapPower', 'wbal', 'pctMaxHr', 'intervalLeft'] },
-  { id: 'route', name: 'Route', tiles: ['hr', 'cadence', 'speed', 'distance', 'grade', 'np', 'kj', 'moving'] },
+  { id: 'route', name: 'Route', tiles: ['hr', 'cadence', 'speed', 'distance', 'grade', 'np', 'kcal', 'moving'] },
   { id: 'minimal', name: 'Minimal', tiles: ['hr', 'cadence', 'np', 'moving'] },
 ]
 
 export const DEFAULT_LAYOUT: Record<HudView, string[]> = {
-  free: ['cadence', 'hr', 'power10s', 'speed', 'np', 'tss', 'kj', 'moving'],
+  // calories in place of work: the card's caption keeps the kJ
+  free: ['cadence', 'hr', 'power10s', 'speed', 'np', 'tss', 'kcal', 'moving'],
   workout: PRESETS[0]!.tiles,
   route: PRESETS[3]!.tiles,
 }

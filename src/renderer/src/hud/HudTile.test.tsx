@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 import { createWebShim } from '../platform/web-shim'
 import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
-import { WIDGET_BY_ID } from './catalog'
+import { DEFAULT_LAYOUT, PRESETS, WIDGET_BY_ID } from './catalog'
 import { HudTile } from './HudGrid'
 
 const athlete = { ftpW: 250, weightKg: 75 }
@@ -70,6 +70,25 @@ describe('HUD tiles', () => {
     )
     expect(screen.getByTestId('hud-wkg-value').textContent).toBe('4.00')
     expect(screen.getByTestId('hud-pctFtp-value').textContent).toBe('120')
+  })
+
+  it('show calories with the kJ they come from, and nothing before there is power to count', () => {
+    act(() => rideStore.setState({ snapshot: { kj: 0 } as never, metrics: { avgPower: null } as never }))
+    render(<HudTile def={WIDGET_BY_ID.get('kcal')!} athlete={athlete} />)
+    expect(screen.getByTestId('hud-kcal-value').textContent).toBe('—')
+    expect(screen.getByTestId('hud-kcal').textContent).toContain('Estimate')
+    act(() => rideStore.setState({ snapshot: { kj: 812 } as never, metrics: { avgPower: 205 } as never }))
+    expect(screen.getByTestId('hud-kcal-value').textContent).toBe('812')
+    expect(screen.getByTestId('hud-kcal').textContent).toContain('812kcal812\u00a0kJ · estimate')
+    act(() => rideStore.setState({ snapshot: null, metrics: null }))
+  })
+
+  it('put calories on the ride screen by default, and never leave a default without them', () => {
+    for (const tiles of [DEFAULT_LAYOUT.free, DEFAULT_LAYOUT.workout, DEFAULT_LAYOUT.route]) {
+      expect(tiles).toContain('kcal')
+      expect(tiles).toHaveLength(8) // one row of the widest grid
+    }
+    for (const p of PRESETS) for (const id of p.tiles) expect(WIDGET_BY_ID.has(id), id).toBe(true)
   })
 
   it('flip speed between km/h and mph from the unit label', async () => {

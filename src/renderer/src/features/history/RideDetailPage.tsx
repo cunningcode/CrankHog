@@ -5,6 +5,7 @@ import type uPlot from 'uplot'
 import { ArrowLeft, FolderOpen, Trash2 } from 'lucide-react'
 import { normalizeRide } from '@core/ride/normalize'
 import { WPrimeBalance } from '@core/metrics'
+import { kcalShown } from '@core/metrics/energy'
 import { column, type RideStreams } from '@core/ride/streams'
 import type { RideSummary } from '@core/ride/types'
 import { axis, line } from '../../charts/style'
@@ -113,12 +114,15 @@ export function FtpTestNote({ t }: { t: NonNullable<RideSummary['ftpTest']> }) {
 
 export function SummaryGrid({ r }: { r: RideSummary }) {
   const units = useSettings((s) => s.units)
-  const items: [string, string][] = [
+  const kcal = kcalShown(r.kj, r.avgPower !== null)
+  // label, value, and a small line under the value
+  const items: [string, string, string?][] = [
     ['Normalized Power', r.np === null ? '—' : `${r.np} W`],
     ['Average power', r.avgPower === null ? '—' : `${r.avgPower} W`],
     ['Intensity (IF)', r.intensityFactor?.toFixed(2) ?? '—'],
     ['TSS', r.tss === null ? '—' : String(Math.round(r.tss))],
-    ['Work', `${Math.round(r.kj)} kJ`],
+    // the calories with the work they're worked out from, as on the ride screen's card
+    ['Calories', kcal === null ? '—' : `${kcal} kcal`, kcal === null ? undefined : `${Math.round(r.kj)} kJ of work`],
     ['W/kg', r.wkg?.toFixed(2) ?? '—'],
     ['Avg / max HR', r.avgHr === null ? '—' : `${r.avgHr} / ${r.maxHr ?? '—'}`],
     ['Cadence', r.avgCadence === null ? '—' : `${r.avgCadence} rpm`],
@@ -129,10 +133,11 @@ export function SummaryGrid({ r }: { r: RideSummary }) {
   ]
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6" data-testid="ride-summary">
-      {items.map(([label, value]) => (
+      {items.map(([label, value, sub]) => (
         <div key={label} className="rounded-xl border border-line bg-panel px-4 py-3">
           <div className="text-[11px] text-ink-faint">{label}</div>
           <div className="mt-0.5 font-display text-xl font-semibold">{value}</div>
+          {sub && <div className="tabular text-[11px] text-ink-dim">{sub}</div>}
         </div>
       ))}
     </div>

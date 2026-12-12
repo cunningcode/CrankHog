@@ -21,6 +21,18 @@ export function kcalFromKj(kj: number, grossEfficiency?: number): number {
 }
 
 /**
+ * The calories to show for a ride, or the ride so far: whole kcal from its
+ * work by the 1:1 rule. Null without power to count from, since missing is not
+ * zero: a ride without a power reading still burned something.
+ * @param kj mechanical work, kJ
+ * @param hasPower whether the ride has had any power readings
+ */
+export function kcalShown(kj: number | null | undefined, hasPower: boolean): number | null {
+  if (!hasPower || kj === null || kj === undefined) return null
+  return Math.round(kcalFromKj(kj))
+}
+
+/**
  * Fraction of energy from carbohydrate (0–1) at an intensity: 50 % at
  * IF ≤ 0.6, rising linearly to 95 % at IF ≥ 1.0. This is a crude estimate of
  * the crossover concept (Brooks & Mercier 1994). Individual values vary widely.

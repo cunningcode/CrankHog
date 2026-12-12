@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CheckCircle2, Copy, ExternalLink, FolderOpen, X } from 'lucide-react'
+import { kcalShown } from '@core/metrics/energy'
 import { uploadSkipText } from '@core/ride/upload-policy'
 import type { SavedMoment } from '../../moments/store'
 import { JourneyFinishCard, SavedJourneyLine } from '../journeys/JourneyCards'
@@ -28,6 +29,7 @@ export function SavedRideCard() {
   }
   if (!saved) return null
   const s = saved.summary
+  const kcal = kcalShown(s.kj, s.avgPower !== null)
   return (
     <div className="rounded-2xl border border-good/40 bg-good/5 px-5 py-4" data-testid="saved-ride">
       <div className="flex items-start justify-between gap-4">
@@ -54,6 +56,12 @@ export function SavedRideCard() {
         )}
         <span>
           <b className="text-ink">{Math.round(s.kj)}</b> kJ
+          {kcal !== null && (
+            <span data-testid="saved-ride-kcal" title="An estimate: about 1 kcal for each kJ of work">
+              {' · '}
+              <b className="text-ink">{kcal}</b> kcal
+            </span>
+          )}
         </span>
         {s.avgHr !== null && (
           <span>
