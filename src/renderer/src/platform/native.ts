@@ -2,6 +2,7 @@
 // small helpers the web shim calls. Everything is loaded on first use, so the
 // Mac app and the web app never pull the native plugins in.
 import { Capacitor } from '@capacitor/core'
+import { phoneFilesRoot } from './web-profiles'
 
 /** True inside the App Store build (a native iOS shell around the web app). */
 export const isNative = (): boolean => Capacitor.isNativePlatform()
@@ -19,7 +20,8 @@ const toBase64 = (bytes: Uint8Array): string => {
  */
 export async function saveFile(folder: string, fileName: string, bytes: Uint8Array, share = false): Promise<string> {
   const { Directory, Filesystem } = await import('@capacitor/filesystem')
-  const path = `CrankHog/${folder ? `${folder}/` : ''}${fileName}`
+  // the open profile's folder (web-profiles.ts): CrankHog for the first
+  const path = `${phoneFilesRoot()}/${folder ? `${folder}/` : ''}${fileName}`
   const { uri } = await Filesystem.writeFile({ path, data: toBase64(bytes), directory: Directory.Documents, recursive: true })
   if (share) {
     const { Share } = await import('@capacitor/share')

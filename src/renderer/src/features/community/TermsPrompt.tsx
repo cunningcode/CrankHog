@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { whatsNewStore } from '../whats-new/whats-new'
 import { TermsList } from './TermsGate'
+import { useProfiles } from '../../profiles/store'
 
 /**
  * The Community terms, put once to a rider who was already signed in before
@@ -26,11 +27,13 @@ export function TermsPrompt() {
   const changed = useSettings((s) => s.community.termsAgreed !== null || s.community.termsAccepted !== null)
   const riding = useStore(rideStore, (s) => s.active)
   const whatsNew = useStore(whatsNewStore, (s) => s.entries.length > 0)
+  // after "Who's riding?": the question is for whoever's profile opens
+  const askingWho = useProfiles((s) => s.asking)
   const [closed, setClosed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (!signedIn || !synced || !ask || riding || whatsNew || closed) return null
+  if (!signedIn || !synced || !ask || riding || whatsNew || askingWho || closed) return null
 
   const answer = async (agree: boolean) => {
     setBusy(true)

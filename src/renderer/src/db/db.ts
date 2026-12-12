@@ -14,6 +14,7 @@ import { groupOfFitSport, type SportGroup } from '@core/sport/group'
 import type { Effort } from '@core/sport/load'
 import type { SyncEntry } from '@core/cloud/plan'
 import type { RideScoreRow } from '@core/progression/ride-score'
+import { profileDbName } from '../platform/web-profiles'
 
 export interface StoredWorkout {
   id: string
@@ -227,8 +228,9 @@ export function completeActivity<T extends OtherActivity>(a: T): T {
 
 let instance: CrankHogDb | null = null
 
+/** The open profile's database: `freegaz` but for a second profile in the web or iPhone app (platform/web-profiles.ts). */
 export function db(): CrankHogDb {
-  instance ??= new CrankHogDb()
+  instance ??= new CrankHogDb(profileDbName())
   return instance
 }
 

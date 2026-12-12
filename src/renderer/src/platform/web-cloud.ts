@@ -2,15 +2,16 @@
 // page talks to Supabase itself (src/cloud/api.ts) and keeps the session in
 // localStorage. The channels match the Mac's (src/main/ipc/cloud-handlers.ts),
 // so the sync engine never knows which it has.
-import { CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
+import { CLOUD_AUTH_KEY, CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
 import type { CloudStatus, EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { syncPhoneFiles } from '../cloud/phone-files'
 import { runCommunityOp } from '@cloud/community-ops'
+import { cloudAuthKey, profileKey } from './web-profiles'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
 
-/** Keys keep the 'freegaz.web.' prefix like every other key the web build stores. */
-const SESSION_PREFIX = 'freegaz.web.cloud.'
+/** Keys keep the 'freegaz.web.' prefix like every other key the web build stores; each profile signs in on its own (web-profiles.ts). */
+const SESSION_PREFIX = profileKey('freegaz.web.cloud.')
 
 const sessionStorageAdapter = {
   getItem: (k: string) => {
@@ -69,7 +70,8 @@ export function webCloudHandlers(opts: {
   const need = (): CloudApi => {
     if (!config) throw new Error('This build has no cloud project.')
     if (!api) {
-      api = new CloudApi(config, sessionStorageAdapter)
+      // its own key per profile: tabs open on two profiles never hear each other's sign-ins and token refreshes
+      api = new CloudApi(config, sessionStorageAdapter, cloudAuthKey(CLOUD_AUTH_KEY))
       api.onAccountChange((a) => set({ signedIn: a !== null, email: a?.email ?? null }))
       void api.account().then((a) => set({ signedIn: a !== null, email: a?.email ?? null }))
     }

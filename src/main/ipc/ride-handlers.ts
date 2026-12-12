@@ -6,10 +6,12 @@ import { isAllowedExternal, isInside, isJpeg, sanitizeFileName, writeInto } from
 import type { JournalStore } from '../ride/journal-store'
 import type { SettingsStore } from '../store/settings-store'
 import { env } from '../env'
+import { crankhogDocuments } from '../profiles'
 import { emit, handle } from './register'
 
+/** The open profile's Rides folder (src/main/profiles.ts): ~/Documents/CrankHog/Rides for the first profile. */
 export function defaultExportDir(): string {
-  return join(app.getPath('documents'), 'CrankHog', 'Rides')
+  return join(crankhogDocuments(), 'Rides')
 }
 
 /** Journal, file export and power-management IPC. */

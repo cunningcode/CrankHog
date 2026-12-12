@@ -4,13 +4,16 @@ import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { closeWhatsNew, whatsNewStore } from './whats-new'
+import { useProfiles } from '../../profiles/store'
 
 // The short release notes after an update. whats-new.ts decides when.
 
 export function WhatsNewDialog() {
   const entries = useStore(whatsNewStore, (s) => s.entries)
   const latest = entries[0]
-  if (!latest) return null
+  // after "Who's riding?": it's for whoever's profile opens
+  const asking = useProfiles((s) => s.asking)
+  if (!latest || asking) return null
   const several = entries.length > 1
   return (
     <Dialog

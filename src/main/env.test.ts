@@ -14,13 +14,14 @@ const state = vi.hoisted(() => ({
   documents: '',
   switches: new Set<string>(),
   isPackaged: true,
+  set: [] as [string, string][],
 }))
 
 vi.mock('electron', () => ({
   app: {
     isPackaged: true,
     getName: () => 'CrankHog',
-    setPath: () => undefined,
+    setPath: (key: string, value: string) => void state.set.push([key, value]),
     commandLine: { hasSwitch: (s: string) => state.switches.has(s) },
     getPath: (key: string) => {
       state.asked.push(key)
@@ -55,6 +56,7 @@ describe('configureUserData on a packaged launch', () => {
     mkdirSync(state.appData, { recursive: true })
     mkdirSync(state.documents, { recursive: true })
     state.asked = []
+    state.set = []
     state.switches = new Set()
     delete process.env.CRANKHOG_USER_DATA
   })
@@ -88,5 +90,27 @@ describe('configureUserData on a packaged launch', () => {
 
     expect(existsSync(join(state.appData, 'FreeGaz'))).toBe(true)
     expect(existsSync(join(state.appData, 'CrankHog'))).toBe(false)
+  })
+
+  it('opens the first profile where it always was', () => {
+    seed(join(state.appData, 'CrankHog'), 'every ride')
+
+    configureUserData()
+
+    expect(state.set).toEqual([])
+  })
+
+  it('opens the profile the rider chose, in its own folder, without asking for userData', () => {
+    const base = join(state.appData, 'CrankHog')
+    mkdirSync(base, { recursive: true })
+    writeFileSync(join(base, 'profiles.json'), JSON.stringify({ version: 1, current: 'jo-1a2b3c', profiles: [{ id: 'default', name: 'Ray' }, { id: 'jo-1a2b3c', name: 'Jo', createdAt: 1 }], switched: true }))
+
+    configureUserData()
+
+    expect(state.set).toEqual([['userData', join(base, 'Profiles', 'jo-1a2b3c')]])
+    expect(existsSync(join(base, 'Profiles', 'jo-1a2b3c'))).toBe(true)
+    expect(state.asked).not.toContain('userData')
+    // the switch is answered by the launch it caused: the next plain launch asks again
+    expect(JSON.parse(readFileSync(join(base, 'profiles.json'), 'utf8')).switched).toBeUndefined()
   })
 })

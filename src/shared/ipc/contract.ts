@@ -14,6 +14,7 @@ import { RACE_CARD_DB_BYTES } from '@core/crew-race/card'
 import { COURSE_DB_BYTES } from '@core/crew-race/course'
 import { RACE_INFO_DB_BYTES } from '@core/crew-race/info'
 import { REPORT_NOTE_MAX } from '@core/community/safety'
+import { MAX_PROFILE_NAME } from '@core/profiles/registry'
 import { AppSettingsPatchSchema, AppSettingsSchema, DeviceRoleSchema, type AppSettings } from '../settings'
 import { RideCommandSchema, type LiveBroadcast, type RideCommand } from '../live'
 
@@ -423,6 +424,18 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 
+const ProfileId = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/)
+const ProfileName = z.string().trim().min(1).max(MAX_PROFILE_NAME)
+export const ProfilesStateSchema = z.object({
+  current: ProfileId,
+  profiles: z.array(z.object({ id: ProfileId, name: z.string().nullable(), createdAt: z.number() })),
+  /** More than one profile, and this launch wasn't a switch: ask who's riding, once. */
+  ask: z.boolean(),
+})
+export type ProfilesState = z.infer<typeof ProfilesStateSchema>
+/** A refusal says why in words the rider reads (`problem`). */
+const ProfileResult = z.object({ ok: z.boolean(), problem: z.string().optional() })
+
 export const invoke = {
   'app.ping': {
     req: z.object({ msg: z.string().max(200) }),
@@ -747,6 +760,20 @@ export const invoke = {
   /** A community call (see CommunityOpSchema); `data` is what src/cloud/community.ts returns for the op. */
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
+
+  // ---- profiles on this device (src/core/profiles): each its own rides, settings, keys and account ----
+  /** The profiles here, the one open, and whether this launch should ask who's riding. */
+  'profiles.list': { req: Empty, res: ProfilesStateSchema },
+  /** Makes a profile (empty but for this device's trainer, screen and update settings); it doesn't open it. */
+  'profiles.create': { req: z.object({ name: ProfileName }), res: ProfileResult.extend({ id: ProfileId.optional() }) },
+  'profiles.rename': { req: z.object({ id: ProfileId, name: ProfileName }), res: ProfileResult },
+  /**
+   * Opens a profile: the Mac app starts again in it, the web app reloads. Refused while a ride records. The profile
+   * already open only answers who's riding (`restarting` false).
+   */
+  'profiles.switch': { req: z.object({ id: ProfileId }), res: ProfileResult.extend({ restarting: z.boolean().optional() }) },
+  /** Removes a profile that isn't open: its folders go to the Trash on the Mac; the web app deletes its data. */
+  'profiles.remove': { req: z.object({ id: ProfileId }), res: ProfileResult },
 } as const satisfies Record<string, { req: z.ZodType; res: z.ZodType }>
 
 export type InvokeContract = typeof invoke

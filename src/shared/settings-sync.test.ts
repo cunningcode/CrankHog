@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hashValue } from '@core/cloud/hash'
 import { AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings } from './settings'
-import { RIDER_SETTINGS_VERSION, SETTINGS_SYNC, deviceSettings, joinRiderSettings, lacksSettings, recordSettings, recordVersion, riderRecord, riderSettings } from './settings-sync'
+import { NEW_PROFILE_KEEPS, RIDER_SETTINGS_VERSION, SETTINGS_SYNC, deviceSettings, newProfileSettings, joinRiderSettings, lacksSettings, recordSettings, recordVersion, riderRecord, riderSettings } from './settings-sync'
 
 describe('settings sync', () => {
   it('classifies every setting as rider, device or meta', () => {
@@ -146,5 +146,18 @@ describe("the account's copy of the rider's settings", () => {
     expect(recordVersion(riderSettings(DEFAULT_SETTINGS))).toBe(0)
     expect(recordVersion(null)).toBe(0)
     expect(recordSettings(null)).toEqual({})
+  })
+})
+
+describe('a new profile’s settings', () => {
+  it('copies only this device’s hardware and screen, never the rider’s, their folders or the cloud id', () => {
+    for (const k of NEW_PROFILE_KEEPS) expect(SETTINGS_SYNC[k]).toBe('device')
+    const mine = mergeSettings(DEFAULT_SETTINGS, { appearance: 'dark', exportDir: '/Users/me/Rides', cloud: { deviceId: 'mine' }, units: 'metric', autoConnect: !DEFAULT_SETTINGS.autoConnect })
+    const fresh = newProfileSettings(mine)
+    expect(fresh.appearance).toBe('dark')
+    expect(fresh.autoConnect).toBe(mine.autoConnect)
+    expect(fresh.exportDir).toBe(DEFAULT_SETTINGS.exportDir)
+    expect(fresh.cloud).toEqual(DEFAULT_SETTINGS.cloud)
+    expect(fresh.units).toBe(DEFAULT_SETTINGS.units)
   })
 })

@@ -24,6 +24,7 @@ import { startShoutOuts } from './shoutout'
 import { wardrobeStore } from '../wardrobe/store'
 import { startWaves } from './waves'
 import { startPresence } from './presence'
+import { profileKey } from '../platform/web-profiles'
 
 export interface CommunityState {
   profile: MyProfile | null
@@ -67,7 +68,8 @@ export function waitingCount(s: CommunityState): number {
   )
 }
 
-const MENTIONS_SEEN = 'crankhog.crew.mentionsSeenAt'
+// the open profile's (web-profiles.ts): each signs in to its own account
+const MENTIONS_SEEN = profileKey('crankhog.crew.mentionsSeenAt')
 /** How often the leftover smack board pictures are cleared from this rider's folder. */
 const SWEEP_EVERY_MS = 6 * 3_600_000
 let lastSweep = 0

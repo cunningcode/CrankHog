@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, CloudOff, RefreshCw } from 'lucide-react'
 import type { HeldDelete } from '@core/cloud/plan'
 import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION } from '@core/community/safety'
@@ -10,6 +11,9 @@ import { patchSettings, settingsStore, useSettings } from '../../stores/settings
 import { Button } from '../../ui/Button'
 import { Field, Input, Section } from '../../ui/form'
 import { clearPresence } from '../../community/presence'
+import { isOtherAccount, maskEmail } from '@core/profiles/sign-in'
+import { lastAccountEmail } from '../../cloud/data-sync'
+import { db } from '../../db/db'
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
@@ -62,12 +66,19 @@ export function AccountSection() {
     }
   }
 
-  const sendCode = () =>
-    run(
+  // another account than the one this profile synced with: everything here would go into it, so ask first
+  const navigate = useNavigate()
+  const [otherAccount, setOtherAccount] = useState<{ last: string; email: string } | null>(null)
+  const sendCode = async (anyway = false) => {
+    const last = anyway ? null : await lastAccountEmail(db()).catch(() => null)
+    if (isOtherAccount(last, email)) return setOtherAccount({ last: last!, email: email.trim() })
+    setOtherAccount(null)
+    await run(
       () => bridge().invoke('cloud.sendCode', { email: email.trim() }),
       `A 6-digit code is on its way to ${email.trim()}. It can take a minute; check spam if it doesn’t turn up.`,
       () => setSent(true),
     )
+  }
   const verify = async () => {
     const agreeing = !agreedBefore
     // kept on this device first, so the first sync takes the agreement to the account with the other settings
@@ -155,7 +166,7 @@ export function AccountSection() {
           <>
             <Field label="Email" hint="No password: CrankHog emails you a 6-digit code each time you sign in. A new address makes a new account.">
               <div className="flex flex-wrap gap-2">
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" aria-label="Email" className="max-w-xs" autoComplete="email" />
+                <Input type="email" value={email} onChange={(e) => (setEmail(e.target.value), setOtherAccount(null))} placeholder="you@example.com" aria-label="Email" className="max-w-xs" autoComplete="email" />
                 <Button size="md" variant={sent ? 'secondary' : 'primary'} disabled={busy || !termsOk || !/^\S+@\S+\.\S+$/.test(email.trim())} onClick={() => void sendCode()} data-testid="cloud-send-code">
                   {sent ? 'Send another code' : 'Email me a code'}
                 </Button>
@@ -173,6 +184,23 @@ export function AccountSection() {
                 </label>
               )}
             </Field>
+            {otherAccount && (
+              <div className="my-3 space-y-3 rounded-xl border border-warn/50 bg-warn/10 p-4 text-sm" role="alert" data-testid="cloud-other-account">
+                <p className="text-ink">
+                  This profile was last signed in to another account ({maskEmail(otherAccount.last)}) and holds that rider’s rides, FTP, settings and keys. Signing in as {otherAccount.email} here would copy all of
+                  it into that account.
+                </p>
+                <p className="text-ink-dim">Someone else riding on {__CRANKHOG_WEB__ ? 'this device' : 'this Mac'}? Give them a profile of their own, then sign in there.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/settings', search: { tab: 'profiles' } })} data-testid="cloud-other-account-profiles">
+                    Add a profile for them
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void sendCode(true)} data-testid="cloud-other-account-anyway">
+                    It’s me: copy this profile into {otherAccount.email}
+                  </Button>
+                </div>
+              </div>
+            )}
             {sent && (
               <Field label="Code">
                 <div className="flex flex-wrap gap-2">

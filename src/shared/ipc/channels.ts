@@ -97,6 +97,11 @@ export const INVOKE_CHANNELS = [
   'cloud.removeBlobs',
   'cloud.syncMain',
   'community',
+  'profiles.list',
+  'profiles.create',
+  'profiles.rename',
+  'profiles.switch',
+  'profiles.remove',
 ] as const
 
 export const SEND_CHANNELS = ['live.publish'] as const

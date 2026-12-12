@@ -71,6 +71,11 @@ function decodeRow(table: string, data: unknown): Row {
 
 const changedAtOf = (row: Row): number | undefined => (typeof row.updatedAt === 'number' ? row.updatedAt : undefined)
 
+/** The account this database last synced with, kept after signing out (src/core/profiles/sign-in.ts); null if it never has. */
+export async function lastAccountEmail(db: CrankHogDb): Promise<string | null> {
+  return (await db.syncState.get(metaId('account')))?.hash || null
+}
+
 export interface PassResult {
   pulled: number
   pushed: number

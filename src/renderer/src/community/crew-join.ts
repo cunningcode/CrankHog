@@ -3,7 +3,9 @@
 // tab's "Join with a code". Seven days at most, and gone once it's used or
 // refused. A convenience: a private window, or storage that's blocked, just
 // forgets it.
-const KEY = 'freegaz.web.crew.joinCode'
+import { profileKey } from '../platform/web-profiles'
+// the open profile's (web-profiles.ts): the code is for whoever opened the link
+const KEY = profileKey('freegaz.web.crew.joinCode')
 const KEEP_MS = 7 * 86_400_000
 
 export function keepJoinCode(code: string, now = Date.now()): void {

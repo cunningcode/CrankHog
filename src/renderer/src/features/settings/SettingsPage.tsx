@@ -1,6 +1,6 @@
 import { Tabs } from 'radix-ui'
-import { useSearch } from '@tanstack/react-router'
-import { Bot, Cloud, Database, Gauge, HeartHandshake, Info, Link2, MapPinned, Maximize2, Megaphone, Smartphone, SlidersHorizontal, SunMoon, Users } from 'lucide-react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Bot, Cloud, Database, Gauge, HeartHandshake, Info, Link2, MapPinned, Maximize2, Megaphone, Smartphone, SlidersHorizontal, SunMoon, Users, UsersRound } from 'lucide-react'
 import { PageHeader } from '../../ui/PageHeader'
 import { AthleteSection } from './AthleteSection'
 import { TrainerSection } from './TrainerSection'
@@ -18,11 +18,14 @@ import { BetaBadge } from '../../ui/BetaBadge'
 import { AccountSection } from './AccountSection'
 import { CommunitySection } from './CommunitySection'
 import { useCloud } from '../../cloud/runtime'
+import { ProfilesSection } from '../profiles/ProfilesSection'
 
 const ALL_TABS = [
   // only in builds that carry a cloud project
   { id: 'account', label: 'Account', icon: Cloud, el: <AccountSection /> },
   { id: 'athlete', label: 'Athlete & FTP', icon: Gauge, el: <AthleteSection /> },
+  // everyone who rides on this device, each with a CrankHog of their own
+  { id: 'profiles', label: 'Profiles', icon: UsersRound, el: <ProfilesSection /> },
   { id: 'trainer', label: 'Trainer feel', icon: SlidersHorizontal, el: <TrainerSection /> },
   { id: 'coach', label: 'Coach', icon: Megaphone, el: <CoachSection /> },
   { id: 'integrations', label: 'Integrations', icon: Link2, el: <IntegrationsSection /> },
@@ -41,6 +44,7 @@ const ALL_TABS = [
 
 export function SettingsPage() {
   const { tab } = useSearch({ from: '/settings' })
+  const navigate = useNavigate()
   const cloud = useCloud((s) => s.status)
   const TABS = ALL_TABS.filter((t) => (t.id !== 'account' && t.id !== 'community') || cloud.available)
   const initial = TABS.some((t) => t.id === tab) ? tab! : 'athlete'
@@ -57,7 +61,14 @@ export function SettingsPage() {
               : 'Everything is stored on this Mac. Keys and tokens are encrypted with your macOS Keychain.'
         }
       />
-      <Tabs.Root defaultValue={initial} orientation="vertical" className="flex flex-col gap-4 md:flex-row md:gap-6">
+      {/* the URL says which tab is open, so a link to another tab works while Settings is already open (the route stays
+          mounted when only its search changes); leaving a tab drops what it was opened with, like predictions=open */}
+      <Tabs.Root
+        value={initial}
+        onValueChange={(v) => void navigate({ to: '/settings', search: { tab: v }, replace: true })}
+        orientation="vertical"
+        className="flex flex-col gap-4 md:flex-row md:gap-6"
+      >
         <Tabs.List className="-mx-4 flex shrink-0 gap-1 overflow-x-auto px-4 md:mx-0 md:w-52 md:flex-col md:overflow-visible md:px-0" aria-label="Settings sections">
           {TABS.map(({ id, label, icon: Icon, ...t }) => (
             <Tabs.Trigger

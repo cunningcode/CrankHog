@@ -5,8 +5,8 @@ import type { CloudApi } from '@cloud/api'
 import { planPush, type HeldDelete } from '@core/cloud/plan'
 import { KIND, fileBlobPath, recordId } from '@core/cloud/records'
 import { db, type SyncStateRow } from '../db/db'
+import { phoneFilesRoot } from '../platform/web-profiles'
 
-const ROOT = 'CrankHog'
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 
 interface PhoneFile {
@@ -38,7 +38,8 @@ async function listFiles(): Promise<PhoneFile[]> {
       else if (e.size <= MAX_FILE_BYTES) out.push({ key, path, size: e.size, mtimeMs: Math.floor(e.mtime) })
     }
   }
-  await walk(ROOT, '')
+  // the open profile's own folder: Documents/CrankHog for the first
+  await walk(phoneFilesRoot(), '')
   return out
 }
 

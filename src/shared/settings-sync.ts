@@ -172,3 +172,17 @@ export function joinRiderSettings(local: AppSettings, remote: AppSettingsPatch):
   const j = join(remote, riderSettings(local), riderSettings(DEFAULT_SETTINGS))
   return { settings: j.value as AppSettingsPatch, kept: j.kept }
 }
+
+/**
+ * The settings a new profile on this device starts with, from the profile it was made on (src/core/profiles): this
+ * device's hardware and screen (the trainer and sensors it knows, the window, the fan, updates, What's new), never
+ * anything of the rider's, their folders, their accounts or this install's cloud id. Everything else starts as a new
+ * install's.
+ */
+export const NEW_PROFILE_KEEPS = ['rememberedDevices', 'autoConnect', 'appearance', 'hud', 'fan', 'updates', 'whatsNewSeen', 'calendar', 'avatar'] as const satisfies readonly (keyof AppSettings)[]
+
+export function newProfileSettings(s: AppSettings): AppSettings {
+  const out: AppSettings = structuredClone(DEFAULT_SETTINGS)
+  for (const k of NEW_PROFILE_KEEPS) (out as Record<string, unknown>)[k] = structuredClone(s[k])
+  return out
+}

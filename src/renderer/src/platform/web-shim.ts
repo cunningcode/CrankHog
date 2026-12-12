@@ -10,10 +10,12 @@ import { bugIssueUrl } from '@core/support/bug-report'
 import { demoMode } from './demo'
 import * as native from './native'
 import { webCloudHandlers } from './web-cloud'
+import { profileKey, webProfileHandlers } from './web-profiles'
 
 // Storage keys keep the old brand so the rename doesn't wipe an iPhone's
-// settings or lose a ride that was recording when the app updated.
-const SETTINGS_KEY = 'freegaz.web.settings'
+// settings or lose a ride that was recording when the app updated. Each is the
+// open profile's (web-profiles.ts): the first profile's are these very keys.
+const SETTINGS_KEY = profileKey('freegaz.web.settings')
 const query = () => new URLSearchParams(location.search)
 /** Simulated devices: the default while developing, opt-in (?sim=1) in the built web app. */
 
@@ -25,7 +27,7 @@ function webOs(): string {
   if (android) return `Android ${android[1]}`
   return ua.match(/Mac OS X ([\d_]+)/)?.[1]?.replace(/_/g, '.') ?? 'unknown'
 }
-const JOURNAL_PREFIX = 'freegaz.web.journal.'
+const JOURNAL_PREFIX = profileKey('freegaz.web.journal.')
 const groupRideOff = (): GroupRideState => ({ status: 'off', route: null, riders: [], riding: false, hold: null, problem: null, retryAt: null })
 
 const ls = {
@@ -83,6 +85,8 @@ export function createWebShim(): CrankHogBridge {
     ls.set(SETTINGS_KEY, JSON.stringify(settings))
   }
   let wakeLock: { release(): Promise<void> } | null = null
+  // rides being journaled now: switching profiles waits for them
+  const riding = new Set<string>()
 
   const handlers: Handlers = {
     'app.ping': ({ msg }) => ({ pong: msg, version: `${__CRANKHOG_VERSION__}-${native.isNative() ? 'ios' : 'web'}`, platform: 'web' }),
@@ -144,6 +148,7 @@ export function createWebShim(): CrankHogBridge {
     // Journals live in localStorage in the browser build (best-effort).
     'journal.begin': ({ rideId, meta }) => {
       ls.set(JOURNAL_PREFIX + rideId, `${meta}\n`)
+      riding.add(rideId)
       return { ok: true }
     },
     'journal.append': ({ rideId, seq, lines }) => {
@@ -151,8 +156,12 @@ export function createWebShim(): CrankHogBridge {
       if (lines.length) ls.set(k, (ls.get(k) ?? '') + lines.join('\n') + '\n')
       return { durableSeq: seq }
     },
-    'journal.close': () => ({ ok: true }),
+    'journal.close': ({ rideId }) => {
+      riding.delete(rideId)
+      return { ok: true }
+    },
     'journal.remove': ({ rideId }) => {
+      riding.delete(rideId)
       ls.del(JOURNAL_PREFIX + rideId)
       return { ok: true }
     },
@@ -299,6 +308,7 @@ export function createWebShim(): CrankHogBridge {
     'groupRide.status': groupRideOff,
     // Cloud sync talks to Supabase from the page here (there's no main process)
     ...webCloudHandlers({ fire, deviceId: () => settings.cloud.deviceId, isNative: native.isNative() }),
+    ...webProfileHandlers({ settings: () => settings, riding: () => riding.size > 0, native: native.isNative }),
     'power.keepAwake': async ({ on }) => {
       if (native.isNative()) {
         await native.keepAwake(on).catch(() => undefined)

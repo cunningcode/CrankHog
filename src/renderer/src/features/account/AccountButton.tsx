@@ -16,6 +16,8 @@ import { useTier, type Tier } from './tier'
 import { badgeText } from '../../app/nav'
 import { useWardrobe } from '../../wardrobe/store'
 import { clearPresence } from '../../community/presence'
+import { useProfileName, useProfiles } from '../../profiles/store'
+import { SwitchProfileButton } from '../profiles/WhoIsRiding'
 
 // Who's riding, at the foot of the sidebar (and in More on a phone): the
 // rider's face and name, and which kind of CrankHog they have. Both are free.
@@ -177,6 +179,9 @@ export function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenCha
  */
 export function AccountRow({ onClick, className }: { onClick?: () => void; className?: string }) {
   const rider = useRider()
+  // a profile whose rider hasn't named themselves yet goes by the profile's name
+  const profileName = useProfileName()
+  const name = rider.name ?? profileName
   const tier = useTier()
   const fresh = useWardrobe((s) => s.fresh.length)
   const here = useRouterState({ select: (s) => s.location.pathname.startsWith('/you') })
@@ -186,11 +191,11 @@ export function AccountRow({ onClick, className }: { onClick?: () => void; class
       onClick={onClick}
       // the page's own background last, so it shows the rider is there whatever the row's resting one
       className={cn('flex min-w-0 items-center gap-2 text-left', className, here && 'bg-panel-3')}
-      aria-label={`${rider.name ?? 'You'}: your profile and wardrobe${fresh > 0 ? `, ${fresh} new` : ''}, ${TIER_TEXT[tier].label}`}
+      aria-label={`${name ?? 'You'}: your profile and wardrobe${fresh > 0 ? `, ${fresh} new` : ''}, ${TIER_TEXT[tier].label}`}
       data-testid="account-button"
     >
       <Face size="sm" />
-      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{rider.name ?? 'You'}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{name ?? 'You'}</span>
       {fresh > 0 ? (
         <span className="rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={`${fresh} new`}>
           {badgeText(fresh)}
@@ -204,5 +209,13 @@ export function AccountRow({ onClick, className }: { onClick?: () => void; class
 
 /** At the foot of the sidebar, under Report a bug and Bike fund. */
 export function AccountLink() {
-  return <AccountRow className="no-drag mx-2 mb-3 rounded-lg border border-line px-3 py-2 hover:bg-panel-2" />
+  // with more than one profile on this device, the way to switch sits beside the rider
+  const several = useProfiles((s) => (s.state?.profiles.length ?? 0) > 1)
+  if (!several) return <AccountRow className="no-drag mx-2 mb-3 rounded-lg border border-line px-3 py-2 hover:bg-panel-2" />
+  return (
+    <div className="no-drag mx-2 mb-3 flex items-stretch rounded-lg border border-line">
+      <AccountRow className="min-w-0 flex-1 rounded-l-lg px-3 py-2 hover:bg-panel-2" />
+      <SwitchProfileButton className="w-8 shrink-0 rounded-r-lg border-l border-line" />
+    </div>
+  )
 }

@@ -31,7 +31,8 @@ export class CloudError extends Error {
 }
 
 const BUCKET = 'crankhog'
-const STORAGE_KEY = 'crankhog-cloud'
+/** Where supabase-js keeps the session, and the name of its cross-tab channel and lock. Never rename it: it holds every signed-in session. */
+export const CLOUD_AUTH_KEY = 'crankhog-cloud'
 const COLUMNS = 'scope,kind,key,data,blob_path,deleted,hash,changed_at,device_id,rev'
 
 interface Row {
@@ -102,9 +103,10 @@ export class CloudApi {
   /** Friends, the feed, kudos, comments and challenges. */
   readonly community: CommunityApi
 
-  constructor(config: CloudConfig, storage: SupportedStorage) {
+  /** `storageKey`: a profile in the web app gets its own (web-profiles.ts), so tabs on two profiles never hear each other's sign-ins. */
+  constructor(config: CloudConfig, storage: SupportedStorage, storageKey = CLOUD_AUTH_KEY) {
     this.client = createClient(projectUrl(config.url), config.key.trim(), {
-      auth: { storage, storageKey: STORAGE_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      auth: { storage, storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       global: { headers: { 'x-client-info': 'crankhog' } },
     })
     this.community = new CommunityApi(this.client, () => this.userId(), check)

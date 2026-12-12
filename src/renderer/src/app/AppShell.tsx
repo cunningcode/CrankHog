@@ -18,6 +18,7 @@ import { MobileTabBar, MobileTopBar } from './MobileNav'
 import { badgeText, GROUP_LABEL } from './nav'
 import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
+import { WhoIsRiding } from '../features/profiles/WhoIsRiding'
 import { useCommunity } from '../community/runtime'
 
 export function AppShell() {
@@ -79,6 +80,8 @@ export function AppShell() {
       <ReportBugDialog />
       <WhatsNewDialog />
       <TermsPrompt />
+      {/* last, so it's on top: the other launch questions belong to whichever profile opens */}
+      <WhoIsRiding />
       <WardrobeSync />
     </div>
   )
