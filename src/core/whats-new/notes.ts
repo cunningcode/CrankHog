@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.14',
+    title: 'Find friends by name, as on Strava.',
+    points: [
+      'Search by name under Community → Friends and ask to be friends. Friends, crew-mates and people you have a request with come first.',
+      'Other riders can find you the same way, by your name and photo. To turn that off, go to Settings → Community → Let riders find you by name.',
+    ],
+  },
+  {
     version: '2.2.13',
     title: 'Crew race courses on Strava’s own card, and a course you can ride at home.',
     points: [
