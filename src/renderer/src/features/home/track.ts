@@ -9,6 +9,29 @@ export const CX2 = 640
 export const CY = 512
 const STRAIGHT = CX2 - CX1
 
+/** The velodrome's viewBox: the brand mark's track, cropped to the boards. */
+export const VIEW = { x: 154, y: 282, w: 716, h: 460 } as const
+
+/** The infield's radius at the bends (the stayer-blue fill inside the boards). */
+export const INFIELD_R = 99
+
+/** How far either way of the middle the coach roams, SVG units: the straights and a little way round the bends. */
+export const COACH_ROAM_X = 160
+
+/**
+ * Where the coach's feet go for a spot on the infield (core/avatar/coach-talk.ts `Spot`: across -1..1, up 0..1), in
+ * SVG units: as far up and down it as keeps them on the blue, head and all, `stands` units tall over their feet.
+ */
+export function coachFeetAt(spot: { x: number; y: number }, stands: number): { x: number; y: number } {
+  const x = (CX1 + CX2) / 2 + spot.x * COACH_ROAM_X
+  // past the straights the infield narrows round the bend
+  const beyond = Math.max(0, Math.abs(x - (CX1 + CX2) / 2) - (CX2 - CX1) / 2)
+  const half = Math.sqrt(Math.max(0, INFIELD_R * INFIELD_R - beyond * beyond))
+  const back = CY - half + stands
+  const front = CY + half - 7
+  return { x, y: back + Math.max(0, front - back) * spot.y }
+}
+
 export const oval = (r: number) => `M${CX1} ${CY - r} L${CX2} ${CY - r} A${r} ${r} 0 0 1 ${CX2} ${CY + r} L${CX1} ${CY + r} A${r} ${r} 0 0 1 ${CX1} ${CY - r} Z`
 
 /** A point `t` (0-1) of the way round the lane of radius r, anticlockwise as riders race, starting on the home straight. */

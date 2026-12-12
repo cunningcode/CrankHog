@@ -11,7 +11,7 @@ import type { RideSummary } from '@core/ride/types'
 import type { Workout } from '@core/workout/model'
 import { HogHead } from '../../brand/hog/HogHead'
 import { onDemand } from '../../brand/hog/on-demand'
-import { CoachHead, RiderHead } from '../../coach/heads'
+import { RiderHead } from '../../coach/heads'
 import { riderInitials, useRider } from '../../db/rider'
 import { useCoachPack } from '../../coach/custom'
 import { useSettings } from '../../stores/settings'
@@ -22,6 +22,8 @@ import { HOG_LANE, HOG_LAP_S, HOG_SCALE, weekRiders } from './track'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { PlannedWorkoutDialog } from '../plan/PlannedWorkoutDialog'
 import { Velodrome } from './Velodrome'
+import { CoachBubble } from './InfieldCoach'
+import { useCoachBody, useCoachTalk } from './use-coach-talk'
 
 // Only fetched when someone cranks him all the way.
 const TwoWolves = onDemand(() => import('../../brand/hog/TwoWolves').then((m) => m.TwoWolves))
@@ -61,10 +63,15 @@ export function HomeHero({
   // your own he has the place to himself, and your coach yells at him (and you)
   const [hogLabel] = useState(() => hogLine(TRACK_QUIPS))
   const hog = { id: HOG.id, label: riders.length === 0 ? `${HOG.name}, doing laps while you don't` : hogLabel, lapS: HOG_LAP_S, lane: HOG_LANE, scale: HOG_SCALE, head: <HogHead /> }
-  // a fresh line on every visit, from whoever the rider picked
-  const [line] = useState(() => (coach.enabled ? previewLine(persona, { spice: coach.spice, profanity: coach.profanity, trigger: 'ride_start', rideKinds: ['workout'], withoutFacts: ['workoutName'] }) : null))
-  const [taunt] = useState(() => rivalTaunt(persona.meta.id))
-  const said = coach.enabled && riders.length === 0 ? taunt : line?.text
+  // fresh lines from whoever the rider picked, shouted from the infield: on a week with no rides, half of them at Sir
+  // Loin (and you), the rest the coach's own get-on-the-bike lines, so a coach with few taunts isn't stuck on them
+  const noRides = riders.length === 0
+  const nextLine = useCallback(() => {
+    const own = previewLine(persona, { spice: coach.spice, profanity: coach.profanity, trigger: 'ride_start', rideKinds: ['workout'], withoutFacts: ['workoutName'] })?.text ?? null
+    return noRides && (own === null || Math.random() < 0.5) ? rivalTaunt(persona.meta.id) : own
+  }, [noRides, persona, coach.spice, coach.profanity])
+  const talk = useCoachTalk(persona.meta.id, coach.enabled ? nextLine : null)
+  const body = useCoachBody(persona.meta.id, persona.meta.name)
   const { crankable, hogSpeed, onCrank, wolves, closeWolves } = useCrank()
 
   return (
@@ -104,17 +111,16 @@ export function HomeHero({
       </div>
       <div className="mx-auto flex w-full max-w-xl flex-col items-center">
         {/* the coach, in the infield, shouting at you to get on the bike: the bubble sits above the track, so nothing on the boards is hidden */}
-        {said && (
-          <figure className="relative mb-2 w-max max-w-full" data-testid="hero-coach">
-            <blockquote className="rounded-2xl border border-line-strong bg-panel-2 px-3.5 py-2 text-sm font-semibold leading-snug shadow-lg">
-              {said}
-              <figcaption className="mt-1 text-xs font-normal text-ink-faint">{persona.meta.name}</figcaption>
-            </blockquote>
-            {/* the tail, pointing down at the coach */}
-            <span className="absolute -bottom-[7px] left-1/2 size-3.5 -translate-x-1/2 rotate-45 border-b border-r border-line-strong bg-panel-2" aria-hidden />
-          </figure>
-        )}
-        <Velodrome riders={riders} hog={hog} head={<RiderHead photo={rider.photo} initials={riderInitials(rider.name)} />} coach={coach.enabled ? <CoachHead personaId={persona.meta.id} /> : undefined} hogSpeed={hogSpeed} onCrank={crankable ? onCrank : undefined} className="w-full" />
+        {talk && <CoachBubble talk={talk.talk} name={persona.meta.name} />}
+        <Velodrome
+          riders={riders}
+          hog={hog}
+          head={<RiderHead photo={rider.photo} initials={riderInitials(rider.name)} />}
+          coach={talk ? { talk: talk.talk, body, onClick: talk.again, label: `Another line from ${persona.meta.name}` } : undefined}
+          hogSpeed={hogSpeed}
+          onCrank={crankable ? onCrank : undefined}
+          className="w-full"
+        />
         {wolves && (
           <Suspense fallback={null}>
             <TwoWolves onClose={closeWolves} />

@@ -92,6 +92,21 @@ export const ARM_POSES: Record<Exclude<ArmPose, 'rest'>, ArmTarget> = {
   chin: { hand: [-0.17, 0.08, 0.17], elbow: [0.5, -1, 0.2], fingers: [-0.3, 0.8, 0.2] },
   mouth: { hand: [-0.16, 0.12, 0.2], elbow: [0.5, -1, 0.3], fingers: [-0.3, 0.6, 0.4] },
   stretch: { hand: [-0.15, 0.47, 0.03], elbow: [1, 0, -0.2], fingers: [-0.1, 1, 0] },
+  // the coach's hand signals on the Home infield (core/avatar/coach-talk.ts), drawn only in pixels for now: reaches
+  // laid out by eye from the pixel poses, so a 3D coach could make them too
+  cup: { hand: [-0.11, 0.14, 0.2], elbow: [1, -0.5, 0.1], fingers: [-0.3, 0.7, 0.4] },
+  megaphone: { hand: [-0.08, 0.1, 0.24], elbow: [0.8, -1, 0], fingers: [-0.2, 0.3, 1] },
+  point: { hand: [0.42, 0.12, 0.25], elbow: [0.2, -1, -0.2], fingers: [1, 0.15, 0.4] },
+  jab: { hand: [0.32, 0.06, 0.28], elbow: [0.3, -1, -0.2], fingers: [1, 0.1, 0.5] },
+  pump: { hand: [0.1, 0.44, 0.08], elbow: [1, 0, -0.3], fingers: [0, 1, 0] },
+  pumpLow: { hand: [0.18, 0.16, 0.06], elbow: [0.4, -1, -0.2], fingers: [-0.4, 0.7, 0.1] },
+  clap: { hand: [-0.13, -0.1, 0.3], elbow: [0.6, -1, 0], fingers: [-0.3, 0.6, 0.6] },
+  clapOpen: { hand: [-0.04, -0.1, 0.3], elbow: [0.6, -1, 0], fingers: [-0.1, 0.6, 0.7] },
+  beckon: { hand: [0.38, 0.06, 0.25], elbow: [0.3, -1, -0.2], fingers: [0.6, 0.6, 0.4] },
+  beckonIn: { hand: [0.28, 0.2, 0.22], elbow: [0.3, -1, -0.2], fingers: [-0.2, 1, 0.2] },
+  roll1: { hand: [-0.08, -0.12, 0.3], elbow: [0.6, -1, 0], fingers: [-0.5, 0.3, 0.6] },
+  roll2: { hand: [-0.1, -0.24, 0.28], elbow: [0.6, -1, 0], fingers: [-0.5, -0.3, 0.6] },
+  fold: { hand: [-0.17, -0.2, 0.17], elbow: [0.8, -1, 0.2], fingers: [-1, 0.05, 0] },
 }
 
 /** The male body's arm, shoulder to wrist, m: what ARM_POSES were laid out for. */

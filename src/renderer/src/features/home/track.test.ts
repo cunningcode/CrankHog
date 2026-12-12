@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lanePoint } from './track'
+import { coachFeetAt, CX1, CX2, CY, INFIELD_R, lanePoint } from './track'
 
 describe('lanePoint', () => {
   it('goes all the way round the lane and back to the start', () => {
@@ -20,5 +20,28 @@ describe('lanePoint', () => {
 
   it('races anticlockwise: just after the start it is on the left end, not the right', () => {
     expect(lanePoint(0.05, 150).x).toBeLessThan(384)
+  })
+})
+
+describe('where the coach stands on the infield', () => {
+  const STANDS = 150
+
+  it('keeps them on the blue, head and all, wherever they roam', () => {
+    for (let x = -1; x <= 1; x += 0.1)
+      for (let y = 0; y <= 1; y += 0.1) {
+        const feet = coachFeetAt({ x, y }, STANDS)
+        // how deep the infield is where they stand: all of it on the straights, less round the bends
+        const beyond = Math.max(0, Math.abs(feet.x - (CX1 + CX2) / 2) - (CX2 - CX1) / 2)
+        const half = Math.sqrt(INFIELD_R ** 2 - beyond ** 2)
+        expect(feet.y).toBeLessThanOrEqual(CY + half)
+        expect(feet.y - STANDS).toBeGreaterThanOrEqual(CY - half - 1e-9)
+      }
+  })
+
+  it('goes up and down the infield as well as across it', () => {
+    const back = coachFeetAt({ x: 0, y: 0 }, STANDS)
+    const front = coachFeetAt({ x: 0, y: 1 }, STANDS)
+    expect(front.y - back.y).toBeGreaterThan(30)
+    expect(coachFeetAt({ x: 1, y: 0.5 }, STANDS).x - coachFeetAt({ x: -1, y: 0.5 }, STANDS).x).toBeGreaterThan(250)
   })
 })

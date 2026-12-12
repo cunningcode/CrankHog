@@ -19,7 +19,7 @@ It's a data-obsessed indoor cycling trainer for macOS, and [for your phone or an
 
 ## A quick tour
 
-**Home is a velodrome.** Every ride this week puts a rider on the boards (with your face, if you add a photo), and harder rides lap faster. Your coach stands in the infield with a megaphone, yelling at you to get on the bike. Haven't ridden yet this week? Another coach is already doing laps, and yours will make sure you hear about it. Under the headline: a workout picked for how tired you are, and a countdown to every race ahead, nearest first. Further down: your training levels and power skills.
+**Home is a velodrome.** Every ride this week puts a rider on the boards (with your face, if you add a photo), and harder rides lap faster. Your coach stands in the infield, wandering about and shouting at you to get on the bike with a hand signal for every line: hands cupped round the mouth, a megaphone, a point at the hog, a fist pump. The famous faces and your own coaches stand there too, as bobbleheads on a pixel suit. Haven't ridden yet this week? Another coach is already doing laps, and yours will make sure you hear about it. Under the headline: a workout picked for how tired you are, and a countdown to every race ahead, nearest first. Further down: your training levels and power skills.
 
 **Pick a ride and go.** One big button, four choices, no forty-tab dashboard to decode before your warm-up. Under Home, the sidebar sorts the rest into Plan, Progress and People, with Devices, Settings and You at the foot.
 

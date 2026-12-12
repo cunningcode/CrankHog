@@ -51,7 +51,32 @@ export function pickTrick(last: Emote | null, r: number, o: { canHover?: boolean
 }
 
 /** Where a hand is, with the elbow, for one arm (core/avatar/figure.ts has the shapes). */
-export type ArmPose = 'down' | 'rest' | 'hip' | 'wave1' | 'wave2' | 'up' | 'flex' | 'watch' | 'chin' | 'mouth' | 'stretch'
+export type ArmPose =
+  | 'down'
+  | 'rest'
+  | 'hip'
+  | 'wave1'
+  | 'wave2'
+  | 'up'
+  | 'flex'
+  | 'watch'
+  | 'chin'
+  | 'mouth'
+  | 'stretch'
+  // a coach's hand signals (coach-talk.ts)
+  | 'cup'
+  | 'megaphone'
+  | 'point'
+  | 'jab'
+  | 'pump'
+  | 'pumpLow'
+  | 'clap'
+  | 'clapOpen'
+  | 'beckon'
+  | 'beckonIn'
+  | 'roll1'
+  | 'roll2'
+  | 'fold'
 
 export interface Pose {
   /** The whole figure lifted off the ground, art px (a jump). */
@@ -64,7 +89,7 @@ export interface Pose {
   look: -1 | 0 | 1
   lookDown: boolean
   eyes: 'open' | 'closed' | 'half'
-  mouth: 'smile' | 'grin' | 'open' | 'yawn' | 'flat'
+  mouth: 'smile' | 'grin' | 'open' | 'yawn' | 'flat' | 'shout'
   /** The arm on the left of the screen (beside the bike) and the right. */
   armL: ArmPose
   armR: ArmPose
@@ -76,6 +101,8 @@ export interface Pose {
   swing: number
   /** A propeller's quarter turn, 0..3. */
   spin: number
+  /** A foot up off the ground mid-step (a coach roaming the infield): the leg on that side of the screen. */
+  step?: -1 | 0 | 1
 }
 
 export const EMOTE_MS: Record<Emote, number> = { wave: 2000, jump: 950, flex: 1700, cheer: 1700, spin: 1100, stretch: 2400, yawn: 2200 }

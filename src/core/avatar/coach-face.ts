@@ -200,7 +200,7 @@ export function coachDetails(body: Art, f: CoachFace, pose: Pose, hx: number, hy
   if (f.mouth !== 'none') body.dot(hx + lx, hy + 4 + dy, shade(skin, 0.25))
   if (f.moustache) body.rect(mx - 3, my - 2, 7, 2, hex(f.moustache))
   // an emote's mouth (a yawn, a shout of joy) wins over their own, but a coach with no mouth never gets one
-  const mouth = f.mouth === 'none' ? 'none' : pose.mouth === 'yawn' || pose.mouth === 'open' ? pose.mouth : f.mouth
+  const mouth = f.mouth === 'none' ? 'none' : pose.mouth === 'yawn' || pose.mouth === 'open' || pose.mouth === 'shout' ? pose.mouth : f.mouth
   switch (mouth) {
     case 'smile':
       body.dot(mx - 2, my - 1, MOUTH)
@@ -247,6 +247,12 @@ export function coachDetails(body: Art, f: CoachFace, pose: Pose, hx: number, hy
       break
     case 'open':
       body.rect(mx - 1, my - 1, 3, 2, MOUTH)
+      break
+    case 'shout':
+      // wide open, teeth showing along the top, the throat dark
+      body.rect(mx - 2, my - 1, 5, 4, MOUTH)
+      body.rect(mx - 1, my, 3, 2, shade(MOUTH, 0.55))
+      body.rect(mx - 1, my - 1, 3, 1, WHITE)
       break
   }
   if (f.chins) body.rect(hx - 4, hy + 10, 9, 1, shade(skin, 0.25))

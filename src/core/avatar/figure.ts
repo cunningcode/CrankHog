@@ -25,6 +25,7 @@ export const AVATAR_H = 120
 const GROUND = 113
 /** Across the middle of the figure. */
 const CX = 80
+export { GROUND as FIGURE_GROUND, CX as FIGURE_CX }
 
 const NIGHT = hex(BRAND.night)
 const WHITE = hex('#ffffff')
@@ -63,6 +64,21 @@ const ARMS: Record<ArmPose, { e: Vec; h: Vec }> = {
   chin: { e: [5, 6], h: [-4, -6] },
   mouth: { e: [5, 7], h: [-7, -8] },
   stretch: { e: [10, -1], h: [19, -3] },
+  // a coach's hand signals (coach-talk.ts): hands cupped either side of the mouth, a megaphone held to it, a point out
+  // at the track and the jab that goes with it, a fist pump, a clap, a beckon, the "keep it rolling" roll, arms folded
+  cup: { e: [7, 4], h: [-5, -8] },
+  megaphone: { e: [6, 4], h: [-1, -5] },
+  point: { e: [7, -2], h: [16, -5] },
+  jab: { e: [6, 0], h: [12, -3] },
+  pump: { e: [4, -9], h: [3, -18] },
+  pumpLow: { e: [8, 0], h: [6, -9] },
+  clap: { e: [5, 9], h: [-8, 5] },
+  clapOpen: { e: [6, 8], h: [-3, 3] },
+  beckon: { e: [8, 2], h: [15, -3] },
+  beckonIn: { e: [8, 2], h: [10, -8] },
+  roll1: { e: [4, 9], h: [-5, 3] },
+  roll2: { e: [4, 9], h: [-7, 9] },
+  fold: { e: [2, 10], h: [-13, 8] },
 }
 
 const BAYER = [
@@ -146,12 +162,35 @@ export interface FigureOptions {
   back?: boolean
   /** A coach off the bike (core/avatar/coaches.ts): their hat or hair and their own face, in place of the helmet, the rider's face and the shades. */
   face?: CoachFace
+  /** A bobblehead (a photo coach's head goes on top, coach-talk.ts): no head drawn, a spring on the collar instead. */
+  bobble?: Bobble
 }
+
+/** A body for a photo head to sit on: its hands, its tie, and where the head's mouth will be. */
+export interface Bobble {
+  /** Cartoon gloves, so no skin has to match the photo. */
+  hands: string
+  tie?: { colour: string; length: number }
+  /** The mouth's height over the feet, art px, and its half-width: cupped hands and a megaphone go there. */
+  mouthO: number
+  mouthHalf: number
+}
+
+/** The spring a bobblehead's chin sits on, art px tall, on the collar. */
+export const SPRING_H = 4
 
 /** The rider standing, face on (or from behind), feet on `g`, in `look`. */
 export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOptions = {}): Art {
+  const { body, arms } = drawFigureLayers(look, pose, g, opts)
+  body.paste(arms)
+  return body
+}
+
+/** The figure in two layers: the arms on their own, so something can go between (a bobblehead's photo head). */
+export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: FigureOptions = {}): { body: Art; arms: Art } {
   const back = !!opts.back
-  const coach = opts.face
+  const bobble = opts.bobble
+  const coach = bobble ? undefined : opts.face
   const female = look.body.sex === 'female'
   /** The torso's half-width: a build wider than most for some coaches. */
   const hwAt = (o: number) => halfWidth(o, female) + (coach?.wide ? 2 : 0)
@@ -187,7 +226,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   }
   const hx = cx
   const hy = U(60) + (pose.slump ? 1 : 0)
-  if (female && !back && (!coach || coachHasHair(coach))) {
+  if (female && !back && !bobble && (!coach || coachHasHair(coach))) {
     // the ponytail out the back of the helmet, swinging behind the head
     const s = pose.swing
     body.line(hx + 8, hy - 6, hx + 13 + s, hy + 1, hair, 4)
@@ -199,13 +238,15 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   const legW = p.pattern === 'baggies' ? 7 : 5
   for (const side of [-1, 1] as const) {
     const lx = cx - pose.sway + side * 4
+    // mid-step, that foot is up off the ground
+    const up = pose.step === side ? 2 : 0
     for (let o = 0; o <= 24; o++) {
       const c = legAt(p, o, skin)
       const w = o <= 3 ? 6 : o > 11 || p.pattern !== 'baggies' ? legW : 5
       const x0 = o <= 3 ? (side < 0 ? lx - 4 : lx - 1) : lx - Math.floor(w / 2)
-      body.rect(x0, g - o, w, 1, c)
+      body.rect(x0, g - o - up, w, 1, c)
       // each leg's right-hand edge a shade darker, lit from the left
-      body.dot(x0 + w - 1, g - o, shade(c, 0.18))
+      body.dot(x0 + w - 1, g - o - up, shade(c, 0.18))
     }
     // the hips join over the crotch
     for (let o = 21; o <= 24; o++) body.rect(cx - hwAt(25), g - o, hwAt(25) * 2 + 1, 1, pantsBase)
@@ -253,12 +294,19 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   }
   if (j.cape && back) body.poly([[cx - 9, U(45)], [cx + 9, U(45)], [cx + 12, U(20)], [cx - 12, U(20)]], hex(j.cape))
 
-  // ---- neck and head
-  body.rect(hx - 3, U(49), 7, 4, shade(skin, 0.22))
+  // ---- neck and head (a bobblehead's photo head goes on later, on a spring)
   const faceRx = female ? 10 : 11
-  body.ellipse(hx, hy, faceRx, 11, skin)
-  for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx - 1 : hx + faceRx, hy - 1, 2, 4, shade(skin, 0.15))
-  if (coach && !coachHasHair(coach)) {
+  if (bobble) {
+    const steel = hex('#9aa3b2')
+    for (let i = 0; i < SPRING_H; i++) body.rect(hx - 2 + (i % 2), U(47 + i), 4, 1, i % 2 ? steel : shade(steel, 0.3))
+  } else {
+    body.rect(hx - 3, U(49), 7, 4, shade(skin, 0.22))
+    body.ellipse(hx, hy, faceRx, 11, skin)
+    for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx - 1 : hx + faceRx, hy - 1, 2, 4, shade(skin, 0.15))
+  }
+  if (bobble) {
+    // no head
+  } else if (coach && !coachHasHair(coach)) {
     // bald (a fringe of hair round the back and sides), or no hair at all
     if (coach.hair === 'bald') {
       if (back) body.ellipse(hx, hy - 1, faceRx, 8, hair, (_x, y) => y >= hy - 3 && y <= hy + 4)
@@ -278,8 +326,10 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
     for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx : hx + faceRx - 1, hy - 5, 2, 3, hair)
   }
 
-  if (back && !coach) drawBackExtra(body, look, cx, U, true)
-  if (coach) coachHead(body, coach, hx, hy, faceRx, skin, hair, back)
+  if (back && !coach && !bobble) drawBackExtra(body, look, cx, U, true)
+  if (bobble) {
+    // nothing over the collar but the spring
+  } else if (coach) coachHead(body, coach, hx, hy, faceRx, skin, hair, back)
   else {
     helmetShape(body, look.helmet, hx, hy, hair, back, pose)
     // the minutes ladder's hat over the helmet, and a beard under the chin
@@ -294,7 +344,17 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
     for (let o = 37; o <= 46; o++) body.dot(cx, U(o), shade(body.get(cx, U(o)), 0.25))
     body.rect(cx - 2, U(46), 5, 1, shade(body.get(cx - 2, U(46)), 0.3))
   }
-  if (coach) coachDetails(body, coach, pose, hx, hy, faceRx, skin, hair, U(46), back)
+  if (bobble) {
+    if (!back) body.poly([[hx - 3, U(46)], [hx + 3, U(46)], [hx, U(40)]], WHITE)
+    if (bobble.tie && !back) {
+      // the suit's tie, from the knot at the collar
+      const c = hex(bobble.tie.colour)
+      const len = Math.round(11 * bobble.tie.length)
+      body.rect(hx - 1, U(46), 3, 2, c)
+      body.line(hx, U(44), hx, U(44) + len, c, 2)
+      body.dot(hx, U(44) + len + 1, shade(c, 0.2))
+    }
+  } else if (coach) coachDetails(body, coach, pose, hx, hy, faceRx, skin, hair, U(46), back)
   else {
     if (!back) face(body, look, pose, hx, hy)
     if (!back) drawFaceExtra(body, look, hx, hy)
@@ -307,16 +367,24 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   }
 
   // ---- arms, on a layer of their own so an arm across the body keeps its outline
+  // a bobblehead's mouth is up in the photo, wider than a pixel one: cupped hands and the megaphone go there
+  const mouthX = bobble ? bobble.mouthHalf : 3
+  const mouthY = bobble ? U(bobble.mouthO) : hy + 7
   for (const side of [-1, 1] as const) {
     const pose1 = back ? (side < 0 ? pose.armR : pose.armL) : side < 0 ? pose.armL : pose.armR
-    const a = ARMS[pose1]
+    const a = bobble && pose1 === 'cup' ? bobbleCup(hwAt(46), bobble, U(45) - mouthY) : ARMS[pose1]
     const hw = hwAt(46)
     const sh: Vec = [cx + side * (hw - 1), U(45)]
     const el: Vec = [sh[0] + side * a.e[0], sh[1] + a.e[1]]
     const hand: Vec = [sh[0] + side * a.h[0], sh[1] + a.h[1]]
-    arms.line(sh[0], sh[1], el[0], el[1], skin, 3)
-    arms.line(el[0], el[1], hand[0], hand[1], skin, 3)
-    if (bare) {
+    if (pose1 === 'megaphone') megaphone(arms, hx + side * mouthX, mouthY, side)
+    // a suit's sleeves go all the way down
+    const arm = bobble ? hex(j.base) : skin
+    arms.line(sh[0], sh[1], el[0], el[1], arm, 3)
+    arms.line(el[0], el[1], hand[0], hand[1], arm, 3)
+    if (bobble) {
+      // sleeves to the wrist
+    } else if (bare) {
       // a bronze bracer on the forearm
       arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
     } else {
@@ -330,11 +398,43 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
       )
     }
     if (pose1 === 'flex') arms.rect(Math.round(el[0] - side * 3), Math.round(el[1] - 3), 3, 2, skin)
-    arms.rect(Math.round(hand[0]) - 1, Math.round(hand[1]) - 1, 3, 3, hex(GLOVES))
+    const hx0 = Math.round(hand[0])
+    const hy0 = Math.round(hand[1])
+    // a coach off the bike has bare hands (a bobblehead, cartoon gloves); a cupped one is taller, its palm round the
+    // mouth; a point has a finger out
+    const palm = bobble ? hex(bobble.hands) : coach ? shade(skin, 0.06) : hex(GLOVES)
+    if (pose1 === 'cup') arms.rect(hx0 - 1, hy0 - 2, 3, 5, palm)
+    else arms.rect(hx0 - 1, hy0 - 1, 3, 3, palm)
+    if (pose1 === 'point' || pose1 === 'jab') arms.rect(side < 0 ? hx0 - 4 : hx0 + 2, hy0 - 1, 2, 1, bobble ? palm : skin)
   }
   arms.outline(NIGHT)
-  body.paste(arms)
-  return body
+  return { body, arms }
+}
+
+/** Hands cupped either side of a bobblehead's mouth: `up` is how far the mouth is over the shoulders. */
+function bobbleCup(hw: number, b: Bobble, up: number): { e: Vec; h: Vec } {
+  const sh = hw - 1
+  return { e: [8, 2 - Math.round(up / 3)], h: [b.mouthHalf + 1 - sh, -up] }
+}
+
+/** A coach's megaphone, its mouthpiece at (x, y), the bell out to `side`, seen side on. */
+function megaphone(art: Art, x: number, y: number, side: -1 | 1): void {
+  const shell = hex(BRAND.board)
+  const band = hex(BRAND.sprinter)
+  const len = 12
+  const at = (d: number) => x + side * d
+  art.poly(
+    [
+      [at(0), y - 1],
+      [at(len), y - 5],
+      [at(len), y + 5],
+      [at(0), y + 1],
+    ],
+    shell,
+  )
+  // a red band round the middle, the bell's open end in shadow
+  for (let d = 6; d <= 7; d++) art.line(at(d), y - 1 - Math.round((d * 4) / len), at(d), y + 1 + Math.round((d * 4) / len), band)
+  art.line(at(len), y - 5, at(len), y + 5, shade(shell, 0.35))
 }
 
 /** The breastplate's sculpting, a shine down one side, bare shoulders. */

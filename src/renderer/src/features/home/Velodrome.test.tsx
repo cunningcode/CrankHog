@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Velodrome } from './Velodrome'
+import { coachBody, CoachTalk } from './infield-coach'
 
 afterEach(() => {
   cleanup()
@@ -31,5 +32,23 @@ describe('cranking Sir Loin on the velodrome', () => {
     // nothing to hear the click, and nothing to break
     fireEvent.click(screen.getByTestId('velodrome-hog'))
     expect(container.querySelector('svg')).toBeTruthy()
+  })
+})
+
+describe('the coach on the infield', () => {
+  it('stands on the track, and a click on them is never a crank', () => {
+    const onCrank = vi.fn()
+    const onClick = vi.fn()
+    const talk = new CoachTalk(1, 0)
+    render(<Velodrome riders={[]} hog={hog} head={<circle />} coach={{ talk, body: coachBody('drill-sergeant', { name: 'Drill Sergeant' }), onClick }} onCrank={onCrank} />)
+    const coach = screen.getByTestId('velodrome-coach')
+    fireEvent.click(coach)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onCrank).not.toHaveBeenCalled()
+  })
+
+  it('isn’t there with the coach turned off', () => {
+    render(<Velodrome riders={[]} hog={hog} head={<circle />} />)
+    expect(screen.queryByTestId('velodrome-coach')).toBeNull()
   })
 })
