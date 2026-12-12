@@ -9,6 +9,15 @@ describe('ride panel views', () => {
     expect(realMapAllowed('off', 'stelvio')).toBe(false)
   })
 
+  it('gives a public imported course (a crew race’s) the real map under the default too, never with it off', () => {
+    expect(realMapAllowed('famous', 'route:race', true)).toBe(true)
+    expect(realMapAllowed('all', 'route:race', true)).toBe(true)
+    expect(realMapAllowed('off', 'route:race', true)).toBe(false)
+    // the rider's own, by default not public
+    expect(realMapAllowed('famous', 'route:mine', false)).toBe(false)
+    expect(realMapAllowed('famous', 'route:mine')).toBe(false)
+  })
+
   it('offers 3D first when the real map is on, then the map, then the Pixel Road', () => {
     expect(panelViews({ rideAlong: true, journey: true, tiles: true })).toEqual(['3d', 'map', 'road'])
     expect(panelViews({ rideAlong: true, journey: true, tiles: false })).toEqual(['map', 'road'])

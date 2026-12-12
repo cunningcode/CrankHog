@@ -64,6 +64,8 @@ export interface JourneyCourse {
   milestones: Milestone[]
   /** In order along the road; none on an imported route. */
   bridges: Bridge[]
+  /** An imported route that's a public course (a crew race's, Route.public): the real map may show it (`realMapAllowed`). */
+  public?: boolean
 }
 
 // Shipped elevation is sparse (every 50 or 250 m), and on a road cut into a
@@ -146,6 +148,7 @@ export function courseFromRoute(route: Route): JourneyCourse {
     lengthM: route.distanceM,
     milestones: withHalfway(route.distanceM, [{ atM: route.distanceM, name: 'the finish', kind: 'finish' }]),
     bridges: [],
+    ...(route.public ? { public: true } : {}),
   }
 }
 

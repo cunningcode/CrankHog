@@ -31,6 +31,8 @@ export interface RouteEntry {
   thumb: RouteThumb
   importedAt: number | null
   fileName?: string
+  /** A crew race's course, saved from the race: public, so the real map may show it (`realMapAllowed`). */
+  public: boolean
 }
 
 /** A previous ride on a route, as a Challenge ghost candidate. */
@@ -83,10 +85,20 @@ export async function loadRoute(id: string): Promise<Route | null> {
     return null
   }
   const hit = cache.get(id)
-  if (hit && hit.importedAt === row.importedAt) return hit.route.name === row.name ? hit.route : { ...hit.route, name: row.name }
-  const route = buildRoute(unpackPoints(row.points), { id: row.id, name: row.name, source: row.source })
+  if (hit && hit.importedAt === row.importedAt) return asStored(hit.route, row)
+  const route = asStored(buildRoute(unpackPoints(row.points), { id: row.id, name: row.name, source: row.source }), row)
   cache.set(id, { importedAt: row.importedAt, route })
   return route
+}
+
+/** The built route with its row's name and public mark, which can change after it's built (a rename, a save from a race). */
+function asStored(route: Route, row: StoredRoute): Route {
+  const isPublic = row.public === true
+  if (route.name === row.name && (route.public === true) === isPublic) return route
+  const out: Route = { ...route, name: row.name }
+  if (isPublic) out.public = true
+  else delete out.public
+  return out
 }
 
 export interface ImportResult {
@@ -95,13 +107,22 @@ export interface ImportResult {
   duplicate: boolean
 }
 
-/** Parses and stores a GPX or TCX file. Throws RouteImportError (a rider-facing message) for bad files. */
-export async function importRouteFile(fileName: string, content: string | Uint8Array): Promise<ImportResult> {
+/**
+ * Parses and stores a GPX or TCX file. Throws RouteImportError (a rider-facing message) for bad files. `public`: a
+ * course published for anyone (a crew race's), marked so on the new route, or on the one already there with the same
+ * road, since it's that course too.
+ */
+export async function importRouteFile(fileName: string, content: string | Uint8Array, opts: { public?: boolean } = {}): Promise<ImportResult> {
   const size = typeof content === 'string' ? content.length : content.byteLength
   if (size > MAX_ROUTE_FILE_BYTES) throw new Error(`${fileName} is too big to be a route (over ${MAX_ROUTE_FILE_BYTES / 1024 / 1024} MB).`)
-  const route = routeFromFile(content, { fileName })
-  const existing = await loadRoute(route.id)
-  if (existing) return { route: existing, duplicate: true }
+  const parsed = routeFromFile(content, { fileName })
+  const existing = await loadRoute(parsed.id)
+  if (existing) {
+    if (!opts.public || existing.public || isBuiltinRoute(existing.id)) return { route: existing, duplicate: true }
+    await db().routes.update(existing.id, { public: true })
+    return { route: { ...existing, public: true }, duplicate: true }
+  }
+  const route: Route = opts.public ? { ...parsed, public: true } : parsed
   const row = toStoredRoute(route, { fileName, importedAt: Date.now() })
   await db().routes.put(row)
   cache.set(route.id, { importedAt: row.importedAt, route })
@@ -219,6 +240,7 @@ function builtinEntry(r: Route): RouteEntry {
     loop: isLoopRoute(r),
     thumb: routeThumb(r.profile),
     importedAt: null,
+    public: false,
   }
 }
 
@@ -236,6 +258,7 @@ function storedEntry(r: StoredRoute): RouteEntry {
     loop: r.loop,
     thumb: r.thumb,
     importedAt: r.importedAt,
+    public: r.public === true,
   }
   if (r.fileName) e.fileName = r.fileName
   return e

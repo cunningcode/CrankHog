@@ -44,6 +44,8 @@ export interface StoredRoute {
   loop: boolean
   thumb: RouteThumb
   points: PackedPoints
+  /** A crew race's course, saved from the race: public, so the real map may show it (Route.public). Absent on the rider's own. */
+  public?: true
 }
 
 /**
@@ -130,6 +132,7 @@ export function toStoredRoute(route: Route, meta: { fileName?: string; importedA
     points: packPoints(route.points),
   }
   if (meta.fileName) row.fileName = meta.fileName
+  if (route.public) row.public = true
   return row
 }
 

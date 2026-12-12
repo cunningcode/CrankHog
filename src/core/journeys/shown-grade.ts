@@ -15,7 +15,10 @@ export interface ShownGrade {
 }
 
 /** `trainerGradePct` is the slope the trainer is told (the live frame's `rawGradePct`), null off a slope. */
-export function shownGrade(tick: Pick<JourneyTick, 'gradePct' | 'terrain' | 'scenery'>, trainerGradePct: number | null): ShownGrade {
+export function shownGrade(tick: Pick<JourneyTick, 'gradePct' | 'terrain' | 'scenery' | 'routeRide'>, trainerGradePct: number | null): ShownGrade {
+  // a route ride's road is the trainer's (or, under Level or ERG, still the one the rider rolls along): its true grade,
+  // as the route ride shows it everywhere else
+  if (tick.routeRide) return { gradePct: tick.gradePct, road: true }
   if (trainerGradePct !== null) return { gradePct: trainerGradePct, road: false }
   if (tick.scenery) return { gradePct: null, road: false }
   return { gradePct: tick.gradePct, road: tick.terrain === 'real' }

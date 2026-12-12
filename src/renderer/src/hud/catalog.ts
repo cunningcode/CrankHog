@@ -7,8 +7,9 @@ import { shownGrade } from '@core/journeys/shown-grade'
 import { kcalShown } from '@core/metrics/energy'
 import { COGGAN_POWER, FRIEL_HR_LTHR } from '@core/metrics/zones'
 import { shownTargetW } from '@core/ride/plan'
+import { isRouteTick } from '@core/ride/route-plan'
 import { displayElevation, distanceUnit, elevationUnit, formatLongDistanceFixed, formatSpeedKmh, formatTempC, speedUnit, tempUnit, type SpeedUnitSetting, type UnitSystem } from '@core/units'
-import { riderSpeedKmh, type rideStore } from '../stores/ride'
+import { courseTickOf, riderSpeedKmh, type rideStore } from '../stores/ride'
 import { formatDuration } from '../ui/format'
 
 export interface HudState {
@@ -44,10 +45,11 @@ const WBAL = 'var(--color-wbal)'
 
 /** Running climbing totals along a journey's road, kept per road so a widget reading 4 times a second doesn't add it up again. */
 const gainCache = new WeakMap<readonly { distM: number; ele: number }[], Float64Array>()
-/** How far up this ride has gone along the journey's road, m (null off a journey). */
+/** How far up this ride has gone along its road, m: a route ride's own count (every lap), or the journey's (null off both). */
 function climbedM(s: HudState): number | null {
+  if (isRouteTick(s.ride.plan)) return s.ride.plan.route.gainedM
   const course = s.ride.journeyCourse
-  const tick = s.ride.plan?.journey
+  const tick = courseTickOf(s.ride)
   if (!course || !tick) return null
   const prof = course.route.profile
   let gain = gainCache.get(prof)
@@ -142,7 +144,7 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: 'distance', label: 'Distance', group: 'Speed & distance', unit: (s) => distanceUnit(s.units), read: (s) => (s.ride.snapshot ? formatLongDistanceFixed(s.ride.snapshot.distanceM, s.units, 2) : null) },
   { id: 'grade', label: 'Grade', group: 'Speed & distance', unit: '%', read: (s) => {
     // on a journey, the trainer's slope when it's on one, never the mountain behind it
-    const j = s.ride.plan?.journey
+    const j = courseTickOf(s.ride)
     const g = j ? shownGrade(j, s.frame.trainer.rawGradePct).gradePct : (s.ride.plan?.grade ?? s.frame.trainer.rawGradePct)
     return g === null || g === undefined ? null : g.toFixed(1)
   } },

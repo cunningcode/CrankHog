@@ -79,6 +79,8 @@ const ORBIT_RETURN_MS = 3_000
 const CATCH_UP_S = 3
 /** Further than this from where the ticks put them (the ride started, or the position jumped), the drawn rider is moved straight there, m. */
 const SNAP_M = 25
+/** Further than this between two ticks is a jump, never ridden (a loop's next lap starting over at its start), m. */
+const JUMP_M = 200
 /** A new grip has to be wanted for this long before the hands move, so they don't flit about. */
 const GRIP_HOLD_MS = 1_500
 /** A wider lens than MapLibre's 37° while riding: more road and roadside in the picture, and a better sense of speed. */
@@ -706,6 +708,9 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   const samples = useRef<Sample[]>([])
   useEffect(() => {
     const s = samples.current
+    // a jump (a route ride's loop going round to its start for the next lap): from there, not gliding back over the road
+    const prev = s[s.length - 1]
+    if (prev && Math.abs(tick.positionM - prev.m) > JUMP_M) s.length = 0
     s.push({
       t: performance.now(),
       m: tick.positionM,

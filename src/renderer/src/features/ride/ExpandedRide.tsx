@@ -5,7 +5,7 @@ import { castTopCss, pixelFillLayout } from '@core/pixel-road'
 import { ergOffEffort } from '@core/ride/plan'
 import { isShortcut } from '../../app/hotkeys'
 import { pulledPorkOnPage } from '../../brand/hog/pulled-pork-on-page'
-import { useRide } from '../../stores/ride'
+import { courseTickOf, useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
@@ -51,7 +51,7 @@ const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default:
 
 export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView; views: PanelView[]; onView: (v: PanelView) => void; onClose: () => void }) {
   const course = useRide((s) => s.journeyCourse)
-  const tick = useRide((s) => s.plan?.journey ?? null)
+  const tick = useRide(courseTickOf)
   const workout = useRide((s) => s.workout !== null)
   const prefs = useSettings((s) => s.hud.cockpit)
   const idle = useIdle(3_000)

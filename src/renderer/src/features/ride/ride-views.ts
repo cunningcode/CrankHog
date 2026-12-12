@@ -10,10 +10,14 @@ import type { AppSettings } from '@shared/settings'
 export type PanelView = AppSettings['journeys']['view']
 type RealMap = AppSettings['journeys']['realMap']
 
-/** Whether a course gets the real map: imported routes ("route:<id>") are the rider's own and stay offline unless they say so. */
-export function realMapAllowed(setting: RealMap, courseId: string): boolean {
+/**
+ * Whether a course gets the real map, the one place that's decided. Imported routes ("route:<id>") are the rider's own,
+ * which can start at their door, so they stay offline unless the rider says so ('all'); a public one (`isPublic`, a
+ * crew race's course saved from the race: Route.public, JourneyCourse.public) is shown as the shipped journeys are.
+ */
+export function realMapAllowed(setting: RealMap, courseId: string, isPublic = false): boolean {
   if (setting === 'off') return false
-  return setting === 'all' || !courseId.startsWith('route:')
+  return setting === 'all' || isPublic || !courseId.startsWith('route:')
 }
 
 /** The views this ride can show, in tab order: 3D first (the default), the map, then the Pixel Road. */
@@ -57,6 +61,6 @@ export function expandableViews(views: readonly PanelView[], roadReady = false):
 
 export const VIEW_LABELS: Record<PanelView, { label: string; hint: string }> = {
   road: { label: 'Pixel road', hint: 'You, your coach and Sir Loin in a 16-bit world' },
-  map: { label: 'Map', hint: 'The journey on a map' },
-  '3d': { label: '3D', hint: 'The journey in 3D, hills and all' },
+  map: { label: 'Map', hint: 'The road on a map' },
+  '3d': { label: '3D', hint: 'The road in 3D, hills and all' },
 }

@@ -7,7 +7,7 @@ import type { JourneyTick } from '@core/journeys/types'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { distanceUnit, formatElevation, formatLongDistance, formatSpan, scaleSteps } from '@core/units'
 import { useLive } from '../../stores/live'
-import { useRide } from '../../stores/ride'
+import { courseTickOf, useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { useIdle } from '../../ui/use-idle'
@@ -46,7 +46,7 @@ function useWidth<T extends HTMLElement>(fallback: number): [React.RefObject<T |
 /** The journey map, in the flat or 3D view; `switcher` is the ride panel's view tabs, shown in place of the title. */
 export function JourneyMap({ view = 'map', switcher = null, onExpand }: { view?: 'map' | '3d'; switcher?: ReactNode; onExpand?: () => void }) {
   const course = useRide((s) => s.journeyCourse)
-  const tick = useRide((s) => s.plan?.journey ?? null)
+  const tick = useRide(courseTickOf)
   if (!course || !tick) return null
   return <JourneyMapCard course={course} tick={tick} view={view} switcher={switcher} onExpand={onExpand} />
 }
@@ -60,7 +60,9 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
   const idle = useIdle(3_000)
   const realMap = useSettings((s) => s.journeys.realMap)
   const [failed, setFailed] = useState(() => Date.now() - tilesFailedAt < RETRY_AFTER_MS)
-  const allowed = realMapAllowed(realMap, course.id)
+  const allowed = realMapAllowed(realMap, course.id, course.public)
+  // a route ride shows its route here, not a journey: named so, and measured over all its laps (tick.lengthM)
+  const route = tick.routeRide === true
   const dist = (m: number) => `${formatLongDistance(m, units)} ${distanceUnit(units)}`
   const fail = () => {
     tilesFailedAt = Date.now()
@@ -68,15 +70,15 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-panel px-4 pb-3 pt-2" aria-label="Journey map" data-testid="journey-map" data-snap>
+    <section className="rounded-2xl border border-line bg-panel px-4 pb-3 pt-2" aria-label={route ? 'Route map' : 'Journey map'} data-testid="journey-map" data-snap>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex min-w-0 items-center gap-2">
-          {switcher ? <div data-snap-hide>{switcher}</div> : <span className="eyebrow text-ink-faint">Journey</span>}
+          {switcher ? <div data-snap-hide>{switcher}</div> : <span className="eyebrow text-ink-faint">{route ? 'Route' : 'Journey'}</span>}
           <span className="truncate text-sm font-semibold" data-testid="journey-name">
             {course.name}
           </span>
           <span className="tabular text-sm text-ink-dim" data-testid="journey-progress">
-            {course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(tick.progressM)} of ${dist(course.lengthM)}`}
+            {course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(tick.progressM)} of ${dist(tick.lengthM)}`}
           </span>
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
@@ -86,7 +88,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
             onChange={setZoom}
             options={[
               { value: 'today', label: view === '3d' ? 'Behind you' : 'Today' },
-              { value: 'journey', label: 'Journey' },
+              { value: 'journey', label: route ? 'Route' : 'Journey' },
             ]}
           />
           {onExpand && <ExpandButton onExpand={onExpand} />}

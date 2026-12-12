@@ -10,6 +10,8 @@ import type { RideRecord } from '@core/ride/recorder'
 import { RideSession, type JournalSink } from '@core/ride/session'
 import { rideName } from '@core/ride/upload-text'
 import { WorkoutPlan } from '@core/ride/workout-plan'
+import { RoutePlan } from '@core/ride/route-plan'
+import { routeViewCourse } from '@core/journeys/route-view'
 import type { RideKind } from '@core/ride/types'
 import type { RideExtras } from '@core/community/extras'
 import type { LiveEngine } from '@core/ride/live-engine'
@@ -136,7 +138,8 @@ export class RideRunner {
       console.warn('crankhog: ride extras not tracked', e)
       this.extras = null
     }
-    rideStore.setState({ journeyCourse: journey?.course ?? null })
+    // the map and 3D views show the journey, or a route ride's own road (positions from the route ride itself)
+    rideStore.setState({ journeyCourse: journey?.course ?? (opts.plan instanceof RoutePlan ? routeViewCourse(opts.plan.route) : null) })
     const workout = opts.plan instanceof WorkoutPlan ? opts.plan : null
     this.actualSeen = 0
     this.actualRev = -1

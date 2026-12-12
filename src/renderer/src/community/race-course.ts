@@ -25,11 +25,15 @@ export function raceCourseFile(race: CrewRace, leg: CourseLeg): { title: string;
   return { title, fileName: courseFileName(title), gpx: courseGpx(course, title, leg) }
 }
 
-/** Puts the race's bike course in the rider's routes, or finds it there already (`duplicate`). */
+/**
+ * Puts the race's bike course in the rider's routes, or finds it there already (`duplicate`). Either way it's marked
+ * public (Ray's decision): the race publishes it, so it gets the real map under the default setting, where a rider's
+ * own imported route stays offline.
+ */
 export async function saveRaceCourse(race: CrewRace): Promise<ImportResult> {
   const file = raceCourseFile(race, 'bike')
   if (!file) throw new Error('This race has no bike course yet.')
-  return importRouteFile(file.fileName, file.gpx)
+  return importRouteFile(file.fileName, file.gpx, { public: true })
 }
 
 /**

@@ -13,7 +13,7 @@ import { COCKPIT_DEFAULT, WIDGET_BY_ID, type WidgetDef } from '../../hud/catalog
 import { useWidget } from '../../hud/useHud'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
-import { useRide } from '../../stores/ride'
+import { courseTickOf, useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
@@ -98,7 +98,7 @@ const WidgetReadout = memo(function WidgetReadout({ def, athlete }: { def: Widge
 
 /** Whether the journey's road is the one the rider rides right now (see shownGrade): not scenery, nor under a slope of the trainer's own. */
 function useJourneyRoad(): boolean {
-  const tick = useRide((s) => s.plan?.journey ?? null)
+  const tick = useRide(courseTickOf)
   const trainer = useLive((f) => f.trainer.rawGradePct)
   return tick !== null && shownGrade(tick, trainer).road
 }
@@ -109,7 +109,7 @@ function useJourneyRoad(): boolean {
  */
 function GradeReadout({ athlete }: { athlete: AthleteSnapshot }) {
   const course = useRide((s) => s.journeyCourse)
-  const tick = useRide((s) => s.plan?.journey ?? null)
+  const tick = useRide(courseTickOf)
   const road = useJourneyRoad()
   // the next kilometre, or the next mile in imperial units
   const imperial = useSettings((s) => s.units) === 'imperial'
@@ -177,7 +177,7 @@ export function Cockpit({ idle }: { idle: boolean }) {
 function WorkoutTrack({ idle }: { idle: boolean }) {
   const workout = useRide((s) => s.workout)!
   // with a journey, its line goes beside the buttons, so a ride moment paints them out rather than cutting the row off
-  const beside = useRide((s) => s.journeyCourse !== null && (s.plan?.journey ?? null) !== null)
+  const beside = useRide((s) => courseTickOf(s) !== null)
   const actual = useRide((s) => s.actual)
   const cursor = useRide((s) => s.plan?.positionS ?? null)
   const ftpW = useRide((s) => s.workout?.plan.ftpW ?? 0)
@@ -207,7 +207,7 @@ function WorkoutTrack({ idle }: { idle: boolean }) {
 /** The journey under the cockpit: how far along it this ride has come, and what's next. */
 function JourneyTrack() {
   const course = useRide((s) => s.journeyCourse)
-  const tick = useRide((s) => s.plan?.journey ?? null)
+  const tick = useRide(courseTickOf)
   if (!course || !tick) return null
   const done = Math.max(0, Math.min(1, tick.progressM / Math.max(1, tick.lengthM)))
   return (
@@ -224,7 +224,7 @@ function JourneyTrack() {
 /** Where the journey has got to and what's next. */
 function JourneyLine({ className }: { className?: string }) {
   const course = useRide((s) => s.journeyCourse)
-  const tick = useRide((s) => s.plan?.journey ?? null)
+  const tick = useRide(courseTickOf)
   const units = useSettings((s) => s.units)
   if (!course || !tick) return null
   const dist = (m: number) => `${formatLongDistance(m, units)} ${distanceUnit(units)}`
@@ -324,7 +324,7 @@ const AHEAD_STEP_M = 25
  */
 export function RoadAhead() {
   const course = useRide((s) => s.journeyCourse)
-  const tick = useRide((s) => s.plan?.journey ?? null)
+  const tick = useRide(courseTickOf)
   const road = useJourneyRoad()
   const units = useSettings((s) => s.units)
   // the profile is redrawn every 25 m, not every tick

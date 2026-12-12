@@ -105,6 +105,21 @@ describe('Ride this course', () => {
     expect(await db().routes.count()).toBe(2)
   })
 
+  it('marks the course public, so the real map may show it, even when the rider had it already', async () => {
+    const { route } = await saveRaceCourse(RACE)
+    expect(route.public).toBe(true)
+    expect((await mine())[0]!.public).toBe(true)
+    expect((await loadRoute(route.id))!.public).toBe(true)
+    // the same GPX imported by hand first, then saved from the race: the race's public course all the same
+    await db().routes.clear()
+    const file = raceCourseFile(RACE, 'bike')!
+    const { importRouteFile } = await import('../routes/routes-repo')
+    expect((await importRouteFile(file.fileName, file.gpx)).route.public).toBeUndefined()
+    const again = await saveRaceCourse(RACE)
+    expect(again).toMatchObject({ duplicate: true, route: { public: true } })
+    expect((await mine())[0]!.public).toBe(true)
+  })
+
   it('says so when the race has no bike course', async () => {
     await expect(saveRaceCourse({ ...RACE, bikeCourse: null })).rejects.toThrow('no bike course')
     expect(await db().routes.count()).toBe(0)

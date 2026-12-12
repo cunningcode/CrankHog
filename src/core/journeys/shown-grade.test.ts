@@ -18,4 +18,11 @@ describe('shownGrade', () => {
     expect(shownGrade({ ...on, scenery: true }, null)).toEqual({ gradePct: null, road: false })
     expect(shownGrade({ gradePct: 0, terrain: 'flat', scenery: false }, null)).toEqual({ gradePct: 0, road: false })
   })
+
+  it("shows a route ride's own grade and road ahead, which is the road the trainer rides, slope or not", () => {
+    const route = { ...on, routeRide: true }
+    expect(shownGrade(route, 6.1)).toEqual({ gradePct: 6.3, road: true })
+    // Level or ERG while the route plays: still that road under the wheels
+    expect(shownGrade(route, null)).toEqual({ gradePct: 6.3, road: true })
+  })
 })

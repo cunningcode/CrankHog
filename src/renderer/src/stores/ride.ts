@@ -1,6 +1,9 @@
 import { createStore, useStore } from 'zustand'
 import type { FtpUpdateDecision } from '@core/ride/ftp-update'
 import type { JourneyCourse } from '@core/journeys/course'
+import { routeViewTick } from '@core/journeys/route-view'
+import type { JourneyTick } from '@core/journeys/types'
+import { isRouteTick } from '@core/ride/route-plan'
 import type { PlanTick, RescueOffer } from '@core/ride/plan'
 import type { RideSession } from '@core/ride/session'
 import type { WorkoutPlan } from '@core/ride/workout-plan'
@@ -46,7 +49,10 @@ interface RideStoreState {
   plan: PlanTick | null
   /** The workout being ridden, with its timeline revision (bumped by extend/rescue). */
   workout: { plan: WorkoutPlan; rev: number } | null
-  /** The road of the ride's journey, for the mini map (positions come in on `plan.journey`). */
+  /**
+   * The road the map and 3D views show: the ride's journey, or on a route ride of a real road, that route
+   * (routeViewCourse). Where the rider is on it: `courseTickOf`.
+   */
   journeyCourse: JourneyCourse | null
   /** Recorded power per second of workout timeline (for the chart overlay). */
   actual: (number | null)[] | null
@@ -92,6 +98,26 @@ export function pushToast(t: Omit<Toast, 'id' | 'at'>): void {
 }
 export function dismissToast(id: number): void {
   rideStore.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+}
+
+const routeTicks = new WeakMap<PlanTick, JourneyTick>()
+
+/**
+ * Where the rider is on `journeyCourse`, for the map and 3D views: the journey's tick, or on a route ride the route's
+ * own position read as one (routeViewTick; nothing else moves). The same object for the same plan tick, so it can be
+ * a store selector. Null when the ride has no course to show.
+ */
+export function courseTickOf(s: Pick<RideStoreState, 'plan' | 'journeyCourse'>): JourneyTick | null {
+  const { plan, journeyCourse } = s
+  if (!plan || !journeyCourse) return null
+  if (plan.journey) return plan.journey
+  if (!isRouteTick(plan)) return null
+  let tick = routeTicks.get(plan)
+  if (!tick) {
+    tick = routeViewTick(journeyCourse, plan.route)
+    routeTicks.set(plan, tick)
+  }
+  return tick
 }
 
 export function useRide<T>(selector: (s: RideStoreState) => T): T {

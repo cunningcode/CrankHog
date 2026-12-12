@@ -140,6 +140,29 @@ describe('routes repo', () => {
     expect(await db().routes.count()).toBe(1)
   })
 
+  it('marks a public course (a crew race’s) as public, new or already there, and never a rider’s own import', async () => {
+    const own = await importRouteFile('hill.gpx', GPX)
+    expect(own.route.public).toBeUndefined()
+    expect((await db().routes.get(own.route.id))!.public).toBeUndefined()
+    expect((await listRoutes()).find((r) => r.id === own.route.id)!.public).toBe(false)
+    // the same road saved as a public course: the one already there is that course too
+    const again = await importRouteFile('race.gpx', GPX, { public: true })
+    expect(again).toMatchObject({ duplicate: true, route: { id: own.route.id, public: true } })
+    expect((await db().routes.get(own.route.id))!.public).toBe(true)
+    expect((await loadRoute(own.route.id))!.public).toBe(true)
+    expect((await listRoutes()).find((r) => r.id === own.route.id)!.public).toBe(true)
+    // and stays so when imported by hand again
+    expect((await importRouteFile('hill copy.gpx', GPX)).route.public).toBe(true)
+  })
+
+  it('stores a new public course with its mark, and the built-ins are never public', async () => {
+    const { route } = await importRouteFile('race.gpx', GPX, { public: true })
+    expect(route.public).toBe(true)
+    expect((await db().routes.get(route.id))!.public).toBe(true)
+    expect((await loadRoute(route.id))!.public).toBe(true)
+    expect((await listRoutes()).filter((r) => r.builtin).every((r) => !r.public)).toBe(true)
+  })
+
   it('refuses a file that is not a route, with a message for the rider', async () => {
     await expect(importRouteFile('notes.gpx', '<gpx version="1.1"></gpx>')).rejects.toBeInstanceOf(RouteImportError)
     await expect(importRouteFile('notes.txt', 'hello')).rejects.toThrow(/GPX or TCX/)

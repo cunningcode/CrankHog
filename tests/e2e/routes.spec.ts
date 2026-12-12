@@ -51,6 +51,9 @@ test('rides a demo route in Reactive mode: speed and grade follow the road, then
   await page.getByTestId('route-card').filter({ hasText: 'CrankHog Six Percent' }).click()
   await page.getByTestId('ride-route-reactive').click()
   await expect(page.getByTestId('route-view')).toBeVisible()
+  // a demo route is a shape at an arbitrary spot: the Pixel Road alone, no map views to switch to
+  await expect(page.getByTestId('route-progress')).toBeVisible()
+  await expect(page.getByRole('radiogroup', { name: 'Ride view' })).toHaveCount(0)
 
   const number = async (id: string) => Number((await page.getByTestId(id).textContent())!.replace('−', '-'))
   // It starts on the flat, and the simulated rider gets up to speed...
@@ -78,7 +81,18 @@ test('a ride on an imported GPX writes GPS into the FIT file, so Strava draws th
   await page.getByTestId('route-card').filter({ hasText: 'E2E Synthetic Hill' }).click()
   await page.getByTestId('ride-route-reactive').click()
   await expect(page.getByTestId('route-view')).toBeVisible()
+  // a real road gets the map views a journey has, the rider where the route ride has them (drawn offline: the specs
+  // keep Real map off, and an imported route needs All anyway)
+  const views = page.getByRole('radiogroup', { name: 'Ride view' })
+  await expect(views.getByText('Map')).toBeVisible()
+  await expect(views.getByText('Pixel road')).toBeVisible()
+  await views.getByText('Map').click()
+  await expect(page.getByTestId('journey-map')).toHaveAttribute('aria-label', 'Route map')
+  await expect(page.getByTestId('journey-name')).toHaveText('E2E Synthetic Hill')
+  await expect(page.getByTestId('journey-dot')).toBeVisible()
+  await expect(page.getByTestId('journey-next')).toContainText(/Halfway in|the finish in/)
   await expect.poll(async () => Number(await page.getByTestId('route-distance-value').textContent()), { timeout: 20_000 }).toBeGreaterThan(0.3)
+  await expect(page.getByTestId('journey-progress')).toContainText(/ of 3(\.0)? km$/)
   await page.getByTestId('finish-ride').click()
   await page.getByTestId('confirm-finish').click()
   await expect(page.getByTestId('saved-ride')).toContainText('E2E Synthetic Hill', { timeout: 15_000 })

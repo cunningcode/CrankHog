@@ -30,6 +30,11 @@ export interface JourneyTick {
   /** The course's end has been reached (this ride or before). */
   finished: boolean
   next: { name: string; kind: MilestoneKind; inM: number } | null
+  /**
+   * Not a journey but a route ride's own place, for the journey views (route-view.ts): its road is the one the trainer
+   * rides, so its grade, and the road ahead, are always that road's.
+   */
+  routeRide?: boolean
 }
 
 /** Fired on the one tick that passes a milestone. */

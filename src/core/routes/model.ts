@@ -73,4 +73,9 @@ export interface Route {
   bounds: RouteBounds
   /** A loop by definition, however short (a shared track): ridden for laps without the closing check. */
   loop?: boolean
+  /**
+   * A course published for anyone (a crew race's, saved from the race): it may show on the real map under the default
+   * setting, where a rider's own imported route stays offline (it can start at their door). See `realMapAllowed`.
+   */
+  public?: boolean
 }
