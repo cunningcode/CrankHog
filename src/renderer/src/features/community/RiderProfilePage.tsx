@@ -356,7 +356,7 @@ function Header({
         </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4">
           <div className="relative">
-            <RiderFace rider={shown} size="lg" />
+            <RiderFace rider={shown} size="lg" presence={false} />
             <PresenceDot p={seen} className="right-0.5 top-0.5 size-4" />
             {riding && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-good px-2 text-[10px] font-semibold uppercase leading-5 text-on-accent">Riding</span>}
           </div>

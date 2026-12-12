@@ -39,7 +39,8 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
   const who = (
     <>
       <span className="relative">
-        <RiderFace rider={f} />
+        {/* the dot here only for a friend, with the words beside it */}
+        <RiderFace rider={f} presence={false} />
         <PresenceDot p={friend ? p : null} />
       </span>
       <div className="min-w-0 flex-1">

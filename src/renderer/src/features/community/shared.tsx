@@ -1,7 +1,12 @@
 import type { Rider } from '@core/community/boards'
+import { presenceWords } from '@core/community/presence'
 import { PersonaAvatar } from '../../coach/PersonaAvatar'
 import { friendCoach } from '../../community/friend-coach'
+import { useFreshPresence } from '../../community/fresh-presence'
+import { useCommunity } from '../../community/runtime'
+import { usePresence } from '../../community/use-presence'
 import { cn } from '../../ui/cn'
+import { PresenceDot } from './Presence'
 
 /** "Ray Fitzgerald" → "RF". */
 const initials = (name: string) =>
@@ -13,9 +18,19 @@ const initials = (name: string) =>
     .map((w) => [...w][0]!.toUpperCase())
     .join('') || '?'
 
-/** A rider's face: their photo, or their initials. */
-export function RiderFace({ rider, size = 'md' }: { rider: Pick<Rider, 'name' | 'photo'>; size?: 'sm' | 'md' | 'lg' }) {
-  return (
+type FaceSize = 'sm' | 'md' | 'lg'
+
+/** The dot's size and place on each size of face. */
+const DOT: Record<FaceSize, string> = { sm: 'size-2.5', md: 'size-3', lg: 'right-0.5 top-0.5 size-4' }
+
+/**
+ * A rider's face: their photo, or their initials. Given their `userId`, a
+ * friend's face carries their dot wherever it is, green riding and blue on
+ * CrankHog (friends_now has nobody else, so anyone else's face is just a
+ * face). `presence={false}` leaves it off, for a page that shows it its own way.
+ */
+export function RiderFace({ rider, size = 'md', presence = true }: { rider: Pick<Rider, 'name' | 'photo'> & { userId?: string }; size?: FaceSize; presence?: boolean }) {
+  const face = (
     <span
       className={cn(
         'grid shrink-0 place-items-center overflow-hidden rounded-full border border-accent bg-panel-2 font-display font-bold text-ink',
@@ -24,6 +39,30 @@ export function RiderFace({ rider, size = 'md' }: { rider: Pick<Rider, 'name' | 
       aria-hidden
     >
       {rider.photo ? <img src={rider.photo} alt="" className="size-full object-cover" /> : initials(rider.name)}
+    </span>
+  )
+  return presence && rider.userId ? (
+    <FriendDot userId={rider.userId} size={size}>
+      {face}
+    </FriendDot>
+  ) : (
+    face
+  )
+}
+
+/** A face with its dot, named on hover and for screen readers; while a friend's face is up, their stamps are read every minute. */
+function FriendDot({ userId, size, children }: { userId: string; size: FaceSize; children: React.ReactNode }) {
+  const friend = useCommunity((s) => s.now.some((n) => n.userId === userId))
+  useFreshPresence(friend)
+  const p = usePresence(userId)
+  // "Active 2 h ago" is for the Friends tab and a profile, in words; a face only says what's happening now
+  const shown = p && p.kind !== 'seen' ? p : null
+  const said = shown ? presenceWords(shown) : undefined
+  return (
+    <span className="relative inline-flex shrink-0" title={said}>
+      {children}
+      <PresenceDot p={shown} className={DOT[size]} />
+      {said && <span className="sr-only">{said}</span>}
     </span>
   )
 }

@@ -10,7 +10,8 @@ let state: { profile: { userId: string } | null; friends: FriendRow[]; crews: { 
 vi.mock('../../community/client', () => ({ community: { askCrewmate: (id: string) => askCrewmate(id), crewmates: () => crewmates() } }))
 vi.mock('../../community/runtime', () => ({
   refreshCommunity: () => refreshCommunity(),
-  useCommunity: <T,>(pick: (s: typeof state) => T) => pick(state),
+  // nobody's on CrankHog: the faces' presence dots read friends_now's stamps
+  useCommunity: <T,>(pick: (s: typeof state & { now: [] }) => T) => pick({ ...state, now: [] }),
 }))
 
 const { CrewFriends, CrewmatesSection } = await import('./CrewmateFriends')

@@ -85,7 +85,7 @@ export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string
           ) : (
             posts.map((p) => (
               <div key={p.id} className="flex items-start gap-2 text-sm">
-                <RiderFace rider={p} size="sm" />
+                <RiderFace rider={{ name: p.name, photo: p.photo, userId: p.author }} size="sm" />
                 <div className="min-w-0 flex-1">
                   <span className="font-semibold">{p.author === me ? 'You' : p.name}</span> <span className="text-xs text-ink-faint">{timeAgo(p.at, now)}</span>
                   {p.kind === 'post' ? p.body && <p className="line-clamp-2 text-ink-dim">{p.body}</p> : <p className="line-clamp-2 text-ink-dim">{postLine(p, me, (id) => (id === me ? 'you' : 'a crew-mate'))}</p>}

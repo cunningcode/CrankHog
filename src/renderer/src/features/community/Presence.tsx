@@ -1,9 +1,8 @@
 // A friend's presence (core/community/presence.ts): a green dot riding, a blue
-// one on CrankHog, and in words how long ago they were on after that.
+// one on CrankHog, and in words how long ago they were on after that. Every
+// friend's face carries its dot (RiderFace, shared.tsx).
 import { presenceWords, type Presence } from '@core/community/presence'
-import { usePresence } from '../../community/use-presence'
 import { cn } from '../../ui/cn'
-import { RiderFace } from './shared'
 
 const presenceTone = (p: Presence): string => (p.kind === 'riding' ? 'text-good' : p.kind === 'on' ? 'text-accent' : 'text-ink-faint')
 
@@ -25,19 +24,6 @@ export function PresenceWords({ p, className }: { p: Presence | null; className?
   return (
     <span className={cn(presenceTone(p), className)} data-testid="presence-words">
       {presenceWords(p)}
-    </span>
-  )
-}
-
-/** A small face with a friend's dot on it (a crew's board, say), named for screen readers and on hover. */
-export function PresenceFace({ rider, userId }: { rider: { name: string; photo: string | null }; userId: string }) {
-  const p = usePresence(userId)
-  const said = p && p.kind !== 'seen' ? presenceWords(p) : undefined
-  return (
-    <span className="relative shrink-0" title={said}>
-      <RiderFace rider={rider} size="sm" />
-      <PresenceDot p={p} className="size-2.5" />
-      {said && <span className="sr-only">{said}</span>}
     </span>
   )
 }

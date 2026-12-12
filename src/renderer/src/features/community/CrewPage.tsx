@@ -37,10 +37,8 @@ import { JoinRaceNudge } from './crew/JoinRaceNudge'
 import { useCrewAvatars } from './crew/use-crew-avatars'
 import { bookShown, useCrewRace } from './crew/use-crew-race'
 import { SmackBoard } from './crew/SmackBoard'
-import { Empty } from './shared'
+import { Empty, RiderFace } from './shared'
 import { CrewFriends } from './CrewmateFriends'
-import { PresenceFace } from './Presence'
-import { FreshPresence } from '../../community/fresh-presence'
 import { useAskCrewmates } from '../../community/ask-crewmates'
 import { TermsGate } from './TermsGate'
 
@@ -346,7 +344,6 @@ function CrewView() {
         {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} avatars={avatars} />}
       </div>
       <div className="mt-4 space-y-4" hidden={tab !== 'board'} role="tabpanel" id={crewPanelId('board')} aria-labelledby="crew-tab-board">
-        {tab === 'board' && <FreshPresence />}
         <CrewJourney crew={crew} owner={owner} busy={busy} onSet={(id) => void act(() => community.setCrewJourney(crew.id, id), () => setPeriod(id ? 'journey' : 'week'))} />
 
         <Card>
@@ -384,7 +381,7 @@ function CrewView() {
                   <li key={m.userId} className="flex items-center gap-3 py-2" data-testid="crew-member">
                     <span className="w-5 text-right font-display text-sm text-ink-faint">{valueOf(m) > 0 ? i + 1 : ''}</span>
                     {/* friends get their dot: riding, or on CrankHog */}
-                    <PresenceFace rider={m} userId={m.userId} />
+                    <RiderFace rider={m} size="sm" />
                     <span className="min-w-0 flex-1 truncate text-sm">
                       {m.userId === me ? (
                         'You'
