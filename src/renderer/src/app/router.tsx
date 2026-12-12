@@ -42,7 +42,13 @@ const workoutsRoute = createRoute({
   component: WorkoutsPage,
 })
 const builderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/builder', validateSearch: parseBuilderSearch, component: BuilderPage })
-const routesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/routes', component: RoutesPage })
+const routesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/routes',
+  // `open`: a route to open at once (a crew race's course, just saved from its Race tab)
+  validateSearch: (s: Record<string, unknown>): { open?: string } => (typeof s.open === 'string' ? { open: s.open } : {}),
+  component: RoutesPage,
+})
 const devicesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/devices', component: DevicesPage })
 const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history', component: HistoryPage })
 const rideDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/$rideId', component: RideDetailPage })

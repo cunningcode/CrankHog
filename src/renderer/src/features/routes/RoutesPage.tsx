@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { FileUp, Users } from 'lucide-react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '../../ui/Button'
 import { BetaBadge } from '../../ui/BetaBadge'
 import { useSettings } from '../../stores/settings'
@@ -16,7 +16,13 @@ export function RoutesPage() {
   const navigate = useNavigate()
   const routes = useLiveQuery(() => listRoutes(), [])
   const groupRides = useSettings((s) => s.groupRides.enabled)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const search = useSearch({ from: '/routes' })
+  const [openId, setOpenId] = useState<string | null>(search.open ?? null)
+  // a route opened by link (a crew race's course, just saved) opens once: not again on a reload or coming Back
+  useEffect(() => {
+    if (search.open) void navigate({ to: '/routes', search: {}, replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)

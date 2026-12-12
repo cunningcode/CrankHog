@@ -6,6 +6,7 @@
 // builds a Route back from it, for the map, the elevation chart and the
 // predictions.
 import { haversineM } from '../routes/geo'
+import { gpxFile } from '../routes/gpx'
 import type { Route, RoutePoint } from '../routes/model'
 import { buildRoute } from '../routes/route'
 
@@ -76,4 +77,28 @@ export function coursePoints(c: SharedCourse): RoutePoint[] {
 /** The course as a Route: its profile (smoothed grades), length and climbing. */
 export function courseRoute(c: SharedCourse, id: string): Route {
   return buildRoute(coursePoints(c), { id, name: c.name, source: 'gpx' })
+}
+
+export type CourseLeg = 'swim' | 'bike' | 'run'
+
+/** "IRONMAN 70.3 Dallas-Little Elm bike course": a race's course as the rider keeps it, in their routes or as a file. */
+export function courseTitle(raceName: string, leg: CourseLeg): string {
+  const race = raceName.replace(/\s+/g, ' ').trim().slice(0, 100)
+  return race ? `${race} ${leg} course` : `${leg[0]!.toUpperCase()}${leg.slice(1)} course`
+}
+
+/** The course as a GPX file of its own, under that title (the importer reads the same points back, so it's the same route every time). */
+export function courseGpx(c: SharedCourse, title: string, leg: CourseLeg): string {
+  return gpxFile(title, coursePoints(c), { type: leg === 'bike' ? 'cycling' : leg === 'run' ? 'running' : undefined })
+}
+
+/** A file name for it that every system takes: no path characters, no leading dot. */
+export function courseFileName(title: string): string {
+  const base = title
+    .replace(/[/\\?%*:|"<>\p{Cc}]/gu, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+/, '')
+    .trim()
+    .slice(0, 120)
+  return `${base || 'Course'}.gpx`
 }

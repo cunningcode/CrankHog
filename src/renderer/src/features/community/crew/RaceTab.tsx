@@ -32,6 +32,7 @@ import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { ElevationChart } from '../../routes/ElevationChart'
 import { RouteOutline } from '../../routes/RouteOutline'
 import { Empty } from '../shared'
+import { CourseActions } from './CourseActions'
 import { CrewPulse } from './CrewPulse'
 import { RacePoster, type PosterRider } from './RacePoster'
 import { RaceLists } from './RaceLists'
@@ -262,6 +263,7 @@ function Courses({ race }: { race: CrewRace }) {
           {route && <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />}
         </>
       )}
+      <CourseActions key={leg} race={race} leg={leg} />
     </div>
   )
 }
