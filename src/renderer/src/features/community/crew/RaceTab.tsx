@@ -6,7 +6,7 @@
 // is going, the latest from the smack board, and the way to set a race.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { CalendarDays, Flag, HandCoins, LogOut, Pencil, Trash2 } from 'lucide-react'
+import { CalendarDays, Eye, Flag, HandCoins, LogOut, Pencil, Trash2 } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import type { AvatarCard } from '@core/avatar/card'
@@ -24,6 +24,8 @@ import { openReport } from '../../../community/safety'
 import { removeMark } from '../../../plan/day-marks-repo'
 import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
+import { cn } from '../../../ui/cn'
+import { HoverLabel } from '../../../ui/HoverLabel'
 import { Input, Select } from '../../../ui/form'
 import { Segmented } from '../../../ui/Segmented'
 import { useNow } from '../../../ui/useNow'
@@ -39,6 +41,7 @@ import { RaceLists } from './RaceLists'
 import { RaceSetup } from './RaceSetup'
 import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
 import { RoadToRaceDay } from './RoadToRaceDay'
+import { StravaRouteCard } from './StravaRouteCard'
 import { ESTIMATE_WORDS, PACING_OPTIONS } from '../pacing'
 import { bookShown, type useCrewRace } from './use-crew-race'
 
@@ -223,48 +226,101 @@ function Heights({ facts, route, units }: { facts: CourseHeights | null | undefi
   )
 }
 
-/** The race's courses: the map (or the outline drawn offline), and the climbing (not for the swim: water is flat). */
-function Courses({ race }: { race: CrewRace }) {
+/** How this device shows a course that's a Strava route: Strava's own card (the default) or CrankHog's map. */
+type CourseView = 'strava' | 'map'
+const COURSE_VIEW_KEY = 'freegaz.web.crew.courseView'
+function useCourseView(): [CourseView, (v: CourseView) => void] {
+  const [view, setView] = useState<CourseView>(() => {
+    try {
+      return localStorage.getItem(COURSE_VIEW_KEY) === 'map' ? 'map' : 'strava'
+    } catch {
+      return 'strava'
+    }
+  })
+  const set = (v: CourseView) => {
+    setView(v)
+    try {
+      localStorage.setItem(COURSE_VIEW_KEY, v)
+    } catch {
+      // kept for this visit only
+    }
+  }
+  return [view, set]
+}
+
+/**
+ * The race's courses. A leg that's a Strava route shows Strava's own card for it (crew/StravaRouteCard.tsx), and the
+ * eye in the corner flips this device to CrankHog's map and back; any other leg, or with Real map off, or when
+ * Strava's card doesn't come, shows the map (or the outline drawn offline) and the climbing (not for the swim:
+ * water is flat).
+ */
+export function Courses({ race }: { race: CrewRace }) {
   const units = useSettings((s) => s.units)
   const routes = { swim: swimRoute(race), bike: bikeRoute(race), run: runRoute(race) }
   const facts = { swim: null, bike: race.info.bike, run: race.info.run }
-  // a leg with a course file, or with heights in the race's facts (the guide's numbers show without a file)
-  const legs = (['swim', 'bike', 'run'] as const).filter((l) => routes[l] || hasHeights(facts[l]))
+  // a leg with a course file, a Strava route, or heights in the race's facts (the guide's numbers show without a file)
+  const legs = (['swim', 'bike', 'run'] as const).filter((l) => routes[l] || race.info.strava?.[l] || hasHeights(facts[l]))
   const [picked, setPicked] = useState<CourseLeg>('bike')
   const [failed, setFailed] = useState(false)
+  const [view, setView] = useCourseView()
+  // a Strava route whose card didn't come (offline, or Strava down): its leg shows the map instead
+  const [stravaFailed, setStravaFailed] = useState<string | null>(null)
   // Settings → Journeys → Real map, off: no tile server is asked, here either (a race course is a public route, so
-  // the other two settings both show it)
+  // the other two settings both show it), and no Strava card either
   const realMap = useSettings((s) => s.journeys.realMap)
   const offline = failed || realMap === 'off'
   const leg: CourseLeg = legs.includes(picked) ? picked : (legs[0] ?? 'bike')
   const route = routes[leg]
+  const strava = race.info.strava?.[leg] ?? null
+  const canStrava = !!strava && realMap !== 'off' && stravaFailed !== strava
+  const showStrava = canStrava && view === 'strava'
   if (legs.length === 0) return null
+  const eyeLabel = showStrava ? 'Show CrankHog’s map' : 'Show Strava’s card'
+  const eye = canStrava && (
+    <HoverLabel label={eyeLabel} align="end">
+      <Button size="iconSm" variant="ghost" aria-label={eyeLabel} className={cn(!showStrava && 'bg-panel-2 text-ink')} onClick={() => setView(showStrava ? 'map' : 'strava')} data-testid="course-view">
+        <Eye className="size-4" />
+      </Button>
+    </HoverLabel>
+  )
   return (
-    <div className="space-y-3">
-      {legs.length > 1 && <Segmented ariaLabel="Course" value={leg} onChange={setPicked} options={legs.map((l) => ({ value: l, label: `${COURSE_LABEL[l]} course` }))} />}
-      {route &&
-        (offline ? (
-          <RouteOutline route={route} height={260} title={route.name} />
-        ) : (
-          <Suspense fallback={<div className="h-[280px] rounded-2xl border border-line" />}>
-            <CourseMap key={route.id} route={route} onFail={() => setFailed(true)} />
-          </Suspense>
-        ))}
-      {leg === 'swim' ? (
-        route && (
-          <p className="text-sm text-ink-dim">
-            {route.name}: {swimDistance(route.distanceM, units === 'imperial')}
-            {race.info.swim?.venue ? ` in the ${race.info.swim.venue.toLowerCase()}` : ''}.
-          </p>
-        )
-      ) : (
-        <>
-          <Heights facts={facts[leg]} route={route} units={units} />
-          {route && <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />}
-        </>
-      )}
-      <CourseActions key={leg} race={race} leg={leg} />
-    </div>
+    <Card>
+      <CardHeader title="The course" actions={eye || undefined} />
+      <CardBody>
+        <div className="space-y-3">
+          {legs.length > 1 && <Segmented ariaLabel="Course" value={leg} onChange={setPicked} options={legs.map((l) => ({ value: l, label: `${COURSE_LABEL[l]} course` }))} />}
+          {showStrava ? (
+            <StravaRouteCard key={strava} routeId={strava} title={route?.name ?? `${COURSE_LABEL[leg]} course`} onFail={() => setStravaFailed(strava)} />
+          ) : (
+            <>
+              {route &&
+                (offline ? (
+                  <RouteOutline route={route} height={260} title={route.name} />
+                ) : (
+                  <Suspense fallback={<div className="h-[340px] rounded-2xl border border-line" />}>
+                    <CourseMap key={route.id} route={route} onFail={() => setFailed(true)} />
+                  </Suspense>
+                ))}
+              {leg === 'swim' ? (
+                route && (
+                  <p className="text-sm text-ink-dim">
+                    {route.name}: {swimDistance(route.distanceM, units === 'imperial')}
+                    {race.info.swim?.venue ? ` in the ${race.info.swim.venue.toLowerCase()}` : ''}.
+                  </p>
+                )
+              ) : (
+                <>
+                  <Heights facts={facts[leg]} route={route} units={units} />
+                  {route && <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />}
+                </>
+              )}
+            </>
+          )}
+          {/* ride it, or take its file: under the course in either view */}
+          <CourseActions key={leg} race={race} leg={leg} />
+        </div>
+      </CardBody>
+    </Card>
   )
 }
 
@@ -547,14 +603,7 @@ export function RaceTab({
         </Card>
       )}
 
-      {(race.bikeCourse || race.runCourse || race.swimCourse || hasHeights(race.info.bike) || hasHeights(race.info.run)) && (
-        <Card>
-          <CardHeader title="The course" />
-          <CardBody>
-            <Courses race={race} />
-          </CardBody>
-        </Card>
-      )}
+      {(race.bikeCourse || race.runCourse || race.swimCourse || race.info.strava || hasHeights(race.info.bike) || hasHeights(race.info.run)) && <Courses race={race} />}
 
       {setup && <RaceSetup crewId={crew.id} race={race} open={setup} onOpenChange={setSetup} onSaved={() => void reload()} />}
     </div>

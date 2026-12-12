@@ -5,6 +5,7 @@
 // run's heights (start, finish, climbing) are the guide's when it gives them;
 // otherwise The course card works them out from the course itself (course.ts).
 import { cleanText, hasBlockedWords } from '../community/filter'
+import { stravaRouteId } from './strava'
 import { knownZone } from './zone'
 
 export interface RaceInfo {
@@ -23,6 +24,19 @@ export interface RaceInfo {
   notes: string[]
   /** What racers do on the days before and on race day (packet pickup, bike check-in, the briefing), by date. */
   schedule: { on: string; text: string }[]
+  /**
+   * Each leg's course as a public Strava route (strava.ts): read from the course file Strava exported, or a link the
+   * owner gave. The course card shows Strava's own card for it. Kept with the facts, so a race held back while
+   * reported holds these back too, and the moderator's clearing takes them.
+   */
+  strava?: StravaRoutes | null
+}
+
+/** Each leg's Strava route id, null where it has none. */
+export interface StravaRoutes {
+  swim: string | null
+  bike: string | null
+  run: string | null
 }
 
 /** A leg's heights as the race's guide gives them, m: where it starts and finishes, and how much it climbs. */
@@ -92,6 +106,14 @@ export function raceWebsite(x: unknown): string | null {
 /** A race's web page as its link shows it: the host (with a port it names), without a leading www ('ironman.com'). */
 export const websiteHost = (url: string): string => new URL(url).host.replace(/^www\./, '')
 
+/** Each leg's Strava route from anywhere, or null when no leg has one. */
+export function readStravaRoutes(raw: unknown): StravaRoutes | null {
+  const o = obj(raw)
+  if (!o) return null
+  const r = { swim: stravaRouteId(o.swim), bike: stravaRouteId(o.bike), run: stravaRouteId(o.run) }
+  return r.swim || r.bike || r.run ? r : null
+}
+
 /** Race facts from anywhere (the database, an AI's answer), with anything out of shape left out. */
 export function readInfo(raw: unknown): RaceInfo {
   const o = obj(raw)
@@ -100,6 +122,7 @@ export function readInfo(raw: unknown): RaceInfo {
   const bike = obj(o.bike)
   const run = obj(o.run)
   const weather = obj(o.weather)
+  const strava = readStravaRoutes(o.strava)
   const aid = Array.isArray(bike?.aidStationsKm) ? bike.aidStationsKm.map((k) => num(k, 0, 1000)).filter((k): k is number => k !== null) : []
   return {
     location: text(o.location),
@@ -125,6 +148,7 @@ export function readInfo(raw: unknown): RaceInfo {
           .sort((a, b) => a.on.localeCompare(b.on))
           .slice(0, MAX_SCHEDULE)
       : [],
+    strava,
   }
 }
 
@@ -150,6 +174,8 @@ export function cleanInfo(i: RaceInfo): RaceInfo {
     weather: i.weather && { ...i.weather, wind: c(i.weather.wind) },
     notes: i.notes.map(cleanText),
     schedule: i.schedule.map((e) => ({ on: e.on, text: cleanText(e.text) })),
+    // ids, digits only: nothing to mask
+    strava: i.strava ?? null,
   }
 }
 

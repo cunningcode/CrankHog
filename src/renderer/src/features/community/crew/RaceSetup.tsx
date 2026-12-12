@@ -1,6 +1,7 @@
 // Setting the crew's race (whoever runs the crew): its name, day, start and
 // kind; its facts, read by their AI from the race's page or athlete guide and
-// checked here; and its bike and run courses from the race's own GPX files.
+// checked here; and its courses from the race's own GPX files (one exported
+// from Strava brings its Strava route along, for Strava's card on The course).
 import { useState } from 'react'
 import { FileUp, Sparkles } from 'lucide-react'
 import type { CrewRace, CrewRacePatch } from '@cloud/crew-race'
@@ -8,7 +9,8 @@ import { COURSE_DB_BYTES, coursePoints, shareCourse, type SharedCourse } from '@
 import { pickableZones, raceZone, zonedStart } from '@core/crew-race/zone'
 import { swimDistance } from './format'
 import { bookShown } from '../../../community/crew-race'
-import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, raceWebsite, type RaceInfo } from '@core/crew-race/info'
+import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, raceWebsite, readStravaRoutes, type RaceInfo } from '@core/crew-race/info'
+import { stravaRouteId, stravaRouteInFile, stravaRouteLink } from '@core/crew-race/strava'
 import { readScheduleLine, scheduleLine } from '@core/crew-race/lists'
 import { isTriathlon, RACE_KIND_LABEL, RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { hasBlockedWords } from '@core/community/filter'
@@ -103,6 +105,8 @@ interface Draft {
   schedule: string
   /** Where the start time is a wall-clock time (core/crew-race/zone.ts). */
   timeZone: string
+  /** Each leg's course on Strava, as typed or read from its course file: a route's link, or blank. */
+  strava: { swim: string; bike: string; run: string }
 }
 
 /** This device's time zone: where a race without one has always had its start set. */
@@ -124,6 +128,8 @@ const zonePlace = (tz: string): string => {
 
 /** Every zone this engine knows, for the picker. */
 const allZones = (): string[] => (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
+
+const routeLink = (id: string | null | undefined): string => (id ? stravaRouteLink(id) : '')
 
 type RaceBits = Pick<CrewRace, 'name' | 'raceOn' | 'kind' | 'bunch' | 'info'> & { startsAt: number | null }
 
@@ -160,6 +166,7 @@ function draftFrom(race: RaceBits | null, units: UnitSystem): Draft {
     notes: i.notes.join('\n'),
     schedule: i.schedule.map((e) => scheduleLine(e, race?.raceOn || null)).join('\n'),
     timeZone: i.timeZone ?? ownZone(),
+    strava: { swim: routeLink(i.strava?.swim), bike: routeLink(i.strava?.bike), run: routeLink(i.strava?.run) },
   }
 }
 
@@ -216,6 +223,8 @@ function infoFrom(d: Draft, units: UnitSystem): RaceInfo {
       .filter((e): e is { on: string; text: string } => e !== null)
       .sort((a, b) => a.on.localeCompare(b.on))
       .slice(0, MAX_SCHEDULE),
+    // only a triathlon has a swim and a run
+    strava: readStravaRoutes({ swim: tri ? d.strava.swim : null, bike: d.strava.bike, run: tri ? d.strava.run : null }),
   }
 }
 
@@ -227,13 +236,13 @@ interface Picked {
   climbM?: number
 }
 
-/** A course file from the race, read here; null and a reason when it can't be. */
-async function courseFromFile(file: File): Promise<{ course: SharedCourse; distanceM: number; climbM: number }> {
+/** A course file from the race, read here, with the Strava route it was exported from; throws with a reason. */
+async function courseFromFile(file: File): Promise<{ course: SharedCourse; distanceM: number; climbM: number; strava: string | null }> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const route = routeFromFile(bytes, { fileName: file.name })
   const course = shareCourse(route.name, route.points)
   if (jsonbBytes(course as unknown as Record<string, unknown>) > COURSE_DB_BYTES) throw new Error('That course is too long to share.')
-  return { course, distanceM: route.distanceM, climbM: route.elevationGainM }
+  return { course, distanceM: route.distanceM, climbM: route.elevationGainM, strava: stravaRouteInFile(new TextDecoder().decode(bytes)) }
 }
 
 export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewId: string; race: CrewRace | null; open: boolean; onOpenChange: (o: boolean) => void; onSaved: () => void }) {
@@ -247,6 +256,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
   const [picked, setPicked] = useState<Partial<Record<Leg, Picked>>>({})
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const tri = isTriathlon(d.kind)
+  const legs: readonly Leg[] = tri ? ['swim', 'bike', 'run'] : ['bike']
   // once it has started, its day, start, kind and courses stay as they are: bets and results stand on them
   const [opened] = useState(() => Date.now())
   const started = !!race && opened >= race.startsAt
@@ -261,7 +271,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
       const next = draftFrom({ name: d.name || r.name || '', raceOn: d.raceOn || r.raceOn || '', kind: r.kind ?? d.kind, bunch: d.bunch, info: r.info, startsAt: null }, units)
       // the AI never says a time zone: the one chosen here stays
       // the AI never says a time zone, and keeps a website typed here when the page gives none
-      setD({ ...next, start: r.info.startTime ?? d.start, timeZone: d.timeZone, website: next.website || d.website })
+      // nor the courses' Strava routes, which come with the course files
+      setD({ ...next, start: r.info.startTime ?? d.start, timeZone: d.timeZone, website: next.website || d.website, strava: d.strava })
       setMsg('Read. Check the facts below before you save.')
     } catch (e) {
       setMsg(errorText(e))
@@ -276,6 +287,10 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     try {
       const c = await courseFromFile(file)
       setPicked((p) => ({ ...p, [which]: c }))
+      // a file exported from Strava names its route: Strava's card comes with it (a file from elsewhere leaves a link
+      // given here as it is)
+      const route = c.strava
+      if (route) setD((x) => ({ ...x, strava: { ...x.strava, [which]: stravaRouteLink(route) } }))
       const first = coursePoints(c.course)[0]
       if (!zoneTouched && first) set({ timeZone: raceZone(ownZone(), first, d.raceOn || new Date().toISOString().slice(0, 10)) })
     } catch (e) {
@@ -290,6 +305,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
     if ((!race || d.raceOn !== race.raceOn) && d.raceOn < yesterday) return setMsg('The race day has to be today or later.')
     if (d.website.trim() && !raceWebsite(d.website)) return setMsg('The race website needs to be an https address, like ironman.com/races/im703-dallas.')
+    const badLink = legs.find((l) => d.strava[l].trim() && !stravaRouteId(d.strava[l]))
+    if (badLink) return setMsg(`The ${LEG_LABEL[badLink].toLowerCase()} course’s Strava link needs to be a route’s, like strava.com/routes/3381380222793146826.`)
     if (unreadSchedule(d).length) return setMsg(`Start each race week line with its day, like “Thu: Packet pickup, 12 to 6 pm”: ${unreadSchedule(d)[0]}`)
     if (hasBlockedWords(d.name) || infoHasBlockedWords(info)) return setMsg('Community doesn’t allow one of the words in that. Change it and try again.')
     // the start is a wall-clock time where the race is, whatever zone this device is in
@@ -320,7 +337,6 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     const dist = `${formatLongDistance(c.distanceM ?? 0, units)} ${distanceUnit(units)}`
     return which === 'swim' ? `${c.course.name}: ${swimDistance(c.distanceM ?? 0, units === 'imperial')}` : `${c.course.name}: ${dist}, ${formatElevation(c.climbM ?? 0, units)} up`
   }
-  const legs: readonly Leg[] = tri ? ['swim', 'bike', 'run'] : ['bike']
   const du = units === 'imperial' ? 'mi' : 'km'
   const tu = tempUnit(units)
   const eu = elevationUnit(units)
@@ -516,34 +532,54 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
           <div className="text-sm font-semibold">Courses</div>
           <p className="text-xs text-ink-dim">
             Use the race’s own course files (GPX or TCX), never a ride of yours: the crew sees the map. On Strava, open the race’s route and choose Export GPX (or the ⋯ menu on an activity of the course), then choose the file here. A swim course
-            has no heights; that’s fine.
+            has no heights; that’s fine. A file exported from a Strava route brings that route’s Strava card with it; for a file from somewhere else, paste the route’s Strava link under it.
           </p>
           {started && <p className="text-xs text-ink-dim">The race has started, so its day, start, kind and courses stay as they are.</p>}
           {legs.map((which) => (
-            <div key={which} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="w-10 font-semibold">{LEG_LABEL[which]}</span>
-              <span className="min-w-0 flex-1 truncate text-ink-dim">{courseLine(which)}</span>
-              {!started && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1 hover:bg-panel-2">
-                <FileUp className="size-3.5" /> Choose a file
-                <input
-                  type="file"
-                  accept=".gpx,.tcx"
-                  className="sr-only"
-                  data-testid={`race-${which}-course`}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    e.target.value = ''
-                    void pickCourse(f, which)
-                  }}
+            <div key={which} className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-10 font-semibold">{LEG_LABEL[which]}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-dim">{courseLine(which)}</span>
+                {!started && (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1 hover:bg-panel-2">
+                  <FileUp className="size-3.5" /> Choose a file
+                  <input
+                    type="file"
+                    accept=".gpx,.tcx"
+                    className="sr-only"
+                    data-testid={`race-${which}-course`}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      e.target.value = ''
+                      void pickCourse(f, which)
+                    }}
+                  />
+                </label>
+                )}
+                {!started && (picked[which] === undefined ? had(which) : picked[which]!.course) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setPicked((p) => ({ ...p, [which]: { course: null } }))
+                      setD((x) => ({ ...x, strava: { ...x.strava, [which]: '' } }))
+                    }}
+                  >
+                    Take off
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2 pl-12">
+                <Input
+                  inputMode="url"
+                  value={d.strava[which]}
+                  placeholder="Its Strava route link, for Strava’s card (optional)"
+                  aria-label={`The ${LEG_LABEL[which].toLowerCase()} course on Strava`}
+                  className="h-8 text-xs"
+                  onChange={(e) => setD((x) => ({ ...x, strava: { ...x.strava, [which]: e.target.value } }))}
+                  data-testid={`race-${which}-strava`}
                 />
-              </label>
-              )}
-              {!started && (picked[which] === undefined ? had(which) : picked[which]!.course) && (
-                <Button size="sm" variant="ghost" onClick={() => setPicked((p) => ({ ...p, [which]: { course: null } }))}>
-                  Take off
-                </Button>
-              )}
+              </div>
             </div>
           ))}
         </div>

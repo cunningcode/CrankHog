@@ -36,6 +36,8 @@ export default defineConfig({
         test: {
           name: 'web',
           environment: 'happy-dom',
+          // a frame (Strava's route card) is never fetched: no test reaches the network
+          environmentOptions: { happyDOM: { settings: { disableIframePageLoading: true } } },
           include: ['src/renderer/**/*.test.{ts,tsx}'],
         },
       },

@@ -2,6 +2,7 @@ import { net, protocol } from 'electron'
 import { join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { MAP_TILE_ORIGINS } from '@shared/map-tiles'
+import { STRAVA_EMBEDS_ORIGIN } from '@shared/strava-embeds'
 
 // Production builds are served from app://freegaz/ rather than file://.
 // IndexedDB, localStorage and Web Bluetooth permissions are all keyed by this
@@ -14,7 +15,8 @@ export const APP_SCHEME = 'app'
 export const APP_HOST = 'freegaz'
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`
 
-// The journey map's tiles (src/shared/map-tiles.ts) are the only outside hosts.
+// The journey map's tiles (src/shared/map-tiles.ts) are the only outside hosts the page itself asks, and Strava's route
+// card the only page it may frame (a crew race's course on Strava, crew/StravaRouteCard.tsx).
 const MAP_HOSTS = MAP_TILE_ORIGINS.join(' ')
 
 export const CONTENT_SECURITY_POLICY = [
@@ -26,6 +28,7 @@ export const CONTENT_SECURITY_POLICY = [
   `connect-src 'self' ${MAP_HOSTS}`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
+  `frame-src ${STRAVA_EMBEDS_ORIGIN}`,
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

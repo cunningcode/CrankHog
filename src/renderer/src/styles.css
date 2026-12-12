@@ -103,6 +103,16 @@
   --color-grade-5: #ffc2a3;
 }
 
+/* A crew race's course over its aerial photos (crew/CourseMap.tsx): the
+   orange riders know a course by from Strava, its dark edge and the start's
+   green. The same in both themes, since the photo under them is. `static`:
+   read from JavaScript for the map's paint. */
+@theme static {
+  --color-course: #fc5200;
+  --color-course-edge: #7a2600;
+  --color-course-start: #3cb54a;
+}
+
 /* Track day (light): cool white boards, deep navy ink, Stayer Blue to press.
    Every text colour holds 4.5:1 on bg, panel, panel-2 and panel-3. Data
    colours are the light-surface steps, validated with the dataviz checker on
@@ -327,6 +337,29 @@
 }
 .journey-tiles .maplibregl-ctrl-attrib a {
   color: inherit;
+}
+
+/* A crew race's course on its photo map (crew/CourseMap.tsx), the way riders
+   know a race course from Strava: the start a green dot, the finish a
+   checkered one, each ringed so it shows on any photo. Both themes alike, as
+   the photo under them is. */
+.course-pin {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-board);
+  box-shadow:
+    0 0 0 1.5px var(--color-night),
+    0 1px 3px rgb(0 0 0 / 0.45);
+}
+.course-pin-start {
+  background: var(--color-course-start);
+}
+.course-pin-finish {
+  background: repeating-conic-gradient(var(--color-night) 0 25%, var(--color-board) 0 50%) 0 0 / 7px 7px;
+}
+.course-map .maplibregl-ctrl-attrib {
+  font-size: 10px;
 }
 
 /* the smack board's wire: two copies of the lines side by side, slid left by one copy, so it loops without a jump */
