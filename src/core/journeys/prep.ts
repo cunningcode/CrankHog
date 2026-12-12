@@ -36,7 +36,7 @@ import { tileAt, tileToLonLat, type TileLayer, type TileValue } from './mvt'
  * from a newer version as it is (`v >= PREP_VERSION`), or an older and a newer device would take turns preparing a
  * synced route every sync; so a newer prep must stay readable by older apps: add fields, never change one's meaning.
  */
-export const PREP_VERSION = 1
+export const PREP_VERSION = 2
 
 /** The zoom the roads, bridges and water are read at (the vector tiles' most detailed: nothing simplified away). */
 export const ROAD_ZOOM = 14
@@ -134,6 +134,10 @@ const END_REACH_M = 40
 const TREND_M = 60
 /** Less than this of road to fit a trend to, and the height at the reach is taken as it is, m. */
 const TREND_MIN_M = 20
+/** A deck that goes on from its end at less than this share of the approach's grade bends there (a crest, a sag, a road that levelled off before the bridge). */
+const CARRIES_ON = 0.5
+/** Where the deck bends, its end may move this much further from the height at the reach than the file's own heights go, m. */
+const CARRY_SLACK_M = 1
 /** A bridge is kept only where the ground drops at least this far under its deck, m; the file's heights are laid only where they do. */
 const MIN_DROP_M = 4
 
@@ -581,9 +585,11 @@ function smoothTerrain(v: readonly number[]): number[] {
  * own trend just beyond the reach a terrain model smears a valley up the approach: a straight line fitted to the
  * heights over TREND_M past END_REACH_M, carried to the end. So a steady climb carries straight on over the bridge, and
  * a road that comes down to a river and climbs out again has its real valley, while a file that dives to the water
- * gets the deck. The line runs from the height at the reach, to the deck's ends, to the height at the far reach: what a
- * patch over the whole span lays. A stretch the route starts or ends on is level at its other end's height. Null when
- * neither end is known. `skip`: heights not to fit to (another bridge's dip).
+ * gets the deck. Where the deck bends at an end (a crest, a sag, a road that levelled off before the bridge), a trend
+ * fitted over the bend carries past it, so the end is held to what the file does there (`held`). The line runs from
+ * the height at the reach, to the deck's ends, to the height at the far reach: what a patch over the whole span lays.
+ * A stretch the route starts or ends on is level at its other end's height. Null when neither end is known. `skip`:
+ * heights not to fit to (another bridge's dip).
  */
 function deckOver(
   eleAt: (m: number) => number | null,
@@ -617,10 +623,36 @@ function deckOver(
     }
     return eleAt(Math.max(0, Math.min(lengthM, reach)))
   }
+  /**
+   * An end's carried height, held where the deck bends there. The trend's line is the road only where the road keeps
+   * its grade: a road eases into a crest or a sag, and one that climbed steeply and levelled off 50 m before a level
+   * bridge still has the climb in the fitted 60 m, which, carried 40 m on, humps the deck. So where the deck doesn't
+   * go on from the end at CARRIES_ON of the approach's grade, the end moves from the height at the reach no further
+   * than the file's own heights go that way between the reach and the end, or CARRY_SLACK_M. A steady climb or descent
+   * never bends, so a terrain model's dip smeared up its approach can't cut its carry short.
+   */
+  const held = (end: number, side: -1 | 1, carried: number, other: number | null): number => {
+    const reach = Math.max(0, Math.min(lengthM, end + side * END_REACH_M))
+    const atReach = eleAt(reach)
+    if (atReach === null) return carried
+    const approach = (carried - atReach) / Math.max(1, Math.abs(end - reach))
+    const deck = other === null ? 0 : (other - carried) / Math.max(1, b - a)
+    if (deck * approach >= CARRIES_ON * approach * approach) return carried
+    const way = Math.sign(carried - atReach)
+    let goes = 0
+    for (let k = 0; k <= Math.abs(end - reach); k += STEP_M) {
+      const m = reach - side * k
+      const h = skip(m) ? null : eleAt(m)
+      if (h !== null) goes = Math.max(goes, way * (h - atReach))
+    }
+    return atReach + way * Math.min(Math.abs(carried - atReach), Math.max(goes, CARRY_SLACK_M))
+  }
   const A = Math.max(0, a - END_REACH_M)
   const B = Math.min(lengthM, b + END_REACH_M)
-  const atA = a <= 0 ? null : trend(a - END_REACH_M - TREND_M, a - END_REACH_M, a - END_REACH_M, a)
-  const atB = b >= lengthM ? null : trend(b + END_REACH_M, b + END_REACH_M + TREND_M, b + END_REACH_M, b)
+  const carriedA = a <= 0 ? null : trend(a - END_REACH_M - TREND_M, a - END_REACH_M, a - END_REACH_M, a)
+  const carriedB = b >= lengthM ? null : trend(b + END_REACH_M, b + END_REACH_M + TREND_M, b + END_REACH_M, b)
+  const atA = carriedA === null ? null : held(a, -1, carriedA, carriedB)
+  const atB = carriedB === null ? null : held(b, 1, carriedB, carriedA)
   const from = atA ?? atB
   const to = atB ?? atA
   if (from === null || to === null) return null

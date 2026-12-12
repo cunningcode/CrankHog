@@ -171,6 +171,66 @@ describe('bridges', () => {
     expect(prep.bridges).toHaveLength(1)
   })
 
+  describe('where the road bends at the bridge', () => {
+    // a level 60 m bridge from 1000 m to 1060 m (the stretch on it is 992.5 to 1067.5)
+    const short = { coords: along(1000, 1060), cls: 'minor' }
+    /** Up at 12 % to `flat` m before the bridge, then level; with `both`, down at 12 % from `flat` m past it (an overpass). */
+    const levelledOff = (flat: number, both: boolean) => (m: number) => 100 + 0.12 * Math.max(0, Math.min(m, 1000 - flat) - 500) - (both ? 0.12 * Math.max(0, m - (1060 + flat)) : 0)
+    /** The ground under the road, with a river 10 m down under the bridge. */
+    const river =
+      (shape: (m: number) => number): TerrainSampler =>
+      (lon) => {
+        const m = (lon - LON0) * MX
+        return shape(m) - (m > 1010 && m < 1050 ? 10 : 0)
+      }
+    /** How far a terrain model's heights dip, m: `depth` all the way under the bridge, easing out over `smear` m up each approach. */
+    const dip = (depth: number, smear: number) => (m: number) =>
+      depth * (m >= 1000 && m <= 1060 ? 1 : m < 1000 ? Math.max(0, 1 - (1000 - m) / smear) : Math.max(0, 1 - (m - 1060) / smear))
+
+    it('leaves a level bridge alone where a steep climb levelled off 50 to 80 m before it: no hump carried onto the deck', () => {
+      // the 60 m of road the trend is fitted to, past the 40 m reach, still has the climb in it
+      for (const flat of [50, 60, 70, 80])
+        for (const both of [false, true]) {
+          const shape = levelledOff(flat, both)
+          const pts = road(2000, shape, 5)
+          const prep = finishPrep(planPrep(pts, map({ bridges: [short] })), river(shape), 0)
+          expect(prep.heights).toEqual([])
+          // the ground drops away under it, so the 3D view still builds it
+          expect(prep.bridges).toHaveLength(1)
+          // the deck rides at the file's own grade (it was +4.5 % then −4.5 % across it at 50 m)
+          const onDeck = (points: RoutePoint[]) => buildRoute(points, { name: 'x', source: 'gpx' }).profile.filter((p) => p.distM > 990 && p.distM < 1070).map((p) => p.gradePct)
+          const before = onDeck(pts)
+          expect(before.length).toBeGreaterThan(3)
+          expect(onDeck(applyPrep(pts, prep))).toEqual(before)
+          for (const g of before) expect(Math.abs(g)).toBeLessThan(1)
+        }
+    })
+
+    it('lays a terrain model’s dip there level too, within a metre of the road', () => {
+      for (const flat of [50, 80]) {
+        const shape = levelledOff(flat, true)
+        const under = dip(15, 20)
+        const dem = road(2000, (m) => shape(m) - under(m), 5)
+        const prep = finishPrep(planPrep(dem, map({ bridges: [short] })), river(shape), 0)
+        expect(prep.heights).toMatchObject([{ why: 'bridge' }])
+        // the hump was 4.9 m at 50 m
+        for (const p of applyPrep(dem, prep)) if (p.distM > 940 && p.distM < 1120) expect(Math.abs(p.ele! - shape(p.distM))).toBeLessThanOrEqual(1.05)
+      }
+    })
+
+    it('still carries a steady climb or descent over a terrain model’s shallow dip smeared far up its approaches', () => {
+      // 6 m down, eased over 35 m: the file is nearly level for the last 40 m before the bridge, but the deck goes on at the road's grade
+      for (const grade of [0.11, 0.14, -0.14]) {
+        const steady = (m: number) => 500 + grade * m
+        const under = dip(6, 35)
+        const dem = road(2000, (m) => steady(m) - under(m), 5)
+        const prep = finishPrep(planPrep(dem, map({ bridges: [short] })), () => 400, 0)
+        expect(prep.heights).toMatchObject([{ why: 'bridge' }])
+        for (const p of applyPrep(dem, prep)) if (p.distM > 940 && p.distM < 1120) expect(Math.abs(p.ele! - steady(p.distM))).toBeLessThan(0.3)
+      }
+    })
+  })
+
   it('lays the whole dip a terrain model smears past the ends, with no notch before the deck', () => {
     // the water at 80 m reaches 35 m up each approach
     const smeared = road(3000, (m) => (m > 965 && m < 1335 ? 80 : 100))
