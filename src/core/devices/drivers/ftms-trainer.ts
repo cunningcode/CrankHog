@@ -27,6 +27,7 @@ import {
 import { toHex, type GattSession } from '../../ble/transport'
 import { CHAR, SERVICE } from '../../ble/uuids'
 import type { DriverContext, SpinDownCapable, SpinDownStart, SpinDownUpdate, TrainerDriver } from '../driver'
+import { TrainerZeroFilter } from '../trainer-zeros'
 import type { CommandResult, Range, TrainerCaps, TrainerCommand } from '../types'
 
 const CP_TIMEOUT_MS = 3000
@@ -57,6 +58,7 @@ export class FtmsTrainerDriver implements TrainerDriver, SpinDownCapable {
   private controlLostReported = false
   private resistanceEncoding: 'uint8' | 'sint16' = 'sint16'
   private readonly assembler = new IndoorBikeDataAssembler()
+  private readonly zeros = new TrainerZeroFilter()
   private readonly controlLostListeners = new Set<() => void>()
   private readonly spinDownListeners = new Set<(update: SpinDownUpdate) => void>()
   /** A Stop has been queued since the last Start: the next target sends Start first. */
@@ -79,6 +81,7 @@ export class FtmsTrainerDriver implements TrainerDriver, SpinDownCapable {
     this.hasControl = false
     this.started = false
     this.attached = true
+    this.zeros.reset()
     const S = SERVICE.fitnessMachine
     const chars = await session.characteristics(S)
 
@@ -369,8 +372,10 @@ export class FtmsTrainerDriver implements TrainerDriver, SpinDownCapable {
     const d = this.assembler.push(part)
     if (!d) return
     const t = ctx.now()
-    if (d.powerW !== undefined) ctx.emit('power', Math.max(0, d.powerW), t)
-    if (d.cadenceRpm !== undefined) ctx.emit('cadence', d.cadenceRpm, t)
+    // a moment's 0 W or 0 rpm while the rider pedals isn't real (trainer-zeros.ts)
+    const kept = this.zeros.filter({ powerW: d.powerW === undefined ? undefined : Math.max(0, d.powerW), cadenceRpm: d.cadenceRpm }, t)
+    if (kept.powerW !== undefined) ctx.emit('power', kept.powerW, t)
+    if (kept.cadenceRpm !== undefined) ctx.emit('cadence', kept.cadenceRpm, t)
     if (d.speedKmh !== undefined) ctx.emit('speed', d.speedKmh / 3.6, t)
     if (d.heartRateBpm !== undefined && d.heartRateBpm > 0) ctx.emit('hr', d.heartRateBpm, t)
     if (d.resistanceLevel !== undefined) ctx.emit('resistanceLevel', d.resistanceLevel, t)

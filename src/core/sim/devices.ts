@@ -73,6 +73,8 @@ export class SimFtmsTrainer extends VirtualPeripheral {
   stopSupported = true
   /** Answer Start with "operation failed", like a trainer that wants no Start but takes targets anyway. */
   refusesStart = false
+  /** Report 0 W and/or 0 rpm in Indoor Bike Data while the rider pedals on, as a KICKR CORE now and then does. */
+  misreads: { power?: boolean; cadence?: boolean } = {}
   /** The speed window a spin down asks for, km/h. */
   readonly spinDownWindow = { lowKmh: 30, highKmh: 35 }
   /** Where a spin down is: speeding up to the window, or coasting down through it. */
@@ -132,8 +134,8 @@ export class SimFtmsTrainer extends VirtualPeripheral {
       encodeIndoorBikeData({
         moreData: false,
         speedKmh: round(b.speedMps * 3.6, 2),
-        cadenceRpm: round(b.cadenceRpm * 2, 0) / 2,
-        powerW: Math.round(b.powerW),
+        cadenceRpm: this.misreads.cadence ? 0 : round(b.cadenceRpm * 2, 0) / 2,
+        powerW: this.misreads.power ? 0 : Math.round(b.powerW),
         resistanceLevel: Math.round(this.resistanceLevel),
       }),
     )

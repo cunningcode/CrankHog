@@ -90,4 +90,63 @@ describe('simulated KICKR over FTMS', () => {
     expect(rig.world.trainer.targetW).toBe(190)
     expect(rig.frame().trainer.controlLost).toBe(false)
   })
+
+  // A KICKR CORE (December 2026) reports 0 W or 0 rpm for a moment while the rider pedals on (trainer-zeros.ts).
+  it('a moment of 0 W from the trainer is never taken for power', async () => {
+    rig = simRig()
+    await rig.connect('trainer')
+    rig.controller.setDesired({ mode: 'erg', watts: 150 })
+    await rig.advance(20_000)
+    const seen: (number | null)[] = []
+    for (let i = 0; i < 6; i++) {
+      rig.world.trainer.misreads = { power: true }
+      for (let s = 0; s < 4; s++) {
+        await rig.advance(250)
+        seen.push(rig.power(), rig.frame().power)
+      }
+      rig.world.trainer.misreads = {}
+      for (let s = 0; s < 12; s++) {
+        await rig.advance(250)
+        seen.push(rig.power(), rig.frame().power)
+      }
+    }
+    expect(seen.filter((p) => p === 0)).toEqual([])
+    expect(seen.every((p) => p !== null && Math.abs(p - 150) <= 10)).toBe(true)
+  })
+
+  it('seconds of 0 rpm while the rider holds the power never let go of the ERG load', async () => {
+    rig = simRig()
+    await rig.connect('trainer')
+    rig.controller.setDesired({ mode: 'erg', watts: 90 })
+    await rig.advance(20_000)
+    const guards = new Set<string>()
+    const cadences: (number | null)[] = []
+    rig.world.trainer.misreads = { cadence: true }
+    for (let s = 0; s < 28; s++) {
+      await rig.advance(250)
+      guards.add(rig.controller.snapshot.guard)
+      cadences.push(rig.frame().cadence)
+    }
+    rig.world.trainer.misreads = {}
+    for (let s = 0; s < 20; s++) {
+      await rig.advance(250)
+      guards.add(rig.controller.snapshot.guard)
+    }
+    expect([...guards]).toEqual(['none'])
+    expect(cadences).not.toContain(0)
+    expect(rig.world.trainer.mode).toBe('erg')
+    expect(rig.world.trainer.targetW).toBe(90)
+  })
+
+  it('a real stop in ERG still reads 0 and lets go of the load', async () => {
+    rig = simRig()
+    await rig.connect('trainer')
+    rig.controller.setDesired({ mode: 'erg', watts: 150 })
+    await rig.advance(20_000)
+    rig.world.setBehavior({ kind: 'coast' })
+    await rig.advance(8000)
+    expect(rig.power()).toBe(0)
+    expect(rig.frame().cadence).toBe(0)
+    expect(rig.controller.snapshot.guard).toBe('spiral')
+  })
 })
