@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.18',
+    title: 'Connect with Strava in one click, with no Strava subscription or API app of your own.',
+    points: [
+      'Settings → Integrations → Connect with Strava links your account to CrankHog’s own Strava app. Rides upload as before, straight from your Mac.',
+      'Already using your own Strava API app? It keeps working, under Use your own Strava API app instead.',
+      'Disconnect now cancels the connection on Strava’s side too.',
+    ],
+  },
+  {
     version: '2.2.17',
     title: 'No more hump on a bridge where a steep climb levels off before it.',
     points: [
