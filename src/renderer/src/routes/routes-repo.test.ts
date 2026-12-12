@@ -7,7 +7,7 @@ import { RouteImportError } from '@core/routes/parse'
 import { routeFromFile } from '@core/routes/route'
 import { db } from '../db/db'
 import { packPoints, unpackPoints } from './route-codec'
-import { deleteRoute, importRouteFile, listRoutes, loadGhost, loadRoute, noteRouteRide, routeRides, saveRouteRideGhost } from './routes-repo'
+import { deleteRoute, importRouteFile, listRoutes, loadGhost, loadRoute, noteRouteRide, onRouteAdded, routePrep, routeRides, saveRoutePrep, saveRouteRideGhost } from './routes-repo'
 
 beforeEach(async () => {
   await db().delete()
@@ -215,5 +215,69 @@ describe('ghosts', () => {
     const ghost = (await loadGhost('rec'))!
     expect(ghost.at(-1)).toEqual({ tS: 500, distM: 4000 })
     expect(await loadGhost('nobody')).toBeNull()
+  })
+})
+
+describe('a route with its prep', () => {
+  // a dip of 20 m in the file at 1400-1600 m, where the prep lays it straight
+  const DIPPING = toGpx(lineTrack({ lengthM: 3000, spacingM: 15, ele: (s) => (s > 1400 && s < 1600 ? 180 : 200) }), 'Lake Loop')
+  const PREP = {
+    v: 1,
+    at: 1234,
+    bridges: [{ fromM: 1390, toM: 1610, name: 'Lake Bridge' }],
+    towns: [{ atM: 2000, name: 'Midburg' }],
+    heights: [{ why: 'bridge' as const, fromM: 1390, stepM: 220, ele: [200, 200], changeM: 20 }],
+  }
+
+  it('rides at the prep heights, keeps its id, and the library shows the new summary', async () => {
+    const { route } = await importRouteFile('lake.gpx', DIPPING)
+    expect(route.elevationGainM).toBeGreaterThan(15)
+    const row = (await db().routes.get(route.id))!
+    expect(await saveRoutePrep(route.id, PREP, row.points.n)).toBe(true)
+    const prepared = (await loadRoute(route.id))!
+    expect(prepared.id).toBe(route.id)
+    expect(prepared.elevationGainM).toBe(0)
+    expect(Math.min(...prepared.profile.map((p) => p.ele))).toBeCloseTo(200, 3)
+    // the file's own points stay as they were
+    expect(unpackPoints((await db().routes.get(route.id))!.points).some((p) => p.ele === 180)).toBe(true)
+    const [entry] = (await listRoutes()).filter((r) => !r.builtin)
+    expect(entry!.elevationGainM).toBe(0)
+    expect(await routePrep(route.id)).toEqual(PREP)
+  })
+
+  it('is not kept for a route that has gone, or changed', async () => {
+    const { route } = await importRouteFile('lake.gpx', DIPPING)
+    expect(await saveRoutePrep(route.id, PREP, 1)).toBe(false)
+    expect(await routePrep(route.id)).toBeNull()
+    expect(await saveRoutePrep('gpx-gone', PREP, 10)).toBe(false)
+  })
+
+  it('tells who asked when a route is added, and not for one already there', async () => {
+    let calls = 0
+    const off = onRouteAdded(() => calls++)
+    await importRouteFile('lake.gpx', DIPPING)
+    await importRouteFile('lake.gpx', DIPPING)
+    off()
+    await importRouteFile('hill.gpx', GPX)
+    expect(calls).toBe(1)
+  })
+
+  it("tells them when a route already there is marked public (a race's course saved again), once", async () => {
+    await importRouteFile('lake.gpx', DIPPING)
+    let calls = 0
+    const off = onRouteAdded(() => calls++)
+    await importRouteFile('lake.gpx', DIPPING, { public: true })
+    await importRouteFile('lake.gpx', DIPPING, { public: true })
+    off()
+    expect(calls).toBe(1)
+  })
+
+  it('keeps the public mark on a route built with its prep', async () => {
+    const { route } = await importRouteFile('lake.gpx', DIPPING, { public: true })
+    const row = (await db().routes.get(route.id))!
+    await saveRoutePrep(route.id, PREP, row.points.n)
+    const prepared = (await loadRoute(route.id))!
+    expect(prepared.public).toBe(true)
+    expect(prepared.elevationGainM).toBe(0)
   })
 })

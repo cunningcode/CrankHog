@@ -6,6 +6,8 @@
 // these hosts through and no others.
 
 export const MAP_STYLE_BASE = 'https://tiles.openfreemap.org/styles'
+/** The vector tiles' own TileJSON (what the styles point at): its `tiles` names the current build's tile URLs. Course prep reads the tiles direct. */
+export const VECTOR_TILEJSON = 'https://tiles.openfreemap.org/planet'
 
 /** Terrarium-encoded elevation, 256 px tiles to zoom 15. */
 export const TERRAIN_TILES = 'https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'

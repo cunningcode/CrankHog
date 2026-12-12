@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AlertTriangle, Bike, Ghost, Gauge, Trash2 } from 'lucide-react'
+import { AlertTriangle, Bike, Ghost, Gauge, MapPinned, Trash2 } from 'lucide-react'
+import { prepNotes, type RoutePrep } from '@core/journeys/prep'
 import { DEFAULT_BIKE } from '@core/physics/bike'
 import { chunkSpeeds, gradeChunks, recordedPaceTimes, recordedTimeBetween, timeAtSpeeds } from '@core/ride/route-course'
 import type { Route } from '@core/routes/model'
@@ -17,7 +18,7 @@ import { formatDate, formatDuration } from '../../ui/format'
 import { formatKm } from '../../routes/format'
 import { distanceUnit, formatElevation, formatSpeedKmh, speedUnit, type UnitSystem } from '@core/units'
 import { formatGrade } from '../../routes/grade'
-import { deleteRoute, loadRoute, routeRides, type RouteEntry, type RouteRideEntry } from '../../routes/routes-repo'
+import { deleteRoute, loadRoute, routePrep, routeRides, type RouteEntry, type RouteRideEntry } from '../../routes/routes-repo'
 import { startRouteRide, type GhostChoice } from '../../routes/start'
 import { sharedTrack } from '@core/openbikenet/tracks'
 import { TrackRidersNow } from '../../group-ride/TrackRiders'
@@ -49,6 +50,7 @@ const MODES: { mode: RouteMode; label: string; hint: string }[] = [
 export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEntry; onClose: () => void; onNotice: (n: Notice) => void }) {
   const navigate = useNavigate()
   const route = useLiveQuery(() => loadRoute(entry.id), [entry.id])
+  const prep = useLiveQuery(() => (entry.builtin ? null : routePrep(entry.id)), [entry.id, entry.builtin])
   const rides = useLiveQuery(() => routeRides(entry.id), [entry.id])
   const athlete = useLiveQuery(() => athleteSnapshot(), [])
   const riding = useRide((s) => s.active)
@@ -102,6 +104,7 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
           <div className="rounded-xl border border-line bg-panel-2/40 p-3">
             <ElevationChart route={route} laps={1} height={200} title={`${entry.name} elevation profile, coloured by grade`} testId="route-profile" />
             <GradeLegend className="mt-2 pl-11" />
+            {prep && <PrepNotes prep={prep} />}
           </div>
           <div className="grid gap-4 md:grid-cols-[1fr_1.2fr]">
             <div className="rounded-xl border border-line bg-panel-2/40 p-2">
@@ -240,6 +243,23 @@ function Stats({ route, entry, ftpW, weightKg, laps }: { route: Route; entry: Ro
       ))}
       <div className="col-span-2 text-[11px] leading-relaxed text-ink-faint">
         Reactive estimate: steady power at 75 % of your FTP, your weight and your bike settings. Steepest is the smoothed grade the trainer can be asked for, before your slope scaling.
+      </div>
+    </div>
+  )
+}
+
+/** What the map put right on the route, and what it found along it (routes/course-prep.ts). */
+function PrepNotes({ prep }: { prep: RoutePrep }) {
+  const units = useSettings((s) => s.units)
+  const { changed, found } = prepNotes(prep, units)
+  return (
+    <div className="mt-2 flex gap-1.5 pl-11 text-[11px] leading-relaxed text-ink-faint" data-testid="route-prep">
+      <MapPinned className="mt-0.5 size-3 shrink-0" />
+      <div>
+        {changed.map((line) => (
+          <div key={line}>{line}</div>
+        ))}
+        <div>{found}</div>
       </div>
     </div>
   )

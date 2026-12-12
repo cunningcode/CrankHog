@@ -6,6 +6,7 @@ import type { Route, RoutePoint } from '../routes/model'
 import { buildRoute } from '../routes/route'
 import type { ProfileOptions } from '../routes/smooth'
 import { decodePolyline } from './polyline'
+import { prepCourse, type RoutePrep } from './prep'
 
 export type JourneyKind = 'drop' | 'grand' | 'route'
 export type MilestoneKind = 'place' | 'summit' | 'border' | 'halfway' | 'finish'
@@ -62,7 +63,7 @@ export interface JourneyCourse {
   route: Route
   lengthM: number
   milestones: Milestone[]
-  /** In order along the road; none on an imported route. */
+  /** In order along the road; on an imported route, the ones its prep found (none before it's prepared). */
   bridges: Bridge[]
   /** An imported route that's a public course (a crew race's, Route.public): the real map may show it (`realMapAllowed`). */
   public?: boolean
@@ -136,18 +137,24 @@ export function courseFromData(data: JourneyData): JourneyCourse {
   return { id: data.id, name: data.name, kind: data.kind, start: data.start, end: data.end, route, lengthM, milestones: withHalfway(lengthM, milestones), bridges }
 }
 
-/** An imported route as a journey: distance from watts along its road, no slope control. */
-export function courseFromRoute(route: Route): JourneyCourse {
+/**
+ * An imported route as a journey: distance from watts along its road, no slope control. With its prep
+ * (prep.ts: `route` already built with its heights), its bridges and towns, and where it starts and finishes.
+ */
+export function courseFromRoute(route: Route, prep?: RoutePrep): JourneyCourse {
+  const p = prep ? prepCourse(prep) : null
+  const lengthM = route.distanceM
+  const end = p?.end ?? 'the finish'
   return {
     id: `route:${route.id}`,
     name: route.name,
     kind: 'route',
-    start: 'the start',
-    end: 'the finish',
+    start: p?.start ?? 'the start',
+    end,
     route,
-    lengthM: route.distanceM,
-    milestones: withHalfway(route.distanceM, [{ atM: route.distanceM, name: 'the finish', kind: 'finish' }]),
-    bridges: [],
+    lengthM,
+    milestones: withHalfway(lengthM, [...(p?.places ?? []).filter((m) => m.atM < lengthM), { atM: lengthM, name: end, kind: 'finish' }]),
+    bridges: (p?.bridges ?? []).filter((b) => b.fromM < lengthM).map((b) => ({ ...b, toM: Math.min(lengthM, b.toM) })),
     ...(route.public ? { public: true } : {}),
   }
 }

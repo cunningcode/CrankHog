@@ -4,6 +4,7 @@
 // a later smoothing fix applies to routes imported before it. Each row also
 // carries its summary and a small elevation thumbnail, so the library lists
 // without rebuilding anything.
+import type { RoutePrep } from '@core/journeys/prep'
 import { isLoopRoute } from '@core/ride/route-course'
 import { gradeIntegral, sampleAt } from '@core/routes/lookup'
 import type { ProfilePoint, Route, RoutePoint, RouteSource } from '@core/routes/model'
@@ -46,6 +47,11 @@ export interface StoredRoute {
   points: PackedPoints
   /** A crew race's course, saved from the race: public, so the real map may show it (Route.public). Absent on the rider's own. */
   public?: true
+  /**
+   * What the map says about the route (bridges, towns, heights put right: core/journeys/prep.ts), once
+   * routes/course-prep.ts has worked it out; it syncs with the route. `points` stay as the file had them.
+   */
+  prep?: RoutePrep
 }
 
 /**

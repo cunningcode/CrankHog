@@ -3,7 +3,7 @@
 // routes. The index is small and always loaded; each journey's road is a
 // separate file, loaded the first time it's ridden.
 import { courseFromData, courseFromRoute, type JourneyCourse, type JourneyData, type JourneyMeta } from '@core/journeys/course'
-import { listRoutes, loadRoute } from '../routes/routes-repo'
+import { listRoutes, loadRoute, routePrep } from '../routes/routes-repo'
 import INDEX from './data/index.json'
 
 export const CATALOGUE: readonly JourneyMeta[] = INDEX as JourneyMeta[]
@@ -15,7 +15,7 @@ const cache = new Map<string, Promise<JourneyCourse>>()
 
 /**
  * Courses: a shipped journey by id, or "route:<id>" for an imported route. An imported route's is made afresh each
- * time (loadRoute keeps the route itself), so what's kept on the route since (a rename, its public mark) is in it.
+ * time (loadRoute keeps the route itself), so what's kept on the route since (a rename, its public mark, its prep) is in it.
  */
 export function loadCourse(id: string): Promise<JourneyCourse> {
   if (id.startsWith('route:')) return routeCourse(id.slice('route:'.length))
@@ -33,9 +33,9 @@ export function loadCourse(id: string): Promise<JourneyCourse> {
 }
 
 async function routeCourse(routeId: string): Promise<JourneyCourse> {
-  const route = await loadRoute(routeId)
+  const [route, prep] = await Promise.all([loadRoute(routeId), routePrep(routeId)])
   if (!route) throw new Error('That route is no longer in your library.')
-  return courseFromRoute(route)
+  return courseFromRoute(route, prep ?? undefined)
 }
 
 /** The rider's imported routes that are real roads (demo shapes have nowhere to be). */

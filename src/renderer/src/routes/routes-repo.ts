@@ -1,6 +1,7 @@
 // The route library: CrankHog's built-in demo routes, the shared tracks of
 // Ride with others (OpenBikeNet), plus whatever the rider imports (GPX /
 // TCX), and the rides on each route that a Challenge can race.
+import { applyPrep, type RoutePrep } from '@core/journeys/prep'
 import type { RideRecord } from '@core/ride/recorder'
 import { isLoopRoute } from '@core/ride/route-course'
 import { ghostFromDistances, recordedPaceGhost } from '@core/ride/route-ghost'
@@ -55,8 +56,8 @@ export const MAX_ROUTE_FILE_BYTES = 50 * 1024 * 1024
 export const ROUTE_FILE_EXTENSIONS = ['.gpx', '.tcx'] as const
 
 let builtins: Route[] | null = null
-/** Rebuilt routes by id, valid while the stored row keeps its import time (a re-import or a restore invalidates it). */
-const cache = new Map<string, { importedAt: number; route: Route }>()
+/** Rebuilt routes by id, valid while the stored row keeps its import time and prep (a re-import, a restore or a new prep invalidates it). */
+const cache = new Map<string, { importedAt: number; prepAt: number | null; route: Route }>()
 
 /** The demo routes and the shared tracks, built once. */
 export function builtinRoutes(): Route[] {
@@ -85,9 +86,11 @@ export async function loadRoute(id: string): Promise<Route | null> {
     return null
   }
   const hit = cache.get(id)
-  if (hit && hit.importedAt === row.importedAt) return asStored(hit.route, row)
-  const route = asStored(buildRoute(unpackPoints(row.points), { id: row.id, name: row.name, source: row.source }), row)
-  cache.set(id, { importedAt: row.importedAt, route })
+  const prepAt = row.prep?.at ?? null
+  if (hit && hit.importedAt === row.importedAt && hit.prepAt === prepAt) return asStored(hit.route, row)
+  // with the prep's heights where the file's were wrong or missing (its id stays the hash of the file's own)
+  const route = asStored(buildRoute(applyPrep(unpackPoints(row.points), row.prep), { id: row.id, name: row.name, source: row.source }), row)
+  cache.set(id, { importedAt: row.importedAt, prepAt, route })
   return route
 }
 
@@ -99,6 +102,45 @@ function asStored(route: Route, row: StoredRoute): Route {
   if (isPublic) out.public = true
   else delete out.public
   return out
+}
+
+/** An imported route's prep, if it has one yet. */
+export async function routePrep(id: string): Promise<RoutePrep | null> {
+  return (await db().routes.get(id))?.prep ?? null
+}
+
+/**
+ * Keeps a route's prep with it, and its library summary (climbing, steepest, the thumbnail) from the heights the
+ * prep gives. False when the route was deleted, or isn't the one the prep was worked out for.
+ */
+export async function saveRoutePrep(id: string, prep: RoutePrep, pointCount: number): Promise<boolean> {
+  const saved = await db().transaction('rw', db().routes, async () => {
+    const row = await db().routes.get(id)
+    if (!row || row.points.n !== pointCount) return false
+    const route = buildRoute(applyPrep(unpackPoints(row.points), prep), { id: row.id, name: row.name, source: row.source })
+    await db().routes.update(id, {
+      prep,
+      elevationGainM: route.elevationGainM,
+      elevationLossM: route.elevationLossM,
+      maxGradePct: route.maxGradePct,
+      minGradePct: route.minGradePct,
+      thumb: routeThumb(route.profile),
+    })
+    return true
+  })
+  cache.delete(id)
+  return saved
+}
+
+const added = new Set<() => void>()
+
+/**
+ * Calls `fn` after a route is added to the library (an import, a race course saved), or one already there is marked
+ * public (a race's course saved again): either can make a route one the real map may show. Returns the unsubscribe.
+ */
+export function onRouteAdded(fn: () => void): () => void {
+  added.add(fn)
+  return () => added.delete(fn)
 }
 
 export interface ImportResult {
@@ -120,12 +162,14 @@ export async function importRouteFile(fileName: string, content: string | Uint8A
   if (existing) {
     if (!opts.public || existing.public || isBuiltinRoute(existing.id)) return { route: existing, duplicate: true }
     await db().routes.update(existing.id, { public: true })
+    for (const fn of added) fn()
     return { route: { ...existing, public: true }, duplicate: true }
   }
   const route: Route = opts.public ? { ...parsed, public: true } : parsed
   const row = toStoredRoute(route, { fileName, importedAt: Date.now() })
   await db().routes.put(row)
-  cache.set(route.id, { importedAt: row.importedAt, route })
+  cache.set(route.id, { importedAt: row.importedAt, prepAt: null, route })
+  for (const fn of added) fn()
   return { route, duplicate: false }
 }
 
