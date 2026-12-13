@@ -51,6 +51,11 @@ export function knownPaid(ref: string): boolean {
   return loadMemory().done.includes(ref)
 }
 
+/** Whether this device found `ref` a twin of another workout that was paid instead (it pays nothing while that stands). */
+export function knownTwin(ref: string): boolean {
+  return ref in loadMemory().twins
+}
+
 /** What a workout earns, worked out on this device, and the LTHR it was worked out with. Null with nothing to go on. */
 export async function earnedFor(kind: WorkoutKind, key: string, zones: PayZones): Promise<{ earned: Earned; lthr: number; ride?: RideSummary; activity?: OtherActivity } | null> {
   if (kind === 'db:rides') {

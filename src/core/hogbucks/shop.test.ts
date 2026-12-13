@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CATALOG, computeUnlocks, itemById, unlockLabel } from '../wardrobe'
 import { buyProblem, owns, readPrices, SHELVES, SHOP, shopItem, shopItemForWardrobe, shopShows } from './shop'
@@ -6,6 +6,14 @@ import { buyProblem, owns, readPrices, SHELVES, SHOP, shopItem, shopItemForWardr
 const NOW = Date.UTC(2026, 11, 13)
 const DAY = 86_400_000
 const migration = readFileSync(new URL('../../../supabase/migrations/20261223010000_hogbucks_shop.sql', import.meta.url), 'utf8')
+// prices changed by later migrations, in order: `update public.hogbucks_prices set price = N where item in (…)`
+const MIGRATIONS = new URL('../../../supabase/migrations/', import.meta.url)
+const repriced = new Map<string, number>()
+for (const f of readdirSync(MIGRATIONS).filter((n) => n > '20261223010000_hogbucks_shop.sql' && n.endsWith('.sql')).sort()) {
+  for (const m of readFileSync(new URL(f, MIGRATIONS), 'utf8').matchAll(/update public\.hogbucks_prices set price = (\d+) where item in \(([^)]*)\)/g)) {
+    for (const id of m[2]!.matchAll(/'([a-z0-9-]+)'/g)) repriced.set(id[1]!, Number(m[1]))
+  }
+}
 
 describe('the shop’s catalogue', () => {
   it('has unique ids the database will take, on known shelves', () => {
@@ -20,7 +28,7 @@ describe('the shop’s catalogue', () => {
   it('charges what the database charges, and sells only what’s drawn: the migration seeds every item the same', () => {
     const rows = [...migration.matchAll(/\('([a-z0-9-]+)', (null|\d+), '([a-z]+)', (null|\d+), (true|false), (true|false)\)/g)].map((m) => ({
       id: m[1]!,
-      price: m[2] === 'null' ? null : Number(m[2]),
+      price: repriced.get(m[1]!) ?? (m[2] === 'null' ? null : Number(m[2])),
       kind: m[3]!,
       days: m[4] === 'null' ? undefined : Number(m[4]),
       active: m[5] === 'true',
@@ -45,6 +53,8 @@ describe('the shop’s catalogue', () => {
     expect(shopItem('billboard')!.days).toBe(7)
     // the joke price stays the joke
     expect(shopItem('body-clav')!.price).toBe(6_767)
+    // and the road packs start at 1,000 (Ray, 13 December 2026)
+    expect(Math.min(...SHOP.filter((i) => i.shelf === 'road').map((i) => i.price ?? 0))).toBe(1_000)
   })
 
   it('ties every wearable to a wardrobe item, and every drawn one opens only by buying it, at its price', () => {

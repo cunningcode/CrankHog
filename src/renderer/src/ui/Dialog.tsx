@@ -10,6 +10,7 @@ export function Dialog({
   description,
   children,
   footer,
+  corner,
   className,
   overlayClassName,
   onOpenAutoFocus,
@@ -21,6 +22,8 @@ export function Dialog({
   description?: string
   children: ReactNode
   footer?: ReactNode
+  /** Something small in the top right corner, beside the close button (a workout's Hogbucks). */
+  corner?: ReactNode
   className?: string
   overlayClassName?: string
   /** Where focus goes as it opens (call `preventDefault` and focus something), rather than the first thing in it. */
@@ -53,9 +56,12 @@ export function Dialog({
                 <D.Description className="sr-only">{title}</D.Description>
               )}
             </div>
-            <D.Close className="grid shrink-0 place-items-center rounded-lg p-1 text-ink-faint hover:bg-panel-2 hover:text-ink pointer-coarse:size-11" aria-label="Close">
-              <X className="size-4" />
-            </D.Close>
+            <div className="flex shrink-0 items-center gap-2">
+              {corner}
+              <D.Close className="grid shrink-0 place-items-center rounded-lg p-1 text-ink-faint hover:bg-panel-2 hover:text-ink pointer-coarse:size-11" aria-label="Close">
+                <X className="size-4" />
+              </D.Close>
+            </div>
           </div>
           {children}
           {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}

@@ -14,6 +14,7 @@ import { SessionFields } from './SessionFields'
 import { readDraft, type SessionDraft } from './session-draft'
 import { sportLabel } from './sport'
 import { garminCredit } from '@core/sport/garmin-activity'
+import { HogbucksBadge } from '../hogbucks/HogbucksBadge'
 
 const WHEN = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
@@ -111,7 +112,9 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={a.name}
       // Garmin's brand rules: its data credited "Garmin [device model]" right under the title
-      description={manual ? DAY.format(a.startedAt) : `${sportLabel(a.sport, a.subSport)}: ${WHEN.format(a.startedAt)}${a.source === 'garmin' ? ` · ${garminCredit(a.device)}` : ''}`} footer={footer}>
+      description={manual ? DAY.format(a.startedAt) : `${sportLabel(a.sport, a.subSport)}: ${WHEN.format(a.startedAt)}${a.source === 'garmin' ? ` · ${garminCredit(a.device)}` : ''}`} footer={footer}
+      // what it earned, beside the close button
+      corner={<HogbucksBadge activity={a} />}>
       {editing ? (
         <>
           <SessionFields draft={draft} onChange={setDraft} idPrefix="activity" />

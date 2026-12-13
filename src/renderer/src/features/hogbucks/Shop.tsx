@@ -172,7 +172,8 @@ function ItemCard({ item, onOpen }: { item: ShopItem; onOpen: () => void }) {
       </div>
       <div className="mt-2 text-sm font-semibold">{item.name}</div>
       <div className="mt-1 flex items-center justify-between gap-2 text-sm">
-        {price === null ? <span className="text-ink-dim">Any amount</span> : <HogAmount n={price} />}
+        {/* a price the piggy bank can't pay yet, greyed out (Ray's ask) */}
+        {price === null ? <span className="text-ink-dim">Any amount</span> : <HogAmount n={price} className={cn(!mine && price > balance && 'text-ink-faint opacity-60')} />}
         <span className={cn('text-xs', mine ? 'text-good' : problem ? 'text-ink-faint' : 'text-accent')}>
           {!item.ready ? 'Not drawn yet' : mine ? (item.kind === 'use' ? 'Have some' : 'Yours') : problem && problem !== 'Already yours.' ? problem : ''}
         </span>

@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { HeartPulse, Info } from 'lucide-react'
 import type { LedgerRow } from '@cloud/hogbucks'
 import { hogState, utcDay } from '@core/hogbucks/hungry'
-import { refWorkout } from '@core/hogbucks/plan'
+import { ledgerWorkout } from '@core/hogbucks/plan'
 import { shopItem } from '@core/hogbucks/shop'
 import { hogDayDouble, hogDayNow } from '@core/hogbucks/big-hog-unlocks'
 import { HYPE_ITEM } from '@core/hogbucks/hype'
@@ -292,7 +292,7 @@ function Weeks() {
 
 /** The workout a row is for: a payment Garmin's row took over from intervals.icu's copy names the Garmin row. */
 function rowWorkout(r: LedgerRow) {
-  return refWorkout(typeof r.detail?.moved === 'string' ? r.detail.moved : r.ref)
+  return ledgerWorkout(r)
 }
 
 /** Each row of the piggy bank's list, in words. `bets` false (the iPhone build): a bet's rows in plain words, never betting's. */

@@ -108,16 +108,16 @@ export const SHOP: readonly ShopItem[] = [
   S('cloud', 'entrance-parachute', 'Parachute entrance', 600, 'keep', 'You float down under a canopy.', { ready: true }),
   S('cloud', 'entrance-rocket', 'Rocket entrance', 600, 'keep', 'You blast in on a rocket.', { ready: true }),
   S('cloud', 'entrance-rainbow', 'Rainbow entrance', 600, 'keep', 'You slide in down a rainbow (blue, not pink).', { ready: true }),
-  // your road
-  S('road', 'road-snow', 'Snow', 800, 'keep', 'Snow on your own road.', { ready: true }),
-  S('road', 'road-rain', 'Rain', 800, 'keep', 'Rain on your own road.', { ready: true }),
-  S('road', 'road-fog', 'Fog', 800, 'keep', 'Fog on your own road.', { ready: true }),
-  S('road', 'road-sandstorm', 'Sandstorm', 800, 'keep', 'A sandstorm on your own road.', { ready: true }),
-  S('road', 'road-meteors', 'Meteor shower', 800, 'keep', 'A meteor shower over your own road.', { ready: true }),
+  // your road: from 1,000 (Ray's call, 13 December 2026)
+  S('road', 'road-snow', 'Snow', 1_000, 'keep', 'Snow on your own road.', { ready: true }),
+  S('road', 'road-rain', 'Rain', 1_000, 'keep', 'Rain on your own road.', { ready: true }),
+  S('road', 'road-fog', 'Fog', 1_000, 'keep', 'Fog on your own road.', { ready: true }),
+  S('road', 'road-sandstorm', 'Sandstorm', 1_000, 'keep', 'A sandstorm on your own road.', { ready: true }),
+  S('road', 'road-meteors', 'Meteor shower', 1_000, 'keep', 'A meteor shower over your own road.', { ready: true }),
   S('road', 'road-sunset', 'Forever sunset', 1_500, 'keep', 'Golden hour all ride long.', { ready: true }),
   S('road', 'road-crowd', 'Crowds on the climbs', 2_250, 'keep', 'Fans on the steep bits, with signs naming your friends.', { ready: true }),
   S('road', 'road-mariachi', 'Mariachi band', 1_800, 'keep', 'They play you over every summit.', { ready: true }),
-  S('road', 'road-fireworks', 'Fireworks', 600, 'keep', 'A burst over the road for every work interval you finish.', { ready: true }),
+  S('road', 'road-fireworks', 'Fireworks', 1_000, 'keep', 'A burst over the road for every work interval you finish.', { ready: true }),
   S('road', 'road-moon', 'Moon surface', 3_000, 'keep', 'Craters, Earth in the sky, slow-motion dust.', { ready: true }),
   // coach
   S('coach', 'coach-bribe', 'Bribe your coach', 500, 'use', 'The coach skips today’s workout, and tells your crew you paid.', { ready: true }),

@@ -30,6 +30,11 @@ export function refWorkout(ref: string): { kind: WorkoutKind; key: string } | nu
   return m ? { kind: m[1] as WorkoutKind, key: m[2] as string } : null
 }
 
+/** The workout a ledger row is for: a payment moved to another copy of the same workout (`detail.moved`) is that copy's. */
+export function ledgerWorkout(r: { ref: string; detail?: Record<string, unknown> | null }): { kind: WorkoutKind; key: string } | null {
+  return refWorkout(typeof r.detail?.moved === 'string' ? r.detail.moved : r.ref)
+}
+
 /** The database's answers that mean asking again won't help: paid already, or never payable. */
 export const FINAL_REASONS: ReadonlySet<string> = new Set(['paid', 'before', 'simulated', 'empty', 'short', 'long'])
 
