@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cadenceLocked, earnedOfRide, earnedOfSummary, lthrForWorkout, LOCK_S, readIcuZones } from './earn'
 import { hogState, hungryBite, hungryPlan } from './hungry'
-import { EMPTY_MEMORY, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
+import { activityKind, EMPTY_MEMORY, existingRefs, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
 import { hogbucks, nextRank, rankedUp, rankFor } from './ranks'
 import { payFor, payMilli, readRates, wholeSeconds } from './rates'
 import { LOWER_EVERY_MS, maxHeld10s, nextPayZones, readPayZones, resolveHrZones, tanakaMaxHr } from './zones'
@@ -228,6 +228,24 @@ describe('what to pay', () => {
     expect(refWorkout('clawback:workout:db:activities:icu-1')).toEqual({ kind: 'db:activities', key: 'icu-1' })
     expect(refWorkout('repay:workout:db:activities:icu-1#3')).toEqual({ kind: 'db:activities', key: 'icu-1' })
     expect(refWorkout('ftp:x')).toBeNull()
+    expect(refWorkout('clawback:workout:db:garminActivities:garmin-123#2')).toEqual({ kind: 'db:garminActivities', key: 'garmin-123' })
+  })
+  it('asks for a Garmin Connect activity under its own record kind, never as an activity', () => {
+    expect(activityKind({ source: 'garmin' })).toBe('db:garminActivities')
+    expect(activityKind({ source: 'intervals' })).toBe('db:activities')
+    expect(activityKind({})).toBe('db:activities')
+    const seen: string[] = []
+    const plan = workoutsToPay({
+      rides: [],
+      activities: [{ id: 'garmin-9', startedAt: 200, source: 'garmin' }, { id: 'icu-1', startedAt: 300, source: 'intervals' }],
+      startedAt: 100,
+      memory: EMPTY_MEMORY,
+      synced: (kind, key) => (seen.push(`${kind}|${key}`), true),
+      now: NOW_MS,
+    })
+    expect(plan.map((p) => `${p.kind}:${p.key}`)).toEqual(['db:garminActivities:garmin-9', 'db:activities:icu-1'])
+    expect(seen).toContain('db:garminActivities|garmin-9')
+    expect(existingRefs([], [{ id: 'garmin-9', startedAt: 0, source: 'garmin' }])).toEqual(new Set(['workout:db:garminActivities:garmin-9']))
   })
 })
 

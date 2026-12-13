@@ -290,13 +290,20 @@ function Weeks() {
   )
 }
 
+/** The workout a row is for: a payment Garmin's row took over from intervals.icu's copy names the Garmin row. */
+function rowWorkout(r: LedgerRow) {
+  return refWorkout(typeof r.detail?.moved === 'string' ? r.detail.moved : r.ref)
+}
+
 /** Each row of the piggy bank's list, in words. `bets` false (the iPhone build): a bet's rows in plain words, never betting's. */
 function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string, string>, bets = true): string {
-  const w = refWorkout(r.ref)
+  const w = rowWorkout(r)
   const name = w ? (names.get(`${w.kind}:${w.key}`) ?? (w.kind === 'db:rides' ? 'A ride' : 'A workout')) : ''
+  // Garmin's brand rules: a payment for a Garmin Connect activity credits "Garmin [device model]"
+  const credit = typeof r.detail?.credit === 'string' ? ` · ${r.detail.credit}` : ''
   switch (r.kind) {
     case 'earn':
-      return `${name} · zone minutes`
+      return `${name} · zone minutes${credit}`
     case 'clawback':
       return `${name} deleted · taken back`
     case 'floor':
@@ -400,7 +407,7 @@ function Ledger() {
   const [loading, setLoading] = useState(false)
   useEffect(() => {
     const want = ledger.flatMap((r) => {
-      const w = refWorkout(r.ref)
+      const w = rowWorkout(r)
       return w && !names.has(`${w.kind}:${w.key}`) ? [w] : []
     })
     if (want.length === 0) return

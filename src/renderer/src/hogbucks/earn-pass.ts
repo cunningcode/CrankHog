@@ -4,12 +4,13 @@
 // asks the database to pay it (it pays once ever, against the workout's
 // synced record, within what's physically possible), asks for the FTP
 // jackpot, then reads the piggy bank again (the hog eats now, after the new
-// workouts are in). Imports that paid (a run from intervals.icu, a FIT file)
+// workouts are in). Imports that paid (a run from intervals.icu or Garmin Connect, a FIT file)
 // get a toast; a ride recorded here already showed what it earned on its
 // saved card. What the pass remembers (paid, refused, twins, back-offs) stays
 // on this device and profile: each device asks for itself.
 import { earnedOfRide, earnedOfSummary, lthrForWorkout, readIcuZones, type Earned } from '@core/hogbucks/earn'
-import { pruneMemory, readMemory, remember, workoutRef, workoutsToPay, type PassMemory, type WorkoutKind } from '@core/hogbucks/plan'
+import { existingRefs, pruneMemory, readMemory, remember, workoutRef, workoutsToPay, type PassMemory, type WorkoutKind } from '@core/hogbucks/plan'
+import { garminCredit } from '@core/sport/garmin-activity'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { ZONE_SHORT } from '@core/hogbucks/rates'
 import type { PayZones } from '@core/hogbucks/zones'
@@ -23,6 +24,9 @@ import { hogbucksCloud } from './client'
 import { hogbucksStore } from './store'
 import { payZonesNow, rememberSeen } from './zone-inputs'
 import { refreshShop } from './shop'
+
+/** Garmin Connect's rows sync under their own kind (cloud/data-sync.ts PARTITIONS). */
+const GARMIN_KIND: WorkoutKind = 'db:garminActivities'
 
 const MEMORY_KEY = profileKey('crankhog.hogbucks.pass')
 
@@ -74,7 +78,8 @@ type Found = NonNullable<Awaited<ReturnType<typeof earnedFor>>>
 
 function toastFor(paid: number, found: Found): void {
   const what = found.activity ? (found.activity.label ?? found.activity.name ?? 'workout') : (found.ride?.name ?? 'ride')
-  const from = found.activity?.source === 'intervals' ? ' from intervals.icu' : found.ride?.imported ? ' from its FIT file' : ''
+  // Garmin's brand rules: "Garmin [device model]" wherever its data is shown
+  const from = found.activity?.source === 'intervals' ? ' from intervals.icu' : found.activity?.source === 'garmin' ? ` from ${garminCredit(found.activity.device)}` : found.ride?.imported ? ' from its FIT file' : ''
   const secs = found.activity?.movingS ?? found.ride?.movingS ?? 0
   const top = found.earned.zoneS
     .map((s, i) => ({ s, i }))
@@ -118,10 +123,10 @@ async function pass(fresh: boolean): Promise<void> {
   const [rides, activities, synced] = await Promise.all([
     db().rides.where('startedAt').aboveOrEqual(before.startedAt).toArray(),
     db().activities.where('startedAt').aboveOrEqual(before.startedAt).toArray(),
-    db().syncState.where('kind').anyOf(dbKind('rides'), dbKind('activities'), dbKind('ftpHistory')).toArray(),
+    db().syncState.where('kind').anyOf(dbKind('rides'), dbKind('activities'), GARMIN_KIND, dbKind('ftpHistory')).toArray(),
   ])
   const inCloud = new Set(synced.filter((e) => !e.deleted && e.rev > 0).map((e) => e.id))
-  const existing = new Set([...rides.filter((r) => !r.simulated).map((r) => workoutRef('db:rides', r.id)), ...activities.map((a) => workoutRef('db:activities', a.id))])
+  const existing = existingRefs(rides, activities)
   const withStreams = new Set((await db().rideStreams.where('rideId').anyOf(rides.map((r) => r.id)).primaryKeys()) as string[])
   let memory = pruneMemory(loadMemory(), existing, now)
   const plan = (m: PassMemory) =>

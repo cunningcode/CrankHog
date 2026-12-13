@@ -21,7 +21,7 @@ const me = (over: Partial<HogbucksMe> = {}): HogbucksMe => ({
 })
 
 let rides: { id: string; startedAt: number; simulated: boolean; movingS: number; avgHr: number | null; np: number | null; avgPower: number | null; athlete: { ftpW: number }; name: string; imported?: unknown }[] = []
-let activities: { id: string; startedAt: number; movingS: number; avgHr: number | null; source: string; name: string; sport: string; group: string }[] = []
+let activities: { id: string; startedAt: number; movingS: number; avgHr: number | null; source: string; name: string; sport: string; group: string; device?: string | null }[] = []
 let synced: { id: string; kind: string; key: string; rev: number; deleted?: boolean; localId?: number }[] = []
 const calls: string[] = []
 const earn = vi.fn(async (_kind: string, key: string): Promise<EarnResult> => (key === 'twin-run' ? { paid: 0, kept: 0, ref: `workout:x:${key}`, reason: 'twin', twin: 'workout:db:rides:r1' } : { paid: 42, kept: 42, ref: `workout:x:${key}` }))
@@ -120,6 +120,15 @@ describe('the earn pass', () => {
     await runEarnPass()
     expect(calls.filter((c) => c.startsWith('earn'))).toEqual(['earn r1', 'earn icu-1', 'earn icu-2', 'earn icu-3'])
     expect(toasts).toEqual(['4 workouts paid 168 Hogbucks'])
+  })
+
+  it('pays a Garmin Connect activity under its own record kind, and credits Garmin and the device', async () => {
+    rides = []
+    activities = [{ ...run('garmin-77', 1), source: 'garmin', device: 'Forerunner 965' }]
+    synced = [inCloud('db:garminActivities', 'garmin-77')]
+    await runEarnPass()
+    expect(earn.mock.calls.map((c) => `${c[0]} ${c[1]}`)).toEqual(['db:garminActivities garmin-77'])
+    expect(toasts).toEqual(['Your 30-min morning run from Garmin Forerunner 965 paid 42 Hogbucks'])
   })
 
   it('remembers what was paid on this device, so the next pass asks nothing', async () => {

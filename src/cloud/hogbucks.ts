@@ -270,7 +270,7 @@ export class HogbucksApi {
   }
 
   /** Pays a workout (its cloud record's kind and key) for its seconds in each zone, worked out against `lthr`. */
-  async earn(kind: 'db:rides' | 'db:activities', key: string, zoneS: readonly number[], basis: string, lthr: number): Promise<EarnResult> {
+  async earn(kind: 'db:rides' | 'db:activities' | 'db:garminActivities', key: string, zoneS: readonly number[], basis: string, lthr: number): Promise<EarnResult> {
     const r =
       (await this.rpc<Record<string, unknown>>('hogbucks_earn', { p_kind: kind, p_key: key, p_zone_s: zoneS.map((s) => Math.max(0, Math.round(s))), p_basis: basis, p_lthr: Math.round(lthr) })) ?? {}
     return {

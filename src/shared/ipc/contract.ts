@@ -488,7 +488,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksPaidRefs'), since: z.number() }),
   z.object({
     op: z.literal('hogbucksEarn'),
-    kind: z.enum(['db:rides', 'db:activities']),
+    kind: z.enum(['db:rides', 'db:activities', 'db:garminActivities']),
     key: z.string().min(1).max(200),
     zoneS: z.array(z.number().int().min(0).max(7 * 86_400)).length(7),
     basis: z.string().regex(/^[a-z][a-z0-9-]{0,23}$/),

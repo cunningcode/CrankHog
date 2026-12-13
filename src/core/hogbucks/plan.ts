@@ -1,12 +1,19 @@
 // Hogbucks: which workouts the earn pass asks the database to pay. Every ride
 // recorded or imported here (never a simulated one) and every activity (a run,
 // swim, gym session, an outdoor ride synced from intervals.icu…) dated on or
-// after the rider's start, not paid yet, and already in the cloud (the
+// after the rider's start (a Garmin Connect activity too, under its own record
+// kind), not paid yet, and already in the cloud (the
 // database pays only for a record it can see). Oldest first, a few at a time,
 // leaving out what this device knows needn't be asked: paid, refused for good,
 // a twin whose other copy still stands, or waiting out a back-off.
 
-export type WorkoutKind = 'db:rides' | 'db:activities'
+export type WorkoutKind = 'db:rides' | 'db:activities' | 'db:garminActivities'
+
+/**
+ * The cloud record kind an activity syncs as: Garmin's rows go up as `db:garminActivities` (cloud/data-sync.ts
+ * PARTITIONS), and the database pays them from what Garmin pushed to the server, never the rider's copy.
+ */
+export const activityKind = (a: { source?: string | null }): WorkoutKind => (a.source === 'garmin' ? 'db:garminActivities' : 'db:activities')
 
 export interface PayCandidate {
   kind: WorkoutKind
@@ -19,7 +26,7 @@ export const workoutRef = (kind: WorkoutKind, key: string) => `workout:${kind}:$
 
 /** The workout a ledger ref names, or null for anything else. */
 export function refWorkout(ref: string): { kind: WorkoutKind; key: string } | null {
-  const m = /^(?:workout|clawback:workout|floor:workout|repay:workout):(db:rides|db:activities):([^#]+)(?:#\d+)?$/.exec(ref)
+  const m = /^(?:workout|clawback:workout|floor:workout|repay:workout):(db:rides|db:activities|db:garminActivities):([^#]+)(?:#\d+)?$/.exec(ref)
   return m ? { kind: m[1] as WorkoutKind, key: m[2] as string } : null
 }
 
@@ -63,7 +70,7 @@ export function readMemory(v: unknown): PassMemory {
 
 export interface PlanInput {
   rides: readonly { id: string; startedAt: number; simulated: boolean }[]
-  activities: readonly { id: string; startedAt: number }[]
+  activities: readonly { id: string; startedAt: number; source?: string | null }[]
   /** When the rider began earning, ms. */
   startedAt: number
   memory: PassMemory
@@ -89,9 +96,14 @@ export function pruneMemory(m: PassMemory, existing: ReadonlySet<string>, now: n
   }
 }
 
+/** The base refs of every workout here that could be paid (not simulated rides). */
+export function existingRefs(rides: PlanInput['rides'], activities: PlanInput['activities']): Set<string> {
+  return new Set([...rides.filter((r) => !r.simulated).map((r) => workoutRef('db:rides', r.id)), ...activities.map((a) => workoutRef(activityKind(a), a.id))])
+}
+
 export function workoutsToPay(i: PlanInput): PayCandidate[] {
   const done = new Set(i.memory.done)
-  const existing = new Set([...i.rides.filter((r) => !r.simulated).map((r) => workoutRef('db:rides', r.id)), ...i.activities.map((a) => workoutRef('db:activities', a.id))])
+  const existing = existingRefs(i.rides, i.activities)
   const out: PayCandidate[] = []
   const add = (kind: WorkoutKind, key: string, startedAt: number) => {
     const ref = workoutRef(kind, key)
@@ -107,7 +119,7 @@ export function workoutsToPay(i: PlanInput): PayCandidate[] {
     if (i.hasStreams && !i.hasStreams(r.id) && i.now - r.startedAt < STREAMS_WAIT_MS) continue
     add('db:rides', r.id, r.startedAt)
   }
-  for (const a of i.activities) add('db:activities', a.id, a.startedAt)
+  for (const a of i.activities) add(activityKind(a), a.id, a.startedAt)
   out.sort((a, b) => a.startedAt - b.startedAt)
   return out.slice(0, i.limit ?? 25)
 }

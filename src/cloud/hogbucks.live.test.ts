@@ -159,6 +159,71 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     expect(restored.ref).toBe('workout:db:activities:spend#2')
   })
 
+  it('pays a Garmin Connect activity from what Garmin pushed, and never one workout twice across Garmin, intervals.icu and CrankHog', async () => {
+    const h = api.cheat.community.hogbucks
+    // what the webhook keeps (garmin_activities is the server's, never a rider's to write)
+    const garmin = (id: string, at: number, secs: number, extra = '') =>
+      sql(`insert into public.garmin_activities (user_id, activity_id, started_at, data) values ('${uid.cheat}', '${id}', to_timestamp(${at / 1000}),
+        '{"activityId": "${id}", "type": "ROAD_BIKING", "start": ${at / 1000}, "durationS": ${secs}, "movingS": ${secs}, "avgHr": 150, "maxHr": 170, "device": "Forerunner 965"${extra}}'::jsonb)`)
+    const row = (id: string, at: number) => put('cheat', 'db:garminActivities', `garmin-${id}`, { startedAt: at, movingS: 3600, maxHr: 999, source: 'garmin', group: 'ride' })
+    const hour = [0, 3600, 0, 0, 0, 0, 0]
+    // a row Garmin never pushed pays nothing, whatever it says
+    await row('g0', now - 15 * DAY)
+    expect((await h.earn('db:garminActivities', 'garmin-g0', hour, 'hr', 170)).reason).toBe('gone')
+    // 1. Garmin first, then intervals.icu's copy: the copy is a twin, across record kinds
+    const a1 = now - 15 * DAY + 3 * 3_600_000
+    garmin('g1', a1, 3600)
+    await row('g1', a1)
+    const g1 = await h.earn('db:garminActivities', 'garmin-g1', hour, 'hr', 170)
+    expect(g1.paid).toBe(120)
+    await put('cheat', 'db:activities', 'icu-g1', { startedAt: a1 + 20_000, movingS: 3580, avgHr: 150, maxHr: 170 })
+    const copy = await h.earn('db:activities', 'icu-g1', [0, 3580, 0, 0, 0, 0, 0], 'hr', 170)
+    expect(copy.reason).toBe('twin')
+    expect(copy.twin).toBe('workout:db:garminActivities:garmin-g1')
+    // 2. the swap: intervals.icu's copy paid, Garmin's row takes its place, the copy is deleted: the payment moves, nothing is taken back
+    const a2 = now - 14 * DAY
+    await put('cheat', 'db:activities', 'icu-g2', { startedAt: a2, movingS: 3600, avgHr: 150, maxHr: 170 })
+    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 170)).paid).toBe(120)
+    const before = (await h.me(false))!
+    garmin('g2', a2 + 10_000, 3600)
+    await row('g2', a2)
+    await put('cheat', 'db:activities', 'icu-g2', {}, true)
+    expect((await h.me(false))!.earned).toBe(before.earned)
+    expect((await h.earn('db:garminActivities', 'garmin-g2', hour, 'hr', 170)).reason).toBe('paid')
+    expect((await h.paidRefs(a2 - DAY)).find((r) => r.ref === 'workout:db:garminActivities:garmin-g2')?.status).toBe('paid')
+    const listed = (await h.ledger(undefined, 200)).find((r) => r.ref === 'workout:db:activities:icu-g2')
+    expect(listed?.detail?.credit).toBe('Garmin Forerunner 965')
+    // 3. disconnecting takes Garmin's back; intervals.icu's copies brought back pay once more, never twice
+    sql(`select public.garmin_drop_activities('${uid.cheat}')`)
+    expect((await h.me(false))!.earned).toBe(before.earned - 240)
+    await put('cheat', 'db:activities', 'icu-g2', { startedAt: a2, movingS: 3600, avgHr: 150, maxHr: 170 })
+    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 170)).ref).toBe('workout:db:activities:icu-g2#2')
+    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 170)).reason).toBe('paid')
+    expect((await h.earn('db:activities', 'icu-g1', [0, 3580, 0, 0, 0, 0, 0], 'hr', 170)).paid).toBeGreaterThan(0)
+    // one payment each again (the 3,580 s copy pays 119 and its fraction carries)
+    expect((await h.me(false))!.earned - (before.earned - 240)).toBeGreaterThanOrEqual(239)
+    expect((await h.me(false))!.earned - (before.earned - 240)).toBeLessThanOrEqual(240)
+    // 4. a CrankHog ride recorded on the watch too: the ride is paid, Garmin's copy is its twin
+    const a4 = now - 13 * DAY
+    await put('cheat', 'db:rides', 'watch-ride', { startedAt: a4, movingS: 3600, simulated: false, avgHr: 150, maxHr: 170, maxPower: 300, athlete: { ftpW: 250 } })
+    expect((await h.earn('db:rides', 'watch-ride', hour, 'hr', 170)).paid).toBe(120)
+    garmin('g4', a4 - 30_000, 3660)
+    await row('g4', a4)
+    const g4 = await h.earn('db:garminActivities', 'garmin-g4', [0, 3660, 0, 0, 0, 0, 0], 'hr', 170)
+    expect(g4.reason).toBe('twin')
+    expect(g4.twin).toBe('workout:db:rides:watch-ride')
+    // 5. two devices asking at once: paid once
+    const a5 = now - 12 * DAY
+    garmin('g5', a5, 3600)
+    await row('g5', a5)
+    const both = await Promise.all([h.earn('db:garminActivities', 'garmin-g5', hour, 'hr', 170), h.earn('db:garminActivities', 'garmin-g5', hour, 'hr', 170)])
+    expect(both.map((r) => r.paid).sort()).toEqual([0, 120])
+    // no backpay: from before the account was made (400 days back here)
+    garmin('g6', now - 500 * DAY, 3600)
+    await row('g6', now - 500 * DAY)
+    expect((await h.earn('db:garminActivities', 'garmin-g6', hour, 'hr', 170)).reason).toBe('before')
+  })
+
   it('pays the FTP jackpot only for a real, paid test ride, a little at a time', async () => {
     const h = api.cheat.community.hogbucks
     await put('cheat', 'db:ftpHistory', 'live.1', { ftpW: 2000, date: now - 10 * DAY, source: 'test-ramp' })

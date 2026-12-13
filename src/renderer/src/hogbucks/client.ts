@@ -25,7 +25,7 @@ export const hogbucksCloud = {
   me: (feed = true) => call<HogbucksMe | null>({ op: 'hogbucksMe', feed }),
   ledger: (before?: number, limit?: number) => call<LedgerRow[]>({ op: 'hogbucksLedger', ...(before ? { before } : {}), ...(limit ? { limit } : {}) }),
   paidRefs: (since: number) => call<PaidRef[]>({ op: 'hogbucksPaidRefs', since }),
-  earn: (kind: 'db:rides' | 'db:activities', key: string, zoneS: number[], basis: string, lthr: number) => call<EarnResult>({ op: 'hogbucksEarn', kind, key, zoneS, basis, lthr }),
+  earn: (kind: 'db:rides' | 'db:activities' | 'db:garminActivities', key: string, zoneS: number[], basis: string, lthr: number) => call<EarnResult>({ op: 'hogbucksEarn', kind, key, zoneS, basis, lthr }),
   ftp: (key: string) => call<{ paid: number; from?: number; to?: number; reason?: string }>({ op: 'hogbucksFtp', key }),
   card: (userId: string) => call<HogbucksCard | null>({ op: 'hogbucksCard', userId }),
   prices: () => call<{ item: string; price: number | null }[]>({ op: 'hogbucksPrices' }),
