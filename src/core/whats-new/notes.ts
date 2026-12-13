@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.20',
+    title: 'Friends can now watch your ride live, from clouds in your sky.',
+    points: [
+      'While you ride, friends can watch from your profile: your Pixel Road, or 3D on a journey, with your numbers and workout.',
+      'Each watcher sits on a cloud over your road. Their cheers pop up above it and their emotes fall out of it.',
+      'Point at a cloud for a high five, or hold Boot to send someone off. The eye in the corner closes your ride to anyone new.',
+      'On by default. Settings → Community → Watching you ride turns it off or chooses what friends see. The Community terms ask once more.',
+    ],
+  },
+  {
     version: '2.2.19',
     title: 'Crew race lines now move with your training, not just on Mondays.',
     points: [
