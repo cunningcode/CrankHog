@@ -13,8 +13,10 @@
 //   first when it's stale) and deletes the tokens, the activities and the
 //   rider's synced copies. sendWorkout puts a workout the app built
 //   (core/workout/garmin-workout.ts) in the rider's Garmin Connect and on its
-//   day there (Training API: create, then schedule), in place of the copy sent
-//   before when given its id; removeWorkout takes one sent before away;
+//   day there (Training API: create, then schedule), or with no day only in
+//   their Garmin workouts (a library workout sent from the builder), in place
+//   of the copy sent before when given its id; removeWorkout takes one sent
+//   before away;
 //   sendCourse and removeCourse do the same for a route (Courses API,
 //   core/routes/garmin-course.ts), which Garmin syncs to the rider's devices.
 //   Each workout sent names what it's for (`key`), and one Garmin workout is
@@ -209,7 +211,9 @@ const keyOf = (v: unknown): string | null => (typeof v === 'string' && v.length 
 
 async function sendWorkout(user: string, body: { workout?: unknown; date?: unknown; replace?: unknown; key?: unknown }, deps: Deps): Promise<Response> {
   const w = body.workout
-  if (!w || typeof w !== 'object' || Array.isArray(w) || typeof body.date !== 'string' || !DAY.test(body.date)) return json(400, { message: 'Bad request' })
+  // no day (left out or null): the workout goes only into the rider's Garmin workouts, for them to send to a device there
+  const date = body.date === undefined || body.date === null ? null : body.date
+  if (!w || typeof w !== 'object' || Array.isArray(w) || (date !== null && (typeof date !== 'string' || !DAY.test(date)))) return json(400, { message: 'Bad request' })
   const workout = w as Record<string, unknown>
   if (typeof workout.workoutName !== 'string' || !Array.isArray(workout.segments)) return json(400, { message: 'Bad request' })
   const { db } = deps
@@ -220,9 +224,9 @@ async function sendWorkout(user: string, body: { workout?: unknown; date?: unkno
   // second replaces the first's copy rather than leaving two
   const key = keyOf(body.key)
   const sender = randomToken(12)
-  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'That session is being sent to Garmin already: try again in a moment' })
+  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'It’s being sent to Garmin already: try again in a moment' })
   try {
-    return await sendClaimed(user, key, workout, body.date as string, body.replace, auth, deps)
+    return await sendClaimed(user, key, workout, date as string | null, body.replace, auth, deps)
   } finally {
     if (key) await db.rpc('garmin_release_workout', { p_user: user, p_key: key, p_sender: sender }).catch(() => undefined)
   }
@@ -243,11 +247,11 @@ async function claimKey(user: string, key: string, sender: string, deps: Deps): 
   return false
 }
 
-async function sendClaimed(user: string, key: string | null, workout: Record<string, unknown>, date: string, replace: unknown, auth: Record<string, string>, deps: Deps): Promise<Response> {
+async function sendClaimed(user: string, key: string | null, workout: Record<string, unknown>, date: string | null, replace: unknown, auth: Record<string, string>, deps: Deps): Promise<Response> {
   const { urls = GARMIN_URLS, db } = deps
   const f = deps.fetch ?? fetch
   // the copies sent before (the one the app names, and the one this server has for the key, which another device may
-  // have sent) go once the new one is on its day: a refusal leaves the old one where it was
+  // have sent) go once the new one is on its day (or made, with no day): a refusal leaves the old one where it was
   const mapped = key ? await db.rpc<number | string | null>('garmin_workout_of', { p_user: user, p_key: key }) : null
   const before = new Set([replace, mapped === null ? null : Number(mapped)].filter(isId))
   // Garmin fills in its own ids and estimates
@@ -256,6 +260,11 @@ async function sendClaimed(user: string, key: string | null, workout: Record<str
   if (!made.ok) return garminRefused(made)
   const workoutId = ((await made.json()) as { workoutId?: unknown }).workoutId
   if (!isId(workoutId)) return json(502, { message: 'Garmin didn’t say which workout it made' })
+  if (date === null) {
+    if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: workoutId })
+    await dropBefore(before, workoutId, auth, deps)
+    return json(200, { workoutId, scheduleId: null })
+  }
   const placed = await f(urls.schedule, timed({ method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ workoutId, date }) }))
   if (!placed.ok) {
     // a workout off the calendar is no use to the rider, and the next try would leave another: it goes (the copy before
@@ -264,16 +273,22 @@ async function sendClaimed(user: string, key: string | null, workout: Record<str
     return garminRefused(placed)
   }
   if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: workoutId })
-  for (const id of before) {
-    if (id === workoutId) continue
-    // gone already is gone; one Garmin keeps refusing to delete stays there, the new copy in its place on the calendar
-    await f(`${urls.workout}/${id}`, timed({ method: 'DELETE', headers: auth })).catch(() => undefined)
-  }
+  await dropBefore(before, workoutId, auth, deps)
   const scheduleId = await placed
     .json()
     .then((b: unknown) => (b && typeof b === 'object' ? (b as { scheduleId?: unknown }).scheduleId : typeof b === 'number' ? b : null))
     .catch(() => null)
   return json(200, { workoutId, scheduleId: isId(scheduleId) ? scheduleId : null })
+}
+
+/** The copies sent before a new one: gone already is gone; one Garmin keeps refusing to delete stays there, the new copy in its place. */
+async function dropBefore(before: Set<number>, workoutId: number, auth: Record<string, string>, deps: Deps): Promise<void> {
+  const { urls = GARMIN_URLS } = deps
+  const f = deps.fetch ?? fetch
+  for (const id of before) {
+    if (id === workoutId) continue
+    await f(`${urls.workout}/${id}`, timed({ method: 'DELETE', headers: auth })).catch(() => undefined)
+  }
 }
 
 async function removeWorkout(user: string, body: { workoutId?: unknown; key?: unknown }, deps: Deps): Promise<Response> {
@@ -287,7 +302,7 @@ async function removeWorkout(user: string, body: { workoutId?: unknown; key?: un
   // record, which may be a newer copy sent since, is left as it is
   const key = keyOf(body.key)
   const sender = randomToken(12)
-  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'That session is being sent to Garmin just now: try again in a moment' })
+  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'It’s being sent to Garmin just now: try again in a moment' })
   try {
     const mapped = key ? await db.rpc<number | string | null>('garmin_workout_of', { p_user: user, p_key: key }) : null
     for (const id of new Set([body.workoutId, mapped === null ? null : Number(mapped)].filter(isId))) {

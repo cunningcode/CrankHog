@@ -34,14 +34,10 @@ describe('session drafts', () => {
     expect(lines[line - 1]).toBe('- 2m Z1 HR')
   })
 
-  it('reads the format guide’s run and swim back into drafts that write the same steps', () => {
+  it('reads the format guide’s examples back into drafts that write the same steps', () => {
     for (const ex of SESSION_EXAMPLES) {
       const p = parseSession(ex.fileName, ex.text)
       const r = draftFromText(ex.text)
-      if (p.header.sport !== 'run' && p.header.sport !== 'swim') {
-        expect(r).toEqual({ error: expect.stringContaining('runs and swims') })
-        continue
-      }
       if (!('draft' in r)) {
         expect(p.sections.some((s) => s.steps.length > 0)).toBe(false)
         continue
@@ -93,5 +89,42 @@ describe('session drafts', () => {
   it('keeps an untitled plain section apart from the one before it', () => {
     const d: SessionDraft = { ...newDraft('run'), sections: [{ title: 'Warmup', repeat: 1, steps: [] }, { title: '', repeat: 1, steps: [{ amount: '5', unit: 'min', target: 'none', value: '', rest: false, note: '' }] }] }
     expect(parseSession('x.txt', draftText(d).text).errors).toEqual([])
+  })
+})
+
+describe('other sessions in the builder', () => {
+  it('starts every kind with a session that reads with no errors and names Garmin’s exercises', () => {
+    for (const kind of ['strength', 'cardio', 'yoga', 'pilates'] as const) {
+      const d = newDraft('other', kind, 'kg')
+      expect(d.kind).toBe(kind)
+      const p = parseSession('x.txt', draftText(d).text)
+      expect(p.errors).toEqual([])
+      expect(p.header).toMatchObject({ sport: 'other', kind })
+    }
+    // weights in the rider's unit, rounded to 5 lb
+    const lb = newDraft('other', 'strength', 'lb')
+    expect(draftText(lb).text).toContain('- 10 reps Goblet squat @35lb')
+  })
+
+  it('reads an other session into a draft and writes it back the same, reps, weights and kind', () => {
+    const text = ['sport: other', 'name: Flow', 'kind: yoga', '', 'Sun 3x', '- 30s Downward dog', '- 8 reps Cat-cow', '', '- 1m rest', ''].join('\n')
+    const r = draftFromText(text)
+    if (!('draft' in r)) throw new Error(r.error)
+    expect(r.draft).toMatchObject({ sport: 'other', kind: 'yoga' })
+    expect(r.draft.sections[0]!.steps[1]).toMatchObject({ amount: '8', unit: 'reps', note: 'Cat-cow' })
+    expect(draftText(r.draft).text).toBe(text)
+    const lifted = draftFromText('sport: other\nkind: strength\n\n- 5 reps Deadlift @225lb\n')
+    expect('draft' in lifted && lifted.draft.sections[0]!.steps[0]).toMatchObject({ weight: '225', weightUnit: 'lb' })
+  })
+
+  it('gives a session from before kinds a kind from its name, and leaves one with no steps as text', () => {
+    const old = draftFromText('sport: other\nname: Morning yoga\n\n- 5m Sun salutations\n')
+    expect('draft' in old && old.draft.kind).toBe('yoga')
+    expect(draftFromText('sport: other\nname: Squash\nduration: 1h\n')).toEqual({ error: expect.stringContaining('no steps') })
+  })
+
+  it('writes a step’s weight with its unit, whatever was typed after the number', () => {
+    expect(stepLine({ amount: '8', unit: 'reps', target: 'none', value: '', rest: false, note: 'Back squat', weight: '60kg', weightUnit: 'kg' }, 'km')).toBe('- 8 reps Back squat @60kg')
+    expect(stepLine({ amount: '90', unit: 'sec', target: 'none', value: '', rest: true, note: '' }, 'km')).toBe('- 90s rest')
   })
 })

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, CalendarPlus, Loader2, Plus, Save, X } from 'lucide-react'
 import { describeSession, sessionFromFile } from '@core/multisport/build'
-import { draftFromText, draftText, newDraft, newStep, runPer, swimPer, type BuildSport, type DraftSection, type DraftStep, type LengthUnit, type SessionDraft, type TargetKind } from '@core/multisport/draft'
+import { draftFromText, draftText, newDraft, newStep, restStep, runPer, swimPer, type BuildSport, type DraftSection, type DraftStep, type LengthUnit, type SessionDraft, type TargetKind, type WeightUnit } from '@core/multisport/draft'
 import type { PoolLength, SessionWorkout } from '@core/multisport/model'
+import { exercisesFor, KIND_FAMILY, matchExercise, type SessionKind } from '@core/workout/exercises'
 import { formatSportDistance } from '@core/sport/format'
 import { dateKey, dateKeyToMs, isDateKey } from '@core/workout/schedule'
 import { useSettings } from '../../stores/settings'
@@ -16,6 +17,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { getSessionWorkout, planSessionWorkout, saveSessionWorkout, sessionThresholds } from '../../workouts/sessions-repo'
+import { SendToGarmin } from '../garmin/SendToGarmin'
 import { FormatGuideLink } from '../sessions/FormatGuide'
 import { SessionSteps } from '../sessions/SessionSteps'
 import { AiPanel } from './AiPanel'
@@ -44,8 +46,16 @@ const UNITS: Record<BuildSport, { value: LengthUnit; label: string }[]> = {
     { value: 'min', label: 'min' },
     { value: 'sec', label: 'sec' },
   ],
+  other: [
+    { value: 'reps', label: 'reps' },
+    { value: 'sec', label: 'sec' },
+    { value: 'min', label: 'min' },
+    { value: 'mtr', label: 'm' },
+    { value: 'km', label: 'km' },
+    { value: 'mi', label: 'mi' },
+  ],
 }
-const TARGETS: Record<BuildSport, { value: TargetKind; label: string }[]> = {
+const TARGETS: Record<Exclude<BuildSport, 'other'>, { value: TargetKind; label: string }[]> = {
   run: [
     { value: 'none', label: 'No target' },
     { value: 'hrZone', label: 'HR zone' },
@@ -67,10 +77,23 @@ const PLACEHOLDER: Partial<Record<TargetKind, string>> = { pace: '4:10-4:20', pa
 const SUFFIX: Partial<Record<TargetKind, string>> = { pacePct: '%', lthrPct: '%', bpm: 'bpm' }
 const ZONES = [1, 2, 3, 4, 5, 6, 7]
 type StepMessage = { text: string; bad: boolean }
-const ASK_PLACEHOLDER: Record<BuildSport, string> = {
+const ASK_PLACEHOLDER: Record<Exclude<BuildSport, 'other'>, string> = {
   run: 'e.g. 50 min with 6 x 3 min hard, jog recoveries',
   swim: 'e.g. 10 x 100 at CSS, drills in the warm-up',
 }
+const KINDS: { value: SessionKind; label: string; hint: string }[] = [
+  { value: 'strength', label: 'Strength', hint: 'Lifts and bodyweight moves, in sets of reps with weights' },
+  { value: 'cardio', label: 'Cardio', hint: 'Intervals and circuits: jumps, burpees, the rower' },
+  { value: 'yoga', label: 'Yoga', hint: 'Poses, held for a time' },
+  { value: 'pilates', label: 'Pilates', hint: 'Mat moves, by time or reps' },
+]
+const KIND_LABEL: Record<SessionKind, string> = { strength: 'Strength', cardio: 'Cardio', yoga: 'Yoga', pilates: 'Pilates' }
+const SUBTITLE: Record<BuildSport, string> = {
+  run: 'Build a run: lengths in time or distance, targets in heart rate or pace from your thresholds in Settings.',
+  swim: 'Build a swim: lengths in your pool’s unit, paces per 100 or as a percent of your CSS.',
+  other: 'Build a strength, cardio, yoga or pilates session: exercises from Garmin’s list, in reps or time, with weights. A section’s repeat is its sets.',
+}
+const SPORT_TAB: Record<BuildSport, string> = { run: 'Run', swim: 'Swim', other: 'Other' }
 const POOLS: { value: PoolLength; label: string }[] = [
   { value: '25m', label: '25 m pool' },
   { value: '50m', label: '50 m pool' },
@@ -87,7 +110,7 @@ export function SessionBuilderPage({ sport, session, sportSwitch }: { sport: Bui
     let live = true
     void (session ? getSessionWorkout(session) : Promise.resolve(undefined)).then((w) => {
       if (!live) return
-      const stored = w && (w.sport === 'run' || w.sport === 'swim') ? w : null
+      const stored = w && (w.sport === 'run' || w.sport === 'swim' || w.sport === 'other') ? w : null
       openId.current = stored?.id ?? null
       setOpen({ key: `${sport}:${stored?.id ?? 'new'}:${Date.now()}`, stored, sport: (stored?.sport as BuildSport | undefined) ?? sport })
     })
@@ -108,16 +131,19 @@ export function SessionBuilderPage({ sport, session, sportSwitch }: { sport: Bui
 function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: { sport: BuildSport; stored: SessionWorkout | null; sportSwitch: ReactNode; onSaved: (id: string) => void }) {
   const units = useSettings((s) => s.units)
   const per = runPer(units)
+  const weightUnit: WeightUnit = units === 'imperial' ? 'lb' : 'kg'
   const loaded = useLiveQuery(() => sessionThresholds(), [])
   const thresholds = useMemo(() => loaded ?? {}, [loaded])
   const navigate = useNavigate()
   const [stored, setStored] = useState(initialStored)
   // a stored session that can't be steps (no steps, or an error) opens as text
-  const opened = useMemo(() => (initialStored ? draftFromText(initialStored.text, per) : { draft: newDraft(sport) }), [initialStored, sport, per])
-  const [draft, setDraft] = useState<SessionDraft>('draft' in opened ? opened.draft : newDraft(sport))
+  const opened = useMemo(() => (initialStored ? draftFromText(initialStored.text, per) : { draft: newDraft(sport, 'strength', weightUnit) }), [initialStored, sport, per, weightUnit])
+  const [draft, setDraft] = useState<SessionDraft>('draft' in opened ? opened.draft : newDraft(sport, 'strength', weightUnit))
   const [mode, setMode] = useState<Mode>('draft' in opened ? 'steps' : 'text')
   const [text, setText] = useState(initialStored?.text ?? '')
-  const [savedText, setSavedText] = useState(() => initialStored?.text ?? draftText(draft, per).text)
+  // what counts as unchanged: a session opened as steps is the builder's own writing of it (a rest of 60s reads back as
+  // 1m, an old other session gains its kind line), so opening one never makes it look edited
+  const [savedText, setSavedText] = useState(() => (!initialStored || 'draft' in opened ? draftText(draft, per).text : initialStored.text))
   const [notice, setNotice] = useState<NoticeMessage | null>('error' in opened ? { tone: 'info', text: `Opened as text: ${opened.error}` } : null)
   const [busy, setBusy] = useState(false)
   const [planDate, setPlanDate] = useState(() => dateKey(Date.now()))
@@ -128,6 +154,8 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
   const read = useMemo(() => sessionFromFile(`${name ?? 'Session'}.txt`, current, thresholds, 0), [name, current, thresholds])
   const estimate = useMemo(() => (read.workout ? describeSession(read.workout, thresholds).estimate : null), [read, thresholds])
   const dirty = current !== savedText
+  // the library still holds the file as it was written: sending saves the builder's writing of it first
+  const rewritten = !!stored && current !== stored.text
   // each message about a step line goes on that step, in Steps mode
   const onStep = useMemo(() => {
     const at = new Map<string, StepMessage[]>()
@@ -141,6 +169,7 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
     return at
   }, [mode, read, written])
   const general = [...read.errors, ...read.warnings].filter((m) => mode === 'text' || m.line === undefined || !written.steps.has(m.line))
+  const garminTarget = useMemo(() => (stored ? ({ kind: 'session', id: stored.id } as const) : null), [stored])
 
   const blocker = useBlocker({ shouldBlockFn: () => true, disabled: !dirty, withResolver: true, enableBeforeUnload: false })
 
@@ -175,11 +204,22 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
     setMode('steps')
   }
 
+  const kind: SessionKind = draft.kind ?? 'strength'
+  /** Another kind: a draft that's still the untouched starter becomes that kind's starter; anything else keeps its steps. */
+  const pickKind = (k: SessionKind) => {
+    if (k === kind) return
+    if (!stored && !dirty) {
+      const fresh = newDraft('other', k, weightUnit)
+      setDraft(fresh)
+      setSavedText(draftText(fresh, per).text)
+    } else setDraft((d) => ({ ...d, kind: k }))
+  }
+
   /** Saves (and plans, given a day). `syncUrl` puts its id in the URL; not when leaving, where the guard goes on. */
-  const save = async ({ planOn, syncUrl = true }: { planOn?: string; syncUrl?: boolean } = {}): Promise<boolean> => {
+  const save = async ({ planOn, syncUrl = true }: { planOn?: string; syncUrl?: boolean } = {}): Promise<SessionWorkout | null> => {
     if (!read.workout) {
       setNotice({ tone: 'bad', text: 'Fix the problems marked in red first.' })
-      return false
+      return null
     }
     setBusy(true)
     try {
@@ -192,13 +232,13 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
       if (planOn && isDateKey(planOn)) {
         await planSessionWorkout(planOn, w)
         setNotice({ tone: 'good', text: `Saved, and planned for ${DAY.format(dateKeyToMs(planOn))}. It's on your Calendar.` })
-      } else setNotice({ tone: 'good', text: `Saved. It's under ${sport === 'run' ? 'Run' : 'Swim'} on the Workouts page.` })
+      } else setNotice({ tone: 'good', text: `Saved. It's under ${SPORT_TAB[sport]} on the Workouts page.` })
       // its own URL, not a leave: the guard still thinks it's unsaved until this render is done
-      if (syncUrl) void navigate({ to: '/builder', search: { sport: w.sport === 'swim' ? 'swim' : 'run', session: w.id }, replace: true, ignoreBlocker: true })
-      return true
+      if (syncUrl) void navigate({ to: '/builder', search: { sport: w.sport, session: w.id }, replace: true, ignoreBlocker: true })
+      return w
     } catch (e) {
       setNotice({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
-      return false
+      return null
     } finally {
       setBusy(false)
     }
@@ -234,11 +274,11 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
     <div className="mx-auto max-w-7xl px-4 md:px-8 pb-12" data-testid="session-builder">
       <PageHeader
         title="Workout builder"
-        subtitle={sport === 'run' ? 'Build a run: lengths in time or distance, targets in heart rate or pace from your thresholds in Settings.' : 'Build a swim: lengths in your pool’s unit, paces per 100 or as a percent of your CSS.'}
+        subtitle={SUBTITLE[sport]}
         actions={
           <>
             <SaveState dirty={dirty} stored={!!stored} />
-            <Button variant="primary" disabled={busy || !read.workout} onClick={() => void save()} title={read.workout ? `Save to ${sport === 'run' ? 'Run' : 'Swim'}` : 'Fix the problems first'} data-testid="session-builder-save">
+            <Button variant="primary" disabled={busy || !read.workout} onClick={() => void save()} title={read.workout ? `Save to ${SPORT_TAB[sport]}` : 'Fix the problems first'} data-testid="session-builder-save">
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save
             </Button>
           </>
@@ -254,6 +294,11 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
               <Field label="Name">
                 <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} aria-label="Name" data-testid="session-builder-name" />
               </Field>
+              {sport === 'other' && (
+                <Field label="Kind">
+                  <Segmented ariaLabel="Kind of session" value={kind} onChange={pickKind} options={KINDS} />
+                </Field>
+              )}
               {sport === 'swim' && (
                 <Field label="Pool">
                   <Select value={draft.pool} onChange={(e) => setPool(e.target.value as PoolLength)} aria-label="Pool">
@@ -292,7 +337,7 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
                     <div className="flex flex-wrap items-center gap-2">
                       <Input value={s.title} onChange={(e) => setSection(si, { title: e.target.value.replace(/^-+\s*/, '') })} placeholder="Main set" aria-label={`Section ${si + 1} title`} className="h-9 w-44 font-semibold" />
                       <label className="flex items-center gap-1.5 text-xs text-ink-dim">
-                        Repeat
+                        {sport === 'other' && kind === 'strength' ? 'Sets' : 'Repeat'}
                         <Input
                           type="number"
                           min={1}
@@ -317,34 +362,72 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
                       </span>
                     </div>
                     <ol className="mt-2 space-y-1.5">
-                      {s.steps.map((st, sti) => (
-                        <StepRow
-                          key={sti}
-                          step={st}
-                          sport={sport}
-                          paceUnit={sport === 'swim' ? swimPer(draft.pool) : per}
-                          label={`Section ${si + 1} step ${sti + 1}`}
-                          messages={onStep.get(`${si}:${sti}`) ?? []}
-                          first={sti === 0}
-                          last={sti === s.steps.length - 1}
-                          onChange={(patch) => setStep(si, sti, patch)}
-                          onMove={(by) => setSection(si, { steps: move(s.steps, sti, by) })}
-                          onRemove={() => setSection(si, { steps: s.steps.filter((_, i) => i !== sti) })}
-                        />
-                      ))}
+                      {s.steps.map((st, sti) =>
+                        sport === 'other' ? (
+                          <ExerciseRow
+                            key={sti}
+                            step={st}
+                            kind={kind}
+                            weightUnit={weightUnit}
+                            label={`Section ${si + 1} step ${sti + 1}`}
+                            messages={onStep.get(`${si}:${sti}`) ?? []}
+                            first={sti === 0}
+                            last={sti === s.steps.length - 1}
+                            onChange={(patch) => {
+                              // an exercise picked in a section of its own names the section too, while the title is the old exercise's or none
+                              const solo = s.steps.filter((x) => !x.rest).length === 1 && !st.rest
+                              if (patch.note !== undefined && solo && (s.title.trim() === '' || s.title === st.note)) setSection(si, { title: patch.note, steps: s.steps.map((x, i) => (i === sti ? { ...x, ...patch } : x)) })
+                              else setStep(si, sti, patch)
+                            }}
+                            onMove={(by) => setSection(si, { steps: move(s.steps, sti, by) })}
+                            onRemove={() => setSection(si, { steps: s.steps.filter((_, i) => i !== sti) })}
+                          />
+                        ) : (
+                          <StepRow
+                            key={sti}
+                            step={st}
+                            sport={sport}
+                            paceUnit={sport === 'swim' ? swimPer(draft.pool) : per}
+                            label={`Section ${si + 1} step ${sti + 1}`}
+                            messages={onStep.get(`${si}:${sti}`) ?? []}
+                            first={sti === 0}
+                            last={sti === s.steps.length - 1}
+                            onChange={(patch) => setStep(si, sti, patch)}
+                            onMove={(by) => setSection(si, { steps: move(s.steps, sti, by) })}
+                            onRemove={() => setSection(si, { steps: s.steps.filter((_, i) => i !== sti) })}
+                          />
+                        ),
+                      )}
                     </ol>
-                    <Button size="sm" variant="ghost" className="mt-2" onClick={() => setSection(si, { steps: [...s.steps, { ...(s.steps.at(-1) ?? newStep(sport, draft.pool)), rest: false, note: '' }] })} data-testid="session-add-step">
-                      <Plus className="size-3.5" /> Add step
-                    </Button>
+                    <span className="mt-2 flex flex-wrap gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setSection(si, { steps: [...s.steps, { ...(s.steps.filter((x) => !x.rest).at(-1) ?? newStep(sport, draft.pool, kind)), rest: false, note: '' }] })} data-testid="session-add-step">
+                        <Plus className="size-3.5" /> {sport === 'other' ? 'Add exercise' : 'Add step'}
+                      </Button>
+                      {sport === 'other' && (
+                        <Button size="sm" variant="ghost" onClick={() => setSection(si, { steps: [...s.steps, restStep(kind === 'strength' ? 90 : 30)] })} data-testid="session-add-rest">
+                          <Plus className="size-3.5" /> Add rest
+                        </Button>
+                      )}
+                    </span>
                   </div>
                 ))}
-                <Button size="sm" onClick={() => setSections((ss) => [...ss, { title: '', repeat: 1, steps: [newStep(sport, draft.pool)] }])} data-testid="session-add-section">
-                  <Plus className="size-3.5" /> Add section
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setSections((ss) => [
+                      ...ss,
+                      // a strength section is an exercise's sets: three of them, a rest after each
+                      sport === 'other' && kind === 'strength' ? { title: '', repeat: 3, steps: [newStep(sport, draft.pool, kind), restStep(90)] } : { title: '', repeat: 1, steps: [newStep(sport, draft.pool, kind)] },
+                    ])
+                  }
+                  data-testid="session-add-section"
+                >
+                  <Plus className="size-3.5" /> {sport === 'other' && kind === 'strength' ? 'Add an exercise’s sets' : 'Add section'}
                 </Button>
               </div>
             )}
           </section>
-          <AiPanel placeholder={ASK_PLACEHOLDER[sport]} ask={(request) => draftSession({ sport, pool, units, thresholds, request })} onDrafted={drafted} />
+          {sport !== 'other' && <AiPanel placeholder={ASK_PLACEHOLDER[sport]} ask={(request) => draftSession({ sport, pool, units, thresholds, request })} onDrafted={drafted} />}
         </div>
 
         <aside className="space-y-4">
@@ -352,7 +435,7 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
             <div>
               <div className="font-semibold">{read.parsed.name}</div>
               <div className="text-xs text-ink-dim tabular" data-testid="session-builder-numbers">
-                {sport === 'run' ? 'Run' : 'Swim'}
+                {sport === 'other' ? KIND_LABEL[read.parsed.header.kind ?? kind] : SPORT_TAB[sport]}
                 {numbers && ` · ${numbers}`}
               </div>
             </div>
@@ -368,6 +451,18 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
             )}
             <SessionSteps sections={read.parsed.sections} />
           </section>
+          <SendToGarmin
+            target={garminTarget}
+            revision={savedText}
+            dirty={dirty}
+            mustSave={rewritten}
+            deletable={false}
+            blocked={read.workout ? undefined : 'Fix the problems first'}
+            saveFirst={async () => {
+              const w = await save()
+              return w ? { kind: 'session', id: w.id } : null
+            }}
+          />
           <section className="space-y-2 rounded-2xl border border-line bg-panel p-4" aria-label="Plan it">
             <h2 className="eyebrow text-ink-faint">Plan it</h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -408,6 +503,119 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
   )
 }
 
+const REST_UNITS = UNITS.other.filter((u) => u.value === 'sec' || u.value === 'min')
+const PICK_PLACEHOLDER: Record<SessionKind, string> = { strength: 'Exercise: Back squat', cardio: 'Exercise: Burpee', yoga: 'Pose: Downward dog', pilates: 'Move: The hundred' }
+
+/**
+ * A step of a strength, cardio, yoga or pilates session: the exercise, picked from Garmin's list (or typed: then the
+ * watch shows the words), counted in reps or time, with a weight in a strength session; or a rest.
+ */
+function ExerciseRow({
+  step,
+  kind,
+  weightUnit,
+  label,
+  messages,
+  first,
+  last,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  step: DraftStep
+  kind: SessionKind
+  weightUnit: WeightUnit
+  label: string
+  messages: StepMessage[]
+  first: boolean
+  last: boolean
+  onChange: (patch: Partial<DraftStep>) => void
+  onMove: (by: -1 | 1) => void
+  onRemove: () => void
+}) {
+  const listId = useId()
+  const options = useMemo(() => exercisesFor(kind), [kind])
+  const known = !step.rest && step.note.trim() !== '' ? matchExercise(step.note, KIND_FAMILY[kind]) : null
+  return (
+    <li className={cn('rounded-lg border bg-panel px-2 py-1.5', messages.some((m) => m.bad) ? 'border-bad/60' : messages.length > 0 ? 'border-warn/60' : 'border-line')} data-testid="session-step">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {step.rest ? (
+          <span className="flex h-8 w-56 items-center rounded-lg border border-line bg-panel-2 px-3 text-sm text-ink-dim">Rest</span>
+        ) : (
+          <>
+            <Input list={listId} value={step.note} onChange={(e) => onChange({ note: e.target.value })} placeholder={PICK_PLACEHOLDER[kind]} aria-label={`${label} exercise`} className="h-8 w-56" data-testid="session-exercise" />
+            <datalist id={listId}>
+              {options.map((e) => (
+                <option key={e.label} value={e.label}>
+                  {e.group}
+                </option>
+              ))}
+            </datalist>
+          </>
+        )}
+        <Input value={step.amount} onChange={(e) => onChange({ amount: e.target.value })} inputMode="decimal" aria-label={`${label} length`} className="h-8 w-16 tabular" />
+        <Select value={step.unit} onChange={(e) => onChange({ unit: e.target.value as LengthUnit })} aria-label={`${label} unit`} className="h-8 w-20">
+          {(step.rest ? REST_UNITS : UNITS.other).map((u) => (
+            <option key={u.value} value={u.value}>
+              {u.label}
+            </option>
+          ))}
+        </Select>
+        {/* Garmin takes a weight on strength steps; one written into another kind's step stays in view to edit */}
+        {!step.rest && (kind === 'strength' || !!step.weight) && (
+          <span className="flex items-center gap-1">
+            <Input
+              value={step.weight ?? ''}
+              onChange={(e) => onChange({ weight: e.target.value, weightUnit: step.weightUnit ?? weightUnit })}
+              inputMode="decimal"
+              placeholder="Weight"
+              aria-label={`${label} weight`}
+              className="h-8 w-20 tabular"
+              data-testid="session-weight"
+            />
+            <Select value={step.weightUnit ?? weightUnit} onChange={(e) => onChange({ weightUnit: e.target.value as WeightUnit })} aria-label={`${label} weight unit`} className="h-8 w-16">
+              <option value="kg">kg</option>
+              <option value="lb">lb</option>
+            </Select>
+          </span>
+        )}
+        <label className="flex items-center gap-1 text-xs text-ink-dim">
+          <input
+            type="checkbox"
+            checked={step.rest}
+            // a rest is a time, with no exercise or weight
+            onChange={(e) => onChange(e.target.checked ? { rest: true, note: '', weight: '', unit: step.unit === 'reps' || step.unit === 'mtr' || step.unit === 'km' ? 'sec' : step.unit } : { rest: false })}
+            aria-label={`${label} is rest`}
+            className="accent-accent"
+          />
+          Rest
+        </label>
+        <span className="ml-auto flex gap-0.5">
+          <Button size="iconSm" variant="ghost" disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${label} up`}>
+            <ArrowUp className="size-3.5" />
+          </Button>
+          <Button size="iconSm" variant="ghost" disabled={last} onClick={() => onMove(1)} aria-label={`Move ${label} down`}>
+            <ArrowDown className="size-3.5" />
+          </Button>
+          <Button size="iconSm" variant="ghost" onClick={onRemove} aria-label={`Remove ${label}`}>
+            <X className="size-3.5" />
+          </Button>
+        </span>
+      </div>
+      {!step.rest && step.note.trim() !== '' && !known && (
+        <p className="mt-1 text-xs text-ink-faint" data-testid="session-exercise-unknown">
+          Not in Garmin’s list, so a watch shows it as words. Pick one from the list for the watch to know the exercise{kind === 'strength' ? ', count the reps and log the weight' : ''}.
+        </p>
+      )}
+      {messages.map((m) => (
+        <p key={m.text} className={cn('mt-1 text-xs', m.bad ? 'text-bad' : 'text-ink-dim')}>
+          {m.text}
+        </p>
+      ))}
+    </li>
+  )
+}
+
 function StepRow({
   step,
   sport,
@@ -421,7 +629,7 @@ function StepRow({
   onRemove,
 }: {
   step: DraftStep
-  sport: BuildSport
+  sport: Exclude<BuildSport, 'other'>
   paceUnit: string
   label: string
   messages: StepMessage[]

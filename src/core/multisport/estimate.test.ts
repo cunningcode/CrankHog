@@ -102,3 +102,13 @@ describe('yard totals', () => {
     expect(formatSportDistance(e.distanceM!, 'swim', 'metric')).toBe('1,372 m')
   })
 })
+
+describe('reps', () => {
+  it('times a step of reps at three seconds a rep, and adds the rests', () => {
+    const p = parseSession('s.txt', 'sport: other\nkind: strength\n\nSquat 3x\n- 10 reps Back squat @60kg\n- 90s rest\n')
+    const e = estimateSession('other', p.sections, p.header, {})
+    expect(e.durationS).toBe(3 * (30 + 90))
+    expect(e.distanceM).toBeNull()
+    expect(e.load).not.toBeNull()
+  })
+})

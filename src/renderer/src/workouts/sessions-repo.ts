@@ -45,6 +45,7 @@ export function plannedFrom(w: SessionWorkout, thresholds: SessionThresholds): P
     ...(w.effort ? { effort: w.effort } : {}),
     ...(w.notes ? { notes: w.notes } : {}),
     ...(parsed.body ? { text: parsed.body } : {}),
+    ...(w.sport === 'other' && (parsed.header.kind ?? w.kind) ? { kind: parsed.header.kind ?? w.kind } : {}),
   }
 }
 

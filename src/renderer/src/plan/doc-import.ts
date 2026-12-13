@@ -22,6 +22,7 @@ import { deleteWorkout, describeWorkout, parseWorkoutFile, saveWorkout } from '.
 import type { ExtractedDocument } from './doc-extract'
 import { addMark, removeMark } from './day-marks-repo'
 import { createPlan, deletePlan, putOnCalendar, updatePlan } from './plans-repo'
+import { removeLibraryFromGarmin } from './garmin-library'
 
 /** Reading the document went wrong as a whole (nothing was read). */
 export class PlanImportError extends Error {
@@ -299,7 +300,14 @@ export async function eventOn(date: DateKey, name?: string): Promise<DayMark | u
 
 async function undoSave(plan: TrainingPlan | undefined, event: DayMark | undefined, bikes: readonly string[], sessions: readonly string[]): Promise<void> {
   if (plan) await deletePlan(plan.id)
-  for (const id of bikes) await deleteWorkout(id)
-  for (const id of sessions) await deleteSessionWorkout(id)
+  // a workout sent to Garmin from the builder since goes from there too, without holding the undo up
+  for (const id of bikes) {
+    await deleteWorkout(id)
+    void removeLibraryFromGarmin(id)
+  }
+  for (const id of sessions) {
+    await deleteSessionWorkout(id)
+    void removeLibraryFromGarmin(id)
+  }
   if (event) await removeMark(event.id)
 }

@@ -13,7 +13,7 @@ beforeEach(async () => {
 const files = SESSION_EXAMPLES.map((e) => ({ name: e.fileName, text: e.text }))
 
 describe('importing onto the calendar', () => {
-  it('puts the three dated guide examples on their days, and lists the undated one as having no date', async () => {
+  it('puts the three dated guide examples on their days, and lists the undated ones as having no date', async () => {
     await updateProfile({ runThresholdPaceSPerKm: 255, swimCssSPer100m: 100, lthr: 170 })
     const lines = await importWorkoutFiles(files, 'calendar')
     expect(lines.map((l) => [l.file, l.outcome, l.date ?? null])).toEqual([
@@ -21,6 +21,7 @@ describe('importing onto the calendar', () => {
       ['2026-12-03_CSS 10x100.txt', 'day', '2026-12-03'],
       ['2026-12-04_Squash.txt', 'day', '2026-12-04'],
       ['Easy 8k.txt', 'skipped', null],
+      ['Legs and core.txt', 'skipped', null],
     ])
     expect(lines[3]!.errors).toEqual([{ text: NO_DATE }])
     const planned = (await db().schedule.orderBy('date').toArray()).map((e) => [e.date, e.sport, e.name, e.session?.durationS])
@@ -31,7 +32,7 @@ describe('importing onto the calendar', () => {
     ])
     expect((await db().schedule.toArray()).find((e) => e.sport === 'swim')!.session!.text).toMatch(/^Warmup\n- 400mtr easy/)
     expect(await db().sessionWorkouts.count()).toBe(3)
-    expect(summarizeImport(lines)).toBe('3 on the calendar, 1 skipped.')
+    expect(summarizeImport(lines)).toBe('3 on the calendar, 2 skipped.')
   })
 
   it('skips a file with errors whole, with its line-numbered reason, and imports one with warnings', async () => {
@@ -68,7 +69,7 @@ describe('importing onto the calendar', () => {
 describe('importing into the library', () => {
   it('puts every good file in the library, dated or not', async () => {
     const lines = await importWorkoutFiles(files, 'library')
-    expect(lines.map((l) => l.outcome)).toEqual(['library', 'library', 'library', 'library'])
+    expect(lines.map((l) => l.outcome)).toEqual(['library', 'library', 'library', 'library', 'library'])
     expect(await db().schedule.count()).toBe(0)
     expect(lines[1]!.warnings.map((w) => w.text)).toEqual([expect.stringMatching(/no swim threshold pace \(CSS\)/)])
   })

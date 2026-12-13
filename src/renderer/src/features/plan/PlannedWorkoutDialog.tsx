@@ -6,8 +6,7 @@ import { SPORT_GROUP_LABEL } from '@core/sport/group'
 import { EFFORT_LABEL } from '@core/sport/load'
 import { dateKeyToMs, entrySport, isBikeWorkout, isDateKey, type ScheduleStatus, type ScheduledWorkout } from '@core/workout/schedule'
 import { sendToIntervals } from '../../plan/intervals-push'
-import { otherSport } from '@core/workout/garmin-workout'
-import { garminDayParts, garminSentWith, garminTakesWorkouts, sendDayToGarmin, sendToGarmin } from '../../plan/garmin-push'
+import { garminDayParts, garminSentWith, garminTakesWorkouts, garminWorkoutFor, sendDayToGarmin, sendToGarmin } from '../../plan/garmin-push'
 import { moveScheduled, removeScheduled } from '../../plan/schedule-repo'
 import { bridge } from '../../platform/bridge'
 import { useRide } from '../../stores/ride'
@@ -78,12 +77,13 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
   /** The day's sessions that could go with this one as a multisport, and those it was sent with. */
   const [dayParts, setDayParts] = useState<ScheduledWorkout[]>([])
   const [sentWith, setSentWith] = useState<ScheduledWorkout[]>([])
-  const gym = sport === 'other' && otherSport(`${entry.name} ${entry.session?.label ?? ''}`) !== 'CARDIO_TRAINING'
   useEffect(() => {
-    if (sport !== 'ride' && sport !== 'run' && sport !== 'swim' && !gym) return
     if (sport === 'ride' && !bike) return
     let live = true
-    void garminTakesWorkouts().then(async (ok) => {
+    void garminTakesWorkouts().then(async (takes) => {
+      // another sport goes only when it can (a strength, cardio, yoga or pilates session; never a squash game): the same
+      // test the send makes
+      const ok = takes && (sport !== 'other' || (await garminWorkoutFor(entry.id)).ok)
       if (!live) return
       setGarmin(ok)
       if (!ok) return
@@ -95,7 +95,7 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
     return () => {
       live = false
     }
-  }, [sport, bike, gym, entry])
+  }, [sport, bike, entry])
   const sendGarmin = () =>
     act(async () => {
       setGarminId(await sendToGarmin(entry.id))

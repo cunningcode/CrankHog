@@ -9,6 +9,7 @@
 import { groupOfIntervalsType, type SportGroup } from '../sport/group'
 import type { Effort } from '../sport/load'
 import type { Workout } from './model'
+import type { SessionKind } from './exercises'
 import { parseIntervalsText } from './io/intervals-text'
 import { parseZwo } from './io/zwo'
 
@@ -59,6 +60,8 @@ export interface PlannedSession {
   sessionWorkoutId?: string
   /** The session's steps in intervals.icu text, for one imported or pasted without a library copy. */
   text?: string
+  /** Other sessions: strength, cardio, yoga or pilates (its library workout's `kind:` line), for Garmin's sport and exercises. */
+  kind?: SessionKind
 }
 
 /** The entry's sport: a ride unless it says otherwise. */

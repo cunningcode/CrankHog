@@ -8,8 +8,8 @@ import { listSessionWorkouts } from '../../workouts/sessions-repo'
 /** "runs", "swims", "other sessions". */
 export const SESSIONS_NOUN: Record<SessionSport, string> = { run: 'runs', swim: 'swims', other: 'other sessions' }
 
-/** Whether the builder builds this sport: runs and swims have steps; other sessions are a time and an effort. */
-export const buildable = (sport: SessionSport): sport is 'run' | 'swim' => sport !== 'other'
+/** Whether the builder builds this sport: runs, swims, and other sessions (strength, cardio, yoga, pilates) by exercise. */
+export const buildable = (sport: SessionSport): sport is 'run' | 'swim' | 'other' => sport === 'run' || sport === 'swim' || sport === 'other'
 
 /** The sessions of one sport (or all of them), searched by name, notes and steps. */
 export function useSessions(sport: SessionSport | undefined, query: string): SessionWorkout[] | undefined {

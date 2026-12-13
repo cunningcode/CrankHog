@@ -12,14 +12,21 @@
 //   percent targets worked out from the rider's thresholds.
 // - A swim: distance steps in the pool's unit, rests as fixed rests, the stroke
 //   and drill from the step's words, a pace as Garmin's pace target.
-// - Strength and other sessions: timed steps with their words (Garmin's own
-//   exercise list isn't something CrankHog's steps name), as a strength workout
-//   when it says so, else cardio.
+// - Strength and other sessions written before they had a kind: timed steps
+//   with their words, as a strength, yoga or pilates workout when the name says
+//   so, else cardio.
+// - Strength, cardio, yoga and pilates sessions (a `kind:` line, or reps or
+//   weights in the steps): each step's exercise from Garmin's own list
+//   (core/workout/exercises.ts), counted in reps (strength and cardio; Garmin
+//   counts reps in no other sport, so elsewhere a step of reps waits for the lap
+//   button) or time, with its weight (strength only, as Garmin takes it), rests
+//   as rests, and a heart-rate target where the step has one.
 // - A session with no steps but a length (an easy run, 40 minutes): one step.
 // - A day's sessions together (a brick, a triathlon day): one multisport workout,
 //   each sport a segment, with transitions.
 // Garmin takes at most 100 steps in a workout (250 across a multisport); more is refused here, with words.
 import type { CadenceTarget, PowerTarget, Segment, Workout } from './model'
+import { isSessionKind, KIND_FAMILY, matchExercise, type SessionKind } from './exercises'
 import type { PoolLength, SessionSection, SessionStep, StepTarget } from '../multisport/model'
 import type { SessionThresholds } from '../multisport/estimate'
 import { PACE_ZONE_FRACTION } from '../multisport/estimate'
@@ -32,7 +39,7 @@ export interface GarminWorkoutStep {
   stepOrder: number
   intensity: 'WARMUP' | 'COOLDOWN' | 'ACTIVE' | 'INTERVAL' | 'RECOVERY' | 'REST'
   description: string | null
-  durationType: 'TIME' | 'DISTANCE' | 'OPEN' | 'FIXED_REST'
+  durationType: 'TIME' | 'DISTANCE' | 'OPEN' | 'FIXED_REST' | 'REPS'
   durationValue: number | null
   durationValueType: 'METER' | 'YARD' | null
   targetType: 'POWER' | 'HEART_RATE' | 'PACE' | 'OPEN' | null
@@ -48,10 +55,12 @@ export interface GarminWorkoutStep {
   strokeType: 'FREESTYLE' | 'BACKSTROKE' | 'BREASTSTROKE' | 'BUTTERFLY' | 'IM' | 'CHOICE' | 'MIXED' | null
   drillType: 'KICK' | 'PULL' | null
   equipmentType: null
-  exerciseCategory: null
-  exerciseName: null
-  weightValue: null
-  weightDisplayUnit: null
+  /** Strength, cardio, yoga and pilates: the exercise, from Garmin's own list. */
+  exerciseCategory: string | null
+  exerciseName: string | null
+  /** Strength: kilograms, and the unit the watch shows them in. */
+  weightValue: number | null
+  weightDisplayUnit: 'KILOGRAM' | 'POUND' | null
 }
 
 export interface GarminRepeatStep {
@@ -90,13 +99,17 @@ export interface GarminWorkout {
 export const GARMIN_MAX_MULTISPORT_STEPS = 250
 const MAX_SEGMENTS = 25
 
-/** Garmin's most steps in a single-sport workout. */
 /**
- * The version of how sessions are built for Garmin here. Bump it whenever the same session would come out differently,
- * so a newer app sends sessions an older one sent again (once), and an older app leaves a newer one's alone rather than
- * the two re-sending each other's forever (renderer plan/garmin-push.ts `followGarminEdits`).
+ * The newest version of how sessions are built for Garmin here. Each workout made carries the version its rules need
+ * (`version` on the result): bump this, and give that version to what would come out differently, whenever a change
+ * makes the same session come out differently, so a newer app sends what an older one sent again (once), and an older
+ * app leaves a newer one's alone rather than the two re-sending each other's forever (renderer plan/garmin-push.ts
+ * `followGarminEdits`). 2: strength, cardio, yoga and pilates sessions by exercise (a kind, reps or weights); every
+ * other session still comes out as in 1, so it isn't sent again.
  */
-export const GARMIN_WORKOUT_VERSION = 1
+export const GARMIN_WORKOUT_VERSION = 2
+
+/** Garmin's most steps in a single-sport workout. */
 
 export const GARMIN_MAX_STEPS = 100
 /** A ramp becomes at most this many steady steps. */
@@ -105,7 +118,8 @@ const RAMP_STEPS = 4
 const POWER_ROOM = 0.03
 const PROVIDER = 'CrankHog'
 
-export type GarminWorkoutResult = { ok: true; workout: GarminWorkout } | { ok: false; problem: string }
+/** A workout for Garmin, and the version of the rules it was made by (GARMIN_WORKOUT_VERSION), or why there's none. */
+export type GarminWorkoutResult = { ok: true; workout: GarminWorkout; version: number } | { ok: false; problem: string }
 
 const blank = (): Omit<GarminWorkoutStep, 'stepOrder' | 'intensity' | 'durationType' | 'durationValue'> => ({
   type: 'WorkoutStep',
@@ -151,7 +165,7 @@ function number(steps: GarminStep[], start = 0): number {
   return plain
 }
 
-function finish(name: string, description: string | null, sport: GarminSport, steps: GarminStep[], pool: { length: number; unit: 'METER' | 'YARD' } | null): GarminWorkoutResult {
+function finish(name: string, description: string | null, sport: GarminSport, steps: GarminStep[], pool: { length: number; unit: 'METER' | 'YARD' } | null, version = 1): GarminWorkoutResult {
   if (steps.length === 0) return { ok: false, problem: 'It has no steps to send.' }
   const count = number(steps)
   if (count > GARMIN_MAX_STEPS) return { ok: false, problem: `It has ${count} steps, and Garmin takes at most ${GARMIN_MAX_STEPS}.` }
@@ -170,6 +184,7 @@ function finish(name: string, description: string | null, sport: GarminSport, st
       isSessionTransitionEnabled: false,
       segments: [{ segmentOrder: 1, sport, poolLength, poolLengthUnit, steps }],
     },
+    version,
   }
 }
 
@@ -350,12 +365,64 @@ function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boole
   }
 }
 
+/** Garmin's sport for each kind of other session. */
+export const KIND_SPORT: Record<SessionKind, GarminSport> = { strength: 'STRENGTH_TRAINING', cardio: 'CARDIO_TRAINING', yoga: 'YOGA', pilates: 'PILATES' }
+
+/**
+ * A strength, cardio, yoga or pilates step: its exercise when its words name one (the rest of the words its
+ * description), counted in reps or time, its weight, a rest as a rest.
+ */
+function exerciseStep(st: SessionStep, title: string | undefined, sport: GarminSport, th: SessionThresholds): GarminWorkoutStep {
+  const family = sport === 'YOGA' || sport === 'PILATES' ? KIND_FAMILY.yoga : KIND_FAMILY.strength
+  const found = st.rest ? null : matchExercise(st.note, family)
+  const words = `${title ?? ''} ${st.note ?? ''}`
+  const intensity: GarminWorkoutStep['intensity'] = st.rest ? 'REST' : /warm/i.test(words) ? 'WARMUP' : /cool/i.test(words) ? 'COOLDOWN' : 'ACTIVE'
+  // Garmin counts reps in strength and cardio only; anywhere else the step waits for the lap button, its count in its words
+  const counted = sport === 'STRENGTH_TRAINING' || sport === 'CARDIO_TRAINING'
+  const description = clip([st.reps !== undefined && !counted ? `${st.reps} reps` : '', found ? found.rest : (st.note ?? '')].filter(Boolean).join(' '), 512)
+  const length =
+    st.reps !== undefined
+      ? counted
+        ? { durationType: 'REPS' as const, durationValue: st.reps, durationValueType: null }
+        : { durationType: 'OPEN' as const, durationValue: null, durationValueType: null }
+      : st.distanceM !== undefined
+        ? { durationType: 'DISTANCE' as const, durationValue: Math.round(st.distanceM), durationValueType: 'METER' as const }
+        : { durationType: 'TIME' as const, durationValue: Math.round(st.durationS ?? 0), durationValueType: null }
+  // Garmin takes a weight on strength steps only, always in kilograms (the Training API's weightValue, as the FIT SDK
+  // keeps exercise weight): weightDisplayUnit only says how the watch shows it, so 35 lb goes as 15.88 with POUND
+  const weight = sport === 'STRENGTH_TRAINING' && st.weightKg !== undefined && !st.rest ? { weightValue: Math.round(st.weightKg * 100) / 100, weightDisplayUnit: st.weightUnit === 'lb' ? ('POUND' as const) : ('KILOGRAM' as const) } : {}
+  const step: GarminWorkoutStep = {
+    ...blank(),
+    stepOrder: 0,
+    intensity,
+    description,
+    ...length,
+    targetType: 'OPEN',
+    ...(found ? { exerciseCategory: found.exercise.category, exerciseName: found.exercise.name } : {}),
+    ...weight,
+  }
+  // a heart-rate target goes as one; no pace in a gym
+  const t = st.target
+  return t && !st.rest && (t.kind === 'hrZone' || t.kind === 'bpm' || t.kind === 'lthrPct') ? runTarget(step, t, th) : step
+}
+
+/** Whether a session of another kind is written by exercise: a kind, or reps or weights in its steps. */
+const byExercise = (sections: readonly SessionSection[], kind: SessionKind | null | undefined) => !!kind || sections.some((s) => s.steps.some((st) => st.reps !== undefined || st.weightKg !== undefined))
+
 /** What sport a session of another kind goes as: strength, yoga or pilates when its name says so, else cardio. */
 export function otherSport(name: string): GarminSport {
   if (/yoga/i.test(name)) return 'YOGA'
   if (/pilates/i.test(name)) return 'PILATES'
   if (/\b(strength|gym|weights?|lift|lifting|core|circuit|crossfit|kettlebell)\b/i.test(name)) return 'STRENGTH_TRAINING'
   return 'CARDIO_TRAINING'
+}
+
+/**
+ * Whether another sport's session goes to Garmin: one with a kind or written by exercise, or one whose name says gym,
+ * yoga or pilates. A squash game has nothing for a watch to guide.
+ */
+export function otherGoesToGarmin(name: string, sections: readonly SessionSection[], kind: SessionKind | null | undefined): boolean {
+  return byExercise(sections, isSessionKind(kind) ? kind : null) || otherSport(name) !== 'CARDIO_TRAINING'
 }
 
 /** Effort words as a heart-rate zone for a run with no steps of its own (zones 1-5). */
@@ -376,14 +443,22 @@ export function garminSessionWorkout(input: {
   /** For a session with no steps: how long, and how hard. */
   durationS?: number | null
   effort?: string | null
+  /** Other sessions: strength, cardio, yoga or pilates (its `kind:` line). */
+  kind?: SessionKind | null
 }): GarminWorkoutResult {
   const swim = input.sport === 'swim'
   const other = input.sport === 'other'
+  // a kind this build doesn't know (synced from a newer one) is no kind
+  const kind = isSessionKind(input.kind) ? input.kind : null
+  const exercises = other && byExercise(input.sections, kind)
   const pool = swim ? POOL[input.pool ?? '25m'] : null
+  const sport: GarminSport = swim ? 'LAP_SWIMMING' : other ? (kind ? KIND_SPORT[kind] : otherSport(input.name)) : 'RUNNING'
   const steps: GarminStep[] = []
   for (const sec of input.sections) {
     const inRepeat = sec.repeat > 1
-    const made = sec.steps.filter((st) => st.durationS !== undefined || st.distanceM !== undefined).map((st) => sessionStep(st, sec.title, inRepeat, swim, input.thresholds, pool, other))
+    const made = sec.steps
+      .filter((st) => st.durationS !== undefined || st.distanceM !== undefined || st.reps !== undefined)
+      .map((st) => (exercises ? exerciseStep(st, sec.title, sport, input.thresholds) : sessionStep(st, sec.title, inRepeat, swim, input.thresholds, pool, other)))
     if (made.length === 0) continue
     if (inRepeat) steps.push({ type: 'WorkoutRepeatStep', stepOrder: 0, repeatType: 'REPEAT_UNTIL_STEPS_CMPLT', repeatValue: Math.round(sec.repeat), skipLastRestStep: swim, steps: made })
     else steps.push(...made)
@@ -400,15 +475,14 @@ export function garminSessionWorkout(input: {
       ...(zone ? { targetType: 'HEART_RATE' as const, targetValue: zone } : {}),
     })
   }
-  const sport: GarminSport = swim ? 'LAP_SWIMMING' : other ? otherSport(input.name) : 'RUNNING'
-  return finish(input.name, input.notes ?? null, sport, steps, pool)
+  return finish(input.name, input.notes ?? null, sport, steps, pool, exercises ? 2 : 1)
 }
 
 /**
  * A day's sessions as one multisport workout (a brick, a triathlon day): each one's steps a segment, in order, with
  * transitions between. At most 25 sports and 250 steps; a swim's pool goes for the workout.
  */
-export function garminMultisport(name: string, parts: readonly GarminWorkout[]): GarminWorkoutResult {
+export function garminMultisport(name: string, parts: readonly GarminWorkout[], version = 1): GarminWorkoutResult {
   if (parts.length < 2) return { ok: false, problem: 'A multisport workout needs two sessions or more.' }
   if (parts.length > MAX_SEGMENTS) return { ok: false, problem: `Garmin takes at most ${MAX_SEGMENTS} sports in one workout.` }
   const segments: GarminSegment[] = []
@@ -438,5 +512,6 @@ export function garminMultisport(name: string, parts: readonly GarminWorkout[]):
       isSessionTransitionEnabled: true,
       segments,
     },
+    version,
   }
 }

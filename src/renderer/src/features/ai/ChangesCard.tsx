@@ -110,10 +110,10 @@ export function ChangesCard({ card }: { card: Extract<ChatCard, { kind: 'changes
               {busy && <Loader2 className="size-3.5 animate-spin" />} Undo
             </Button>
             {s.workouts
-              .filter((w) => w.sport === 'ride' || w.sport === 'run' || w.sport === 'swim')
+              .filter((w) => w.sport === 'ride' || w.sport === 'run' || w.sport === 'swim' || w.sport === 'other')
               .map((w) => (
                 <Button key={w.id} size="sm" variant="ghost" asChild>
-                  <Link to="/builder" search={w.sport === 'ride' ? { id: w.id } : { sport: w.sport as 'run' | 'swim', session: w.id }} data-testid="coach-change-builder">
+                  <Link to="/builder" search={w.sport === 'ride' ? { id: w.id } : { sport: w.sport as 'run' | 'swim' | 'other', session: w.id }} data-testid="coach-change-builder">
                     Open {w.name} in the builder
                   </Link>
                 </Button>

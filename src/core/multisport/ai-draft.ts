@@ -27,7 +27,8 @@ const oneLine = (s: string) => s.trim().replace(/\s*\n\s*/g, ' ')
 
 /** What the builder knows when the rider asks: the sport, the pool, the rider's units and thresholds, and the request. */
 export interface SessionAsk {
-  sport: BuildSport
+  /** The AI drafts runs and swims; an other session's exercises are the rider's to pick. */
+  sport: Exclude<BuildSport, 'other'>
   /** Swims: the pool the builder has. */
   pool: PoolLength
   units: 'metric' | 'imperial'

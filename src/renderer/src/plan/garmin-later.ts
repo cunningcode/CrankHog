@@ -55,7 +55,13 @@ export async function triedLater(key: string, item: Tries, now = Date.now()): Pr
   await db().kv.put({ key, value: { ...item, tries: item.tries + 1, lastAt: now } })
 }
 
-/** Both lists go: nothing more can be done in a Garmin Connect CrankHog is no longer connected to. */
+/** `garmin.library.<workout id>`: a library workout sent to Garmin Connect (plan/garmin-library.ts). */
+export const LIBRARY_SENT_PREFIX = 'garmin.library.'
+
+/**
+ * Both lists go, and what library workouts were sent: nothing more can be done in a Garmin Connect CrankHog is no
+ * longer connected to, and the server forgets its copies' ids then too.
+ */
 export async function clearLater(d: CrankHogDb = db()): Promise<void> {
-  await d.kv.where('key').startsWithAnyOf([REMOVE_LATER_PREFIX, SEND_LATER_PREFIX]).delete()
+  await d.kv.where('key').startsWithAnyOf([REMOVE_LATER_PREFIX, SEND_LATER_PREFIX, LIBRARY_SENT_PREFIX]).delete()
 }

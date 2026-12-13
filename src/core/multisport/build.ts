@@ -33,6 +33,7 @@ export function sessionFromFile(fileName: string, text: string, thresholds: Sess
     tags: [],
     source: 'import',
     ...(h.pool ? { pool: h.pool } : {}),
+    ...(h.kind && h.sport === 'other' ? { kind: h.kind } : {}),
     ...(h.durationS !== undefined ? { durationS: h.durationS } : {}),
     ...(h.distanceM !== undefined ? { distanceM: h.distanceM } : {}),
     ...(h.effort ? { effort: h.effort } : {}),

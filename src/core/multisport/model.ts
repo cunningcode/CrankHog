@@ -4,6 +4,7 @@
 // with CrankHog's header lines, is the stored form (docs/WORKOUT-FORMAT.md).
 import type { SportGroup } from '../sport/group'
 import type { Effort } from '../sport/load'
+import type { SessionKind } from '../workout/exercises'
 
 /** The sports a session file may name. Bike workouts use the bike formats (.zwo, .erg, .mrc, plain .txt). */
 export type SessionSport = Exclude<SportGroup, 'ride'>
@@ -30,11 +31,15 @@ export type StepTarget =
 export interface SessionStep {
   /** The line it came from, 1-based, for messages. */
   line: number
-  /** Seconds, or metres: exactly one of the two. */
+  /** Seconds, metres, or (other sessions) reps: exactly one of the three. */
   durationS?: number
   distanceM?: number
+  reps?: number
   /** What the distance was written in, so it is shown the same way: 100y stays 100y, not 91mtr. */
   distanceUnit?: DistanceUnit
+  /** Other sessions: the weight to lift ("@60kg", "@135lb"), in kg, and the unit it was written in. */
+  weightKg?: number
+  weightUnit?: 'kg' | 'lb'
   target?: StepTarget
   rest?: boolean
   /** Words after the target: "drill", "kick", "easy". */
@@ -58,6 +63,8 @@ export interface SessionWorkout {
   source: 'import' | 'user' | 'intervals'
   /** Swims only. */
   pool?: PoolLength
+  /** Other sessions only: strength, cardio, yoga or pilates (its `kind:` line). */
+  kind?: SessionKind
   /** For a session with no steps. */
   durationS?: number
   distanceM?: number

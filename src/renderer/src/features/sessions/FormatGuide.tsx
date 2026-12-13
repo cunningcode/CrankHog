@@ -18,6 +18,7 @@ const HEADERS: [string, string, string, string][] = [
   ['distance', 'No, sessions with no steps', '8km, 5mi, 2000mtr, 1650y', 'Planned distance'],
   ['effort', 'No, sessions with no steps', 'easy, moderate, hard, max', 'Planned load: 40, 60, 80 or 100 TSS an hour (moderate when left out)'],
   ['notes', 'No', 'One line of text', 'Shown when you open the session'],
+  ['kind', 'No, other sessions only', 'strength, cardio, yoga, pilates', 'What it is on a Garmin watch, and the exercises its steps name'],
 ]
 
 function Code({ children }: { children: string }) {
@@ -93,6 +94,9 @@ export function FormatGuide() {
           </li>
           <li>
             Rest: <Code>- 20s rest</Code>.
+          </li>
+          <li>
+            Other sessions (strength, cardio, yoga, pilates) can count reps, <Code>- 10 reps Back squat</Code>, and give a weight, <Code>@60kg</Code> or <Code>@135lb</Code>. The words name the exercise: one from Garmin’s list (the builder offers them) lets a watch show it, count the reps and log the weight.
           </li>
           <li>
             Repeats: a line ending in a count, like <Code>Main set 4x</Code> or just <Code>4x</Code>, repeats the steps under it up to the next blank line. One level only: to repeat a set inside a set, write it out.

@@ -67,9 +67,12 @@ export class GarminApi {
     return r.garmin === 'removed' || r.garmin === 'not-reached' ? r.garmin : 'none'
   }
 
-  /** A workout onto a day in the rider's Garmin Connect (Training API, through the server), in place of the copy sent before. */
-  async sendWorkout(workout: Record<string, unknown>, date: string, replace?: number, key?: string): Promise<{ workoutId: number; scheduleId: number | null }> {
-    const r = await this.call<{ workoutId?: unknown; scheduleId?: unknown }>({ op: 'sendWorkout', workout, date, ...(replace ? { replace } : {}), ...(key ? { key } : {}) })
+  /**
+   * A workout onto a day in the rider's Garmin Connect (Training API, through the server), or with no day into their
+   * Garmin workouts, in place of the copy sent before.
+   */
+  async sendWorkout(workout: Record<string, unknown>, date: string | undefined, replace?: number, key?: string): Promise<{ workoutId: number; scheduleId: number | null }> {
+    const r = await this.call<{ workoutId?: unknown; scheduleId?: unknown }>({ op: 'sendWorkout', workout, ...(date ? { date } : {}), ...(replace ? { replace } : {}), ...(key ? { key } : {}) })
     if (typeof r.workoutId !== 'number') throw new Error('Garmin didn’t say which workout it made.')
     return { workoutId: r.workoutId, scheduleId: typeof r.scheduleId === 'number' ? r.scheduleId : null }
   }

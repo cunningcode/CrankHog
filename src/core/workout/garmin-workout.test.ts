@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseSession } from '../multisport/parse'
-import { GARMIN_MAX_STEPS, garminBikeWorkout, garminMultisport, garminSessionWorkout, otherSport, type GarminRepeatStep, type GarminWorkoutStep } from './garmin-workout'
+import { GARMIN_MAX_STEPS, GARMIN_WORKOUT_VERSION, garminBikeWorkout, garminMultisport, garminSessionWorkout, otherGoesToGarmin, otherSport, type GarminRepeatStep, type GarminWorkoutStep } from './garmin-workout'
 import type { Workout } from './model'
 
 const bike = (segments: Workout['segments']): Pick<Workout, 'name' | 'description' | 'segments'> => ({ name: 'Sweet spot 3x10', description: 'Three blocks under threshold.', segments })
@@ -136,5 +136,76 @@ describe('strength, bare sessions and multisport days', () => {
     // the parts themselves are left as they were
     expect(swim.segments[0]!.steps[0]!.stepOrder).toBe(1)
     expect(garminMultisport('One', [ride]).ok).toBe(false)
+  })
+})
+
+describe('strength, cardio, yoga and pilates by exercise', () => {
+  const thresholds = { runPaceSPerKm: 270, swimCssSPer100m: 100, lthr: 170 }
+  const session = (kind: string, lines: string[]) => parseSession('s.txt', ['sport: other', `kind: ${kind}`, '', ...lines].join('\n'))
+
+  it('sends a strength session’s exercises from Garmin’s list, counting reps, with their weights and rests', () => {
+    const p = session('strength', ['Warm-up', '- 3m Jumping jacks', '', 'Back squat 3x', '- 8 reps Back squat slow down @60kg', '- 90s rest', '', '- 12 reps Goblet squat @35lb', '- 45s Wall sit'])
+    const made = garminSessionWorkout({ sport: 'other', name: 'Legs', sections: p.sections, thresholds, kind: p.header.kind })
+    if (!made.ok) throw new Error(made.problem)
+    expect(made.version).toBe(2)
+    expect(made.workout.sport).toBe('STRENGTH_TRAINING')
+    const [warm, sets, goblet, wall] = made.workout.segments[0]!.steps as [GarminWorkoutStep, GarminRepeatStep, GarminWorkoutStep, GarminWorkoutStep]
+    expect(warm).toMatchObject({ intensity: 'WARMUP', durationType: 'TIME', durationValue: 180, exerciseCategory: 'CARDIO', exerciseName: 'JUMPING_JACKS', description: null })
+    expect(sets.repeatValue).toBe(3)
+    expect(sets.steps[0]).toMatchObject({ intensity: 'ACTIVE', durationType: 'REPS', durationValue: 8, exerciseCategory: 'SQUAT', exerciseName: 'BARBELL_BACK_SQUAT', description: 'slow down', weightValue: 60, weightDisplayUnit: 'KILOGRAM' })
+    expect(sets.steps[1]).toMatchObject({ intensity: 'REST', durationType: 'TIME', durationValue: 90, exerciseName: null, weightValue: null })
+    expect(goblet).toMatchObject({ durationType: 'REPS', durationValue: 12, exerciseName: 'GOBLET_SQUAT', weightValue: 15.88, weightDisplayUnit: 'POUND' })
+    expect(wall).toMatchObject({ durationType: 'TIME', durationValue: 45, exerciseName: 'BODY_WEIGHT_WALL_SQUAT' })
+  })
+
+  it('leaves an exercise Garmin doesn’t list as words, and a weight off a cardio step', () => {
+    const p = session('cardio', ['- 10 reps Sandbag shoulder toss @20kg', '- 40s Burpee 150-160bpm'])
+    const made = garminSessionWorkout({ sport: 'other', name: 'Engine', sections: p.sections, thresholds, kind: 'cardio' })
+    if (!made.ok) throw new Error(made.problem)
+    expect(made.workout.sport).toBe('CARDIO_TRAINING')
+    const [toss, burpee] = made.workout.segments[0]!.steps as GarminWorkoutStep[]
+    expect(toss).toMatchObject({ durationType: 'REPS', exerciseName: null, description: 'Sandbag shoulder toss', weightValue: null })
+    expect(burpee).toMatchObject({ exerciseName: 'BURPEE', targetType: 'HEART_RATE', targetValueLow: 150, targetValueHigh: 160 })
+  })
+
+  it('sends yoga poses held for a time, and a pilates move of reps to the lap button with its count in its words', () => {
+    const yoga = session('yoga', ['- 1m Downward dog', '- 30s Warrior II'])
+    const y = garminSessionWorkout({ sport: 'other', name: 'Flow', sections: yoga.sections, thresholds, kind: 'yoga' })
+    if (!y.ok) throw new Error(y.problem)
+    expect(y.workout.sport).toBe('YOGA')
+    expect(y.workout.segments[0]!.steps[0]).toMatchObject({ durationType: 'TIME', durationValue: 60, exerciseCategory: 'POSE', exerciseName: 'DOWNWARD_FACING_DOG' })
+    const pilates = session('pilates', ['- 8 reps Roll-up', '- 100s The hundred'])
+    const pl = garminSessionWorkout({ sport: 'other', name: 'Mat', sections: pilates.sections, thresholds, kind: 'pilates' })
+    if (!pl.ok) throw new Error(pl.problem)
+    expect(pl.workout.sport).toBe('PILATES')
+    expect(pl.workout.segments[0]!.steps[0]).toMatchObject({ durationType: 'OPEN', durationValue: null, description: '8 reps', exerciseCategory: 'CORE', exerciseName: 'ROLL_UP' })
+  })
+
+  it('sends a session from before kinds exactly as before, as the first version, so it isn’t sent again', () => {
+    const p = parseSession('gym.txt', ['sport: other', '', 'Circuit 3x', '- 45s Squats', '- 30s rest'].join('\n'))
+    const made = garminSessionWorkout({ sport: 'other', name: 'Strength: legs', sections: p.sections, thresholds })
+    expect(made).toMatchObject({ ok: true, version: 1 })
+    expect(GARMIN_WORKOUT_VERSION).toBe(2)
+    const rep = (made.ok ? made.workout.segments[0]!.steps[0] : null) as GarminRepeatStep
+    // no exercise matched, intervals as before
+    expect(rep.steps[0]).toMatchObject({ intensity: 'INTERVAL', exerciseName: null, description: 'Squats' })
+    // a run is the first version too
+    const run = garminSessionWorkout({ sport: 'run', name: 'Run', sections: parseSession('r.txt', 'sport: run\n\n- 10m Z2 HR').sections, thresholds })
+    expect(run).toMatchObject({ ok: true, version: 1 })
+  })
+
+  it('takes a kind it doesn’t know (synced from a newer build) as no kind', () => {
+    const p = session('strength', ['- 10 reps Back squat'])
+    const made = garminSessionWorkout({ sport: 'other', name: 'Squash', sections: p.sections, thresholds, kind: 'crossfit' as never })
+    // no kind, but written by exercise: its sport from its name, and a sport it is
+    expect(made).toMatchObject({ ok: true, version: 2, workout: { sport: 'CARDIO_TRAINING' } })
+    expect(otherGoesToGarmin('Squash', [], 'crossfit' as never)).toBe(false)
+  })
+
+  it('lets another sport go with a kind or by exercise, or by a gym, yoga or pilates name, never a squash game', () => {
+    expect(otherGoesToGarmin('Squash', [], null)).toBe(false)
+    expect(otherGoesToGarmin('Squash', [], 'cardio')).toBe(true)
+    expect(otherGoesToGarmin('Morning yoga', [], null)).toBe(true)
+    expect(otherGoesToGarmin('Engine', session('strength', ['- 10 reps Burpee']).sections, null)).toBe(true)
   })
 })

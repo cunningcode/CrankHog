@@ -8,6 +8,7 @@
 //   for: squared for runs and everything else (like rTSS and hrTSS), cubed
 //   for swims (like sTSS, since drag rises steeply with speed).
 // - A step with no target is easy (EASY_FRACTION); rest scores nothing.
+// - A step of reps (strength, cardio, yoga, pilates) takes SECONDS_PER_REP a rep.
 // Missing is not zero: without what it needs, a number is null, never 0.
 import { EFFORT_TSS_PER_HOUR, type Effort } from '../sport/load'
 import type { SessionSport, SessionStep, StepTarget, SessionSection } from './model'
@@ -28,6 +29,8 @@ export const EASY_FRACTION: Record<SessionSport, number> = { run: 0.75, swim: 0.
 export const PACE_ZONE_FRACTION = [0.75, 0.85, 0.92, 0.98, 1.04, 1.1, 1.2] as const
 /** Midpoints of heart-rate zones, as a fraction of threshold heart rate (Friel, Z1 to Z5; Z6 and Z7 run on). */
 export const HR_ZONE_FRACTION = [0.8, 0.87, 0.92, 0.97, 1.03, 1.06, 1.09] as const
+/** How long a rep takes, for a step counted in reps: about a second up and two down. */
+export const SECONDS_PER_REP = 3
 /** The intensity each effort means, for a session with no steps. */
 export const EFFORT_FRACTION: Record<Effort, number> = { easy: 0.75, moderate: 0.85, hard: 0.95, max: 1.02 }
 
@@ -130,7 +133,7 @@ export function estimateSession(sport: SessionSport, sections: readonly SessionS
   let loadUnknown = false
   for (const st of steps) {
     const sPerM = stepSPerM(st, sport, t)
-    const secs = st.durationS ?? (st.distanceM !== undefined && sPerM !== null ? st.distanceM * sPerM : null)
+    const secs = st.durationS ?? (st.reps !== undefined ? st.reps * SECONDS_PER_REP : st.distanceM !== undefined && sPerM !== null ? st.distanceM * sPerM : null)
     const metres = st.distanceM ?? (st.durationS !== undefined && sPerM !== null && !st.rest ? st.durationS / sPerM : st.rest ? 0 : null)
     if (secs === null) distanceStepsUntimed = true
     durationS = durationS !== null && secs !== null ? durationS + secs : null

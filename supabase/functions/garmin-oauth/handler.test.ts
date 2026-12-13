@@ -440,6 +440,25 @@ describe('workouts to Garmin', () => {
     expect((g.calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer a1')
   })
 
+  // a library workout sent from the builder: into the rider's Garmin workouts, on no day
+  it('with no day, makes the workout without scheduling it, keeps it for its key and replaces the copy before', async () => {
+    const free = fakeDb({ garmin_tokens: tokenRow, garmin_claim_workout: true, garmin_workout_of: 555 })
+    const g = fakeGarmin((c) => (c.url === urls.workoutCreate ? Response.json({ workoutId: 42 }) : new Response(null, { status: 204 })))
+    const res = await handle(post({ op: 'sendWorkout', workout, key: 'library:user:abc', replace: 41 }), { app, db: free.db, urls, fetch: g.fetchImpl, now: () => NOW, sleep: instant })
+    expect(await res.json()).toEqual({ workoutId: 42, scheduleId: null })
+    expect(g.calls.map((c) => [c.init.method, c.url])).toEqual([
+      ['POST', urls.workoutCreate],
+      ['DELETE', `${urls.workout}/41`],
+      ['DELETE', `${urls.workout}/555`],
+    ])
+    expect(free.calls.find((c) => c.fn === 'garmin_set_workout')).toMatchObject({ args: { p_key: 'library:user:abc', p_workout: 42 } })
+    // null is no day too
+    const g2 = fakeGarmin((c) => (c.url === urls.workoutCreate ? Response.json({ workoutId: 43 }) : new Response(null, { status: 204 })))
+    const again = await handle(post({ op: 'sendWorkout', workout, date: null }), { app, db: fakeDb({ garmin_tokens: tokenRow }).db, urls, fetch: g2.fetchImpl, now: () => NOW })
+    expect(await again.json()).toEqual({ workoutId: 43, scheduleId: null })
+    expect(g2.calls.map((c) => c.url)).toEqual([urls.workoutCreate])
+  })
+
   it('keeps the copy before when Garmin refuses the new one', async () => {
     const { db } = fakeDb({ garmin_tokens: tokenRow })
     const g = fakeGarmin((c) => (c.url === urls.workoutCreate ? new Response('', { status: 500 }) : new Response(null, { status: 204 })))

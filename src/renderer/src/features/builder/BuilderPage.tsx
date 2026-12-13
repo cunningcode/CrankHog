@@ -6,20 +6,21 @@ import { BuilderEditor } from './BuilderEditor'
 import { openDoc, type OpenDoc } from './load'
 import { SessionBuilderPage } from './SessionBuilder'
 
-type Sport = 'bike' | 'run' | 'swim'
+type Sport = 'bike' | 'run' | 'swim' | 'other'
 const SPORTS = [
   { value: 'bike' as const, label: 'Bike', hint: 'A trainer workout, in % of FTP' },
   { value: 'run' as const, label: 'Run', hint: 'A run, by heart rate or pace' },
   { value: 'swim' as const, label: 'Swim', hint: 'A swim, by pace or % of CSS' },
+  { value: 'other' as const, label: 'Other', hint: 'Strength, cardio, yoga or pilates, exercise by exercise' },
 ]
 
-/** Bike, run or swim. Leaving a builder with changes asks first, as any navigation does. */
+/** Bike, run, swim or other. Leaving a builder with changes asks first, as any navigation does. */
 function SportSwitch({ value }: { value: Sport }) {
   const navigate = useNavigate()
   return <Segmented ariaLabel="Sport" value={value} options={SPORTS} onChange={(s) => void navigate({ to: '/builder', search: s === 'bike' ? {} : { sport: s } })} className="mb-4" />
 }
 
-/** /builder: a bike workout (?id=… to open one), or with ?sport=run|swim a run or swim (&session=… to open one). */
+/** /builder: a bike workout (?id=… to open one), or with ?sport=run|swim|other a session of that sport (&session=… to open one). */
 export function BuilderPage() {
   const { id, sport, session } = useSearch({ from: '/builder' })
   if (sport) return <SessionBuilderPage key={sport} sport={sport} session={session} sportSwitch={<SportSwitch value={sport} />} />

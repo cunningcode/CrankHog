@@ -21,11 +21,12 @@ const FOLDERS: { id: Folder; label: string }[] = [
   { id: 'plan', label: 'Training plan' },
 ]
 
-type Sport = 'bike' | 'run' | 'swim'
+type Sport = 'bike' | 'run' | 'swim' | 'other'
 const SPORTS = [
   { value: 'bike' as const, label: 'Bike' },
   { value: 'run' as const, label: 'Run' },
   { value: 'swim' as const, label: 'Swim' },
+  { value: 'other' as const, label: 'Other' },
 ]
 
 /**
@@ -43,8 +44,8 @@ export function WorkoutPicker({ onPick, onPickSession, disabled }: { onPick: (en
   )
 }
 
-/** Runs or swims, searched by name and steps. */
-function SessionPicker({ sport, onPick, disabled }: { sport: 'run' | 'swim'; onPick: (w: SessionWorkout) => void; disabled?: boolean }) {
+/** Runs, swims or other sessions, searched by name and steps. */
+function SessionPicker({ sport, onPick, disabled }: { sport: 'run' | 'swim' | 'other'; onPick: (w: SessionWorkout) => void; disabled?: boolean }) {
   const [query, setQuery] = useState('')
   const sessions = useSessions(sport, query)
   const loaded = useLiveQuery(() => sessionThresholds(), [])

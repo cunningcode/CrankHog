@@ -18,7 +18,6 @@ import { importWorkoutFiles, type ImportLine } from '../../workouts/session-impo
 import { ImportReport } from '../sessions/ImportReport'
 import { SESSIONS_NOUN } from '../sessions/sessions'
 import { SessionsPanel } from '../sessions/SessionsPanel'
-import { listSessionWorkouts } from '../../workouts/sessions-repo'
 import { filterChips, filterRows, folderRows, shownPlanOf, type Filter, type Folder, type Length } from './folders'
 import { WorkoutCard } from './WorkoutCard'
 import { useProgression } from '../../db/use-progression'
@@ -73,13 +72,12 @@ export function WorkoutsPage() {
   const grid = (sport === 'bike' && (tab === 'crankhog' || tab === 'custom')) || browsingPlan
   const shownPlan = shownPlanOf(plans ?? [], planId, allPlans)
   const inTab = useMemo(() => folderRows(tab, library ?? [], plans ?? [], shownPlan), [library, tab, plans, shownPlan])
-  const sessionSports = useLiveQuery(async () => new Set((await listSessionWorkouts()).map((w) => w.sport)), [])
-  // Other sessions (a squash game) get a tab once there are some
+  // Other: strength, cardio, yoga and pilates sessions the builder builds, and sessions such as a squash game
   const sports: SegmentedOption<Sport>[] = [
     { value: 'bike', label: 'Bike' },
     { value: 'run', label: 'Run' },
     { value: 'swim', label: 'Swim' },
-    ...(sessionSports?.has('other') || sport === 'other' ? [{ value: 'other' as const, label: 'Other' }] : []),
+    { value: 'other', label: 'Other' },
   ]
   const [report, setReport] = useState<ImportLine[] | null>(null)
   const counts = useMemo(() => {

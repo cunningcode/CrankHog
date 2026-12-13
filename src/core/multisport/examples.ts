@@ -1,4 +1,4 @@
-// The four example files the format guide shows (docs/WORKOUT-FORMAT.md and
+// The example files the format guide shows (docs/WORKOUT-FORMAT.md and
 // the in-app guide). Tests parse each one and check what it adds up to, and
 // that the doc quotes each verbatim, so the guide and the parser stay in step.
 
@@ -65,6 +65,29 @@ effort: hard
 name: Easy 8k
 distance: 8km
 effort: easy
+`,
+  },
+  {
+    fileName: 'Legs and core.txt',
+    about: 'A strength session: each exercise’s sets as a repeat, reps and weights, rests between. The exercise names are Garmin’s, so a watch counts the reps.',
+    text: `sport: other
+kind: strength
+name: Legs and core
+
+Warm-up
+- 3m Jumping jacks
+
+Back squat 3x
+- 8 reps Back squat @60kg
+- 90s rest
+
+Romanian deadlift 3x
+- 10 reps Romanian deadlift @40kg
+- 60s rest
+
+Plank 3x
+- 45s Plank
+- 30s rest
 `,
   },
 ]

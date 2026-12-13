@@ -25,6 +25,7 @@ import { followPushed, sendToIntervals } from '../plan/intervals-push'
 import { moveScheduled, removeScheduled, scheduleSession, scheduleWorkout } from '../plan/schedule-repo'
 import { BUILTINS, deleteWorkout, describeWorkout, getWorkout, plannedStatsOf, saveWorkout } from '../workouts/library'
 import { sendToGarmin } from '../plan/garmin-push'
+import { removeLibraryFromGarmin } from '../plan/garmin-library'
 import { deleteSessionWorkout, planSessionWorkout, plannedFrom, saveSessionWorkout, sessionThresholds } from '../workouts/sessions-repo'
 
 /** One way to take back a change, as plain data. */
@@ -471,10 +472,17 @@ async function undoStep(s: UndoStep): Promise<void> {
     }
     case 'delete-workout':
       // only if nothing else uses it now
-      if (!(await db().schedule.toArray()).some((e) => e.workoutId === s.id) && !(await db().plans.toArray()).some((p) => p.items.some((i) => i.workoutId === s.id))) await deleteWorkout(s.id)
+      if (!(await db().schedule.toArray()).some((e) => e.workoutId === s.id) && !(await db().plans.toArray()).some((p) => p.items.some((i) => i.workoutId === s.id))) {
+        await deleteWorkout(s.id)
+        // sent to Garmin from the builder since: its copy there goes with it, without holding the undo up
+        void removeLibraryFromGarmin(s.id)
+      }
       return
     case 'delete-session-workout':
-      if (!(await db().plans.toArray()).some((p) => p.items.some((i) => i.workoutId === s.id)) && !(await db().schedule.toArray()).some((e) => e.session?.sessionWorkoutId === s.id)) await deleteSessionWorkout(s.id)
+      if (!(await db().plans.toArray()).some((p) => p.items.some((i) => i.workoutId === s.id)) && !(await db().schedule.toArray()).some((e) => e.session?.sessionWorkoutId === s.id)) {
+        await deleteSessionWorkout(s.id)
+        void removeLibraryFromGarmin(s.id)
+      }
       return
     case 'remove-marks':
       await removeMarks(s.ids)

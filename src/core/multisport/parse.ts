@@ -10,6 +10,11 @@
 //   - 8m 4:10-4:20/km Pace
 //   - 2m Z1 HR
 //
+// Other sessions (sport: other) may say what kind they are (kind: strength,
+// cardio, yoga or pilates), count reps as a length ("- 10 reps Back squat"),
+// and carry a weight ("@60kg", "@135lb"); the words name the exercise
+// (core/workout/exercises.ts).
+//
 // The steps are intervals.icu's workout text. Nothing here throws: every
 // problem comes back as an error (the file is skipped) or a warning (it is
 // imported), with the line it is on.
@@ -17,6 +22,7 @@ import { isSportGroup } from '../sport/group'
 import { isEffort, type Effort } from '../sport/load'
 import { parseDatedFileName } from '../workout/plan'
 import type { DateKey } from '../workout/schedule'
+import { SESSION_KINDS, type SessionKind } from '../workout/exercises'
 import type { DistanceUnit, PoolLength, SessionSection, SessionSport, SessionStep, StepTarget } from './model'
 
 export interface SessionMessage {
@@ -34,6 +40,8 @@ export interface SessionHeader {
   distanceM?: number
   effort?: Effort
   notes?: string
+  /** Other sessions: what kind they are, for Garmin's sport and exercises. */
+  kind?: SessionKind
 }
 
 export interface ParsedSession {
@@ -52,11 +60,14 @@ export interface ParsedSession {
 const MAX_LINES = 500
 const MAX_REPEAT = 100
 const MAX_STEPS = 1000
+const MAX_REPS = 1000
+const MAX_WEIGHT_KG = 1000
 const M_PER_MI = 1609.344
 const M_PER_YD = 0.9144
+export const KG_PER_LB = 0.45359237
 
 const HEADER_LINE = /^([a-z][a-z ]*?)\s*:\s*(.*)$/i
-const KEYS = new Set(['sport', 'name', 'date', 'pool', 'duration', 'distance', 'effort', 'notes'])
+const KEYS = new Set(['sport', 'name', 'date', 'pool', 'duration', 'distance', 'effort', 'notes', 'kind'])
 
 /** Whether a file is a session file rather than a bike workout: its header names a sport. */
 export function isSessionFile(text: string): boolean {
@@ -156,7 +167,7 @@ function readTarget(words: string[], line: number, errors: SessionMessage[]): { 
   return { target: found[0]?.target, rest, note }
 }
 
-function readHeaderValue(key: string, value: string, line: number, header: SessionHeader, errors: SessionMessage[]): void {
+function readHeaderValue(key: string, value: string, line: number, header: SessionHeader, errors: SessionMessage[], warnings: SessionMessage[]): void {
   const v = value.trim()
   switch (key) {
     case 'sport': {
@@ -202,7 +213,50 @@ function readHeaderValue(key: string, value: string, line: number, header: Sessi
       else errors.push({ line, text: 'effort must be easy, moderate, hard or max.' })
       return
     }
+    case 'kind': {
+      // a kind this build doesn't know (a newer build's, or a run's "kind: tempo" from before kinds) is a warning and
+      // ignored, never an error: the file reads as it did, and a later build can add kinds without this one refusing them
+      const k = v.toLowerCase()
+      if ((SESSION_KINDS as readonly string[]).includes(k)) header.kind = k as SessionKind
+      else warnings.push({ line, text: `"${v}" isn't a kind CrankHog knows, so it's ignored. The kinds are strength, cardio, yoga and pilates.` })
+      return
+    }
   }
+}
+
+/** A step's reps, from its first word or two: "10 reps", "10reps", "1 rep". Null when it doesn't start with reps. */
+function readReps(words: string[]): { reps: number; used: number } | null {
+  const one = /^(\d+)reps?$/i.exec(words[0] ?? '')
+  if (one) return { reps: Number(one[1]), used: 1 }
+  if (/^\d+$/.test(words[0] ?? '') && /^reps?$/i.test(words[1] ?? '')) return { reps: Number(words[0]), used: 2 }
+  return null
+}
+
+/**
+ * A step's weight, "@60kg", "@132.5lb" or "@135lbs", taken out of its words. Any other word starting with @ ("@90rpm",
+ * "@home") stays a word, as it was before weights, so no session written then reads differently now; "@60" with no unit
+ * gets a warning.
+ */
+function readWeight(words: string[], line: number, errors: SessionMessage[], warnings: SessionMessage[]): { weightKg: number; weightUnit: 'kg' | 'lb' } | null {
+  // a comma or full stop straight after it ("@60kg,") is the sentence's, not the weight's
+  const WEIGHT = /^@(\d+(?:\.\d+)?)(kg|lbs?)[.,;:]?$/i
+  const at = words.findIndex((w) => WEIGHT.test(w))
+  if (at < 0) {
+    const bare = words.find((w) => /^@\d+(?:\.\d+)?[.,;:]?$/.test(w))
+    if (bare) warnings.push({ line, text: `"${bare}" has no unit, so it stays as words. For a weight write ${bare.replace(/[.,;:]$/, '')}kg or ${bare.replace(/[.,;:]$/, '')}lb.` })
+    return null
+  }
+  const m = WEIGHT.exec(words[at]!)!
+  words.splice(at, 1)
+  const another = words.find((w) => WEIGHT.test(w))
+  if (another) warnings.push({ line, text: `one weight a step: "${another}" stays as words.` })
+  const unit = m[2]!.toLowerCase() === 'kg' ? 'kg' : 'lb'
+  const kg = unit === 'kg' ? Number(m[1]) : Number(m[1]) * KG_PER_LB
+  if (!(kg > 0) || kg > MAX_WEIGHT_KG) {
+    errors.push({ line, text: `a weight is more than 0 and at most ${MAX_WEIGHT_KG} kg.` })
+    return null
+  }
+  return { weightKg: Math.round(kg * 1e4) / 1e4, weightUnit: unit }
 }
 
 /** Reads a session file. `fileName` gives the name and day when the header doesn't. */
@@ -225,12 +279,17 @@ export function parseSession(fileName: string, text: string): ParsedSession {
     if (!m || line.startsWith('-')) break
     const key = m[1]!.toLowerCase().trim()
     if (!KEYS.has(key)) {
-      warnings.push({ line: i + 1, text: `"${key}" isn't a header CrankHog knows, so it's ignored. The headers are sport, name, date, pool, duration, distance, effort and notes.` })
+      warnings.push({ line: i + 1, text: `"${key}" isn't a header CrankHog knows, so it's ignored. The headers are sport, name, date, pool, duration, distance, effort, notes and kind.` })
       continue
     }
-    readHeaderValue(key, m[2]!, i + 1, header, errors)
+    readHeaderValue(key, m[2]!, i + 1, header, errors, warnings)
   }
   if (header.sport === null && !errors.some((e) => /^sport/.test(e.text))) errors.push({ text: 'No sport line: start the file with "sport: run", "sport: swim" or "sport: other".' })
+  if (header.kind && header.sport && header.sport !== 'other') {
+    delete header.kind
+    warnings.push({ text: 'kind is only for other sessions (strength, cardio, yoga, pilates), so it\'s ignored.' })
+  }
+  const other = header.sport === 'other'
   const bodyStart = i
 
   // steps
@@ -250,16 +309,31 @@ export function parseSession(fileName: string, text: string): ParsedSession {
     }
     if (line.startsWith('-')) {
       const words = line.replace(/^-\s*/, '').split(/\s+/).filter(Boolean)
-      const first = words.shift() ?? ''
-      const len = parseLength(first)
-      if (!len) {
-        errors.push({ line: n, text: `a step starts with its length: a time like "10m" (minutes) or "30s", or a distance like "400mtr", "1km" or "100y". "${first || line}" isn't one.` })
+      const reps = readReps(words)
+      if (reps && !other) {
+        errors.push({ line: n, text: 'reps are for other sessions (sport: other): strength, cardio, yoga or pilates. A run or swim step is a time or a distance.' })
         continue
       }
+      if (reps && (reps.reps < 1 || reps.reps > MAX_REPS)) {
+        errors.push({ line: n, text: `a step is 1 to ${MAX_REPS} reps.` })
+        continue
+      }
+      const first = reps ? words.splice(0, reps.used).join(' ') : (words.shift() ?? '')
+      const len = reps ? { reps: reps.reps } : parseLength(first)
+      if (!len) {
+        errors.push({ line: n, text: `a step starts with its length: a time like "10m" (minutes) or "30s", or a distance like "400mtr", "1km" or "100y"${other ? ', or reps like "10 reps"' : ''}. "${first || line}" isn't one.` })
+        continue
+      }
+      // an other session's weight comes out of the words first, so it isn't taken for a note or a target
+      const weight = other ? readWeight(words, n, errors, warnings) : null
       const { target, rest, note } = readTarget(words, n, errors)
-      const step: SessionStep = { line: n, ...len, ...(target ? { target } : {}), ...(rest ? { rest } : {}), ...(note.length ? { note: note.join(' ') } : {}) }
+      if (rest && 'reps' in len) {
+        errors.push({ line: n, text: 'a rest is a time, not reps: write it like "- 90s rest".' })
+        continue
+      }
+      const step: SessionStep = { line: n, ...len, ...(target ? { target } : {}), ...(rest ? { rest } : {}), ...(note.length ? { note: note.join(' ') } : {}), ...(weight ?? {}) }
       // "50m" is 50 minutes. A swim is counted in lengths, so any minutes there gets the warning; a run's only from 100 up
-      if (len.durationS && header.sport !== 'other' && /^\d+(?:\.\d+)?m$/i.test(first) && (header.sport === 'swim' || len.durationS >= 100 * 60)) {
+      if ('durationS' in len && len.durationS && header.sport !== 'other' && /^\d+(?:\.\d+)?m$/i.test(first) && (header.sport === 'swim' || len.durationS >= 100 * 60)) {
         warnings.push({ line: n, text: `"${first}" is ${first.slice(0, -1)} minutes. For metres write ${first.slice(0, -1)}mtr.` })
       }
       current ??= { repeat: 1, steps: [] }
@@ -322,14 +396,21 @@ export function parseSession(fileName: string, text: string): ParsedSession {
   }
 }
 
-/** A step written back in the format: "- 8m 4:10-4:20/km Pace drill". */
+/** A step written back in the format: "- 8m 4:10-4:20/km Pace drill", "- 10 reps Back squat @60kg". */
 export function formatStep(st: SessionStep): string {
-  const len = st.distanceM !== undefined ? formatDistance(st.distanceM, st.distanceUnit) : formatTime(st.durationS ?? 0)
+  const len = st.reps !== undefined ? `${st.reps} reps` : st.distanceM !== undefined ? formatDistance(st.distanceM, st.distanceUnit) : formatTime(st.durationS ?? 0)
   const parts = [len]
   if (st.target) parts.push(formatTarget(st.target))
   if (st.rest) parts.push('rest')
   if (st.note) parts.push(st.note)
+  if (st.weightKg !== undefined) parts.push(formatWeight(st.weightKg, st.weightUnit))
   return `- ${parts.join(' ')}`
+}
+
+/** A weight as a step writes it: "@60kg", "@135lb" (in the unit it was written in). */
+export function formatWeight(kg: number, unit: 'kg' | 'lb' = 'kg'): string {
+  const v = unit === 'lb' ? kg / KG_PER_LB : kg
+  return `@${Math.round(v * 100) / 100}${unit}`
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`

@@ -75,13 +75,14 @@ describe('runs and swims in a plan', () => {
   it('imports session files into a plan, dated ones on their day, with a report line each', async () => {
     const plan = await createPlan({ name: 'Build', rideDays: [0, 2, 4], startDate: nextMonday })
     const r = await importIntoPlan(plan.id, [...SESSION_EXAMPLES.map((e) => ({ name: e.fileName, text: e.text })), { name: 'Bad.txt', text: 'sport: run\n\n- 10m Z2 HR 4:00/km Pace' }])
-    expect(r.added).toBe(4)
+    expect(r.added).toBe(5)
     expect(r.lines.map((l) => [l.file, l.outcome])).toEqual([
       ['2026-12-02_Threshold 4x8.txt', 'plan'],
       ['2026-12-03_CSS 10x100.txt', 'plan'],
       ['2026-12-04_Squash.txt', 'plan'],
       ['Bad.txt', 'skipped'],
       ['Easy 8k.txt', 'plan'],
+      ['Legs and core.txt', 'plan'],
     ])
     expect(r.failed).toEqual([{ name: 'Bad.txt', reason: 'line 3: one target per step. "Z2 HR 4:00/km Pace" has two.' }])
     const items = (await getPlan(plan.id))!.items
@@ -90,7 +91,8 @@ describe('runs and swims in a plan', () => {
       ['swim', '2026-12-03'],
       ['other', '2026-12-04'],
       ['run', null],
+      ['other', null],
     ])
-    expect(await db().sessionWorkouts.count()).toBe(4)
+    expect(await db().sessionWorkouts.count()).toBe(5)
   })
 })

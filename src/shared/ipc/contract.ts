@@ -227,12 +227,13 @@ export const GarminOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('finish'), claim: z.string().min(1).max(40) }),
   z.object({ op: z.literal('disconnect') }),
   z.object({ op: z.literal('activities'), since: z.number().int().min(0) }),
-  // a workout core/workout/garmin-workout.ts built, onto a day in the rider's Garmin Connect, in place of `replace`
+  // a workout core/workout/garmin-workout.ts built, onto a day in the rider's Garmin Connect (with no day: into their
+  // Garmin workouts, a library workout's send), in place of `replace`
   z.object({
     op: z.literal('sendWorkout'),
     // a Garmin workout is a few kB; a multisport day's at most a few tens
     workout: z.record(z.string(), z.unknown()).refine((w) => JSON.stringify(w).length <= GARMIN_PAYLOAD_MAX, 'Too big for Garmin.'),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     replace: z.number().int().positive().optional(),
     /** What it's sent for (the calendar entry's id, or a multisport day's ids): the server keeps one Garmin workout per key, so two devices sending it never make two. */
     key: z.string().min(1).max(400).optional(),

@@ -36,6 +36,7 @@ One `key: value` per line, in any order. A key CrankHog doesn't know is a warnin
 | `distance` | No, sessions with no steps | `8km`, `5mi`, `2000mtr`, `1650y` | Planned distance |
 | `effort` | No, sessions with no steps | `easy`, `moderate`, `hard`, `max` | Planned load: 40, 60, 80 or 100 TSS an hour (moderate when left out) |
 | `notes` | No | One line of text | Shown when you open the session |
+| `kind` | No, `other` sessions only | `strength`, `cardio`, `yoga`, `pilates` | What it is on a Garmin watch, and which of Garmin's exercise lists its steps name |
 
 ## Steps
 
@@ -48,13 +49,14 @@ One `key: value` per line, in any order. A key CrankHog doesn't know is a warnin
    - Heart rate: `Z2 HR`, `75% LTHR`, `140-150bpm`.
    - None: the step is easy. Words such as `easy`, `drill`, `kick`, `pull` or `fins` stay as the step's note.
 4. **Rest.** `- 20s rest`.
-5. **Repeats.** A line ending in a count, like `Main set 4x` or just `4x`, repeats the `- ` lines under it, up to the next blank line. **One level only**: to repeat a set inside a set, write it out.
-6. **Section titles.** Any other line (`Warmup`, `Cooldown`) is a title, shown in the step list.
-7. **No steps.** A file with no steps is a planned session (a squash game, an easy run). It needs `duration` or `distance`.
+5. **Reps and weights** (`other` sessions only). A step can count reps instead of a time: `- 10 reps Back squat` (a rest is always a time). A weight goes anywhere in the words, one a step: `@60kg`, `@132.5lb`. The words name the exercise; one of Garmin's exercises (the builder lists them, such as Back squat, Push-up, Downward dog, The hundred) lets a Garmin watch show it, count the reps and log the weight. Other words go to the watch as they are.
+6. **Repeats.** A line ending in a count, like `Main set 4x` or just `4x`, repeats the `- ` lines under it, up to the next blank line. **One level only**: to repeat a set inside a set, write it out.
+7. **Section titles.** Any other line (`Warmup`, `Cooldown`) is a title, shown in the step list.
+8. **No steps.** A file with no steps is a planned session (a squash game, an easy run). It needs `duration` or `distance`.
 
 ## Examples
 
-These four files are in the app's guide too, with **Save examples** to save them and edit your own. CrankHog's tests read each one, so they always import as shown.
+These files are in the app's guide too, with **Save examples** to save them and edit your own. CrankHog's tests read each one, so they always import as shown.
 
 ### `2026-12-02_Threshold 4x8.txt`
 
@@ -121,10 +123,35 @@ distance: 8km
 effort: easy
 ```
 
+### `Legs and core.txt`
+
+A strength session: each exercise's sets as a repeat, reps and weights, rests between. The exercise names are Garmin's, so a watch counts the reps.
+
+```
+sport: other
+kind: strength
+name: Legs and core
+
+Warm-up
+- 3m Jumping jacks
+
+Back squat 3x
+- 8 reps Back squat @60kg
+- 90s rest
+
+Romanian deadlift 3x
+- 10 reps Romanian deadlift @40kg
+- 60s rest
+
+Plank 3x
+- 45s Plank
+- 30s rest
+```
+
 ## How the calendar's numbers are worked out
 
 - **Time.** Time steps add up as written. Distance steps are converted with your threshold run pace, or swim threshold pace (CSS), from **Settings, Athlete**. A step with no target counts as easy: 75 % of threshold for runs, 80 % for swims. Without the threshold, a distance-only session shows its distance and no time. Missing is not zero.
-- **Other sessions.** A squash game or a gym session has no pace to go by, so a distance step there gets no time, and a time step no distance.
+- **Other sessions.** A squash game or a gym session has no pace to go by, so a distance step there gets no time, and a time step no distance. A step of reps counts three seconds a rep.
 - **Load.** On the same scale as ride TSS (an hour at threshold is 100). Pace steps score by pace against threshold; heart-rate steps by your threshold heart rate; zone steps by the zone's middle; a session with no steps by its effort. Runs and other sports score intensity squared, swims cubed. Without what it needs, the load is blank, never 0.
 
 ## What the report says, and what to do
@@ -138,6 +165,12 @@ effort: easy
 | `No steps, and no duration or distance: add "duration: 45m" or some steps.` | The file has nothing to plan |
 | `line 5: distance 160mtr isn't a whole number of 25m lengths.` | A warning: check the distance against the pool |
 | `This is a run with distance steps, and no threshold run pace is set: it shows its distance but no time. Set it in Settings, Athlete.` | A warning: add your threshold pace to see time and load |
+| `line 4: reps are for other sessions (sport: other): strength, cardio, yoga or pilates. A run or swim step is a time or a distance.` | Reps are only for `other` sessions. Give a run or swim step a time or distance |
+| `line 5: "@60" has no unit, so it stays as words. For a weight write @60kg or @60lb.` | A warning: give the weight its unit, kg or lb, straight after the number |
+| `line 5: a weight is more than 0 and at most 1000 kg.` | The weight is 0, or more than anyone lifts |
+| `line 5: one weight a step: "@70kg" stays as words.` | A warning: a step carries one weight; split it into two steps |
+| `line 6: a rest is a time, not reps: write it like "- 90s rest".` | Give a rest a time |
+| `line 2: "hiit" isn't a kind CrankHog knows, so it's ignored. The kinds are strength, cardio, yoga and pilates.` | A warning: the session imports without a kind |
 | `No date: name it YYYY-MM-DD_Name.txt or add a "date:" line, or import it on the Workouts page.` | On the Calendar, every file needs a day |
 
 ## Sending to intervals.icu

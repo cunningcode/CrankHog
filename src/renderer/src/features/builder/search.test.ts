@@ -10,11 +10,12 @@ describe('builder search params', () => {
     expect(parseBuilderSearch({ id: { nested: true }, other: 'x' })).toEqual({})
   })
 
-  it('opens the run or swim builder, with the session to edit, and nothing else', () => {
+  it('opens the run, swim or other builder, with the session to edit, and nothing else', () => {
     expect(parseBuilderSearch({ sport: 'run' })).toEqual({ sport: 'run' })
     expect(parseBuilderSearch({ sport: 'swim', session: 'session-swim-1' })).toEqual({ sport: 'swim', session: 'session-swim-1' })
-    // a bike workout id means nothing to the run builder, and "other" has no builder
+    expect(parseBuilderSearch({ sport: 'other', session: 'session-other-1' })).toEqual({ sport: 'other', session: 'session-other-1' })
+    // a bike workout id means nothing to the run builder, and a sport with no builder is the bike's
     expect(parseBuilderSearch({ sport: 'run', id: 'user:1' })).toEqual({ sport: 'run' })
-    expect(parseBuilderSearch({ sport: 'other', id: 'user:1' })).toEqual({ id: 'user:1' })
+    expect(parseBuilderSearch({ sport: 'ride', id: 'user:1' })).toEqual({ id: 'user:1' })
   })
 })

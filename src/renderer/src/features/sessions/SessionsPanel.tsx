@@ -17,6 +17,8 @@ import { Field, Input, Select } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { deleteSessionWorkout, planSessionWorkout, saveSessionWorkout, sessionThresholds } from '../../workouts/sessions-repo'
 import { SportIcon } from '../calendar/SportIcon'
+import { SendToGarmin } from '../garmin/SendToGarmin'
+import { removeLibraryFromGarmin } from '../../plan/garmin-library'
 import { addSessionToPlan, listPlans } from '../../plan/plans-repo'
 import { FormatGuideLink } from './FormatGuide'
 import { buildable, SESSIONS_NOUN, useSessions } from './sessions'
@@ -49,9 +51,16 @@ Main set 10x
 Cooldown
 - 200mtr Z1 Pace`,
   other: `sport: other
-name: Squash
-duration: 1h
-effort: hard`,
+kind: strength
+name: Legs and core
+
+Goblet squat 3x
+- 10 reps Goblet squat @16kg
+- 90s rest
+
+Plank 3x
+- 45s Plank
+- 30s rest`,
 }
 
 /** "1h 05m · 12.4 km · 92 TSS", with what's missing left out. */
@@ -79,7 +88,7 @@ export function SessionsPanel({ sport, onNotice }: { sport?: SessionSport; onNot
         {sport && buildable(sport) && (
           <Button size="sm" variant="primary" asChild>
             <Link to="/builder" search={{ sport }} data-testid="build-session">
-              <Plus className="size-3.5" /> Build a {sport}
+              <Plus className="size-3.5" /> {sport === 'other' ? 'Build a strength, cardio, yoga or pilates session' : `Build a ${sport}`}
             </Link>
           </Button>
         )}
@@ -207,6 +216,7 @@ function SessionDialog({ workout: w, thresholds, onClose, onNotice }: { workout:
   const plans = useLiveQuery(() => listPlans(), [])
   const [planId, setPlanId] = useState('')
   const { parsed, estimate } = useMemo(() => describeSession(w, thresholds), [w, thresholds])
+  const garminTarget = useMemo(() => ({ kind: 'session', id: w.id }) as const, [w.id])
   const addToPlan = async () => {
     const plan = plans?.find((p) => p.id === (planId || plans[0]?.id))
     if (!plan) return
@@ -234,7 +244,11 @@ function SessionDialog({ workout: w, thresholds, onClose, onNotice }: { workout:
               <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
                 Cancel
               </Button>
-              <Button size="sm" variant="danger" onClick={() => void deleteSessionWorkout(w.id).then(onClose)} data-testid="session-delete-confirm">
+              <Button size="sm" variant="danger" onClick={() => void deleteSessionWorkout(w.id).then(() => {
+                    // its Garmin copy goes after, without holding the dialog up
+                    void removeLibraryFromGarmin(w.id)
+                    onClose()
+                  })} data-testid="session-delete-confirm">
                 Delete
               </Button>
             </span>
@@ -290,6 +304,7 @@ function SessionDialog({ workout: w, thresholds, onClose, onNotice }: { workout:
             </div>
           </Field>
         )}
+        <SendToGarmin target={garminTarget} revision={w} layout="row" />
       </div>
     </Dialog>
   )

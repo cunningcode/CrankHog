@@ -1,12 +1,17 @@
-// The run and swim builder's draft: sections and steps as the rider edits
-// them, field by field. It is written out as a session file (the stored form,
-// docs/WORKOUT-FORMAT.md), and a file without errors reads back into one, so
-// the builder and the text never disagree about what a session is.
+// The run, swim and other builder's draft: sections and steps as the rider
+// edits them, field by field. It is written out as a session file (the stored
+// form, docs/WORKOUT-FORMAT.md), and a file without errors reads back into one,
+// so the builder and the text never disagree about what a session is. An
+// other session (strength, cardio, yoga, pilates) is exercises: each step's
+// note names one (core/workout/exercises.ts), counted in reps or time, with a
+// weight; a section's repeat is its sets.
+import type { SessionKind } from '../workout/exercises'
 import type { DistanceUnit, PoolLength, SessionSection, SessionStep, StepTarget } from './model'
-import { METRES, parseSession } from './parse'
+import { KG_PER_LB, METRES, parseSession } from './parse'
 
-export type BuildSport = 'run' | 'swim'
-export type LengthUnit = 'min' | 'sec' | 'km' | 'mtr' | 'mi' | 'y'
+export type BuildSport = 'run' | 'swim' | 'other'
+export type LengthUnit = 'min' | 'sec' | 'km' | 'mtr' | 'mi' | 'y' | 'reps'
+export type WeightUnit = 'kg' | 'lb'
 export type TargetKind = 'none' | 'hrZone' | 'paceZone' | 'pace' | 'pacePct' | 'lthrPct' | 'bpm'
 /** Pace is per km or mile on a run, per 100 m or 100 yd on a swim. */
 export type PacePer = 'km' | 'mi' | '100m' | '100y'
@@ -20,6 +25,9 @@ export interface DraftStep {
   value: string
   rest: boolean
   note: string
+  /** Other sessions: the weight as typed ("60", "132.5"), and its unit. */
+  weight?: string
+  weightUnit?: WeightUnit
 }
 
 export interface DraftSection {
@@ -34,25 +42,83 @@ export interface SessionDraft {
   name: string
   /** Swims only. */
   pool: PoolLength
+  /** Other sessions only. */
+  kind?: SessionKind
   notes: string
   sections: DraftSection[]
 }
 
-export const UNIT_SUFFIX: Record<LengthUnit, string> = { min: 'm', sec: 's', km: 'km', mtr: 'mtr', mi: 'mi', y: 'y' }
+export const UNIT_SUFFIX: Record<LengthUnit, string> = { min: 'm', sec: 's', km: 'km', mtr: 'mtr', mi: 'mi', y: 'y', reps: ' reps' }
 const M_PER_MI = 1609.344
 const M_PER_YD = 0.9144
 
 /** What a swim's paces are per: the pool's unit. */
 export const swimPer = (pool: PoolLength): PacePer => (pool === '25y' ? '100y' : '100m')
 
-export function newStep(sport: BuildSport, pool: PoolLength = '25m'): DraftStep {
+export function newStep(sport: BuildSport, pool: PoolLength = '25m', kind: SessionKind = 'strength'): DraftStep {
+  if (sport === 'other') return kind === 'strength' ? { amount: '10', unit: 'reps', target: 'none', value: '', rest: false, note: '' } : { amount: '1', unit: 'min', target: 'none', value: '', rest: false, note: '' }
   return sport === 'run'
     ? { amount: '5', unit: 'min', target: 'hrZone', value: '2', rest: false, note: '' }
     : { amount: '100', unit: pool === '25y' ? 'y' : 'mtr', target: 'pacePct', value: '90', rest: false, note: '' }
 }
 
-/** A new session to start from: a warmup, a main set and a cooldown. */
-export function newDraft(sport: BuildSport): SessionDraft {
+/** A rest between sets or exercises. */
+export const restStep = (seconds = 60): DraftStep => ({ amount: String(seconds), unit: 'sec', target: 'none', value: '', rest: true, note: '' })
+
+const exercise = (amount: string, unit: LengthUnit, note: string, weight?: [string, WeightUnit]): DraftStep => ({ amount, unit, target: 'none', value: '', rest: false, note, ...(weight ? { weight: weight[0], weightUnit: weight[1] } : {}) })
+
+/** A new other session to start from, for its kind: a few exercises to change. Weights in the rider's unit. */
+function newOtherDraft(kind: SessionKind, weightUnit: WeightUnit): SessionDraft {
+  const kg = (k: number): [string, WeightUnit] => [weightUnit === 'lb' ? String(Math.round(k / KG_PER_LB / 5) * 5) : String(k), weightUnit]
+  const base = { sport: 'other' as const, pool: '25m' as const, kind, notes: '' }
+  switch (kind) {
+    case 'strength':
+      return {
+        ...base,
+        name: 'New strength session',
+        sections: [
+          { title: 'Warm-up', repeat: 1, steps: [exercise('3', 'min', 'Jumping jacks')] },
+          { title: 'Goblet squat', repeat: 3, steps: [exercise('10', 'reps', 'Goblet squat', kg(16)), restStep(90)] },
+          { title: 'Push-up', repeat: 3, steps: [exercise('10', 'reps', 'Push-up'), restStep(60)] },
+          { title: 'Plank', repeat: 3, steps: [exercise('45', 'sec', 'Plank'), restStep(30)] },
+        ],
+      }
+    case 'cardio':
+      return {
+        ...base,
+        name: 'New cardio session',
+        sections: [
+          { title: 'Warm-up', repeat: 1, steps: [exercise('5', 'min', 'Rowing machine')] },
+          { title: 'Intervals', repeat: 8, steps: [exercise('40', 'sec', 'Burpee'), restStep(20)] },
+          { title: 'Cool-down', repeat: 1, steps: [exercise('5', 'min', 'Walk')] },
+        ],
+      }
+    case 'yoga':
+      return {
+        ...base,
+        name: 'New yoga flow',
+        sections: [
+          { title: 'Warm-up', repeat: 1, steps: [exercise('1', 'min', "Child's pose"), exercise('1', 'min', 'Cat'), exercise('1', 'min', 'Cow')] },
+          { title: 'Flow', repeat: 3, steps: [exercise('30', 'sec', 'Downward dog'), exercise('30', 'sec', 'Warrior I'), exercise('30', 'sec', 'Warrior II'), exercise('30', 'sec', 'Triangle')] },
+          { title: 'Rest', repeat: 1, steps: [exercise('5', 'min', 'Corpse')] },
+        ],
+      }
+    case 'pilates':
+      return {
+        ...base,
+        name: 'New pilates session',
+        sections: [
+          { title: 'Warm-up', repeat: 1, steps: [exercise('1', 'min', 'Roll down'), exercise('1', 'min', 'Pelvic clocks')] },
+          { title: 'Mat', repeat: 1, steps: [exercise('100', 'sec', 'The hundred'), exercise('8', 'reps', 'Roll-up'), exercise('1', 'min', 'Single-leg circles'), exercise('10', 'reps', 'Single-leg stretch'), exercise('10', 'reps', 'Criss-cross')] },
+          { title: 'Finish', repeat: 1, steps: [exercise('1', 'min', 'Spine stretch forward'), exercise('1', 'min', 'Swan')] },
+        ],
+      }
+  }
+}
+
+/** A new session to start from: a warmup, a main set and a cooldown (an other session's exercises for its kind). */
+export function newDraft(sport: BuildSport, kind: SessionKind = 'strength', weightUnit: WeightUnit = 'kg'): SessionDraft {
+  if (sport === 'other') return newOtherDraft(kind, weightUnit)
   const step = (amount: string, unit: LengthUnit, target: TargetKind, value: string, rest = false): DraftStep => ({ amount, unit, target, value, rest, note: '' })
   if (sport === 'run') {
     return {
@@ -102,9 +168,10 @@ function targetText(step: DraftStep, per: PacePer): string {
   }
 }
 
-/** One step's line: "- 4m Z4 HR", "- 15s rest", "- 100mtr 95% Pace drill". */
+/** One step's line: "- 4m Z4 HR", "- 15s rest", "- 100mtr 95% Pace drill", "- 10 reps Back squat @60kg". */
 export function stepLine(step: DraftStep, per: PacePer): string {
-  return ['-', `${squash(step.amount)}${UNIT_SUFFIX[step.unit]}`, targetText(step, per), step.rest ? 'rest' : '', step.note.trim()].filter(Boolean).join(' ')
+  const weight = squash(step.weight ?? '').replace(/(kg|lbs?)$/i, '')
+  return ['-', `${squash(step.amount)}${UNIT_SUFFIX[step.unit]}`, targetText(step, per), step.rest ? 'rest' : '', step.note.trim(), weight ? `@${weight}${step.weightUnit ?? 'kg'}` : ''].filter(Boolean).join(' ')
 }
 
 /** What run paces are per for the rider's units. */
@@ -116,8 +183,9 @@ export const runPer = (units: 'metric' | 'imperial'): PacePer => (units === 'imp
  */
 export function draftText(d: SessionDraft, runPace: PacePer = 'km'): { text: string; steps: Map<number, { section: number; step: number }> } {
   const per = d.sport === 'swim' ? swimPer(d.pool) : runPace
-  const head = [`sport: ${d.sport}`, `name: ${d.name.trim() || (d.sport === 'run' ? 'Run' : 'Swim')}`]
+  const head = [`sport: ${d.sport}`, `name: ${d.name.trim() || (d.sport === 'run' ? 'Run' : d.sport === 'swim' ? 'Swim' : 'Session')}`]
   if (d.sport === 'swim') head.push(`pool: ${d.pool}`)
+  if (d.sport === 'other') head.push(`kind: ${d.kind ?? 'strength'}`)
   if (d.notes.trim()) head.push(`notes: ${d.notes.trim().replace(/\s*\n\s*/g, ' ')}`)
   const lines = [...head, '']
   const steps = new Map<number, { section: number; step: number }>()
@@ -161,15 +229,16 @@ function targetDraft(t: StepTarget | undefined, per: PacePer): Pick<DraftStep, '
 }
 
 /** The distance units the builder offers for each sport. */
-const DISTANCE_UNITS: Record<BuildSport, readonly DistanceUnit[]> = { run: ['km', 'mtr', 'mi'], swim: ['mtr', 'y'] }
+const DISTANCE_UNITS: Record<BuildSport, readonly DistanceUnit[]> = { run: ['km', 'mtr', 'mi'], swim: ['mtr', 'y'], other: ['km', 'mtr', 'mi'] }
 
 function lengthDraft(st: SessionStep, sport: BuildSport, pool: PoolLength): Pick<DraftStep, 'amount' | 'unit'> {
+  if (st.reps !== undefined) return { amount: String(st.reps), unit: 'reps' }
   if (st.distanceM !== undefined) {
     // the unit it was written in, when the builder has it: 300y stays 300 yd whatever the pool
     const unit = st.distanceUnit
     if (unit && DISTANCE_UNITS[sport].includes(unit)) return { amount: round(st.distanceM / METRES[unit], 3), unit }
     if (sport === 'swim' && pool === '25y') return { amount: String(Math.round(st.distanceM / M_PER_YD)), unit: 'y' }
-    if (sport === 'run' && st.distanceM >= 1000) return { amount: round(st.distanceM / 1000, 3), unit: 'km' }
+    if (sport !== 'swim' && st.distanceM >= 1000) return { amount: round(st.distanceM / 1000, 3), unit: 'km' }
     return { amount: String(Math.round(st.distanceM)), unit: 'mtr' }
   }
   const s = st.durationS ?? 0
@@ -181,24 +250,39 @@ export function sectionsDraft(sections: readonly SessionSection[], sport: BuildS
   return sections.map((s) => ({
     title: s.title ?? '',
     repeat: s.repeat,
-    steps: s.steps.map((st) => ({ ...lengthDraft(st, sport, pool), ...targetDraft(st.target, per), rest: !!st.rest, note: st.note ?? '' })),
+    steps: s.steps.map((st) => ({ ...lengthDraft(st, sport, pool), ...targetDraft(st.target, per), rest: !!st.rest, note: st.note ?? '', ...weightDraft(st) })),
   }))
+}
+
+/** A step's weight in the unit it was written in. */
+function weightDraft(st: SessionStep): Pick<DraftStep, 'weight' | 'weightUnit'> {
+  if (st.weightKg === undefined) return {}
+  const unit = st.weightUnit ?? 'kg'
+  return { weight: round(unit === 'lb' ? st.weightKg / KG_PER_LB : st.weightKg), weightUnit: unit }
+}
+
+/** What kind of other session a name sounds like, for one written before sessions had a kind: strength unless it says otherwise. */
+export function kindFromName(name: string): SessionKind {
+  if (/yoga/i.test(name)) return 'yoga'
+  if (/pilates/i.test(name)) return 'pilates'
+  if (/\b(cardio|hiit|conditioning|row(ing)?|erg|elliptical|spin|stair)\b/i.test(name)) return 'cardio'
+  return 'strength'
 }
 
 /**
  * A session file read back into a draft, or the errors that stop it. Only a
- * run or a swim with steps can be a draft: other sessions, and ones that are
- * just a time and an effort, stay as text.
+ * session with steps can be a draft: one that's just a time and an effort (a
+ * squash game) stays as text.
  */
 export function draftFromText(text: string, runPace: PacePer = 'km'): { draft: SessionDraft } | { error: string } {
   const p = parseSession('Session.txt', text)
   if (p.errors.length > 0) return { error: p.errors.map((e) => (e.line ? `line ${e.line}: ${e.text}` : e.text)).join(' ') }
   const sport = p.header.sport
-  if (sport !== 'run' && sport !== 'swim') return { error: 'The builder builds runs and swims. This session stays as text.' }
+  if (sport !== 'run' && sport !== 'swim' && sport !== 'other') return { error: 'The builder builds runs, swims and other sessions. This one stays as text.' }
   if (!p.sections.some((s) => s.steps.length > 0)) return { error: 'This session has no steps to build with. Add some in the text, or keep it as text.' }
   // no pool line: a swim whose distances are all in yards is in a yard pool
   const distances = p.sections.flatMap((s) => s.steps).filter((st) => st.distanceM !== undefined)
   const pool = p.header.pool ?? (sport === 'swim' && distances.length > 0 && distances.every((st) => st.distanceUnit === 'y') ? '25y' : '25m')
   const per = sport === 'swim' ? swimPer(pool) : runPace
-  return { draft: { sport, name: p.name, pool, notes: p.header.notes ?? '', sections: sectionsDraft(p.sections, sport, pool, per) } }
+  return { draft: { sport, name: p.name, pool, ...(sport === 'other' ? { kind: p.header.kind ?? kindFromName(p.name) } : {}), notes: p.header.notes ?? '', sections: sectionsDraft(p.sections, sport, pool, per) } }
 }

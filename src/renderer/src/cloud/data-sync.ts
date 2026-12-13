@@ -54,6 +54,7 @@ export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
     if (Array.isArray(covers) && Array.isArray(hidden)) await d.kv.put({ key: HIDDEN_KEY, value: (hidden as string[]).filter((id) => !(covers as string[]).includes(id)) })
     // and the old rider's say-so goes with them: a new account never inherits it
     await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor', 'garmin.consent.coach', 'garmin.consent.autoSend', 'garmin.autoSend.last', 'garmin.autoSend.fails', 'garmin.edits.fails'])
+    // with the library workouts sent to that Garmin Connect
     await clearLater(d)
   })
 }

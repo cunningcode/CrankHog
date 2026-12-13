@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import type { ScheduledWorkout } from '@core/workout/schedule'
+import { hashValue } from '@core/cloud/hash'
 import { db } from '../db/db'
 import { autoSendWeek, followGarmin, followGarminEdits, garminDayParts, retryRemovals, retrySends, sendDayToGarmin, sendToGarmin } from './garmin-push'
 import { addLater, LATER_MOST_TRIES, listLater, REMOVE_LATER_PREFIX, SEND_LATER_PREFIX, type RemoveLater } from './garmin-later'
@@ -103,7 +104,7 @@ describe('sendToGarmin', () => {
     await db().schedule.put({ ...ride, id: 'e2', workout: null, sport: 'swim', session: { durationS: 1800 } })
     await expect(sendToGarmin('e2')).rejects.toThrow('It has no steps to send.')
     await db().schedule.put({ ...ride, id: 'e3', workout: null, sport: 'other', name: 'Squash', session: { durationS: 3600 } })
-    await expect(sendToGarmin('e3')).rejects.toThrow(/strength, yoga or pilates/)
+    await expect(sendToGarmin('e3')).rejects.toThrow(/strength, cardio, yoga or pilates/)
     expect(sent()).toEqual([])
   })
 
@@ -314,5 +315,53 @@ describe('autoSendWeek', () => {
     // the second refusal waits an hour
     await autoSendWeek(NOW + 62 * 60_000)
     expect(tries()).toBe(2)
+  })
+})
+
+describe('versions of the rules', () => {
+  it('keeps a session from before kinds on the first version, with the same hash as before, so it isn’t sent again', async () => {
+    await db().ftpHistory.add({ date: 0, ftpW: 260, source: 'manual' } as never)
+    await db().schedule.put(ride)
+    await sendToGarmin('e1')
+    const e = (await db().schedule.get('e1'))!
+    expect(e.garminSentVersion).toBe(1)
+    // the hash main's own code makes for this send (worked out with main's garmin-workout.ts and hashValue), pinned
+    expect(e.garminSentHash).toBe('8f14f21405bc2490')
+    const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: unknown })
+    expect(e.garminSentHash).toBe(hashValue({ v: 1, workout: call!.workout, date: ride.date }))
+    expect(await followGarminEdits(Date.parse('2026-12-19T12:00:00Z'))).toBe(0)
+  })
+
+  it('sends a strength session with a kind by exercise, as the second version, which an older app leaves alone', async () => {
+    await db().schedule.put({ ...ride, id: 's1', workout: null, sport: 'other', name: 'Legs', session: { text: 'Back squat 3x\n- 8 reps Back squat @60kg\n- 90s rest', kind: 'strength' } })
+    await sendToGarmin('s1')
+    const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: { sport: string; segments: { steps: { steps: { exerciseName: string | null; durationType: string }[] }[] }[] } })
+    expect(call!.workout.sport).toBe('STRENGTH_TRAINING')
+    expect(call!.workout.segments[0]!.steps[0]!.steps[0]).toMatchObject({ exerciseName: 'BARBELL_BACK_SQUAT', durationType: 'REPS' })
+    expect((await db().schedule.get('s1'))!.garminSentVersion).toBe(2)
+  })
+
+  // the review: a planned body from before kinds must read word for word as it did, or every device sends it again
+  it('reads an other session’s body from before kinds as it always did, so it comes out the same', async () => {
+    await db().schedule.put({ ...ride, id: 'g1', workout: null, sport: 'other', name: 'Gym circuit', session: { text: 'Main set: 3x\n- 1m Spin bike @90rpm\n- 30s rest' } })
+    await sendToGarmin('g1')
+    const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: { segments: { steps: { type: string; description: string | null }[] }[] } })
+    // the old reading took the first line for a header: two plain steps, the words kept whole
+    expect(call!.workout.segments[0]!.steps.map((st) => [st.type, st.description])).toEqual([
+      ['WorkoutStep', 'Spin bike @90rpm'],
+      ['WorkoutStep', null],
+    ])
+    expect((await db().schedule.get('g1'))!.garminSentVersion).toBe(1)
+    // and the hash main's own parser and builder make for it, pinned
+    expect((await db().schedule.get('g1'))!.garminSentHash).toBe('0bd45204fff92d27')
+  })
+
+  it('takes another sport’s kind from its library workout when the planned session doesn’t carry one', async () => {
+    await db().sessionWorkouts.put({ id: 'lib1', sport: 'other', name: 'Legs', text: 'sport: other\nkind: strength\nname: Legs\n\n- 8 reps Back squat @60kg\n', tags: [], source: 'user', kind: 'strength', createdAt: 0, updatedAt: 0 })
+    await db().schedule.put({ ...ride, id: 'k1', workout: null, sport: 'other', name: 'Legs', session: { sessionWorkoutId: 'lib1' } })
+    await sendToGarmin('k1')
+    const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: { sport: string; segments: { steps: { weightValue: number | null }[] }[] } })
+    expect(call!.workout.sport).toBe('STRENGTH_TRAINING')
+    expect(call!.workout.segments[0]!.steps[0]!.weightValue).toBe(60)
   })
 })

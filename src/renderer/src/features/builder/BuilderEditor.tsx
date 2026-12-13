@@ -16,6 +16,7 @@ import { Segmented } from '../../ui/Segmented'
 import { copyOf, EXPORT_FORMATS, exportToZwift, exportWorkout, type ExportFormat } from '../../workouts/library'
 import { saveAndFile } from '../../plan/plans-repo'
 import { startWorkout } from '../workouts/start'
+import { SendToGarmin } from '../garmin/SendToGarmin'
 import { AiPanel } from './AiPanel'
 import { draftBikeWorkout } from './ai-draft'
 import { Canvas } from './Canvas'
@@ -87,6 +88,7 @@ export function BuilderEditor({ doc, urlId, onSaved, sportSwitch }: BuilderEdito
   const dirty = useMemo(() => isDirty(state), [state])
   const empty = committed.segments.length === 0
   const blockedReason = errors.length > 0 ? (empty ? 'Add at least one block first.' : `Fix this first: ${errors[0]?.message}`) : undefined
+  const garminTarget = useMemo(() => (stored ? ({ kind: 'bike', id: committed.id } as const) : null), [stored, committed.id])
 
   const blocker = useBlocker({ shouldBlockFn: blockNavigation, disabled: !dirty, withResolver: true, enableBeforeUnload: false })
   const guardOpen = blocker.status === 'blocked'
@@ -281,6 +283,18 @@ export function BuilderEditor({ doc, urlId, onSaved, sportSwitch }: BuilderEdito
               <Copy className="size-4" /> Duplicate as a new workout
             </Button>
           </section>
+          <SendToGarmin
+            target={garminTarget}
+            revision={dirty ? null : committed}
+            dirty={dirty}
+            blocked={blockedReason}
+            ftpW={ftpW}
+            deletable={false}
+            saveFirst={async () => {
+              const saved = await save({ syncUrl: true })
+              return saved ? { kind: 'bike', id: saved.id } : null
+            }}
+          />
         </aside>
       </div>
 
