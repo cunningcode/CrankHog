@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.2',
+    title: 'Heart-rate zones are Garmin’s five, everywhere.',
+    points: [
+      'Heart-rate zones are now five, by share of your max heart rate as Garmin sets them, or your Garmin’s own. Settings → Athlete & FTP shows them.',
+      'Hogbucks pay 1, 2, 3, 5 and 7 a minute by those zones, and Hog of the week puts everyone on the same scale.',
+      'A ride’s page shows its time in each heart-rate zone, and so does a friend’s ride when they share heart rate.',
+      'The shop’s Dares shelf lists what friends can send while watching you ride, priced and greyed out.',
+    ],
+  },
+  {
     version: '2.3.1',
     title: 'Garmin activities earn Hogbucks, and Send to Garmin from the builder.',
     points: [
