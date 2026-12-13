@@ -1,7 +1,8 @@
 // Made-up rides for the Wardrobe screenshots: an autumn of evening rides on
 // hilly roads, a week of riding every day and one long workout. Enough to open
 // part of the wardrobe and leave the rest part of the way, so the page shows
-// both. Nothing in here is a real ride or a real rider, and the seed is fixed.
+// both. The minutes ladder's picture adds a year and a half of base miles.
+// Nothing in here is a real ride or a real rider, and the seeds are fixed.
 import { summarizeRide } from '../../src/core/metrics/summary'
 import type { RideKind, RideSummary } from '../../src/core/ride/types'
 import { rng } from './community-seed'
@@ -48,12 +49,35 @@ function plans(): Plan[] {
   return out.sort((a, b) => b.daysAgo - a.daysAgo)
 }
 
+/** Minutes the minutes ladder picture stands at: past the hero cape (15,000), short of the paparazzi drone (16,000). */
+export const LADDER_MINUTES = 15_600
+
+/**
+ * For the minutes ladder: a year and a half of steady rides before the autumn above, enough to bring the total to
+ * LADDER_MINUTES, so the cape, the duck family and the cat are open and the drone is part of the way.
+ */
+function ladderPlans(): Plan[] {
+  const have = plans().reduce((a, p) => a + p.minutes, 0)
+  const n = Math.round((LADDER_MINUTES - have) / 80)
+  return Array.from({ length: n }, (_, i) => ({ daysAgo: 125 + i * 3, name: 'Base miles', kind: 'free' as const, minutes: 80, f: 0.64, climbM: 350 }))
+    .sort((a, b) => b.daysAgo - a.daysAgo)
+}
+
 const round = (v: number | null, places = 0) => (v === null ? null : Math.round(v * 10 ** places) / 10 ** places)
 
 /** The rides, oldest first, summed up by the app's own maths. */
 export function wardrobeRides(): RideSummary[] {
-  const next = rng(1812)
-  return plans().map((p, i) => {
+  return ridesOf(plans(), 1812, WARDROBE_SEED)
+}
+
+/** The minutes ladder's extra rides; their ids start with WARDROBE_SEED too, so they go out with the rest. */
+export function ladderRides(): RideSummary[] {
+  return ridesOf(ladderPlans(), 1912, `${WARDROBE_SEED}ladder-`)
+}
+
+function ridesOf(list: Plan[], seed: number, prefix: string): RideSummary[] {
+  const next = rng(seed)
+  return list.map((p, i) => {
     const movingS = p.minutes * MIN
     const power = Array.from({ length: movingS }, () => Math.round(FTP * p.f * (1 + (next() - 0.5) * 0.12)))
     const hr = power.map((w) => Math.round(92 + (LTHR - 92) * (w / FTP) ** 0.85))
@@ -65,7 +89,7 @@ export function wardrobeRides(): RideSummary[] {
     const startedAt = daysAgo(p.daysAgo) + (18 * 60 + 30 + Math.round(next() * 20)) * 60_000
     const endedAt = startedAt + movingS * 1000
     return {
-      id: `${WARDROBE_SEED}${String(i + 1).padStart(3, '0')}`,
+      id: `${prefix}${String(i + 1).padStart(3, '0')}`,
       name: p.name,
       kind: p.kind,
       simulated: false,

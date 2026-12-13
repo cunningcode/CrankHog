@@ -8,6 +8,8 @@ import { defineConfig, devices } from '@playwright/test'
 //   app-store — the production web build in demo mode, into docs/app-store
 export default defineConfig({
   testDir: 'tests/screenshots',
+  // the Community pictures play the other riders' apps with src/cloud, which reads @core/… paths
+  tsconfig: './tsconfig.node.json',
   timeout: 300_000,
   expect: { timeout: 20_000 },
   workers: 1,

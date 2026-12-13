@@ -1,18 +1,28 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { CloudApi } from '../../src/cloud/api'
+import { WatchSessions } from '../../src/cloud/watch'
 import type { RideExtras } from '../../src/core/community/extras'
+import { TICK_MS, type WatchHeard, type WatchHello, type WatchTick } from '../../src/core/community/watch'
+import { nextRaceCard, type RaceCard } from '../../src/core/crew-race/card'
+import { courseRoute, shareCourse } from '../../src/core/crew-race/course'
+import { predictionSpread, predictSplit } from '../../src/core/crew-race/predict'
+import { zonedStart } from '../../src/core/crew-race/zone'
+import { syntheticPoints } from '../../src/core/routes/synthetic'
+import { addDays } from '../../src/core/workout/schedule'
 import { launchApp, type Launched } from '../e2e/launch'
-import { signIn, stack, type LocalStack } from '../e2e/local-supabase'
+import { codeFor, signIn, stack, type LocalStack } from '../e2e/local-supabase'
 import { activityRow, seedRider, type Rider, type Seeded } from './community-seed'
 
 /**
  * The README's Community pictures, into docs/screenshots/: the feed, a
- * friend's profile, the same friend out riding with a wave from her, a crew
- * and Wrapped. Part of `npm run screenshots`, but
- * only when a Supabase stack runs on this machine, never the hosted project:
+ * friend's profile, the same friend out riding with a wave from her, a crew,
+ * the Inbox, the crew's race, watching a friend ride, and Wrapped. Part of
+ * `npm run screenshots`, but only when a Supabase stack runs on this machine,
+ * never the hosted project, with Realtime for watching a ride:
  *
- *   npx supabase start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,realtime,postgres-meta
+ *   npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta
  *   npm run build
  *   CRANKHOG_LIVE_SUPABASE=1 npx playwright test --config=playwright.screenshots.config.ts --project=readme tests/screenshots/community.spec.ts
  *
@@ -22,7 +32,10 @@ import { activityRow, seedRider, type Rider, type Seeded } from './community-see
  * puts them up the way it always does. Kofi, Ines and Tom exist only in the
  * database, with a few weeks of rides each. Friendships, the crew, a duel,
  * kudos, reactions and comments are written straight into the database, as if
- * each of them had pressed the buttons.
+ * each of them had pressed the buttons. For the crew's race and the ride being
+ * watched, the others sign in from here with the app's own cloud client and do
+ * what their apps would: join the race and put a line up, post, open a room
+ * and send the ride into it, watch and cheer.
  */
 
 test.describe.configure({ mode: 'serial' })
@@ -234,7 +247,38 @@ async function scrollToTop(el: ReturnType<Page['locator']>): Promise<void> {
   })
 }
 
-const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+/** A sidebar link by its name, with or without a badge ("Community 2 new in Community"). */
+const nav = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: new RegExp(`^${name}( \\d+ new in ${name})?$`) }).click()
+
+// --- The others' apps, played from here ----------------------------------------------------
+
+const memoryStorage = () => {
+  const m = new Map<string, string>()
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+}
+
+async function mailIds(email: string): Promise<string[]> {
+  const list = (await (await fetch(`${s.mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json()) as { messages?: { ID: string }[] }
+  return (list.messages ?? []).map((m) => m.ID)
+}
+
+/** A rider signed in from here with the app's own cloud client, as their app would be. */
+async function apiFor(key: string): Promise<CloudApi> {
+  const email = `${key}-${run}@crankhog.test`
+  const a = new CloudApi({ url: s.url, key: s.key }, memoryStorage())
+  const seen = await mailIds(email)
+  await a.sendCode(email)
+  await a.verifyCode(email, await codeFor(s.mail, email, seen))
+  return a
+}
+
+/** Opens the crew everyone's in from the Community page's Crews tab. */
+async function openCrew(page: Page): Promise<void> {
+  await nav(page, 'Community')
+  await page.getByRole('tab', { name: /Crews/ }).click()
+  await page.getByTestId('crew').filter({ hasText: 'Lakeside Wheelers' }).click()
+}
 
 // --- The pictures ----------------------------------------------------------------------
 
@@ -305,6 +349,11 @@ test('Kofi, Ines and Tom: friends who only exist in the database', async () => {
 test('you: a year of rides, signed in, and friends with all of them', async () => {
   test.setTimeout(300_000)
   const seeded = seedRider(SAM)
+  // nothing of yours from today either, so Marta's ride this morning tops the feed on any day (a Sunday has a ride of yours)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  for (const r of seeded.rides) if (r.startedAt >= today.getTime()) seeded.streams.delete(r.id)
+  seeded.rides = seeded.rides.filter((r) => r.startedAt < today.getTime())
   you = await launchRider()
   const email = `sam-${run}@crankhog.test`
   await seedProfile(you.page, seeded, { name: 'Sam Carter', weightKg: SAM.weightKg, sex: 'male', lthr: SAM.lthr })
@@ -423,12 +472,229 @@ test('a friend out riding now, and a wave from her', async () => {
 
 test('a crew, on a journey together', async () => {
   const page = you!.page
-  await nav(page, 'Community')
-  await page.getByRole('tab', { name: /Crews/ }).click()
-  await page.getByTestId('crew').filter({ hasText: 'Lakeside Wheelers' }).click()
+  await openCrew(page)
+  // the Board tab: the journey and the week's board, on their own, so the crew's tabs (the Mac's Book among them)
+  // stay out of the picture
+  await page.getByRole('tab', { name: /^Board/ }).click()
   await expect(page.getByTestId('crew-member')).toHaveCount(4, { timeout: 20_000 })
   await expect(page.getByText(/of [\d,.]+ (km|mi) \(\d+ %\)/)).toBeVisible({ timeout: 20_000 })
-  await shot(page, 'community-crew')
+  await clearToasts(page)
+  await page.mouse.move(WIDTH - 10, HEIGHT - 10)
+  await page.waitForTimeout(800)
+  await page.getByRole('tabpanel', { name: /^Board/ }).screenshot({ path: join(OUT, 'community-crew.png') })
+})
+
+test('the Inbox: what waits on you, and what friends did', async () => {
+  const page = you!.page
+  const recently = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  // waiting: a request from someone new, a duel from Kofi, a workout from Ines and an ask into Kofi's crew
+  ids.priya = await createUser(`priya-${run}@crankhog.test`)
+  await insert('profiles', { user_id: ids.priya, display_name: 'Priya Nair', ftp_w: 238, weight_kg: 59 })
+  await insert('friendships', { requester: ids.priya, addressee: ids.sam, status: 'pending', created_at: recently(50) })
+  const monday = new Date()
+  monday.setHours(0, 0, 0, 0)
+  monday.setDate(monday.getDate() + (((8 - monday.getDay()) % 7) || 7))
+  await insert('duels', { challenger: ids.kofi, opponent: ids.sam, metric: 'climb', starts_at: monday.toISOString(), ends_at: new Date(monday.getTime() + 7 * DAY).toISOString(), status: 'pending', created_at: recently(140) })
+  const zwo = '<workout_file><author>Ines Duarte</author><name>Over-unders 4x8</name><description>Two minutes over, two under. Four times.</description><sportType>bike</sportType><tags/><workout><Warmup Duration="600" PowerLow="0.5" PowerHigh="0.75"/><IntervalsT Repeat="8" OnDuration="120" OffDuration="120" OnPower="1.05" OffPower="0.9"/><SteadyState Duration="300" Power="0.5"/><IntervalsT Repeat="8" OnDuration="120" OffDuration="120" OnPower="1.05" OffPower="0.9"/><Cooldown Duration="600" PowerLow="0.7" PowerHigh="0.45"/></workout></workout_file>'
+  await insert('gifts', { from_user: ids.ines, to_user: ids.sam, workout: { v: 1, format: 'zwo', zwo, minutes: 89 }, name: 'Over-unders 4x8', note: 'For Tuesday. You can thank me after.', created_at: recently(200) })
+  const [hills] = await insert<{ id: string }>('crews', { owner: ids.kofi, name: 'Hill Repeat Club' })
+  await insert('crew_members', [
+    { crew_id: hills!.id, user_id: ids.kofi, invited_by: null, status: 'member', joined_at: recently(60 * 24 * 20) },
+    { crew_id: hills!.id, user_id: ids.sam, invited_by: ids.kofi, status: 'invited', joined_at: null },
+  ])
+  // and what friends did: a comment, a reaction and kudos on your latest ride (Marta waved already)
+  const [latest] = await admin<{ id: string }[]>(`/rest/v1/activities?user_id=eq.${ids.sam}&order=started_at.desc&limit=1&select=id`)
+  await insert('comments', { activity_id: latest!.id, user_id: ids.marta, body: 'Those intervals look rude. Nice.', created_at: recently(30) })
+  await insert('reactions', { activity_id: latest!.id, user_id: ids.ines, kind: 'fire' })
+  await insert('kudos', { activity_id: latest!.id, user_id: ids.tom, created_at: recently(95) })
+
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+  await nav(page, 'Community')
+  await page.getByRole('tab', { name: /Inbox/ }).click()
+  await expect(page.getByTestId('friend-request')).toContainText('Priya Nair', { timeout: 30_000 })
+  await expect(page.getByTestId('duel-invite')).toBeVisible()
+  await expect(page.getByTestId('gift')).toBeVisible()
+  await expect(page.getByTestId('inbox-line').first()).toBeVisible({ timeout: 30_000 })
+  await shot(page, 'community-inbox')
+})
+
+/** Each rider's hours, the last twelve weeks, oldest first: Sam, Marta, Kofi, Ines. */
+const RACE_HOURS = [
+  [5, 6, 5.5, 4, 6, 5, 6.5, 3.5, 7, 5, 6, 2],
+  [7, 7.5, 8, 7.5, 8, 9, 8.5, 6, 10.5, 9, 9.5, 3],
+  [8, 8.5, 9, 9.5, 10, 7, 10.5, 11, 9.5, 10, 11, 4],
+  [4.5, 5, 5.5, 6, 6.5, 4, 7, 7.5, 7, 8, 8.5, 2.5],
+]
+
+test('the crew’s race: the poster, the course and everyone in it', async () => {
+  test.setTimeout(240_000)
+  const page = you!.page
+  const [crew] = await admin<{ id: string }[]>(`/rest/v1/crews?owner=eq.${ids.sam}&name=eq.Lakeside%20Wheelers&select=id`)
+  const riders = [
+    { key: 'sam', ftp: SAM.ftp[1], kg: SAM.weightKg },
+    { key: 'marta', ftp: MARTA.ftp[1], kg: MARTA.weightKg },
+    { key: 'kofi', ftp: OTHERS[0].ftp, kg: OTHERS[0].weightKg },
+    { key: 'ines', ftp: OTHERS[1].ftp, kg: OTHERS[1].weightKg },
+  ]
+  const api = await Promise.all(riders.map((r) => apiFor(r.key)))
+  // a made-up 70.3 by a lake: a rolling 90 km loop, a 21 km run and a 1.9 km swim (a real race's GPX goes here)
+  const origin = { lat: 46.36, lon: -94.2 }
+  const bikePoints = syntheticPoints({
+    origin,
+    shape: 'loop',
+    spacingM: 20,
+    segments: Array.from({ length: 9 }, () => [
+      { kind: 'rolling' as const, lengthM: 7_000, amplitudeM: 12, wavelengthM: 1_800 },
+      { kind: 'climb' as const, lengthM: 1_500, gradePct: 3 },
+      { kind: 'climb' as const, lengthM: 1_500, gradePct: -3 },
+    ]).flat(),
+  })
+  const runPoints = syntheticPoints({ origin, shape: 'loop', spacingM: 20, segments: [{ kind: 'rolling', lengthM: 21_100, amplitudeM: 6, wavelengthM: 2_500 }] })
+  const swimPoints = syntheticPoints({ origin: { lat: 46.355, lon: -94.215 }, shape: 'loop', spacingM: 10, segments: [{ kind: 'flat', lengthM: 1_931 }] })
+  const bike = shareCourse('Lakeside bike course', bikePoints)
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const raceOn = addDays(today, 83)
+  const race = await api[0]!.community.race.setRace(crew!.id, {
+    name: 'Lakeside 70.3',
+    raceOn,
+    // 7 am where the race is, as the setup works it out, whatever the clock the pictures are taken on
+    startsAt: zonedStart(raceOn, '07:00', 'America/Chicago'),
+    kind: 'tri-70.3',
+    bunch: false,
+    bikeCourse: bike,
+    runCourse: shareCourse('Lakeside run course', runPoints),
+    swimCourse: shareCourse('Lakeside swim course', swimPoints),
+    info: {
+      location: 'Lakeside, Minnesota',
+      timeZone: 'America/Chicago',
+      startTime: '07:00',
+      swim: { distanceM: 1931, venue: 'Lake', wetsuit: 'Legal below 76.1 °F' },
+      bike: { distanceM: 90_123, terrain: 'Rolling', aidStationsKm: [24, 45, 68], cutoff: '5 h 30 min after your start' },
+      run: { distanceM: 21_082, terrain: 'Rolling', cutoff: '8 h 30 min after your start' },
+      weather: { highC: 26.1, lowC: 14.4, waterC: 20.6, wind: 'Often a west wind on the open roads' },
+      notes: ['Two transitions: bags go to T1 the day before', 'The swim starts in waves from the beach', 'No drafting: 12 m between bikes'],
+      schedule: [
+        { on: addDays(raceOn, -2), text: 'Packet pickup, 9 am to 5 pm, Lakeside Pavilion' },
+        { on: addDays(raceOn, -2), text: 'Athlete briefing, 2 pm, by the expo' },
+        { on: addDays(raceOn, -1), text: 'Bike check-in, 10 am to 4 pm, required' },
+        { on: raceOn, text: 'Transition opens 5:15 am, closes 6:45 am' },
+        { on: raceOn, text: 'Rolling start from 7:00 am' },
+      ],
+    },
+  })
+  // everyone joins and puts a line up, twelve weeks of it, each Monday's move following the week before's hours
+  const route = courseRoute(bike, 'shots')
+  const coaches = ['Drill sergeant', 'Angry Goose', 'Data nerd', 'Zen master']
+  const words = ['Long rides held up all month.', 'Climbing like the goose is chasing her.', 'Steady, big weeks. Dangerous.', 'Back after a quiet November.']
+  for (const [i, r] of riders.entries()) {
+    const p = predictSplit(route.profile, { ftpW: r.ftp, weightKg: r.kg, bikeKg: 8.5, cda: 0.3 }, { kind: 'tri-70.3', bunch: false, tempC: 26 })!
+    const sigma = predictionSpread(p.seconds, { weeksOut: 12, ftpAgeWeeks: 3, kind: 'tri-70.3', bunch: false })
+    const hours = RACE_HOURS[i]!
+    const moves = hours.map((_, k) => (k === 0 ? 0 : Math.round(-(hours[k - 1]! - 6.5) * 14 + ((k * 37 + i * 11) % 9) - 4)))
+    const offsets = moves.map((_, k) => moves.slice(k + 1).reduce((a, m) => a - m, 0))
+    let card: RaceCard | null = null
+    for (const [k, off] of offsets.entries()) {
+      const w = -7 * (offsets.length - 1 - k)
+      card = nextRaceCard(card, { seconds: p.seconds + off, sigmaS: sigma }, (['on-track', 'building', 'building', 'behind'] as const)[i]!, { shiftPct: 0, spread: 1, note: words[i]!, coachName: coaches[i]!, coachId: null, at: Date.now() }, { today: addDays(today, w), now: Date.now() + w * DAY, basis: 'shots' })
+    }
+    await api[i]!.community.race.join(race, true, false)
+    await api[i]!.community.race.saveCard(race, card!, true)
+  }
+  const [sam, marta, kofi, ines] = api as [CloudApi, CloudApi, CloudApi, CloudApi]
+  await kofi.community.race.post(crew!.id, { id: crypto.randomUUID(), body: 'Swim recce Saturday, 7 am at the beach. Wetsuits on.', sticker: null, picture: false, mentions: [] })
+  await marta.community.race.post(crew!.id, { id: crypto.randomUUID(), body: null, sticker: 'broom-wagon', picture: false, mentions: [] })
+  await ines.community.race.post(crew!.id, { id: crypto.randomUUID(), body: '@Sam your line moved again. Do you sleep on the trainer?', sticker: null, picture: false, mentions: [ids.sam!] })
+  await sam.community.race.addListItem(race, 'week', addDays(raceOn, -1), 'Crew dinner, 7 pm at the Lakeside Grill')
+
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+  await openCrew(page)
+  const poster = page.getByTestId('race-poster')
+  await expect(poster).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('race-who-is-in')).toContainText('4', { timeout: 30_000 })
+  // the poster on its own: the race's actions under it (the Mac's book among them) and the crew's tabs above stay out
+  await poster.scrollIntoViewIfNeeded()
+  await clearToasts(page)
+  await page.mouse.move(WIDTH - 10, HEIGHT - 10)
+  await page.waitForTimeout(2500)
+  await poster.screenshot({ path: join(OUT, 'crew-race.png') })
+})
+
+test('watching Marta ride, live, with friends on the clouds', async () => {
+  test.setTimeout(240_000)
+  const page = you!.page
+  // Marta's app, played from here: her room, opened as her ride starts, and her ride sent into it every two seconds
+  const marta = await apiFor('marta')
+  const heard: WatchHeard[] = []
+  const host = new WatchSessions(() => marta.watch, (h) => heard.push(h))
+  await host.run({ op: 'room', open: true, fresh: true })
+  await admin(`/rest/v1/profiles?user_id=eq.${ids.marta}`, { method: 'PATCH', body: { riding_at: new Date().toISOString() } })
+  const FTP = MARTA.ftp[1]
+  // Threshold 3×12: warm-up, three twelves at threshold with four minutes between, cool-down
+  const plan: [number, number][] = [[600, 0.6], [720, 0.98], [240, 0.55], [720, 0.98], [240, 0.55], [720, 0.98], [480, 0.5]]
+  // 45 minutes in, the third twelve: on this seed's road, the mountains from 28,150 m to 31,800 m
+  const startedAt = Date.now() - 2_750_000
+  const watchers: string[] = []
+  const hello = (): WatchHello => ({ v: 1, seed: 0x2f6a91c3, name: 'Threshold 3×12', startedAt, cheers: true, share: { power: true, heartRate: true, workout: true, place: false, ftp: true }, plan, course: null, ftpW: FTP, watchers: [...watchers] })
+  let m = 28_600
+  const tick = (): WatchTick => {
+    const s = (Date.now() - startedAt) / 1000
+    let at = 0
+    const i = plan.findIndex(([d]) => (at += d) > s)
+    const [, f] = plan[i]!
+    const w = Math.round(FTP * f)
+    return { m, v: 10.4, s, e: s + 20, state: 'riding', p: w + Math.round(Math.sin(s) * 6), c: 93, h: 166, g: 0.8, step: { i, n: plan.length, label: f > 0.9 ? 'Threshold' : 'Easy', left: at - s, w }, prog: s / plan.reduce((a, [d]) => a + d, 0), rest: plan.reduce((a, [d]) => a + d, 0) - s, pos: null }
+  }
+  const timer = setInterval(() => {
+    m += (TICK_MS / 1000) * 10.4
+    void host.run({ op: 'signal', signal: { kind: 'tick', tick: tick() } }).catch(() => undefined)
+  }, TICK_MS)
+  // as her app does, a hello for each watcher as they come
+  let read = 0
+  const greeter = setInterval(() => {
+    for (; read < heard.length; read++) {
+      const h = heard[read]!
+      if (!('signal' in h) || h.signal.kind !== 'here' || !h.signal.on) continue
+      const fresh = !watchers.includes(h.signal.from)
+      if (fresh) watchers.push(h.signal.from)
+      if (fresh || h.signal.first) void host.run({ op: 'signal', signal: { kind: 'hello', hello: hello() } }).catch(() => undefined)
+    }
+  }, 200)
+  const fans: WatchSessions[] = []
+  try {
+    // Kofi and Ines are watching already
+    for (const key of ['kofi', 'ines']) {
+      const a = await apiFor(key)
+      const w = new WatchSessions(() => a.watch, () => undefined)
+      await w.run({ op: 'join', rider: ids.marta! })
+      await w.run({ op: 'here', on: true })
+      fans.push(w)
+    }
+    // and you open her profile and press Watch
+    await page.reload()
+    await page.waitForLoadState('domcontentloaded')
+    await nav(page, 'Community')
+    await page.getByTestId('feed-card').filter({ hasText: 'Marta Lindqvist' }).first().getByTestId('feed-rider').click()
+    await page.getByTestId('profile-header').getByTestId('watch-open').click({ timeout: 60_000 })
+    await expect(page.getByTestId('watch-page')).toBeVisible()
+    await expect(page.getByTestId('watched-road')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('watch-cloud')).toHaveCount(3, { timeout: 60_000 })
+    await page.waitForTimeout(4_000)
+    await fans[0]!.run({ op: 'cheer', body: 'Hold it, Marta. Two minutes.', emote: null })
+    await page.waitForTimeout(1_500)
+    await fans[1]!.run({ op: 'cheer', body: null, emote: 'fire' })
+    await expect(page.getByTestId('watch-bubble').first()).toBeVisible({ timeout: 10_000 })
+    await page.waitForTimeout(600)
+    await shot(page, 'watch-along')
+  } finally {
+    clearInterval(timer)
+    clearInterval(greeter)
+    for (const w of fans) await w.closeAll()
+    await host.closeAll()
+    await admin(`/rest/v1/profiles?user_id=eq.${ids.marta}`, { method: 'PATCH', body: { riding_at: null } })
+  }
 })
 
 test('CrankHog Wrapped', async () => {

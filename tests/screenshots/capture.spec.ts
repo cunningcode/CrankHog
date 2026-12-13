@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { WebSocket } from 'ws'
 import { StandInServer } from '../../src/main/group-ride/stand-in-server'
 import { launchApp, type Launched } from '../e2e/launch'
-import { WARDROBE_SEED, wardrobeRides } from './wardrobe-seed'
+import { ladderRides, WARDROBE_SEED, wardrobeRides } from './wardrobe-seed'
 
 /**
  * Captures the README tour into docs/screenshots/. Not part of `npm run e2e`;
@@ -601,8 +601,11 @@ test('coach settings, and the coach picker', async () => {
   await expect(picker).toHaveCount(0)
 })
 
-/** Puts the made-up rides of wardrobe-seed.ts in this profile's database (`back` true) or takes them out again. */
-async function wardrobeRidesIn(page: Page, back: boolean): Promise<void> {
+/**
+ * Puts the made-up rides of wardrobe-seed.ts in this profile's database (`back` true) or takes them out again (all
+ * of them, the ladder's too). `ladder` adds the minutes ladder's year and a half of base miles.
+ */
+async function wardrobeRidesIn(page: Page, back: boolean, ladder = false): Promise<void> {
   await page.evaluate(
     ({ rides, prefix, back }) =>
       new Promise<void>((resolve, reject) => {
@@ -621,7 +624,7 @@ async function wardrobeRidesIn(page: Page, back: boolean): Promise<void> {
           tx.onerror = () => reject(tx.error)
         }
       }),
-    { rides: back ? wardrobeRides() : [], prefix: WARDROBE_SEED, back },
+    { rides: back ? [...wardrobeRides(), ...(ladder ? ladderRides() : [])] : [], prefix: WARDROBE_SEED, back },
   )
   await page.reload()
   await page.waitForLoadState('domcontentloaded')
@@ -637,14 +640,16 @@ async function openWardrobe(page: Page): Promise<void> {
 /** A kit to show off: the climber's dots and the polka dot jersey (a month over Everest), the side panel, the time trial bike, blue mirrored shades. */
 const KIT = ['helmet.climber', 'jersey.dots', 'pants.panel', 'bike.tt', 'eyewear.mirror-blue']
 const SLOT_TAB: Record<string, string> = { helmet: 'Helmet', jersey: 'Jersey', pants: 'Pants', bike: 'Bike', eyewear: 'Shades' }
+/** A tab of the Wardrobe by its name, "(new)" or not: Bike, never Bike bits. */
+const slotTab = (page: Page, label: string) =>
+  page.getByRole('radiogroup', { name: 'What to change' }).getByRole('radio', { name: new RegExp(`^${label}( \\(new\\))?$`) })
 
 test('the wardrobe, with a kit earned on made-up rides', async () => {
   const { page } = ctx
   await wardrobeRidesIn(page, true)
   await openWardrobe(page)
-  const slots = page.getByRole('radiogroup', { name: 'What to change' })
   for (const id of KIT) {
-    await slots.getByRole('radio', { name: new RegExp(`^${SLOT_TAB[id.split('.')[0]!]}`) }).click()
+    await slotTab(page, SLOT_TAB[id.split('.')[0]!]!).click()
     const tile = page.locator(`[data-item="${id}"]`)
     await tile.click()
     await expect(tile).toHaveAttribute('aria-pressed', 'true')
@@ -654,12 +659,42 @@ test('the wardrobe, with a kit earned on made-up rides', async () => {
   // away and back, so what's new has been seen and the page is the one a rider comes back to
   await nav(page, 'Home')
   await openWardrobe(page)
-  await slots.getByRole('radio', { name: /^Jersey/ }).click()
+  await slotTab(page, 'Jersey').click()
   await expect(page.locator('[data-item="jersey.dots"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('wardrobe-preview')).toBeVisible()
   await page.mouse.move(WIDTH / 2, 20)
   await page.waitForTimeout(1200)
   await shot(page, 'wardrobe')
+})
+
+/** From the minutes ladder: a hero cape, the cat in the basket and the duck family, worn with the kit above. */
+const LADDER = ['back.cape', 'bits.cat', 'pet.ducks']
+const LADDER_TAB: Record<string, string> = { back: 'Back', bits: 'Bike bits', pet: 'Pet' }
+
+test('the minutes ladder, at 15,600 minutes', async () => {
+  const { page } = ctx
+  await wardrobeRidesIn(page, true, true)
+  await openWardrobe(page)
+  for (const id of LADDER) {
+    await slotTab(page, LADDER_TAB[id.split('.')[0]!]!).click()
+    const tile = page.locator(`[data-item="${id}"]`)
+    await tile.click()
+    await expect(tile).toHaveAttribute('aria-pressed', 'true')
+    await page.waitForTimeout(800)
+  }
+  // every tab looked at, so no "new" dots are left over from the ladder's own unlocks
+  for (const tab of ['Hat', 'Face', 'Wheels', 'Trail', 'Aura']) {
+    await slotTab(page, tab).click()
+    await page.waitForTimeout(800)
+  }
+  await nav(page, 'Home')
+  await openWardrobe(page)
+  await slotTab(page, 'Pet').click()
+  await expect(page.locator('[data-item="pet.ducks"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('wardrobe-preview')).toBeVisible()
+  await page.mouse.move(WIDTH / 2, 20)
+  await page.waitForTimeout(1500)
+  await shot(page, 'wardrobe-ladder')
 })
 
 test('the Pixel Road filling the window, the kit on', async () => {
