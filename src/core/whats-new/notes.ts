@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.4',
+    title: 'Garmin activities in full, for you and your friends.',
+    points: [
+      'Every Garmin activity has its own page in History: charts, route, laps, pool lengths and time in each heart-rate zone to the second.',
+      'Hogbucks for Garmin activities pay by the exact time spent in each heart-rate zone.',
+      'Friends see your Garmin rides in the feed and your other sports on your profile, each with its page, as Settings → Community allows.',
+      'Show my routes to friends and Hide where I start and finish, in Settings → Community, decide what of your routes friends see.',
+    ],
+  },
+  {
     version: '2.3.3',
     title: 'Your own max heart rate can overrule your Garmin’s zones.',
     points: [
