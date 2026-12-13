@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type uPlot from 'uplot'
-import type { HealthDay } from '@core/health/readiness'
+import { intensityMinutes, type HealthDay } from '@core/health/readiness'
 import { axis, line } from '../../charts/style'
 import { SLOT } from '../../charts/slots'
 import { UPlot } from '../../charts/UPlot'
@@ -10,8 +10,9 @@ import { trendPoints } from './garmin-trends'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 
 // Fitness → Recovery and body: the last twelve weeks of what the rider's Garmin measures (Health API: sleep, HRV,
-// resting heart rate, VO2 max, weight, pulse ox, breathing, stress, steps), one small chart each, only the ones it
-// has two days of. Credited to Garmin under the title, as Garmin's brand rules ask.
+// resting heart rate, VO2 max, fitness age, weight, Body Battery, pulse ox, breathing, stress and time at rest, steps,
+// intensity minutes), one small chart each, only the ones it has two days of. Credited to Garmin under the title, as
+// Garmin's brand rules ask.
 
 const WEEKS = 12
 
@@ -28,13 +29,17 @@ const METRICS: Metric[] = [
   { key: 'sleep', label: 'Sleep', unit: 'h', value: (d) => (d.sleepS ? Math.round((d.sleepS / 3600) * 10) / 10 : null) },
   { key: 'score', label: 'Sleep score', unit: '', value: (d) => d.sleepScore },
   { key: 'vo2', label: 'VO2 max', unit: 'ml/kg/min', value: (d) => d.vo2MaxCycling ?? d.vo2Max },
+  { key: 'fitage', label: 'Fitness age', unit: 'years', value: (d) => d.fitnessAge },
   { key: 'weight', label: 'Weight', unit: 'kg', value: (d, kg) => (d.weightKg ? (kg ? d.weightKg : Math.round(d.weightKg * 2.20462 * 10) / 10) : null) },
   { key: 'fat', label: 'Body fat', unit: '%', value: (d) => d.bodyFatPct },
-  { key: 'bb', label: 'Body Battery charged overnight', unit: '', value: (d) => d.bbCharged },
+  { key: 'bbwake', label: 'Body Battery on waking', unit: '', value: (d) => d.bbWake },
+  { key: 'bb', label: 'Body Battery charged', unit: '', value: (d) => d.bbCharged },
   { key: 'stress', label: 'Average stress', unit: '', value: (d) => d.stressAvg },
+  { key: 'rest', label: 'Time at rest', unit: 'h', value: (d) => (d.stressRestS ? Math.round((d.stressRestS / 3600) * 10) / 10 : null) },
   { key: 'spo2', label: 'Pulse ox', unit: '%', value: (d) => d.spo2Avg },
   { key: 'breaths', label: 'Breathing', unit: 'brpm', value: (d) => d.breathsAvg },
   { key: 'steps', label: 'Steps', unit: '', value: (d) => d.steps },
+  { key: 'intensity', label: 'Intensity minutes', unit: 'min', value: intensityMinutes },
 ]
 
 export function GarminTrendsCard() {

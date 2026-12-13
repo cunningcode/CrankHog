@@ -226,3 +226,60 @@ describe('athleteContext', () => {
     expect(new Set(c.calendar.map((e) => e.ref)).size).toBe(c.calendar.length)
   })
 })
+
+describe('recovery from Garmin', () => {
+  it('gives the coach the whole day Garmin sent, credited, and leaves out what it didn’t measure', () => {
+    const day = {
+      day: '2026-11-17',
+      sleepS: 27000,
+      deepS: 5400,
+      bedtime: '22:40',
+      wakeTime: '06:35',
+      restingHr: 0,
+      bbWake: 85,
+      bbHigh: 88,
+      bbLow: 30,
+      bbSleep: 56,
+      moderateS: 1200,
+      vigorousS: 900,
+      stressRestS: 36000,
+      stressWord: 'balanced',
+      fitnessAge: 34,
+      snapHr: 62,
+      snapHrv: 41,
+      breathingVar: 'minimal',
+    }
+    const c = JSON.parse(athleteContext(input({ recovery: { readiness: null, days: [day] } }))) as AthleteContextJson
+    expect(c.recovery).toEqual({
+      source: 'Garmin',
+      nights: [
+        {
+          date: '2026-11-17',
+          sleepH: 7.5,
+          deepH: 1.5,
+          bedtime: '22:40',
+          wakeTime: '06:35',
+          breathingVariations: 'minimal',
+          bodyBatteryOnWaking: 85,
+          bodyBatteryHigh: 88,
+          bodyBatteryLow: 30,
+          bodyBatteryFromSleep: 56,
+          fitnessAge: 34,
+          stressWord: 'balanced',
+          restfulH: 10,
+          intensityMin: 50,
+          snapshot: { hr: 62, hrv: 41 },
+        },
+      ],
+    })
+  })
+
+  it('sends fewer days when the context runs short', () => {
+    const days = Array.from({ length: 14 }, (_, i) => ({ day: `2026-11-${String(i + 4).padStart(2, '0')}`, hrv: 50 + i, restingHr: 48 }))
+    const full = JSON.parse(athleteContext(input({ recovery: { readiness: null, days } }))) as AthleteContextJson
+    expect(full.recovery?.nights).toHaveLength(14)
+    const short = JSON.parse(athleteContext(input({ recovery: { readiness: null, days } }), 2_000)) as AthleteContextJson
+    expect(short.recovery!.nights.length).toBeLessThan(14)
+    expect(short.recovery!.nights.at(-1)!.date).toBe('2026-11-17')
+  })
+})

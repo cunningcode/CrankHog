@@ -9,7 +9,7 @@
 import { refOf } from '../coach-actions/refs'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
-import type { HealthDay, Readiness } from '../health/readiness'
+import { intensityMinutes, type HealthDay, type Readiness } from '../health/readiness'
 import type { RideSummary } from '../ride/types'
 import { activityGroup, type SportGroup } from '../sport/group'
 import { activityLoad, type Effort } from '../sport/load'
@@ -143,7 +143,8 @@ interface MmpPoint {
 /**
  * How much the context holds, most first: the first one that fits the budget
  * is sent. `laps` is how many of the latest rides keep their laps; `stepsDays`
- * how many days ahead planned sessions carry their steps and notes.
+ * how many days ahead planned sessions carry their steps and notes; `nights` how
+ * many of the latest days from Garmin go in (with the rider's say-so).
  */
 interface Detail {
   rides: number
@@ -156,14 +157,15 @@ interface Detail {
   plans: number
   events: number
   workouts: number
+  nights: number
 }
 
 const DETAIL: readonly Detail[] = [
-  { rides: 20, laps: 10, activities: 30, pastDays: 28, aheadDays: 84, stepsDays: 14, entries: 160, plans: 10, events: 20, workouts: 60 },
-  { rides: 20, laps: 5, activities: 30, pastDays: 28, aheadDays: 56, stepsDays: 7, entries: 110, plans: 10, events: 20, workouts: 40 },
-  { rides: 15, laps: 2, activities: 20, pastDays: 14, aheadDays: 42, stepsDays: 3, entries: 70, plans: 8, events: 15, workouts: 20 },
-  { rides: 10, laps: 0, activities: 10, pastDays: 7, aheadDays: 21, stepsDays: 1, entries: 40, plans: 5, events: 10, workouts: 0 },
-  { rides: 5, laps: 0, activities: 5, pastDays: 3, aheadDays: 14, stepsDays: 0, entries: 20, plans: 3, events: 5, workouts: 0 },
+  { rides: 20, laps: 10, activities: 30, pastDays: 28, aheadDays: 84, stepsDays: 14, entries: 160, plans: 10, events: 20, workouts: 60, nights: 14 },
+  { rides: 20, laps: 5, activities: 30, pastDays: 28, aheadDays: 56, stepsDays: 7, entries: 110, plans: 10, events: 20, workouts: 40, nights: 14 },
+  { rides: 15, laps: 2, activities: 20, pastDays: 14, aheadDays: 42, stepsDays: 3, entries: 70, plans: 8, events: 15, workouts: 20, nights: 7 },
+  { rides: 10, laps: 0, activities: 10, pastDays: 7, aheadDays: 21, stepsDays: 1, entries: 40, plans: 5, events: 10, workouts: 0, nights: 3 },
+  { rides: 5, laps: 0, activities: 5, pastDays: 3, aheadDays: 14, stepsDays: 0, entries: 20, plans: 3, events: 5, workouts: 0, nights: 1 },
 ]
 
 /** Characters of JSON the coach gets: with the voice block and the question, well inside the 60 000 a chat message may hold. */
@@ -178,6 +180,14 @@ const DAY_MS = 86_400_000
 /** A measurement, or nothing: zero and below never stand for one. */
 const pos = (v: number | null | undefined): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined)
 const r1 = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 10) / 10)
+/** Seconds from Garmin as hours or minutes, to a tenth or whole; missing (or 0, a night not measured) left out. */
+const hours = (s: number | null | undefined) => (pos(s) ? Math.round((s! / 3600) * 10) / 10 : undefined)
+const mins = (s: number | null | undefined) => (pos(s) ? Math.round(s! / 60) : undefined)
+/** The day's Health Snapshot (a two-minute reading on the watch), when the rider took one. */
+function snapshotFacts(h: HealthDay) {
+  const o = { hr: pos(h.snapHr), hrv: pos(h.snapHrv), stress: pos(h.snapStress), spo2: pos(h.snapSpo2), breaths: pos(h.snapBreaths) }
+  return Object.values(o).some((v) => v !== undefined) ? o : undefined
+}
 const r2 = (v: number) => Math.round(v * 100) / 100
 /** "2026-11-18 Wed": models get weekdays wrong when left to work them out. */
 const day = (key: DateKey) => `${key} ${WEEKDAY[weekdayOf(key)]}`
@@ -428,16 +438,48 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
           source: 'Garmin',
           today: input.recovery.readiness ? { level: input.recovery.readiness.level, reasons: input.recovery.readiness.reasons, baseline: input.recovery.readiness.baseline } : undefined,
           // missing is not zero: a 0 Garmin sent for a night it didn't measure is left out, as readiness() leaves it
-          nights: input.recovery.days.slice(-14).map((h) => ({
+          nights: input.recovery.days.slice(-d.nights).map((h) => ({
             date: h.day,
-            sleepH: pos(h.sleepS) ? r1(h.sleepS! / 3600) : undefined,
+            sleepH: hours(h.sleepS),
             sleepScore: pos(h.sleepScore),
+            deepH: hours(h.deepS),
+            lightH: hours(h.lightS),
+            remH: hours(h.remS),
+            awakeMin: mins(h.awakeS),
+            bedtime: h.bedtime ?? undefined,
+            wakeTime: h.wakeTime ?? undefined,
+            napMin: mins(h.napS),
+            sleepSpo2: pos(h.sleepSpo2Avg),
+            sleepBreaths: pos(h.sleepBreathsAvg),
+            breathingVariations: h.breathingVar ?? undefined,
             hrv: pos(h.hrv),
             restingHr: pos(h.restingHr),
-            bodyBattery: pos(h.bbCharged),
+            minHr: pos(h.minHr),
+            maxHr: pos(h.maxHr),
+            bodyBatteryOnWaking: pos(h.bbWake),
+            bodyBatteryHigh: pos(h.bbHigh),
+            bodyBatteryLow: pos(h.bbLow),
+            bodyBatteryFromSleep: typeof h.bbSleep === 'number' && Number.isFinite(h.bbSleep) ? h.bbSleep : undefined,
+            bodyBatteryCharged: pos(h.bbCharged),
+            bodyBatteryDrained: pos(h.bbDrained),
             vo2Max: pos(h.vo2MaxCycling) ?? pos(h.vo2Max),
+            fitnessAge: pos(h.fitnessAge),
             stress: pos(h.stressAvg),
+            stressMax: pos(h.stressMax),
+            stressWord: h.stressWord ?? undefined,
+            restfulH: hours(h.stressRestS),
+            lowStressH: hours(h.stressLowS),
+            mediumStressH: hours(h.stressMedS),
+            highStressH: hours(h.stressHighS),
             steps: pos(h.steps),
+            stepsGoal: pos(h.stepsGoal),
+            km: pos(h.distanceM) ? r1(h.distanceM! / 1000) : undefined,
+            floors: pos(h.floors),
+            intensityMin: intensityMinutes(h) || undefined,
+            activeMin: mins(h.activeS),
+            activeKcal: pos(h.activeKcal),
+            bmrKcal: pos(h.bmrKcal),
+            snapshot: snapshotFacts(h),
             spo2: pos(h.spo2Avg),
             breaths: pos(h.breathsAvg),
             skinTempDev: h.skinTempDev ?? undefined,

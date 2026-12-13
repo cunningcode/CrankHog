@@ -10,6 +10,8 @@
 //   night (under 6 h, or a sleep score under 60) are each a flag.
 // - No flags: ready. One: take it steady. Two or more, or HRV far down (two
 //   spreads and 15 %): an easy day or rest.
+// - Until three nights are in there's nothing to read them against: the card shows
+//   last night's numbers without a verdict (`learning`, `learningWords`).
 // Missing is not zero: a number Garmin didn't send is left out, never counted as low.
 
 export interface HealthDay {
@@ -57,6 +59,59 @@ export interface HealthDay {
   fatG?: number | null
   proteinG?: number | null
   fluidMl?: number | null
+  /** From the day's summary: BMR calories, time active, moderate and vigorous minutes (in seconds), floors, distance. */
+  bmrKcal?: number | null
+  activeS?: number | null
+  moderateS?: number | null
+  vigorousS?: number | null
+  floors?: number | null
+  distanceM?: number | null
+  /** The day's lowest and highest heart rate. */
+  minHr?: number | null
+  maxHr?: number | null
+  /** The day's highest stress, and the time at rest, low, medium and high stress, and too active to tell (seconds). */
+  stressMax?: number | null
+  stressRestS?: number | null
+  stressLowS?: number | null
+  stressMedS?: number | null
+  stressHighS?: number | null
+  stressActivityS?: number | null
+  /** Garmin Connect's word for the day's stress ("balanced", "stressful_awake"…). */
+  stressWord?: string | null
+  stepsGoal?: number | null
+  intensityGoalS?: number | null
+  floorsGoal?: number | null
+  /** Body Battery's level on waking, the day's highest and lowest, and what the night's sleep charged (from the stress details). */
+  bbWake?: number | null
+  bbHigh?: number | null
+  bbLow?: number | null
+  bbSleep?: number | null
+  /** Naps, and when the night began and ended on the rider's clock ('HH:MM'). */
+  napS?: number | null
+  bedtime?: string | null
+  wakeTime?: string | null
+  /** Pulse ox and breaths per minute over the night. */
+  sleepSpo2Avg?: number | null
+  sleepBreathsAvg?: number | null
+  /** Garmin's breathing variations over the night ("minimal", "few", "occasional", "frequent", "unmeasurable"). */
+  breathingVar?: string | null
+  /** Fitness age (years), from user metrics. */
+  fitnessAge?: number | null
+  /** The day's latest Health Snapshot (a two-minute reading): heart rate, HRV (RMSSD), stress, pulse ox, breathing. */
+  snapHr?: number | null
+  snapHrv?: number | null
+  snapStress?: number | null
+  snapSpo2?: number | null
+  snapBreaths?: number | null
+}
+
+/**
+ * Garmin's intensity minutes for a day: moderate minutes, and vigorous ones counting double, as Garmin counts them.
+ * Null unless Garmin sent both (one alone isn't the day's count).
+ */
+export function intensityMinutes(d: HealthDay): number | null {
+  const ok = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+  return ok(d.moderateS) && ok(d.vigorousS) ? Math.round((d.moderateS + 2 * d.vigorousS) / 60) : null
 }
 
 export type ReadinessLevel = 'ready' | 'steady' | 'rest'
@@ -65,11 +120,19 @@ export interface Readiness {
   level: ReadinessLevel
   /** Plain words, one per thing that pulled it down (empty when ready). */
   reasons: string[]
-  /** Today's numbers and their baselines, for the card and the coach. */
-  today: { day: string; sleepS: number | null; sleepScore: number | null; hrv: number | null; restingHr: number | null; bodyBattery: number | null }
+  /**
+   * Today's numbers and their baselines, for the card and the coach. Body Battery: `bodyBattery` is what it charged
+   * today, `bbWake` its level on waking and `bbSleep` what the night's sleep charged, each null when Garmin didn't say.
+   */
+  today: { day: string; sleepS: number | null; sleepScore: number | null; hrv: number | null; restingHr: number | null; bodyBattery: number | null; bbWake: number | null; bbSleep: number | null }
   baseline: { hrv: number | null; restingHr: number | null; sleepS: number | null }
   /** How many of the last seven nights had sleep, HRV or resting heart rate for the baselines (they need three). */
   baselineDays: number
+  /**
+   * Still getting to know the rider's normal (fewer than three nights before today): HRV and resting heart rate have
+   * nothing to be read against yet, so "ready" means only that nothing else pulled it down.
+   */
+  learning: boolean
 }
 
 /** Days of baseline before today that count: the week before. */
@@ -137,14 +200,36 @@ export function readiness(days: readonly HealthDay[], today: string): Readiness 
     reasons.push(`skin temperature ${skin.toFixed(1)} °C above your usual, which can come before getting ill`)
   }
   const level: ReadinessLevel = flags >= 2 || farDown ? 'rest' : flags === 1 ? 'steady' : 'ready'
-  const charged = num(t.bbCharged)
+  const baselineDays = before.filter((d) => num(d.hrv) !== null || num(d.restingHr) !== null || num(d.sleepS) !== null).length
+  const bbSleep = typeof t.bbSleep === 'number' && Number.isFinite(t.bbSleep) ? t.bbSleep : null
   return {
     level,
     reasons,
-    today: { day: today, sleepS, sleepScore, hrv, restingHr, bodyBattery: charged },
+    today: { day: today, sleepS, sleepScore, hrv, restingHr, bodyBattery: num(t.bbCharged), bbWake: num(t.bbWake), bbSleep },
     baseline: { hrv: hrvBase ? Math.round(hrvBase.mean) : null, restingHr: rhrBase ? Math.round(rhrBase.mean) : null, sleepS: sleepBase ? Math.round(sleepBase.mean) : null },
-    baselineDays: before.filter((d) => num(d.hrv) !== null || num(d.restingHr) !== null || num(d.sleepS) !== null).length,
+    baselineDays,
+    learning: baselineDays < MIN_BASELINE,
   }
+}
+
+/**
+ * The card's title and words while it's still learning the rider's normal: "Last night" in place of "Ready to train"
+ * when nothing pulled it down (there's nothing yet to say HRV or resting heart rate are fine), and how many nights are
+ * in. Null once the baselines can be read.
+ */
+export function learningWords(r: Readiness): { title: string | null; note: string } | null {
+  if (!r.learning) return null
+  const nights = r.baselineDays + 1
+  const note = nights >= MIN_BASELINE ? `Getting to know your normal: ${MIN_BASELINE} of ${MIN_BASELINE} nights, so comparisons start tomorrow.` : `Getting to know your normal: ${nights} of ${MIN_BASELINE} nights.`
+  return { title: r.level === 'ready' ? 'Last night' : null, note }
+}
+
+/** Body Battery for the card: the level on waking, else what the night charged, else what today charged so far. */
+export function bodyBatteryWords(t: Readiness['today']): string | null {
+  if (t.bbWake !== null) return `Body Battery ${Math.round(t.bbWake)} this morning`
+  if (t.bbSleep !== null && t.bbSleep > 0) return `Body Battery +${Math.round(t.bbSleep)} overnight`
+  if (t.bodyBattery !== null) return `Body Battery +${Math.round(t.bodyBattery)} charged today`
+  return null
 }
 
 /** The card's headline for a level. */
@@ -159,6 +244,8 @@ export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day.slice(0, 10)) || !data || typeof data !== 'object') return null
   const o = data as Record<string, unknown>
   const n = (k: string) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : null)
+  const w = (k: string) => (typeof o[k] === 'string' && /^[a-z_]{1,30}$/.test(o[k] as string) ? (o[k] as string) : null)
+  const clock = (k: string) => (typeof o[k] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(o[k] as string) ? (o[k] as string) : null)
   return {
     day: day.slice(0, 10),
     sleepS: n('sleepS'),
@@ -195,6 +282,40 @@ export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
     fatG: n('fatG'),
     proteinG: n('proteinG'),
     fluidMl: n('fluidMl'),
+    bmrKcal: n('bmrKcal'),
+    activeS: n('activeS'),
+    moderateS: n('moderateS'),
+    vigorousS: n('vigorousS'),
+    floors: n('floors'),
+    distanceM: n('distanceM'),
+    minHr: n('minHr'),
+    maxHr: n('maxHr'),
+    stressMax: n('stressMax'),
+    stressRestS: n('stressRestS'),
+    stressLowS: n('stressLowS'),
+    stressMedS: n('stressMedS'),
+    stressHighS: n('stressHighS'),
+    stressActivityS: n('stressActivityS'),
+    stressWord: w('stressWord'),
+    stepsGoal: n('stepsGoal'),
+    intensityGoalS: n('intensityGoalS'),
+    floorsGoal: n('floorsGoal'),
+    bbWake: n('bbWake'),
+    bbHigh: n('bbHigh'),
+    bbLow: n('bbLow'),
+    bbSleep: n('bbSleep'),
+    napS: n('napS'),
+    bedtime: clock('bedtime'),
+    wakeTime: clock('wakeTime'),
+    sleepSpo2Avg: n('sleepSpo2Avg'),
+    sleepBreathsAvg: n('sleepBreathsAvg'),
+    breathingVar: w('breathingVar'),
+    fitnessAge: n('fitnessAge'),
+    snapHr: n('snapHr'),
+    snapHrv: n('snapHrv'),
+    snapStress: n('snapStress'),
+    snapSpo2: n('snapSpo2'),
+    snapBreaths: n('snapBreaths'),
   }
 }
 

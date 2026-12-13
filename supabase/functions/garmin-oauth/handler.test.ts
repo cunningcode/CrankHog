@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { challengeOf, detailsRow, fromSamples, handle, healthRows, keepRideFile, sameSecret, sha256Hex, summaryRow, type Db, type FileStore, type GarminUrls } from './handler'
+import { bodyBattery, challengeOf, detailsRow, fromSamples, handle, healthRows, keepRideFile, mergeBy, mergeHealthDays, sameSecret, sha256Hex, summaryRow, type Db, type FileStore, type GarminUrls } from './handler'
 
 const SECRET = 'w'.repeat(40)
 const SWEEP = 's'.repeat(40)
@@ -784,5 +784,159 @@ describe('more health', () => {
       ],
     })
     expect(rows.get('g1')).toEqual([{ day: '2026-12-12', spo2Avg: 96, spo2Min: 92 }])
+  })
+  it('keeps the rest of the day’s summary: intensity minutes, floors, distance, the day’s heart rate, stress and goals', () => {
+    const rows = healthRows({
+      dailies: [
+        {
+          userId: 'g1',
+          calendarDate: '2026-12-13',
+          bmrKilocalories: 1850,
+          activeTimeInSeconds: 5400,
+          moderateIntensityDurationInSeconds: 1200,
+          vigorousIntensityDurationInSeconds: 900,
+          floorsClimbed: 8,
+          distanceInMeters: 6120.5,
+          minHeartRateInBeatsPerMinute: 46,
+          averageHeartRateInBeatsPerMinute: 64,
+          maxHeartRateInBeatsPerMinute: 151,
+          maxStressLevel: 88,
+          restStressDurationInSeconds: 30000,
+          lowStressDurationInSeconds: 6700,
+          mediumStressDurationInSeconds: 4350,
+          highStressDurationInSeconds: 900,
+          activityStressDurationInSeconds: 3450,
+          stressQualifier: 'stressful_awake',
+          stepsGoal: 10000,
+          intensityDurationGoalInSeconds: 9000,
+          floorsClimbedGoal: 10,
+          timeOffsetHeartRateSamples: { '0': 60, '15': 61 },
+        },
+      ],
+    })
+    expect(rows.get('g1')).toEqual([
+      {
+        day: '2026-12-13',
+        bmrKcal: 1850,
+        activeS: 5400,
+        moderateS: 1200,
+        vigorousS: 900,
+        floors: 8,
+        distanceM: 6120.5,
+        minHr: 46,
+        maxHr: 151,
+        stressMax: 88,
+        stressRestS: 30000,
+        stressLowS: 6700,
+        stressMedS: 4350,
+        stressHighS: 900,
+        stressActivityS: 3450,
+        stressWord: 'stressful_awake',
+        stepsGoal: 10000,
+        intensityGoalS: 9000,
+        floorsGoal: 10,
+      },
+    ])
+  })
+
+  // missing is not zero: a day the watch wasn't worn comes as 0 heart rate; and nothing a day can't hold
+  it('leaves out a heart rate of 0, a time longer than a day, a negative stress and a label that isn’t a word', () => {
+    const rows = healthRows({ dailies: [{ userId: 'g1', calendarDate: '2026-12-13', minHeartRateInBeatsPerMinute: 0, maxHeartRateInBeatsPerMinute: 0, highStressDurationInSeconds: 108000, moderateIntensityDurationInSeconds: 0, maxStressLevel: -1, stressQualifier: '<b>calm</b>' }] })
+    expect(rows.get('g1')).toEqual([{ day: '2026-12-13', moderateS: 0 }])
+  })
+
+  // a rider at UTC−8: their day starts at 08:00 UTC
+  const at = (iso: string) => Date.parse(iso) / 1000
+  const midnight = at('2026-12-13T08:00:00Z')
+
+  it('keeps Body Battery’s level on waking, the day’s highest and lowest, and what sleep charged, never the series', () => {
+    const rows = healthRows({
+      stressDetails: [
+        {
+          userId: 'g1',
+          calendarDate: '2026-12-13',
+          startTimeInSeconds: midnight,
+          startTimeOffsetInSeconds: -28800,
+          durationInSeconds: 43200,
+          timeOffsetStressLevelValues: { '0': 18, '180': 22 },
+          // woke at 06:30 (offset 23400): 86 then, 88 at 7, down to 55 by 11
+          timeOffsetBodyBatteryValues: { '0': 30, '10800': 60, '23400': 86, '25200': 88, '39960': 55 },
+          bodyBatteryActivityEvents: [
+            { eventType: 'SLEEP', eventStartTimeInSeconds: at('2026-12-13T06:30:00Z'), eventStartTimeOffsetInSeconds: -28800, duration: 28800, bodyBatteryImpact: 56 },
+            { eventType: 'NAP', eventStartTimeInSeconds: at('2026-12-13T20:00:00Z'), duration: 1800, bodyBatteryImpact: 4 },
+          ],
+        },
+      ],
+    })
+    expect(rows.get('g1')).toEqual([{ day: '2026-12-13', bbWake: 86, bbHigh: 88, bbLow: 30, bbSleep: 56 }])
+  })
+
+  it('takes the morning’s highest as the waking level when the day has no sleep in it, but only from midnight', () => {
+    const whole = { userId: 'g1', calendarDate: '2026-12-13', startTimeInSeconds: midnight, startTimeOffsetInSeconds: -28800, timeOffsetBodyBatteryValues: { '0': 30, '25200': 88, '50400': 95 } }
+    expect(bodyBattery(whole)).toEqual({ bbWake: 88, bbHigh: 95, bbLow: 30, bbSleep: null })
+    // a slice from 9 in the morning: no waking level, so it can't stand over the one kept
+    const later = { ...whole, startTimeInSeconds: midnight + 9 * 3600, timeOffsetBodyBatteryValues: { '0': 70, '3600': 66 } }
+    expect(bodyBattery(later)).toEqual({ bbWake: null, bbHigh: 70, bbLow: 66, bbSleep: null })
+    // the night's end outside the summary: no level read near it, so the morning rule decides
+    const outside = { ...whole, bodyBatteryActivityEvents: [{ eventType: 'SLEEP', eventStartTimeInSeconds: midnight - 86_400, duration: 28800, bodyBatteryImpact: 40 }] }
+    expect(bodyBattery(outside).bbWake).toBe(88)
+    // no levels, or only ones out of range: nothing
+    expect(bodyBattery({ ...whole, timeOffsetBodyBatteryValues: { '0': 0, '180': 140, x: 50 } })).toEqual({})
+  })
+
+  it('keeps when the night began and ended, naps, and its pulse ox and breathing; fitness age; breathing variations', () => {
+    const rows = healthRows({
+      sleeps: [{ userId: 'g1', calendarDate: '2026-12-13', startTimeInSeconds: at('2026-12-13T06:40:00Z'), startTimeOffsetInSeconds: -28800, durationInSeconds: 28500, totalNapDurationInSeconds: 1200, timeOffsetSleepSpo2: { '0': 95, '60': 96 }, timeOffsetSleepRespiration: { '0': 13.5, '60': 14 } }],
+      userMetrics: [{ userId: 'g1', calendarDate: '2026-12-13', vo2Max: 52, fitnessAge: 34, enhanced: true }],
+      breathingVariations: [{ userId: 'g1', calendarDate: '2026-12-13', variation: ' MINIMAL', readings: [{ variation: 'FEW', startTimeInSeconds: 1, endTimeInSeconds: 2 }] }],
+      epochs: [{ userId: 'g1', calendarDate: '2026-12-13', steps: 120 }],
+    })
+    expect(rows.get('g1')).toEqual([
+      { day: '2026-12-13', breathingVar: 'minimal' },
+      { day: '2026-12-13', sleepS: 28500, napS: 1200, bedtime: '22:40', wakeTime: '06:35', sleepSpo2Avg: 95.5, sleepBreathsAvg: 13.8 },
+      { day: '2026-12-13', vo2Max: 52, fitnessAge: 34 },
+    ])
+  })
+
+  // review of #240: mergeBy let the later slice's 60/40 overwrite the earlier one's 90/80 before the database saw them
+  it('keeps the day’s Body Battery highest and lowest across two slices of one push', async () => {
+    const { db, calls } = fakeDb({ garmin_links_of: linksOf({ g1: { user: 'user-ray' } }) })
+    const slice = (from: number, levels: Record<string, number>) => ({ userId: 'g1', calendarDate: '2026-12-13', startTimeInSeconds: midnight + from, startTimeOffsetInSeconds: -28800, timeOffsetBodyBatteryValues: levels })
+    const body = { stressDetails: [slice(0, { '0': 80, '25200': 90 }), slice(9 * 3600, { '0': 60, '3600': 40 })] }
+    await handle(new Request(hookUrl(), { method: 'POST', body: JSON.stringify(body), headers: { 'garmin-client-id': 'client-1' } }), { app, db })
+    expect(calls.find((c) => c.fn === 'garmin_put_health')!.args.p_rows).toEqual([{ day: '2026-12-13', bbWake: 90, bbHigh: 90, bbLow: 40 }])
+    // and the other way round, the later slice widening
+    expect(mergeHealthDays([{ day: 'd', bbHigh: 60, bbLow: 50, steps: 1 }, { day: 'd', bbHigh: 95, steps: 2 }, { day: 'e', bbLow: 5 }])).toEqual([
+      { day: 'd', bbHigh: 95, bbLow: 50, steps: 2 },
+      { day: 'e', bbLow: 5 },
+    ])
+  })
+
+  it('leaves out wheelchair pushes, and numbers past what a day can hold', () => {
+    const rows = healthRows({ dailies: [{ userId: 'g1', calendarDate: '2026-12-13', pushes: 4000, pushDistanceInMeters: 3000, pushesGoal: 5000, floorsClimbed: 99999, distanceInMeters: 9e6, stepsGoal: 5e6, bmrKilocalories: 1e6, steps: 20 }] })
+    expect(rows.get('g1')).toEqual([{ day: '2026-12-13', steps: 20 }])
+  })
+
+  it('keeps a Health Snapshot’s averages, the day’s latest over an earlier one', () => {
+    const snap = (t: number, hr: number) => ({
+      userId: 'g1',
+      calendarDate: '2026-12-13',
+      startTimeInSeconds: t,
+      durationInSeconds: 120,
+      summaries: [
+        { summaryType: 'heart_rate', minValue: 78, maxValue: 87, avgValue: hr, epochSummaries: { '0': 84 } },
+        { summaryType: 'respiration', avgValue: 14.489999771118164 },
+        { summaryType: 'stress', avgValue: 32 },
+        { summaryType: 'spo2', avgValue: 97 },
+        { summaryType: 'rmssd_hrv', avgValue: 41 },
+        { summaryType: 'sdrr_hrv', avgValue: 55 },
+      ],
+    })
+    const rows = healthRows({ healthSnapshot: [snap(midnight + 15 * 3600, 70), snap(midnight + 9 * 3600, 62)] })
+    expect(mergeBy(rows.get('g1')!, 'day')).toEqual([{ day: '2026-12-13', snapHr: 70, snapHrv: 41, snapStress: 32, snapSpo2: 97, snapBreaths: 14.5 }])
+    // taken before the rider connected: left out, by its own time
+    expect(healthRows({ healthSnapshot: [snap(midnight + 9 * 3600, 62)] }, new Map([['g1', (midnight + 10 * 3600) * 1000]])).get('g1')).toBeUndefined()
+    // an average that can't be a reading is left out, the rest kept
+    expect(healthRows({ healthSnapshot: [{ ...snap(midnight, 400), summaries: [{ summaryType: 'heart_rate', avgValue: 400 }, { summaryType: 'spo2', avgValue: 120 }, { summaryType: 'stress', avgValue: 30 }] }] }).get('g1')).toEqual([{ day: '2026-12-13', snapStress: 30 }])
   })
 })

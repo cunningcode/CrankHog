@@ -229,7 +229,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
      curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/garmin-oauth" -H 'content-type: application/json' -d '{"op":"start"}'
      ```
 
-   Sleep and recovery (Health API) needs Health ticked on the app (the portal's API Configuration Tool) and, in API Tools, **Dailies**, **Sleeps**, **HRV**, **User Metrics**, **Body Composition**, **Pulse Ox**, **Respiration**, **Skin Temperature**, **Blood Pressure**, **Nutrition** and **Hydration** pointed at the same webhook URL (with its secret). Riders then allow Health on Garmin's consent page (or later in Garmin Connect, under Connected apps).
+   Sleep and recovery (Health API) needs Health ticked on the app (the portal's API Configuration Tool) and, in API Tools, **Dailies**, **Sleeps**, **HRV**, **User Metrics**, **Body Composition**, **Pulse Ox**, **Respiration**, **Skin Temperature**, **Blood Pressure**, **Nutrition**, **Hydration**, **Stress** (Body Battery's level comes only in it), **Health Snapshot** and **Breathing Variations** pointed at the same webhook URL (with its secret). **Epochs** can stay off: nothing is kept from them, and they come every 15 minutes. Riders then allow Health on Garmin's consent page (or later in Garmin Connect, under Connected apps).
 
    Ride files for race pace come with **Activity Files** (above). The function keeps an outdoor ride's or multisport's FIT file in the rider's storage folder (`<uid>/garmin/<id>.fit`) for 30 days; at roughly 0.3 MB a ride, ten riders' month is well inside the free tier's 1 GB.
 

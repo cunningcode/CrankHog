@@ -1,0 +1,46 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readiness, type HealthDay } from '@core/health/readiness'
+import { dateKey } from '@core/workout/schedule'
+import { ReadinessCard } from './ReadinessCard'
+
+const days: { now: HealthDay[] } = { now: [] }
+vi.mock('../../health/garmin-health', () => ({
+  todaysReadiness: async () => {
+    const r = readiness(days.now, dateKey(Date.now()))
+    return r ? { readiness: r, days: days.now } : null
+  },
+}))
+vi.mock('../../health/readiness-swap', () => ({
+  hardToday: async () => null,
+  swapMade: async () => null,
+  swapToday: async () => null,
+  undoSwap: async () => undefined,
+  SwapChanged: class extends Error {},
+}))
+
+afterEach(() => cleanup())
+
+const today = dateKey(Date.now())
+
+describe('ReadinessCard', () => {
+  it('shows the first night’s numbers and Body Battery on waking, without a verdict', async () => {
+    days.now = [{ day: today, hrv: 44, restingHr: 52, sleepS: 27000, sleepScore: 81, bbWake: 85, bbCharged: 60 }]
+    render(<ReadinessCard />)
+    const card = await screen.findByTestId('readiness-card')
+    expect(card.textContent).toContain('Last night')
+    expect(card.textContent).not.toContain('Ready to train')
+    expect(card.textContent).toContain('Getting to know your normal: 1 of 3 nights.')
+    expect(card.textContent).toContain('HRV 44 ms')
+    expect(card.textContent).toContain('Body Battery 85 this morning')
+  })
+
+  it('gives the verdict once a week is in', async () => {
+    const week: HealthDay[] = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ day: dateKey(Date.now() - n * 86_400_000), hrv: 52, restingHr: 48, sleepS: 27000 }))
+    days.now = [...week, { day: today, hrv: 53, restingHr: 48, sleepS: 27000, bbCharged: 62 }]
+    render(<ReadinessCard />)
+    await waitFor(() => expect(screen.getByTestId('readiness-card').textContent).toContain('Ready to train'))
+    expect(screen.getByTestId('readiness-card').textContent).toContain('Body Battery +62 charged today')
+    expect(screen.queryByTestId('readiness-learning')).toBeNull()
+  })
+})
