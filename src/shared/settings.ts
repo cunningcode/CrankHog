@@ -6,6 +6,7 @@ import { HARDNESS, INPUT_LIMITS, inputOk, NO_INPUTS, type Hardness } from '@core
 import { RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
 import { DARE_MODES, DEFAULT_DARE_MODE, type DareMode } from '@core/hogbucks/tray'
+import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
 
 export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
 
@@ -216,6 +217,16 @@ export const WatchPrefsSchema = z.object({
 })
 
 /**
+ * Garmin activities' routes for friends (core/community/garmin-share.ts): Show my routes to friends (on), and Hide where
+ * I start and finish (off, Ray's call: the first and last 500 m of the track, and what's near where it started and
+ * ended, cut off before it goes up), whose default is one constant.
+ */
+export const GarminSharePrefsSchema = z.object({
+  routes: z.boolean().default(true),
+  hideEnds: z.boolean().default(HIDE_ROUTE_ENDS_DEFAULT),
+})
+
+/**
  * Friends who come to watch a ride (core/hogbucks: arrivals, waving, the tray): what they may send, how the rider waves
  * back, and whether the coach says who came. Ray's defaults: Dares After I wave, hands-free waving on, waving by
  * coasting off (ERG sags and Road mode coasts by itself), auto-wave off, the coach announcing arrivals.
@@ -299,10 +310,17 @@ export const CommunityPrefsSchema = z.object({
    */
   shareSyncedRides: z.boolean().default(true),
   /**
-   * Rides Garmin Connect brought in count the same way, shown as from Garmin with the device (Settings → Community →
-   * Rides from Garmin).
+   * Garmin Connect's activities go to friends (Settings → Community → Activities from Garmin; the key stays as it was):
+   * rides as feed cards, everything else on the profile, each with its page, credited to Garmin and the device, under the
+   * share options above (core/community/garmin-share.ts).
    */
   shareGarminRides: z.boolean().default(true),
+  /**
+   * Their routes (GarminSharePrefsSchema). A group of its own, two levels deep, rather than fields beside the rest: an
+   * older version that drops it gets it put back (RIDER_SETTINGS_VERSION 17), so neither switch turned off ever turns
+   * itself back on.
+   */
+  garminShare: GarminSharePrefsSchema.default(GarminSharePrefsSchema.parse({})),
   /** The version of the Community terms this rider agreed to (core/community/safety.ts); null until they do. */
   termsAgreed: z.string().max(20).nullable().default(null),
   /** The terms version the question at launch asked about, answered either way: it asks once per version. */

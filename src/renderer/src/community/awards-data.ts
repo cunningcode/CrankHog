@@ -95,7 +95,7 @@ function awardRide(r: RideSummary, tooHard: Set<string>): AwardRide {
 
 /**
  * The trophy case's inputs, from this device and (when given) the cloud's counts. `garmin: false` leaves Garmin
- * Connect's activities out (the card friends see, with Rides from Garmin off).
+ * Connect's activities out (the card friends see, with Activities from Garmin off).
  */
 export async function awardInput(social: AwardSocial | null, now = Date.now(), opts: { garmin?: boolean } = {}): Promise<AwardInput> {
   const d = db()
@@ -161,7 +161,7 @@ async function nextRace(now: number): Promise<ProfileCard['race']> {
 export async function myCard(social: AwardSocial | null, now = Date.now(), statuses?: AwardStatus[]): Promise<ProfileCard | null> {
   const prefs = settingsStore.getState().community
   if (!prefs.awards) return null
-  // Settings → Community → Rides from Garmin: everything friends see from Garmin Connect, runs and swims in the totals,
+  // Settings → Community → Activities from Garmin: everything friends see from Garmin Connect, runs and swims in the totals,
   // year, form and awards too, and credited to Garmin and the device while it's on
   const garminOn = prefs.shareGarminRides !== false
   const s = garminOn ? (statuses ?? (await myAwards(social, now))) : evaluateAwards(await awardInput(social, now, { garmin: false }))

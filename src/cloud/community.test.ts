@@ -40,3 +40,43 @@ describe('sending a cheer or a workout', () => {
     await expect(apiAnswering(null).sendCheer('bo', '2027-04-24', null, 'Go')).resolves.toBeUndefined()
   })
 })
+
+describe('the Garmin rows a switch reaches', () => {
+  /** A client answering each table's query with what's given, however it's built up. */
+  function apiWith(answers: Record<string, { data: unknown; error: unknown }>) {
+    const chain = (answer: { data: unknown; error: unknown }): unknown => {
+      const p = Promise.resolve(answer)
+      const h: unknown = new Proxy(() => undefined, { get: (_, k) => (k === 'then' ? p.then.bind(p) : () => h) })
+      return h
+    }
+    const client = { from: (t: string) => chain(answers[t] ?? { data: [], error: null }) } as unknown as SupabaseClient
+    const check = async <T,>(p: PromiseLike<{ data: T; error: unknown }>) => {
+      const r = await p
+      if (r.error) throw toCloudError(r.error)
+      return r.data
+    }
+    return new CommunityApi(client, async () => 'me', check)
+  }
+  const ride = { ride_id: 'garmin-1', garmin_shape: 0x1ff, streams_path: 'me/community/garmin-1.json.gz', avg_hr: 140 }
+
+  it('lists rides and other sports with what they were made under', async () => {
+    const api = apiWith({ activities: { data: [ride], error: null }, sport_shares: { data: [{ share_id: 'garmin-2', garmin_shape: null }], error: null } })
+    expect(await api.garminRows()).toEqual([
+      { id: 'garmin-1', shape: 0x1ff, copy: true, hr: true },
+      { id: 'garmin-2', shape: null, copy: true, hr: false },
+    ])
+  })
+
+  it('a database from before sport_shares has none, but any other failure is thrown, so nothing is taken for done', async () => {
+    for (const code of ['42P01', 'PGRST205']) {
+      const api = apiWith({ activities: { data: [ride], error: null }, sport_shares: { data: null, error: { code, message: 'no such table' } } })
+      expect(await api.garminRows()).toHaveLength(1)
+    }
+    const blip = apiWith({ activities: { data: [ride], error: null }, sport_shares: { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } } })
+    await expect(blip.garminRows()).rejects.toThrow()
+    const down = apiWith({ activities: { data: [ride], error: null }, sport_shares: { data: null, error: { message: 'fetch failed' } } })
+    await expect(down.garminRows()).rejects.toThrow()
+    // taking them down too: a blip is never a success
+    await expect(apiWith({ sport_shares: { data: null, error: { code: '57014', message: 'timeout' } } }).dropGarminCopies(['garmin-2'], 0x1ff, false)).rejects.toThrow()
+  })
+})

@@ -77,7 +77,7 @@ export interface GarminExtras {
 }
 
 /** The numbers GarminExtras keeps as the server wrote them, in the order a row lists them. */
-const EXTRA_NUMBERS = ['offsetS', 'kcal', 'avgSpeed', 'maxSpeed', 'avgPace', 'maxPace', 'avgBikeCad', 'maxBikeCad', 'avgRunCad', 'maxRunCad', 'avgSwimCad', 'steps', 'lengths', 'lossM', 'lapCount', 'vo', 'gct', 'gctBal', 'vr', 'stride', 'poolM', 'strokes', 'strokeM', 'lrBal', 'avgTemp', 'maxTemp', 'minTemp', 'breaths', 'sweatMl', 'rpe', 'feel'] as const
+export const EXTRA_NUMBERS = ['offsetS', 'kcal', 'avgSpeed', 'maxSpeed', 'avgPace', 'maxPace', 'avgBikeCad', 'maxBikeCad', 'avgRunCad', 'maxRunCad', 'avgSwimCad', 'steps', 'lengths', 'lossM', 'lapCount', 'vo', 'gct', 'gctBal', 'vr', 'stride', 'poolM', 'strokes', 'strokeM', 'lrBal', 'avgTemp', 'maxTemp', 'minTemp', 'breaths', 'sweatMl', 'rpe', 'feel'] as const
 
 /**
  * One activity as CrankHog's server keeps it (`garmin_activities.data`, written by the webhook from Garmin's

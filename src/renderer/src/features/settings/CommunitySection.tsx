@@ -3,6 +3,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import type { BlockedRider } from '@cloud/community'
 import { hasBlockedWords } from '@core/community/filter'
+import { HIDE_ENDS_M } from '@core/community/garmin-share'
 import { agreedToTerms } from '@core/community/safety'
 import { WORDS_REFUSED } from '@cloud/community'
 import type { AppSettings } from '@shared/settings'
@@ -34,7 +35,12 @@ const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
 ]
 
 const GARMIN_RIDES_HINT =
-  'Rides Garmin Connect sends here (Settings, Connections) count the same way, as time, distance and climbing, never a map, power, energy, heart rate or a page to open; and your Garmin runs, swims and other activities count in your profile’s totals, year, form and awards. Your profile credits Garmin and your devices. Off leaves Garmin out of everything friends see, and takes down what’s up, from every device.'
+  'Everything Garmin Connect sends here (Settings, Connections), each with its page as you see it, under the switches above: rides in the feed like your CrankHog rides, and runs, swims and the rest on your profile. Each is credited to Garmin and your device. They count in your profile’s totals, year, form and awards, and rides on friends’ boards too. Off leaves Garmin out of everything friends see, and takes down what’s up, from every device; turned back on, the last five weeks go up again.'
+
+const GARMIN_ROUTES_HINT =
+  'The GPS track of your Garmin activities, drawn as an outline on your friends’ own devices, never on a map service. Only friends see it: never crew-mates who aren’t friends, anyone watching you ride, your coach or Claude. Off takes the routes already shared down.'
+
+const GARMIN_ENDS_HINT = `Leaves the first and last ${HIDE_ENDS_M} m off every route before it leaves this device, so a ride from your door doesn’t show where you live. A route under ${(HIDE_ENDS_M * 2) / 1000} km doesn’t go at all.`
 
 const SYNCED_RIDES_HINT =
   'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Connections). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
@@ -334,7 +340,7 @@ export function CommunitySection() {
     <>
       <Section
         title="Sharing with friends"
-        description="What your friends see of your rides on the Community page. Only friends, and never simulated rides or where you rode. Rides from the last five weeks go up; your rides from 5 to 13 weeks back that you did before you made your account go up too, as totals only (time, distance and climbing), so your hours count in a crew race from the start. Rides already shared stay shared after that. Changes reach your rides already shared within a minute."
+        description="What your friends see of your rides on the Community page. Only friends, and never simulated rides; where you rode only from Garmin, as Show my routes to friends says. Rides from the last five weeks go up; your rides from 5 to 13 weeks back that you did before you made your account go up too, as totals only (time, distance and climbing), so your hours count in a crew race from the start. Rides already shared stay shared after that. Changes reach your rides already shared within a minute."
       >
         <Field
           label="Share my rides with friends"
@@ -365,12 +371,29 @@ export function CommunitySection() {
             label={prefs.shareSyncedRides ? 'On' : 'Off'}
           />
         </Field>
-        <Field label="Rides from Garmin" hint={GARMIN_RIDES_HINT}>
+        {/* `shareGarminRides` keeps its name: it covers every Garmin activity now */}
+        <Field label="Activities from Garmin" hint={GARMIN_RIDES_HINT}>
           <Switch
             checked={prefs.shareGarminRides}
             disabled={!prefs.shareRides}
             onChange={(v) => void save({ shareGarminRides: v })}
             label={prefs.shareGarminRides ? 'On' : 'Off'}
+          />
+        </Field>
+        <Field label="Show my routes to friends" hint={GARMIN_ROUTES_HINT}>
+          <Switch
+            checked={prefs.garminShare.routes}
+            disabled={!prefs.shareRides || !prefs.shareGarminRides}
+            onChange={(v) => void save({ garminShare: { ...prefs.garminShare, routes: v } })}
+            label={prefs.garminShare.routes ? 'On' : 'Off'}
+          />
+        </Field>
+        <Field label="Hide where I start and finish" hint={GARMIN_ENDS_HINT}>
+          <Switch
+            checked={prefs.garminShare.hideEnds}
+            disabled={!prefs.shareRides || !prefs.shareGarminRides || !prefs.garminShare.routes}
+            onChange={(v) => void save({ garminShare: { ...prefs.garminShare, hideEnds: v } })}
+            label={prefs.garminShare.hideEnds ? 'On' : 'Off'}
           />
         </Field>
         {msg && (

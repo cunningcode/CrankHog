@@ -6,6 +6,7 @@
 // text from an older app or straight from the API is masked the same.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity, GARMIN_RIDE_PREFIX } from '@core/community/activity'
+import { GARMIN_KIND, type SportShare, type SportSharePush } from '@core/community/garmin-share'
 import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
@@ -282,6 +283,57 @@ export interface InboxActivity {
   accepted: { userId: string; at: number }[]
 }
 
+/**
+ * A sport_shares call on a database from before the table: none there. Any other failure (a blip, a refusal) is thrown,
+ * so whatever was taking copies down isn't marked done and the next pass tries again.
+ */
+async function sportSharesOr<T>(check: <U>(p: PromiseLike<{ data: U; error: unknown }>) => Promise<U>, p: PromiseLike<{ data: T; error: unknown }>, none: T): Promise<T> {
+  const res = await p
+  const code = String((res.error as { code?: unknown } | null)?.code ?? '')
+  if (res.error && (code === '42P01' || code === 'PGRST205')) return none
+  // anything else as every call reports it (thrown as a CloudError)
+  return check(Promise.resolve(res))
+}
+
+/** A rider's own Garmin row as the copies' scan reads it (garminRows). */
+export interface GarminRowShape {
+  id: string
+  /** What it was put up under (core/community/garmin-share.ts garminShapeOf); null when nothing says. */
+  shape: number | null
+  /** It names a copy. */
+  copy: boolean
+  /** Its card shows an average heart rate. */
+  hr: boolean
+}
+
+const SPORT_COLUMNS = 'id,user_id,share_id,started_at,name,sport,moving_s,distance_m,climb_m,path'
+
+interface SportRow {
+  id: string
+  user_id: string
+  share_id: string
+  started_at: string
+  name: string
+  sport: SportShare['sport']
+  moving_s: number
+  distance_m: number
+  climb_m: number | null
+  path: string | null
+}
+
+const fromSport = (r: SportRow): SportShare => ({
+  id: r.id,
+  userId: r.user_id,
+  shareId: r.share_id,
+  startedAt: Date.parse(r.started_at),
+  name: cleanText(r.name),
+  sport: r.sport,
+  movingS: r.moving_s,
+  distanceM: r.distance_m,
+  climbM: r.climb_m,
+  hasPage: r.path !== null,
+})
+
 const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,avg_hr,ftp_w,weight_kg,power_trace,has_detail,streams_path,extras'
 
 interface ActivityRow {
@@ -369,6 +421,8 @@ const toActivity = (a: ActivityPush, userId: string) => ({
   // in the rider's own folder: the community migration lets friends read only this exact path
   streams_path: a.streamsPath ? `${userId}/${a.streamsPath}` : null,
   extras: a.extras ?? null,
+  // a Garmin ride's: what its copy and card were made under (the database keeps it null on anything else)
+  ...(a.kind === GARMIN_KIND ? { garmin_shape: a.garminShape ?? null } : {}),
   updated_at: new Date().toISOString(),
 })
 
@@ -620,16 +674,32 @@ export class CommunityApi {
    * Puts rides up. `keep`: only those not up already; `refresh`: only over a row that's still the same kind (an older
    * ride's totals edited), so totals never take the place of a ride up in full from another device.
    */
-  async publish(activities: readonly ActivityPush[], how: PublishHow = 'upsert'): Promise<void> {
-    if (activities.length === 0) return
+  async publish(activities: readonly ActivityPush[], how: PublishHow = 'upsert'): Promise<string[]> {
+    if (activities.length === 0) return []
     const uid = await this.userId()
+    // the ride ids written: a row the database refused (a Garmin one it no longer stands behind) or left (`keep` over one
+    // already there) isn't among them
+    const written: string[] = []
     if (how === 'refresh') {
-      for (const a of activities) await this.check(this.client.from('activities').update(toActivity(a, uid)).eq('user_id', uid).eq('ride_id', a.rideId).eq('kind', a.kind))
-      return
+      for (const a of activities) {
+        const rows = (await this.check(this.client.from('activities').update(toActivity(a, uid)).eq('user_id', uid).eq('ride_id', a.rideId).eq('kind', a.kind).select('ride_id'))) as { ride_id: string }[] | null
+        written.push(...(rows ?? []).map((r) => r.ride_id))
+      }
+      return written
     }
     for (let i = 0; i < activities.length; i += 100) {
-      await this.check(this.client.from('activities').upsert(activities.slice(i, i + 100).map((a) => toActivity(a, uid)), { onConflict: 'user_id,ride_id', ignoreDuplicates: how === 'keep' }))
+      const rows = (await this.check(
+        this.client
+          .from('activities')
+          .upsert(
+            activities.slice(i, i + 100).map((a) => toActivity(a, uid)),
+            { onConflict: 'user_id,ride_id', ignoreDuplicates: how === 'keep' },
+          )
+          .select('ride_id'),
+      )) as { ride_id: string }[] | null
+      written.push(...(rows ?? []).map((r) => r.ride_id))
     }
+    return written
   }
 
   /** When this rider made their account, ms (null signed out): nothing they did with friends is older. */
@@ -645,10 +715,13 @@ export class CommunityApi {
     await this.check(this.client.from('activities').delete().eq('user_id', uid).in('ride_id', [...rideIds]))
   }
 
-  /** Takes down every ride synced from intervals.icu this rider has up, whichever device put it there. */
+  /**
+   * Takes down every ride synced from intervals.icu this rider has up, whichever device put it there: never a Garmin
+   * ride's totals, which Activities from Garmin answers for (`GARMIN_RIDE_PREFIX`).
+   */
   async unpublishSynced(): Promise<void> {
     const uid = await this.userId()
-    await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND))
+    await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND).not('ride_id', 'like', `${GARMIN_RIDE_PREFIX}%`))
   }
 
   /**
@@ -657,7 +730,146 @@ export class CommunityApi {
    */
   async unpublishGarmin(): Promise<void> {
     const uid = await this.userId()
-    await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND).like('ride_id', `${GARMIN_RIDE_PREFIX}%`))
+    // the copies first, found by the rows that name them (any device's), then the rows: rides in full or as totals, and
+    // every other sport (an older database without sport_shares still takes the rides down)
+    const rides = (await this.check(this.client.from('activities').select('streams_path').eq('user_id', uid).like('ride_id', `${GARMIN_RIDE_PREFIX}%`).not('streams_path', 'is', null))) as { streams_path: string }[]
+    const sports = (await sportSharesOr(this.check, this.client.from('sport_shares').select('path').eq('user_id', uid).not('path', 'is', null), [])) as { path: string }[]
+    const paths = [...rides.map((r) => r.streams_path), ...sports.map((r) => r.path)].filter((p) => p.startsWith(`${uid}/community/${GARMIN_RIDE_PREFIX}`))
+    for (let i = 0; i < paths.length; i += 1000) await this.check(this.client.storage.from('crankhog').remove(paths.slice(i, i + 1000)))
+    await this.check(this.client.from('activities').delete().eq('user_id', uid).in('kind', [SYNCED_RIDE_KIND, GARMIN_KIND]).like('ride_id', `${GARMIN_RIDE_PREFIX}%`))
+    await sportSharesOr(this.check, this.client.from('sport_shares').delete().eq('user_id', uid), null)
+  }
+
+  /**
+   * Puts a rider's Garmin runs, swims and other activities up (core/community/garmin-share.ts): listed on their profile,
+   * each page in its copy. The database takes them only while the rider is connected with the activities permission.
+   */
+  async publishSports(rows: readonly SportSharePush[]): Promise<string[]> {
+    if (rows.length === 0) return []
+    const uid = await this.userId()
+    // the share ids written: one the database refused (an activity it no longer holds) isn't among them
+    const written: string[] = []
+    for (let i = 0; i < rows.length; i += 100) {
+      const done = await this.check(
+        this.client.from('sport_shares').upsert(
+          rows.slice(i, i + 100).map((r) => ({
+            user_id: uid,
+            share_id: r.shareId,
+            started_at: new Date(r.startedAt).toISOString(),
+            name: r.name,
+            sport: r.sport,
+            moving_s: r.movingS,
+            distance_m: r.distanceM,
+            climb_m: r.climbM,
+            // in the rider's own folder: the migration lets friends read only this exact path
+            path: r.path ? `${uid}/${r.path}` : null,
+            garmin_shape: r.shape ?? null,
+            updated_at: new Date().toISOString(),
+          })),
+          { onConflict: 'user_id,share_id' },
+        )
+        .select('share_id'),
+      )
+      written.push(...((done as { share_id: string }[] | null) ?? []).map((r) => r.share_id))
+    }
+    return written
+  }
+
+  async unpublishSports(shareIds: readonly string[]): Promise<void> {
+    if (shareIds.length === 0) return
+    const uid = await this.userId()
+    await this.check(this.client.from('sport_shares').delete().eq('user_id', uid).in('share_id', [...shareIds]))
+  }
+
+  /**
+   * This rider's Garmin rows that still show friends something a switch can take back, whichever device put them up:
+   * rides naming a copy or showing an average heart rate, anything else naming a copy, each with what it was put up
+   * under (core/community/garmin-share.ts). A failure is thrown, so nothing is taken for done.
+   */
+  async garminRows(): Promise<GarminRowShape[]> {
+    const uid = await this.userId()
+    const out: GarminRowShape[] = []
+    for (let from = 0; ; from += 1000) {
+      const rows = (await this.check(
+        this.client.from('activities').select('ride_id,garmin_shape,streams_path,avg_hr').eq('user_id', uid).eq('kind', GARMIN_KIND).or('streams_path.not.is.null,avg_hr.not.is.null').order('ride_id').range(from, from + 999),
+      )) as { ride_id: string; garmin_shape: number | null; streams_path: string | null; avg_hr: number | null }[]
+      out.push(...rows.map((r) => ({ id: r.ride_id, shape: r.garmin_shape, copy: r.streams_path !== null, hr: r.avg_hr !== null })))
+      if (rows.length < 1000) break
+    }
+    for (let from = 0; ; from += 1000) {
+      const rows = (await sportSharesOr(this.check, this.client.from('sport_shares').select('share_id,garmin_shape').eq('user_id', uid).not('path', 'is', null).order('share_id').range(from, from + 999), [])) as { share_id: string; garmin_shape: number | null }[]
+      out.push(...rows.map((r) => ({ id: r.share_id, shape: r.garmin_shape, copy: true, hr: false })))
+      if (rows.length < 1000) break
+    }
+    return out
+  }
+
+  /**
+   * Leaves these Garmin activities as their cards alone, now under `shape`: their rows stop naming a copy (and a ride's
+   * card its average heart rate, with `noHr`), then the copies go. Rows that aren't up stay that way (nothing is put up
+   * here), and a ride's totals are never touched. A row the database won't change any more (an activity it no longer
+   * holds: its start edited in Garmin Connect, say) is an orphan, and goes altogether, so it never keeps what a switch
+   * took back nor comes round again. Returns the orphans.
+   */
+  async dropGarminCopies(shareIds: readonly string[], shape: number, noHr: boolean): Promise<string[]> {
+    if (shareIds.length === 0) return []
+    const uid = await this.userId()
+    const at = new Date().toISOString()
+    const orphans: string[] = []
+    for (let i = 0; i < shareIds.length; i += 200) {
+      const some = shareIds.slice(i, i + 200)
+      const rides = (await this.check(this.client.from('activities').select('ride_id').eq('user_id', uid).eq('kind', GARMIN_KIND).in('ride_id', some))) as { ride_id: string }[]
+      const left = (await this.check(
+        this.client
+          .from('activities')
+          .update({ streams_path: null, garmin_shape: shape, updated_at: at, ...(noHr ? { avg_hr: null } : {}) })
+          .eq('user_id', uid)
+          .eq('kind', GARMIN_KIND)
+          .in('ride_id', some)
+          .select('ride_id'),
+      )) as { ride_id: string }[] | null
+      const rideOrphans = rides.map((r) => r.ride_id).filter((id) => !(left ?? []).some((r) => r.ride_id === id))
+      const sports = (await sportSharesOr(this.check, this.client.from('sport_shares').select('share_id').eq('user_id', uid).in('share_id', some), [])) as { share_id: string }[]
+      const sportLeft = (await sportSharesOr(this.check, this.client.from('sport_shares').update({ path: null, garmin_shape: shape, updated_at: at }).eq('user_id', uid).in('share_id', some).select('share_id'), [])) as { share_id: string }[] | null
+      const sportOrphans = sports.map((r) => r.share_id).filter((id) => !(sportLeft ?? []).some((r) => r.share_id === id))
+      if (rideOrphans.length > 0) await this.check(this.client.from('activities').delete().eq('user_id', uid).in('ride_id', rideOrphans))
+      if (sportOrphans.length > 0) await sportSharesOr(this.check, this.client.from('sport_shares').delete().eq('user_id', uid).in('share_id', sportOrphans), null)
+      await this.check(this.client.storage.from('crankhog').remove(some.map((id) => `${uid}/community/${id}.json.gz`)))
+      orphans.push(...rideOrphans, ...sportOrphans)
+    }
+    return orphans
+  }
+
+  /** This rider's and their friends' Garmin runs, swims and the rest started in [from, to), newest first (one rider's with `userId`). */
+  async sportShares(from: number, to: number, userId?: string): Promise<SportShare[]> {
+    let q = this.client.from('sport_shares').select(SPORT_COLUMNS).gte('started_at', iso(from)).lt('started_at', iso(to)).order('started_at', { ascending: false }).limit(500)
+    if (userId) q = q.eq('user_id', userId)
+    return ((await this.check(q)) as SportRow[]).map(fromSport)
+  }
+
+  /**
+   * A Garmin activity a friend shared, with its copy (gzipped JSON, core/community/garmin-share.ts): a ride by its feed
+   * card's id, anything else by its sport_shares id. Null when it isn't there or isn't the reader's to see; no bytes
+   * when it went as the card alone.
+   */
+  async garminShare(id: string, from: 'ride' | 'sport'): Promise<{ ride: FeedActivity | null; sport: SportShare | null; bytes: Uint8Array<ArrayBuffer> | null } | null> {
+    let path: string | null
+    let ride: FeedActivity | null = null
+    let sport: SportShare | null = null
+    if (from === 'ride') {
+      const rows = (await this.check(this.client.from('activities').select(ACTIVITY_COLUMNS).eq('id', id).eq('kind', GARMIN_KIND).limit(1))) as ActivityRow[]
+      if (!rows[0]) return null
+      ride = fromActivity(rows[0])
+      path = rows[0].streams_path
+    } else {
+      const rows = (await this.check(this.client.from('sport_shares').select(SPORT_COLUMNS).eq('id', id).limit(1))) as SportRow[]
+      if (!rows[0]) return null
+      sport = fromSport(rows[0])
+      path = rows[0].path
+    }
+    if (!path) return { ride, sport, bytes: null }
+    const blob = await this.check(this.client.storage.from('crankhog').download(path))
+    return { ride, sport, bytes: blob ? new Uint8Array(await blob.arrayBuffer()) : null }
   }
 
   /** Rides started in [from, to), this rider's and their friends', newest first. */

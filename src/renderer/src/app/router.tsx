@@ -17,6 +17,7 @@ import { CalendarPage } from '../features/calendar/CalendarPage'
 import { RoutesPage } from '../features/routes/RoutesPage'
 import { CommunityPage } from '../features/community/CommunityPage'
 import { FriendRidePage } from '../features/community/FriendRidePage'
+import { FriendGarminPage } from '../features/community/FriendGarminPage'
 import { RiderProfilePage } from '../features/community/RiderProfilePage'
 import { CrewPage } from '../features/community/CrewPage'
 import { JoinCrewPage } from '../features/community/JoinCrewPage'
@@ -98,6 +99,13 @@ const communityRoute = createRoute({
   component: CommunityPage,
 })
 const friendRideRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/ride/$activityId', component: FriendRidePage })
+// a friend's Garmin activity: a ride by its feed card's id, anything else (`t=sport`) by its profile entry's
+const friendGarminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/community/garmin/$activityId',
+  validateSearch: (s: Record<string, unknown>): { t?: 'sport' } => (s.t === 'sport' ? { t: 'sport' } : {}),
+  component: FriendGarminPage,
+})
 const riderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/rider/$userId', component: RiderProfilePage })
 const watchRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/watch/$userId', component: WatchPage })
 const crewRoute = createRoute({
@@ -132,6 +140,7 @@ const routeTree = rootRoute.addChildren([
   wardrobeRoute,
   communityRoute,
   friendRideRoute,
+  friendGarminRoute,
   riderRoute,
   watchRoute,
   crewRoute,

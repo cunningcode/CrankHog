@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useNow } from '../../ui/useNow'
 import { MessageCircle, ThumbsUp, Trash2 } from 'lucide-react'
 import { activityWkg, type FeedActivity } from '@core/community/activity'
+import { GARMIN_KIND } from '@core/community/garmin-share'
 import { REACTION_KINDS, REACTION_LABEL, type ReactionKind } from '@core/community/social'
 import { timeAgo, type Rider } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
@@ -146,7 +147,16 @@ function ActivityCard({
         )}
       </header>
       <h3 className="mt-3 font-display text-xl font-bold">
-        {mine ? (
+        {a.kind === GARMIN_KIND ? (
+          // a Garmin activity (yours too: what friends see of it), credited to Garmin and the device in its name
+          a.hasStreams ? (
+            <Link to="/community/garmin/$activityId" params={{ activityId: a.id }} className="hover:text-accent" data-testid="feed-open">
+              {a.name}
+            </Link>
+          ) : (
+            a.name
+          )
+        ) : mine ? (
           <Link to="/history/$rideId" params={{ rideId: a.rideId }} className="hover:text-accent" data-testid="feed-open">
             {a.name}
           </Link>

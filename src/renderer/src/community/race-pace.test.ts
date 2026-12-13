@@ -71,13 +71,11 @@ describe('a past race’s pace by grade on this device', () => {
     expect(await paceFrom({ id: 'gone', from: 'found' })).toEqual({ kind: 'none' })
   })
 
-  it('reads a Garmin race from Garmin’s file while it’s kept, then from intervals.icu’s copy', async () => {
-    const at = Date.UTC(2026, 11, 6, 16)
+  it('reads a Garmin race from Garmin’s file, which the server keeps as long as the rider is connected', async () => {
     const leg = { ...activity('garmin-222', 'i9', 'garmin'), garminId: '222', garminParentId: '111' } as OtherActivity
     await db().activities.put(leg)
-    expect(await paceFrom({ id: 'garmin-222', from: 'found' }, at + 86_400_000)).toEqual({ kind: 'garmin', activityId: '222', parentId: '111' })
-    // past the server's 30 days, the intervals.icu copy it replaced (its id kept on the row)
-    expect(await paceFrom({ id: 'garmin-222', from: 'found' }, at + 31 * 86_400_000)).toEqual({ kind: 'intervals', activityId: 'i9' })
+    // however old: the file stays while they're connected (a missing one falls back to the intervals.icu copy as it's read)
+    expect(await paceFrom({ id: 'garmin-222', from: 'found' })).toEqual({ kind: 'garmin', activityId: '222', parentId: '111' })
   })
 
   it('reads the leg’s own file, else its multisport parent’s', async () => {

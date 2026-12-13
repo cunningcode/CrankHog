@@ -1,6 +1,7 @@
 // The community calls, through the bridge: main relays them on the Mac, the
 // page makes them itself on the web and iPhone (platform/web-cloud.ts).
 import type { ActivityPush, FeedActivity, PublishHow, SharedActivity } from '@core/community/activity'
+import type { SportShare, SportSharePush } from '@core/community/garmin-share'
 import type {
   AddFriendResult,
   BlockedRider,
@@ -15,6 +16,7 @@ import type {
   FoundRider,
   FriendNow,
   FriendRow,
+  GarminRowShape,
   Gift,
   InboxActivity,
   KudosCounts,
@@ -101,12 +103,18 @@ export const community = {
   answerFriend: (from: string, accept: boolean) => call<void>({ op: 'answerFriend', from, accept }),
   removeFriend: (other: string) => call<void>({ op: 'removeFriend', other }),
   /** `keep`: only where nothing is up; `refresh`: only over the same kind of row (totals never take a full ride's place). */
-  publish: (activities: ActivityPush[], how: PublishHow = 'upsert') => call<void>({ op: 'publish', activities, ...(how !== 'upsert' ? { how } : {}) }),
+  publish: (activities: ActivityPush[], how: PublishHow = 'upsert') => call<string[] | undefined>({ op: 'publish', activities, ...(how !== 'upsert' ? { how } : {}) }),
   /** When this rider made their account, ms. */
   joinedAt: () => call<number | null>({ op: 'joinedAt' }),
   unpublish: (rideIds: string[]) => call<void>({ op: 'unpublish', rideIds }),
   unpublishSynced: () => call<void>({ op: 'unpublishSynced' }),
   unpublishGarmin: () => call<void>({ op: 'unpublishGarmin' }),
+  publishSports: (rows: SportSharePush[]) => call<string[] | undefined>({ op: 'publishSports', rows }),
+  unpublishSports: (shareIds: string[]) => call<void>({ op: 'unpublishSports', shareIds }),
+  garminRows: () => call<GarminRowShape[]>({ op: 'garminRows' }),
+  dropGarminCopies: (shareIds: string[], shape: number, noHr: boolean) => call<string[] | undefined>({ op: 'dropGarminCopies', shareIds, shape, noHr }),
+  sportShares: (from: number, to: number, userId?: string) => call<SportShare[]>({ op: 'sportShares', from, to, ...(userId ? { userId } : {}) }),
+  garminShare: (id: string, from: 'ride' | 'sport') => call<{ ride: FeedActivity | null; sport: SportShare | null; bytes: Uint8Array | null } | null>({ op: 'garminShare', id, from }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),
   feed: (limit = 30, before?: number) => call<Feed>({ op: 'feed', limit, ...(before !== undefined ? { before } : {}) }),
   ride: (activityId: string) => call<SharedActivity | null>({ op: 'ride', activityId }),

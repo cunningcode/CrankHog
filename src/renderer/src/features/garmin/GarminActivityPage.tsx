@@ -1,8 +1,10 @@
 // A Garmin activity's History page (December 2026): everything Garmin sent of it, like a CrankHog ride's page. The
 // numbers come off its row; the charts, the route, the laps, the lengths and Garmin's own zones from the two files
 // CrankHog's server keeps in the rider's own storage, read when the page opens (plan/garmin-detail.ts). The map is
-// the rider's alone and follows the Real map rules for their own routes (`realMapAllowed`): the real map only under
-// All, an outline drawn here otherwise. Garmin's brand rules: "Garmin [device]" under the title.
+// the rider's own and follows the Real map rules for their own routes (`realMapAllowed`): the real map only under
+// All, an outline drawn here otherwise. Garmin's brand rules: "Garmin [device]" under the title. A friend sees the same
+// view of the copy the rider shared (features/community/FriendGarminPage.tsx, core/community/garmin-share.ts): the
+// route only ever as an outline drawn on their own device, the time in zones in the rider's zones.
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
@@ -63,7 +65,21 @@ export function GarminActivityPage() {
   return <ActivityView a={a} detail={detail} />
 }
 
-export function ActivityView({ a, detail }: { a: OtherActivity; detail: GarminDetail | null }) {
+/** A friend looking at a rider's shared copy, rather than the rider at their own. */
+export interface FriendView {
+  /** The rider's name. */
+  name: string
+  /** Where the rider's five heart-rate zones start, as shared (null without heart rate). */
+  zones: number[] | null
+  /** Metres of the track the rider left off at each end. */
+  hidden: number | null
+  /** Back to where the friend came from. */
+  back: React.ReactNode
+  /** The menu to report or block, by the back button. */
+  menu?: React.ReactNode
+}
+
+export function ActivityView({ a, detail, friend }: { a: OtherActivity; detail: GarminDetail | null; friend?: FriendView }) {
   const units = useSettings((s) => s.units)
   const speed = useSettings((s) => s.speedUnit)
   const group = activityGroup(a)
@@ -77,15 +93,22 @@ export function ActivityView({ a, detail }: { a: OtherActivity; detail: GarminDe
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-12" data-testid="garmin-activity">
       <PageHeader
-        title={a.label ?? a.name}
+        title={friend ? sportLabel(a.sport, a.subSport) : (a.label ?? a.name)}
         // Garmin's brand rules: its data credited "Garmin [device model]" right under the title
-        subtitle={[sportLabel(a.sport, a.subSport), formatDateTime(a.startedAt), credit].filter(Boolean).join(' · ')}
+        subtitle={[friend ? friend.name : sportLabel(a.sport, a.subSport), formatDateTime(a.startedAt), credit].filter(Boolean).join(' · ')}
         actions={
-          <Button asChild size="sm" variant="ghost">
-            <Link to="/calendar">
-              <ArrowLeft className="size-3.5" /> Calendar
-            </Link>
-          </Button>
+          friend ? (
+            <div className="flex items-center gap-1">
+              {friend.back}
+              {friend.menu}
+            </div>
+          ) : (
+            <Button asChild size="sm" variant="ghost">
+              <Link to="/calendar">
+                <ArrowLeft className="size-3.5" /> Calendar
+              </Link>
+            </Button>
+          )
         }
       />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6" data-testid="garmin-tiles">
@@ -97,23 +120,31 @@ export function ActivityView({ a, detail }: { a: OtherActivity; detail: GarminDe
           </div>
         ))}
       </div>
-      {detail === null && a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Reading the rest from your account…</p>}
-      {detail?.problem && (
+      {!friend && detail === null && a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Reading the rest from your account…</p>}
+      {!friend && detail?.problem && (
         <p className="mt-4 text-sm text-ink-dim" data-testid="garmin-detail-problem">
           {detail.problem === 'offline' ? 'The charts and map come from your account: they’ll show once you’re online.' : 'The charts and map couldn’t be read just now. Try again later.'}
         </p>
       )}
-      {a.source === 'garmin' && !a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Garmin sent this one without its second-by-second detail, so there are no charts or map. Activities from before CrankHog read them in full have only their summary.</p>}
-      {detail?.streams && <ActivityCharts g={detail.streams} fit={detail.fit} a={a} group={group} />}
-      {detail?.streams && <ActivityMap g={detail.streams} a={a} />}
+      {!friend && a.source === 'garmin' && !a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Garmin sent this one without its second-by-second detail, so there are no charts or map. Activities from before CrankHog read them in full have only their summary.</p>}
+      {detail?.streams && hasCharts(detail.streams) && <ActivityCharts g={detail.streams} fit={detail.fit} a={a} group={group} />}
+      {detail?.streams && <ActivityMap g={detail.streams} a={a} friend={friend} />}
+      {friend && !detail?.streams?.lat && friend.hidden !== null && (
+        <p className="mt-4 text-sm text-ink-faint" data-testid="garmin-route-hidden">
+          {friend.name} hides where they start and finish, and this route is too short to show without them.
+        </p>
+      )}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <ActivityLaps a={a} group={group} streams={detail?.streams ?? null} fit={detail?.fit ?? null} />
-        <ActivityZones a={a} fit={detail?.fit ?? null} />
+        <ActivityZones a={a} fit={detail?.fit ?? null} friend={friend} />
       </div>
       {detail?.fit && detail.fit.lengths.length > 0 && <SwimLengths fit={detail.fit} units={units} />}
     </div>
   )
 }
+
+/** Whether the samples hold anything to chart (a friend may share the route without the charts). */
+const hasCharts = (g: GarminStreams) => !!(g.hr || g.power || g.speed || g.bikeCadence || g.runCadence || g.swimCadence || g.elevation || g.temperature)
 
 /** Stacked charts, one metric each, sharing a crosshair, over the time from the start (gaps where the watch paused). */
 function ActivityCharts({ g, fit, a, group }: { g: GarminStreams; fit: GarminFitDetail | null; a: OtherActivity; group: SportGroup }) {
@@ -195,8 +226,11 @@ function ActivityCharts({ g, fit, a, group }: { g: GarminStreams; fit: GarminFit
 
 const paceClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
-/** The route: the real map under the Real map rules for the rider's own routes, an outline drawn here otherwise. */
-function ActivityMap({ g, a }: { g: GarminStreams; a: OtherActivity }) {
+/**
+ * The route: the real map under the Real map rules for the rider's own routes, an outline drawn here otherwise. A
+ * friend's is only ever the outline, so no map service learns where they ride.
+ */
+function ActivityMap({ g, a, friend }: { g: GarminStreams; a: OtherActivity; friend?: FriendView }) {
   const realMap = useSettings((s) => s.journeys.realMap)
   const [failed, setFailed] = useState(false)
   const route = useMemo(() => {
@@ -214,10 +248,15 @@ function ActivityMap({ g, a }: { g: GarminStreams; a: OtherActivity }) {
     }
   }, [g, a.garminId, a.id, a.label, a.name])
   if (!route) return null
-  const real = !failed && realMapAllowed(realMap, route.id)
+  const real = !friend && !failed && realMapAllowed(realMap, route.id)
+  const subtitle = friend
+    ? `Drawn here, with no map service told where it is.${friend.hidden ? ` ${friend.name} leaves off the first and last ${friend.hidden} m.` : ''}`
+    : real
+      ? undefined
+      : 'Drawn here, with no map service told where it is. Set Settings → Journeys → Real map to For my imported routes too to see it on the map.'
   return (
     <Card className="mt-4">
-      <CardHeader title="The route" subtitle={real ? undefined : 'Drawn here, with no map service told where it is. Set Settings → Journeys → Real map to For my imported routes too to see it on the map.'} />
+      <CardHeader title="The route" subtitle={subtitle} />
       <CardBody data-testid="garmin-map">
         {real ? (
           <FailsQuietly onFail={() => setFailed(true)}>
@@ -249,7 +288,8 @@ function ActivityLaps({ a, group, streams, fit }: { a: OtherActivity; group: Spo
   const rows = useMemo(() => {
     if (fit && fit.laps.length > 0)
       return fit.laps.map((l) => ({ time: l.timerS ?? l.elapsedS ?? 0, dist: l.distM, spd: l.avgSpd ?? (l.distM && (l.movingS ?? l.timerS) ? l.distM / (l.movingS ?? l.timerS)! : null), hr: l.avgHr, w: l.avgW, cad: l.avgCad === null ? null : group === 'run' ? l.avgCad * 2 : l.avgCad, up: l.upM, kind: l.kind }))
-    if (streams) return lapsFromStreams(streams).map((l) => ({ time: l.movingS ?? l.elapsedS, dist: l.distM, spd: l.avgSpd, hr: l.avgHr, w: l.avgW, cad: l.avgCad === null ? null : l.avgCad * (group === 'run' ? k : 1), up: l.upM, kind: null }))
+    // never from a route a friend shares without its charts: its points are numbered, not timed
+    if (streams && hasCharts(streams)) return lapsFromStreams(streams).map((l) => ({ time: l.movingS ?? l.elapsedS, dist: l.distM, spd: l.avgSpd, hr: l.avgHr, w: l.avgW, cad: l.avgCad === null ? null : l.avgCad * (group === 'run' ? k : 1), up: l.upM, kind: null }))
     return []
   }, [fit, streams, group, k])
   if (rows.length === 0) return null
@@ -295,13 +335,15 @@ function ActivityLaps({ a, group, streams, fit }: { a: OtherActivity; group: Spo
  * core/metrics/hr-zones5.ts, from the best source there is, a max of their own overruling their Garmin's:
  * db/hr-zones.ts), from the seconds at each heart rate; and Garmin's own zones as the watch counted them.
  */
-function ActivityZones({ a, fit }: { a: OtherActivity; fit: GarminFitDetail | null }) {
-  // a bad synced record leaves our count off and Garmin's on, never the page
-  const zones = useLiveQuery(() => hrZonesNow().catch(() => null), [])
+function ActivityZones({ a, fit, friend }: { a: OtherActivity; fit: GarminFitDetail | null; friend?: FriendView }) {
+  // the rider's zones now, the app's one model; a bad synced record leaves our count off and Garmin's on, never the page
+  const mine = useLiveQuery(() => (friend ? null : hrZonesNow().catch(() => null)), [!!friend])
+  // a friend's activity in the rider's own zones, as they shared them, never the viewer's
+  const zones = friend ? null : mine
   const hist = readHrHist(a.garmin?.hrHist)
   const garmin = fit?.zones.find((z) => z.hrS && z.hrS.some((x) => x > 0)) ?? null
   const [view, setView] = useState<'ours' | 'garmin'>('ours')
-  const bottoms = zones?.bottoms ?? null
+  const bottoms: readonly number[] | null = friend ? friend.zones : (zones?.bottoms ?? null)
   const seconds = hist && bottoms ? hrHistZones(hist, (bpm) => hrZoneOf(bpm, bottoms), HR_ZONE_COUNT) : null
   const ours = seconds && bottoms ? seconds.map((s, i) => ({ label: `Z${i + 1}`, title: HR_ZONE_LABELS[i] ?? `Zone ${i + 1}`, range: bottomsRange(bottoms, i), s })) : null
   const theirs = garmin?.hrS
@@ -310,7 +352,7 @@ function ActivityZones({ a, fit }: { a: OtherActivity; fit: GarminFitDetail | nu
         .filter((r, i) => i > 0 || r.s > 0)
     : null
   // the zones are still being read: wait for them rather than show Garmin's count first
-  if (zones === undefined && hist) return null
+  if (!friend && mine === undefined && hist) return null
   const shown = view === 'garmin' && theirs ? theirs : (ours ?? theirs)
   if (!shown) return null
   const total = shown.reduce((x, r) => x + r.s, 0) || 1
@@ -319,8 +361,16 @@ function ActivityZones({ a, fit }: { a: OtherActivity; fit: GarminFitDetail | nu
     <Card>
       <CardHeader
         title="Time in heart-rate zones"
-        subtitle={which === 'garmin' || !zones ? 'As your Garmin counted it, in its own zones' : `To the second · ${hrZonesSubtitle({ kind: 'now', source: zones.source, maxHr: zones.maxHr })}`}
-        actions={ours && theirs ? <Segmented ariaLabel="Zones" value={view} onChange={setView} options={[{ value: 'ours', label: 'Yours' }, { value: 'garmin', label: 'Garmin’s' }]} /> : undefined}
+        subtitle={
+          which === 'garmin' || !bottoms
+            ? `As ${friend ? 'their' : 'your'} Garmin counted it, in its own zones`
+            : friend
+              ? `To the second, in ${friend.name}’s heart-rate zones`
+              : zones
+                ? `To the second · ${hrZonesSubtitle({ kind: 'now', source: zones.source, maxHr: zones.maxHr })}`
+                : 'To the second, in your heart-rate zones'
+        }
+        actions={ours && theirs ? <Segmented ariaLabel="Zones" value={view} onChange={setView} options={[{ value: 'ours', label: friend ? 'Theirs' : 'Yours' }, { value: 'garmin', label: 'Garmin’s' }]} /> : undefined}
       />
       <CardBody className="space-y-2" data-testid="garmin-zones">
         {shown.map((r, i) => (

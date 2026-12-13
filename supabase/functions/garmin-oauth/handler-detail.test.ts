@@ -505,7 +505,7 @@ describe('the webhook', () => {
     expect(most).toBe(1)
     expect(sizes.every((x) => x <= 5_000_000)).toBe(true)
     expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(12_000_000)
-    // every file kept for its 30 days, read or not
+    // every file kept while connected, read or not
     expect([...s.bytes.keys()].filter((p) => p.endsWith('.fit'))).toHaveLength(12)
   })
 })

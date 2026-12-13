@@ -12,7 +12,7 @@ import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
 import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
-import { currentFtp, currentProfile } from '../db/athlete-repo'
+import { currentFtp, currentProfile, hrZonesNow } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { readRider } from '../db/rider'
 import { afterEachSync, bridgeCloud, cloudStore } from '../cloud/runtime'
@@ -234,6 +234,10 @@ const publish = () =>
     prefs: () => settingsStore.getState().community.share,
     syncedRides: () => settingsStore.getState().community.shareSyncedRides,
     garminRides: () => settingsStore.getState().community.shareGarminRides,
+    garminRoutes: () => settingsStore.getState().community.garminShare,
+    // the rider's zones now, the app's one model, as their own page shows them (db/hr-zones.ts: their Garmin's first,
+    // a max of their own over it)
+    zones: async () => (await hrZonesNow()).bottoms,
     shoutouts: () => settingsStore.getState().community.shoutouts,
     joinedAt: community.joinedAt,
   })

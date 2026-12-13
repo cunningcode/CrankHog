@@ -7,6 +7,7 @@ import type { FriendNow, KudosCounts, RiderProfile } from '@cloud/community'
 import type { AwardStatus } from '@core/awards/evaluate'
 import type { Levels } from '@core/progression/bands'
 import { OLDER_RIDE_KIND, type FeedActivity } from '@core/community/activity'
+import type { SportShare } from '@core/community/garmin-share'
 import { hasBlockedWords } from '@core/community/filter'
 import { moodFromForm } from '@core/avatar/animate'
 import { type AvatarCard } from '@core/avatar/card'
@@ -45,7 +46,7 @@ import { WaveButton } from './WaveButton'
 import { WatchButton } from '../watch/WatchButton'
 import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
 import { HogbucksMeter } from '../hogbucks/HogbucksMeter'
-import { CurveCompare, HeaderTotals, Passport, RecentRides, YearSquares } from './profile/sections'
+import { CurveCompare, HeaderTotals, OtherSports, Passport, RecentRides, YearSquares } from './profile/sections'
 import { FrontMedals, TrophyCase } from './profile/TrophyCase'
 import { SafetyDialogs, SafetyMenu } from './safety'
 import { ShopShelf, ShopShelfCard } from '../hogbucks/Silly'
@@ -111,6 +112,7 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
   const [mineCard, setMineCard] = useState<ProfileCard | null | undefined>(undefined)
   const [statuses, setStatuses] = useState<AwardStatus[] | null>(null)
   const [rides, setRides] = useState<FeedActivity[]>([])
+  const [sports, setSports] = useState<SportShare[]>([])
   const [myCurve, setMyCurve] = useState<{ s: number; w: number }[] | null>(null)
   const [kudos, setKudos] = useState<KudosCounts | null>(null)
   // undefined while it comes; null when they haven't one up (an older app, or before the database has avatars)
@@ -132,6 +134,11 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
       .activities(Date.now() - 36 * DAY, Date.now() + DAY)
       // (an older ride's totals, at the window's edge, are no ride to list)
       .then((a) => live && setRides(a.filter((r) => r.kind !== OLDER_RIDE_KIND)))
+      .catch(() => undefined)
+    // their Garmin runs, swims and the rest (an older database has none)
+    void community
+      .sportShares(Date.now() - 36 * DAY, Date.now() + DAY, userId)
+      .then((x) => live && setSports(x))
       .catch(() => undefined)
     void community
       .riderProfile(userId)
@@ -246,6 +253,7 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
         <HillsHeld userId={shown.userId} name={mine ? 'You' : shown.name} card={card} now={state.now} />
         {card?.wrapped && <WrappedCard summary={card.wrapped} own={card.wrappedOwn ?? null} name={shown.name} mine={mine} userId={shown.userId} />}
         {!mine && <RecentRides rides={theirRides} />}
+        {!mine && <OtherSports shares={sports.filter((x) => x.userId === shown.userId)} />}
         {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} shelf={<ShopShelf userId={shown.userId} mine name={shown.name} look={shopLook} />} />}
         {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} shelf={<ShopShelf userId={shown.userId} mine={false} name={shown.name} look={shopLook} />} />}
         {/* the shop's golden toilet, statue and named star and hill, where there's no trophy case to put them in */}

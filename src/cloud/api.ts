@@ -206,7 +206,9 @@ export class CloudApi {
     const uid = await this.userId()
     // a smack board picture goes up once, as a JPEG: the crew may only read it as it was when posted
     const picture = /^crew\/[0-9a-f-]{36}\.jpg$/.test(path)
-    await check(this.client.storage.from(BUCKET).upload(`${uid}/${path}`, bytes, { upsert: !picture, contentType: picture ? 'image/jpeg' : 'application/octet-stream' }))
+    // a Garmin activity's copy for friends is never kept in a cache: a route switched off mustn't stay up there an hour
+    const fresh = /^community\/garmin-[0-9]{1,16}\.json\.gz$/.test(path)
+    await check(this.client.storage.from(BUCKET).upload(`${uid}/${path}`, bytes, { upsert: !picture, contentType: picture ? 'image/jpeg' : 'application/octet-stream', ...(fresh ? { cacheControl: '0' } : {}) }))
   }
 
   /** Every file under this rider's own folder, at any depth (Storage lists one level at a time). */

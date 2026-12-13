@@ -34,7 +34,8 @@
 //   which a few numbers a day are kept (`healthRows`), and the one-time links to
 //   activity files (`activityFiles`): every activity's FIT file recorded on a
 //   device is fetched into the rider's own storage as garmin/<id>.fit and kept
-//   30 days (race pace reads a ride's), and read once for what only it holds
+//   as long as the connection (race pace reads a ride's; Ray, December 2026: "shouldnt everything be kept as long as
+//   we are connected?"), and read once for what only it holds
 //   (`keepActivityFiles`, handler-detail.ts `fitDetail`); everything goes when
 //   they disconnect. Answered 200 at once, as Garmin requires; the work carries
 //   on after (`defer`). Each activity's summary numbers go on its row
@@ -46,7 +47,9 @@
 //   on its word: Garmin is asked for the rider's permissions with their own
 //   token, and only its answer (or its refusal of the token) counts.
 // - POST /sweep/<GARMIN_SWEEP_SECRET>, called hourly by pg_cron (answered at once, the work after): FIT files past
-//   their 30 days, and every file of a rider's no longer connected, go, and old sign-ins.
+//   every file of a rider's no longer connected goes (or left from an earlier connection), and old sign-ins; and the copies of Garmin
+//   activities a rider shared with friends (core/community/garmin-share.ts, community/garmin-<start ms>.json.gz,
+//   written by the rider's own device) that no row names any more or whose rider isn't connected.
 //
 // Plain web APIs only (Request, Response, fetch, crypto), so the tests run it
 // under Node; index.ts serves it on Supabase's Deno runtime, and hands it the
@@ -838,8 +841,6 @@ export function detailsOf(d: Record<string, unknown>): { row: Record<string, unk
 
 // Activity files --------------------------------------------------------------------------------------
 
-/** How long an activity's FIT file is kept: long enough for a device to read a race's pace from it. What's read from it stays. */
-export const RIDE_FILE_DAYS = 30
 /** A file bigger than this isn't kept (race pace reads up to 30 MB). */
 const MAX_FILE_BYTES = 30_000_000
 /**
@@ -870,6 +871,11 @@ const LEG_SLACK_S = 300
 
 const filesOf = (uid: string) => `${uid}/garmin/`
 const detailFilesOf = (uid: string) => `${uid}/garmin/detail/`
+/** Where the rider's device puts what friends see (the community folder, which holds their CrankHog rides' charts too). */
+const communityOf = (uid: string) => `${uid}/community/`
+/** A Garmin activity's copy for friends there (core/community/garmin-share.ts garminSharePath). */
+const FRIEND_COPY = /^garmin-[0-9]{1,16}\.json\.gz$/
+const FRIEND_COPY_PATH = /^[0-9a-f-]{36}\/community\/garmin-[0-9]{1,16}\.json\.gz$/
 
 /** Whether the rider is still connected here with the activities permission (a file stored while they disconnected goes again). */
 async function stillLinked(garminUser: string, link: Link, deps: Deps): Promise<boolean> {
@@ -912,7 +918,7 @@ async function keepStreams(garminUser: string, link: Link, wanted: readonly { ac
 /**
  * Fetches a push's activity files for one rider into their storage, one after another with one token (Garmin's
  * refresh tokens rotate: files fetched side by side would each refresh), reads each once for what only it holds
- * (`readActivityFile`), and lets files past their 30 days go. Every kind of activity, but only with the activities
+ * (`readActivityFile`), and keeps them as long as the connection, as the samples are. Every kind of activity, but only with the activities
  * permission, only one recorded on a device, only a FIT, and only from Garmin's own API host (a push names the link).
  */
 async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Record<string, unknown>[], deps: Deps, reads: ReadBudget = { bytes: READ_BYTES_PER_PUSH, turn: Promise.resolve() }): Promise<void> {
@@ -947,19 +953,12 @@ async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Re
       await db.rpc('garmin_files_gone', { p_paths: [path] })
       return
     }
-    // a file that won't read (or that this push has no time left to read) is still kept for its 30 days
+    // a file that won't read (or that this push has no time left to read) is still kept
     if (bytes.length > MAX_READ_BYTES || bytes.length > reads.bytes) continue
     reads.bytes -= bytes.length
     const mine = reads.turn.then(() => readActivityFile(garminUser, link, id, f, bytes, deps)).catch(() => undefined)
     reads.turn = mine
     await mine
-  }
-  // the rider's FIT files past their days go now; the hourly sweep catches the rest (what was read from them stays)
-  const cutoff = (deps.now ?? Date.now)() - RIDE_FILE_DAYS * 86_400_000
-  const old = (await files.list(filesOf(link.userId))).filter((x) => x.name.endsWith('.fit') && x.createdAt < cutoff).map((x) => `${filesOf(link.userId)}${x.name}`)
-  if (old.length > 0) {
-    await files.remove(old)
-    await db.rpc('garmin_files_gone', { p_paths: old })
   }
 }
 
@@ -1042,7 +1041,10 @@ async function download(url: string, token: string, deps: Deps): Promise<Uint8Ar
   return null
 }
 
-/** Every Garmin file of the rider's goes, FIT files and what was read from them (they disconnected, switched accounts, or took back activities). */
+/**
+ * Every Garmin file of the rider's goes, FIT files and what was read from them, and the copies their friends saw (they
+ * disconnected, switched accounts, or took back activities; garmin_drop_activities takes the rows those copies hang on).
+ */
 async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
   if (!deps.files) return
   for (const prefix of [filesOf(uid), detailFilesOf(uid)]) {
@@ -1053,9 +1055,12 @@ async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
       await deps.db.rpc('garmin_files_gone', { p_paths: some })
     }
   }
+  // never the CrankHog rides' charts beside them
+  const copies = (await deps.files.list(communityOf(uid))).filter((x) => FRIEND_COPY.test(x.name)).map((x) => `${communityOf(uid)}${x.name}`)
+  for (let i = 0; i < copies.length; i += 1000) await deps.files.remove(copies.slice(i, i + 1000))
 }
 
-/** The hourly sweep (pg_cron): files due to go (FIT files past 30 days, anything of a rider's no longer connected), and old sign-ins. */
+/** The hourly sweep (pg_cron): files due to go (anything of a rider's no longer connected, or left from an earlier connection), and old sign-ins. */
 async function sweep(given: string, deps: Deps): Promise<Response> {
   const { app } = deps
   if (!app?.sweepSecret || !sameSecret(given, app.sweepSecret)) return json(404, { message: 'Not found' })
@@ -1074,9 +1079,27 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
   {
     const due = await db.rpc<{ path: string }[]>('garmin_files_due', { p_limit: 500 })
     const paths = (due ?? []).map((d) => d.path).filter((x) => /^[0-9a-f-]{36}\/garmin\/([0-9A-Za-z_-]{1,40}\.fit|detail\/[0-9A-Za-z_-]{1,40}(\.fit)?\.json\.gz)$/.test(x))
+    // Storage failing on these never holds up the rest: they stay listed, and the next hour tries again
+    let filesRemoved = 0
     if (paths.length > 0 && files) {
-      await files.remove(paths)
-      await db.rpc('garmin_files_gone', { p_paths: paths })
+      const removed = await files.remove(paths).then(
+        () => true,
+        () => false,
+      )
+      if (removed) {
+        await db.rpc('garmin_files_gone', { p_paths: paths })
+        filesRemoved = paths.length
+      }
+    }
+    // friends' copies left with no row, or of a rider no longer connected (a database without them yet: none)
+    const copies = files ? ((await db.rpc<{ path: string }[]>('garmin_friend_copies_due', { p_limit: 500 }).catch(() => [])) ?? []).map((d) => d.path).filter((x) => FRIEND_COPY_PATH.test(x)) : []
+    // Storage failing here never holds up the sign-ins and the permission checks below: the next hour tries again
+    let copiesRemoved = 0
+    if (copies.length > 0 && files) {
+      await files.remove(copies).then(
+        () => void (copiesRemoved = copies.length),
+        () => undefined,
+      )
     }
     // sign-ins left unfinished (an hour or more): CrankHog stops being registered for a Garmin account nobody here
     // linked, and only once that's been tried do the parked tokens go (the sweep runs hourly, so they're still good)
@@ -1086,7 +1109,7 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
     // deregistrations and permission changes Garmin couldn't be asked about at the time
     const due2 = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null }[]>('garmin_checks_due', { p_limit: 50 })
     for (const c of due2 ?? []) await askGarmin(c.garmin_user_id, { userId: c.user_id, permissions: c.permissions ?? [] }, deps).catch(() => undefined)
-    return { removed: files ? paths.length : 0, checked: (due2 ?? []).length }
+    return { removed: filesRemoved + copiesRemoved, checked: (due2 ?? []).length }
   }
 }
 

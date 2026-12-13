@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Stamp } from 'lucide-react'
 import type { FeedActivity } from '@core/community/activity'
+import { GARMIN_KIND, type SportShare } from '@core/community/garmin-share'
 import { timeAgo } from '@core/community/boards'
 import { FORM_DAYS, SPORT_BIT, formWord, funFacts, yearDays, type PassportEntry, type ProfileCard } from '@core/community/profile-card'
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance, type UnitSystem } from '@core/units'
@@ -385,6 +386,45 @@ export function Passport({ entries, units }: { entries: PassportEntry[]; units: 
   )
 }
 
+/**
+ * A rider's Garmin runs, swims and the rest from the last five weeks (core/community/garmin-share.ts), newest first,
+ * each opening its page; none of them count as rides.
+ */
+export function OtherSports({ shares }: { shares: SportShare[] }) {
+  const units = useSettings((s) => s.units)
+  const now = useNow()
+  if (shares.length === 0) return null
+  return (
+    <Card>
+      <CardHeader title="Other sports" subtitle="From Garmin, the last five weeks" />
+      <CardBody>
+        <ul className="divide-y divide-line" data-testid="other-sports">
+          {shares.slice(0, 12).map((x) => (
+            <li key={x.id} className="flex items-center gap-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                {x.hasPage ? (
+                  <Link to="/community/garmin/$activityId" params={{ activityId: x.id }} search={{ t: 'sport' }} className="truncate font-semibold hover:text-accent">
+                    {x.name}
+                  </Link>
+                ) : (
+                  <span className="truncate font-semibold">{x.name}</span>
+                )}
+                <div className="text-xs text-ink-faint">{timeAgo(x.startedAt, now)}</div>
+              </div>
+              {x.distanceM > 0 && (
+                <span className="font-display tabular-nums">
+                  {x.sport === 'swim' ? `${Math.round(units === 'imperial' ? x.distanceM / 0.9144 : x.distanceM).toLocaleString()} ${units === 'imperial' ? 'yd' : 'm'}` : `${formatLongDistance(x.distanceM, units)} ${distanceUnit(units)}`}
+                </span>
+              )}
+              <span className="w-16 text-right font-display tabular-nums text-ink-dim">{formatDurationShort(x.movingS)}</span>
+            </li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
+  )
+}
+
 /** A friend's rides from the last five weeks, newest first. */
 export function RecentRides({ rides }: { rides: FeedActivity[] }) {
   const units = useSettings((s) => s.units)
@@ -400,7 +440,11 @@ export function RecentRides({ rides }: { rides: FeedActivity[] }) {
             {rides.slice(0, 12).map((a) => (
               <li key={a.id} className="flex items-center gap-3 py-2 text-sm">
                 <div className="min-w-0 flex-1">
-                  {a.hasDetail ? (
+                  {a.kind === GARMIN_KIND && a.hasStreams ? (
+                    <Link to="/community/garmin/$activityId" params={{ activityId: a.id }} className="truncate font-semibold hover:text-accent">
+                      {a.name}
+                    </Link>
+                  ) : a.kind !== GARMIN_KIND && a.hasDetail ? (
                     <Link to="/community/ride/$activityId" params={{ activityId: a.id }} className="truncate font-semibold hover:text-accent">
                       {a.name}
                     </Link>

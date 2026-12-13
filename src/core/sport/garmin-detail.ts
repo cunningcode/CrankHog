@@ -9,8 +9,9 @@
 // Plus, on the activity's row, the seconds at each heart rate (`hrHist`), which Hogbucks pays the exact time in
 // each zone by. Pure: the History page (renderer features/garmin/) and the earn pass read these.
 //
-// GPS is the rider's alone: the track is read only for their own map, under the Real map rules for their own
-// routes, and never goes to friends, crews, watchers, the coach or Claude. The row keeps no position at all.
+// The track is read for the rider's own map, under the Real map rules for their own routes, and goes to friends only
+// in the copy the rider's device makes under their Community switches (core/community/garmin-share.ts: its ends cut off
+// there by default), never to crew-mates who aren't friends, watchers, the coach or Claude. The row keeps no position.
 
 /** The files' layout this build reads (handler-detail.ts DETAIL_VERSION); a newer one is left unread. */
 export const DETAIL_VERSION = 1

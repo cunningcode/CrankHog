@@ -34,6 +34,8 @@ export interface ActivityPush {
   streamsPath: string | null
   /** Sir Loin's race, the journey's bridges and climbs, the coach's shout-out (extras.ts sharedExtras); null for none. */
   extras?: RideExtras | null
+  /** A Garmin ride's: what its copy and card were made under (garmin-share.ts garminShapeOf). */
+  garminShape?: number | null
 }
 
 /** How a push goes up: over what's there, only where nothing is (`keep`), or only over the same kind of row (`refresh`). */
@@ -91,7 +93,7 @@ export const isSyncedRide = (a: SyncedRideInput): boolean => (a.source === 'inte
 
 /**
  * Whether a synced ride counts for friends, each source on its own switch in Settings → Community: Rides from
- * intervals.icu (`community.shareSyncedRides`), Rides from Garmin (`community.shareGarminRides`).
+ * intervals.icu (`community.shareSyncedRides`), Activities from Garmin (`community.shareGarminRides`), whose rides go up in full (garmin-share.ts) rather than as totals.
  */
 export const sharesSynced = (a: SyncedRideInput, prefs: { shareSyncedRides: boolean; shareGarminRides?: boolean }): boolean =>
   isSyncedRide(a) && (a.source === 'garmin' ? prefs.shareGarminRides !== false : prefs.shareSyncedRides)
