@@ -88,7 +88,7 @@ describe('the piggy bank', () => {
     expect(within(zones).getByText('Set yours')).toBeTruthy()
   })
 
-  it('shows a Garmin’s own zones as they are, with no way to set them here', () => {
+  it('shows a Garmin’s own zones as they are, with the way to overrule them in Settings', () => {
     hogbucksStore.setState({ me: me(), loaded: true, payZones: { maxHr: 199, bottoms: [102, 120, 140, 164, 180], source: 'garmin', own: true, at: NOW, loweredAt: null } })
     render(<PiggyBank />)
     const zones = screen.getByTestId('hogbucks-zones')
@@ -97,6 +97,8 @@ describe('the piggy bank', () => {
     expect(zones.textContent).toContain('164–179 bpm')
     expect(zones.textContent).toContain('Your Garmin’s own zones')
     expect(within(zones).queryByText('Set yours')).toBeNull()
+    // Garmin's come first, and a max of the rider's own overrules them (Athlete & FTP)
+    expect(within(zones).getByText('Use your own')).toBeTruthy()
     // 1, 2, 3, 5 and 7 a minute
     expect([...zones.querySelectorAll('tbody tr td:last-child')].map((td) => td.textContent?.replace(/\D/g, ''))).toEqual(['1', '2', '3', '5', '7'])
   })

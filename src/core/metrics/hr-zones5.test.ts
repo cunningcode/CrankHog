@@ -31,6 +31,28 @@ describe('Garmin’s five heart-rate zones', () => {
   })
 })
 
+describe('overruling the rider’s Garmin (Ray: “garmin first, but you can overrule”)', () => {
+  const edges = { maxHr: 199, bottoms: [102, 120, 140, 164, 180] }
+  it('puts Garmin first until the rider overrules it with a max of their own', () => {
+    expect(resolveHrZones({ garmin: edges, setMax: 190, now: NOW })).toMatchObject({ source: 'garmin', own: true, maxHr: 199 })
+    expect(resolveHrZones({ garmin: { maxHr: 186 }, setMax: 190, now: NOW })).toMatchObject({ source: 'garmin', maxHr: 186 })
+    // overruled: the rider's max, by Garmin's percentages, over the watch's own edges or its max alone
+    expect(resolveHrZones({ garmin: edges, setMax: 190, setMaxFirst: true, now: NOW })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
+    expect(resolveHrZones({ garmin: { maxHr: 186 }, setMax: 190, setMaxFirst: true, now: NOW })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
+  })
+
+  it('goes back to Garmin with no max to overrule it with, and still never sits under what the strap has seen', () => {
+    expect(resolveHrZones({ garmin: edges, setMax: null, setMaxFirst: true, now: NOW })).toMatchObject({ source: 'garmin', own: true })
+    expect(resolveHrZones({ garmin: edges, setMax: 90, setMaxFirst: true, now: NOW })).toMatchObject({ source: 'garmin', own: true })
+    expect(resolveHrZones({ garmin: edges, setMax: 180, setMaxFirst: true, seen: { maxHr: 188, rides: 2 }, now: NOW })).toEqual({
+      maxHr: 188,
+      bottoms: zoneBottoms(188),
+      source: 'set',
+      floored: true,
+    })
+  })
+})
+
 describe('the ride screen’s HR zone field', () => {
   const bottoms = zoneBottoms(190) // 95, 114, 133, 152, 171
 

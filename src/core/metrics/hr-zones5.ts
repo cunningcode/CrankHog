@@ -10,7 +10,9 @@
 // The best source wins, and the app says which (Ray's order):
 //   1. the rider's own Garmin: the zone edges and max heart rate its FIT files
 //      carry (time_in_zone, zones_target, user_profile), its own edges used as
-//      they are;
+//      they are, unless the rider overrules it with a max of their own (Ray:
+//      "garmin first, but you can overrule"): typing a Max HR in Settings over
+//      their Garmin's zones, or choosing it there, puts it first;
 //   2. a max heart rate set in Settings → Athlete & FTP;
 //   3. learned from rides: the highest 10-second heart rate seen on two rides
 //      in six months;
@@ -37,6 +39,8 @@ export interface ZoneInputs {
   garmin?: GarminZones | null
   /** The max heart rate set in Settings → Athlete & FTP. */
   setMax?: number | null
+  /** The rider overruled their Garmin with that max (Settings): it comes first, while there is one. */
+  setMaxFirst?: boolean
   /** The highest 10-second heart rate the rider's rides have seen in six months, and on how many rides it was within 2 bpm. */
   seen?: { maxHr: number; rides: number } | null
   /** The newest max heart rate intervals.icu gave with an activity. */
@@ -104,7 +108,7 @@ export function tanakaMaxHr(birthYear: number, now: number): number | null {
 }
 
 /** A Garmin's zones: its own edges where they make sense under its max, else percentages of its max; null with neither. */
-function garminZones(g: GarminZones | null | undefined): HrZones | null {
+export function garminZonesOf(g: GarminZones | null | undefined): HrZones | null {
   if (!g) return null
   const bottoms = readBottoms(g.bottoms)
   // a max from the watch, else the one its own Zone 5 implies
@@ -120,7 +124,9 @@ const fromMax = (maxHr: number, source: ZoneSource): HrZones => ({ maxHr: Math.r
 export function resolveHrZones(i: ZoneInputs): HrZones {
   const seen = i.seen && isMaxHr(i.seen.maxHr) && i.seen.rides >= SEEN_RIDES ? Math.round(i.seen.maxHr) : null
   const pick = (): HrZones => {
-    const garmin = garminZones(i.garmin)
+    // the rider's own max, where they've chosen it over their Garmin's
+    if (i.setMaxFirst && isMaxHr(i.setMax)) return fromMax(i.setMax, 'set')
+    const garmin = garminZonesOf(i.garmin)
     if (garmin) return garmin
     if (isMaxHr(i.setMax)) return fromMax(i.setMax, 'set')
     if (seen !== null) return fromMax(seen, 'learned')

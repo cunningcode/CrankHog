@@ -5,7 +5,7 @@
 // the coach, and Hogbucks, which pins its own copy for pay (hogbucks/zone-inputs.ts).
 // What's remembered lives in the synced kv, so every device of the rider's has
 // the same zones; the keys keep the names Hogbucks gave them first.
-import { maxHeld10s, mergeGarminRecords, resolveHrZones, type HrZones, type ZoneInputs } from '@core/metrics/hr-zones5'
+import { garminZonesOf, isMaxHr, maxHeld10s, mergeGarminRecords, resolveHrZones, type HrZones, type ZoneInputs } from '@core/metrics/hr-zones5'
 import { db, type ProfileEntry } from './db'
 
 /** The rider's Garmin's own heart-rate numbers, from its FIT files: { lthr, maxHr, bottoms, at } (bottoms since the five zones). Synced. */
@@ -14,6 +14,11 @@ export const GARMIN_ZONES_KEY = 'hogbucks.zones.garmin'
 export const GARMIN_EDGES_KEY = 'hogbucks.zones.garminEdges'
 /** The highest 10-second heart rate of each ride Hogbucks paid, newest last: [{ rideId, at, maxHr }]. Synced. */
 export const SEEN_KEY = 'hogbucks.seen'
+/**
+ * The rider has overruled their Garmin's zones with the max HR set in Settings (Ray: "garmin first, but you can
+ * overrule"): true or false. Synced, so every device of theirs goes by the same zones.
+ */
+export const OWN_MAX_FIRST_KEY = 'hrZones.ownMaxFirst'
 
 const SIX_MONTHS_MS = 183 * 86_400_000
 
@@ -55,10 +60,17 @@ async function intervalsMax(): Promise<number | null> {
 
 /** Everything the zones can come from, now, with the rider's profile as of then (`currentProfile`). */
 export async function zoneInputsFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now()): Promise<ZoneInputs> {
-  const [garmin, edges, icuMax, seen] = await Promise.all([kvGet<unknown>(GARMIN_ZONES_KEY), kvGet<unknown>(GARMIN_EDGES_KEY), intervalsMax(), kvGet<SeenMax[]>(SEEN_KEY)])
+  const [garmin, edges, icuMax, seen, ownFirst] = await Promise.all([
+    kvGet<unknown>(GARMIN_ZONES_KEY),
+    kvGet<unknown>(GARMIN_EDGES_KEY),
+    intervalsMax(),
+    kvGet<SeenMax[]>(SEEN_KEY),
+    kvGet<unknown>(OWN_MAX_FIRST_KEY),
+  ])
   return {
     garmin: mergeGarminRecords(garmin, edges),
     setMax: profile?.maxHr ?? null,
+    setMaxFirst: ownFirst === true,
     seen: seenMax(seen ?? [], now),
     intervalsMax: icuMax,
     birthYear: profile?.birthYear ?? null,
@@ -69,6 +81,35 @@ export async function zoneInputsFor(profile: Pick<ProfileEntry, 'maxHr' | 'birth
 /** The rider's zones, from the best source there is, with their profile as of `now`. */
 export async function hrZonesFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now()): Promise<HrZones> {
   return resolveHrZones(await zoneInputsFor(profile, now))
+}
+
+/** The rider's zones, and what Settings needs to offer the choice between their Garmin's and their own max. */
+export interface HrZonesChoice {
+  zones: HrZones
+  /** What the rider's Garmin alone gives, or null without its FIT files' numbers. */
+  garmin: HrZones | null
+  /** The max HR set in Settings, or null. */
+  setMax: number | null
+  /** That max overrules the Garmin's. */
+  ownFirst: boolean
+}
+
+export async function hrZonesChoiceFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now()): Promise<HrZonesChoice> {
+  const inputs = await zoneInputsFor(profile, now)
+  const setMax = isMaxHr(inputs.setMax) ? Math.round(inputs.setMax) : null
+  return { zones: resolveHrZones(inputs), garmin: garminZonesOf(inputs.garmin), setMax, ownFirst: !!inputs.setMaxFirst && setMax !== null }
+}
+
+/** Whether the rider's Garmin's FIT files have brought zones of their own (a max, or edges). */
+export async function hasGarminZones(): Promise<boolean> {
+  const [garmin, edges] = await Promise.all([kvGet<unknown>(GARMIN_ZONES_KEY), kvGet<unknown>(GARMIN_EDGES_KEY)])
+  return garminZonesOf(mergeGarminRecords(garmin, edges)) !== null
+}
+
+/** Puts the max HR set in Settings over the rider's Garmin's zones, or their Garmin's back first. Written only on a change. */
+export async function setOwnMaxFirst(on: boolean): Promise<void> {
+  if (((await kvGet<unknown>(OWN_MAX_FIRST_KEY)) === true) === on) return
+  await db().kv.put({ key: OWN_MAX_FIRST_KEY, value: on })
 }
 
 /**

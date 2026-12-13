@@ -183,7 +183,7 @@ function Zones() {
   if (!pay) return null
   const waits = best ? lowerWaitsUntil(pay, best) : null
   const garmin = pay.source === 'garmin'
-  // a max typed in would count, as the Garmin's own zones come first
+  // the Garmin's own zones already rise to what the strap has seen twice, so the offer is for other sources
   const offer = !garmin && seen && seen.maxHr > (profileMax ?? pay.maxHr) + 2 && pay.source !== 'learned' ? seen.maxHr : null
   const rows = pay.bottoms.map((lo, i) => ({ short: ZONE_SHORT[i], lo, hi: i < pay.bottoms.length - 1 ? pay.bottoms[i + 1]! - 1 : null, rate: rates[i] ?? DEFAULT_RATES[i] ?? i + 1, i }))
   return (
@@ -192,11 +192,10 @@ function Zones() {
         title="Your zones"
         subtitle={`${ZONE_SOURCE_WORDS[pay.source]} · Max ${pay.maxHr} bpm${pay.floored ? ' (raised to fit what your strap has seen)' : ''}`}
         actions={
-          garmin ? undefined : (
-            <Link to="/settings" search={{ tab: 'athlete', field: 'maxHr' }} className="text-sm font-semibold text-accent hover:underline">
-              {pay.source === 'set' ? 'Change' : 'Set yours'}
-            </Link>
-          )
+          // the rider's Garmin's come first, and a max of their own overrules them (Settings)
+          <Link to="/settings" search={{ tab: 'athlete', field: 'maxHr' }} className="text-sm font-semibold text-accent hover:underline">
+            {pay.source === 'set' ? 'Change' : garmin ? 'Use your own' : 'Set yours'}
+          </Link>
         }
       />
       <CardBody>

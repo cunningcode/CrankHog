@@ -4,7 +4,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { formatPace, parsePaceField, runPaceShown, runPaceStored, swimPaceShown, swimPaceStored } from '@core/sport/session-input'
 import { displayWeightKg, formatWeight, storedWeightKg, weightUnit } from '@core/units'
-import { currentProfile, deleteFtp, recordFtp, updateProfile } from '../../db/athlete-repo'
+import { currentProfile, deleteFtp, recordFtp, saveMaxHr, updateProfile } from '../../db/athlete-repo'
 import { db } from '../../db/db'
 import { MAX_NAME, photoFromFile, riderInitials, saveRider, useRider } from '../../db/rider'
 import { patchSettings, useSettings } from '../../stores/settings'
@@ -119,8 +119,8 @@ export function AthleteSection() {
           <DraftNumber value={profile?.lthr ?? null} onCommit={(v) => void updateProfile({ lthr: v ?? undefined })} unit="bpm" min={100} max={220} aria-label="Threshold HR" />
         </Field>
         <div ref={maxHrBox} className="scroll-mt-4">
-          <Field label="Max HR" hint="Your heart-rate zones are percentages of it, unless your Garmin’s FIT files have brought a max or zones of their own: those come first. Never below the highest your strap has seen on two rides.">
-            <DraftNumber value={profile?.maxHr ?? null} onCommit={(v) => void updateProfile({ maxHr: v ?? undefined })} unit="bpm" min={120} max={230} aria-label="Max HR" />
+          <Field label="Max HR" hint="Your heart-rate zones are percentages of it. A max or zones from your Garmin’s FIT files come first, until you type a max here: then yours does. Never below the highest your strap has seen on two rides.">
+            <DraftNumber value={profile?.maxHr ?? null} onCommit={(v) => void saveMaxHr(v)} unit="bpm" min={120} max={230} aria-label="Max HR" />
           </Field>
         </div>
         <Field label="Resting HR">
