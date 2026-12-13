@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.21',
+    title: 'Watching a ride live holds up better.',
+    points: [
+      'Watching a friend ride, you can now report or block someone else watching it from their cloud, friends or not.',
+      'A long pause no longer lets another of your devices close your ride to watchers when it opens.',
+      'Blocking someone watching your ride now always leaves them behind, however quiet they’ve gone.',
+    ],
+  },
+  {
     version: '2.2.20',
     title: 'Friends can now watch your ride live, from clouds in your sky.',
     points: [
