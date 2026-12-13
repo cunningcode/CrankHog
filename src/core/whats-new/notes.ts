@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.19',
+    title: 'Crew race lines now move with your training, not just on Mondays.',
+    points: [
+      'Your line moves after every ride you sync: CrankHog’s, outdoors, or another trainer’s through intervals.icu.',
+      'It moves when your FTP or weight changes too. A change worth less than 10 seconds leaves it where it is.',
+      'Your coach still weighs in once a week, and every bet keeps the line and odds it was taken at.',
+    ],
+  },
+  {
     version: '2.2.18',
     title: 'Connect with Strava in one click, with no Strava subscription or API app of your own.',
     points: [
