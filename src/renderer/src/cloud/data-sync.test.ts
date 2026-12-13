@@ -7,7 +7,7 @@ import type { RideRecord } from '@core/ride/recorder'
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
 import { recordSettings, RIDER_SETTINGS_VERSION } from '@shared/settings-sync'
 import { CrankHogDb } from '../db/db'
-import { DataSync, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
+import { DataSync, forgetGarminHere, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
 
 /** The server's rules in memory: one counter, and an older change never overwrites a newer one. */
 class FakeCloud implements DataCloud {
@@ -173,6 +173,44 @@ describe('cloud data sync between two devices', () => {
     await mac.sync.pass()
     expect((await mac.db.plans.get('p1'))?.name).toBe('Base (phone)')
     expect((await phone.db.plans.get('p1'))?.name).toBe('Base (phone)')
+  })
+
+  // Garmin's agreement: no build from before Garmin may hand Garmin data to its coach or to Claude, so Garmin's rows go
+  // up as a kind of their own, which an older build leaves out
+  it('carries Garmin rows as a kind of their own, which an older build never applies', async () => {
+    const garmin = { id: 'garmin-1', startedAt: 5, sport: 'Run', name: 'Run', movingS: 600, source: 'garmin', garminId: '1' }
+    const icu = { id: 'icu-1', startedAt: 9, sport: 'Run', name: 'Run', movingS: 600, source: 'intervals', externalId: 'i1' }
+    await mac.db.activities.bulkPut([garmin, icu] as never)
+    await mac.sync.pass()
+    expect(cloud.records.get(recordId('db:garminActivities', 'garmin-1'))).toBeDefined()
+    expect(cloud.records.get(recordId('db:activities', 'garmin-1'))).toBeUndefined()
+    expect(cloud.records.get(recordId('db:activities', 'icu-1'))).toBeDefined()
+    await phone.sync.pass()
+    expect((await phone.db.activities.get('garmin-1'))?.source).toBe('garmin')
+    // a build that only knows db:activities: what it would apply
+    const old = [...cloud.records.values()].filter((r) => r.kind === 'db:activities').map((r) => r.key)
+    expect(old).toEqual(['icu-1'])
+    // and a delete on either side goes across in its own kind
+    await phone.db.activities.delete('garmin-1')
+    await phone.sync.pass()
+    await mac.sync.pass()
+    expect(await mac.db.activities.get('garmin-1')).toBeUndefined()
+    expect(await mac.db.activities.get('icu-1')).toBeDefined()
+  })
+
+  // a row that changes kinds goes up as a put in its new kind and a delete in its old one: the delete never takes it
+  it('keeps a row that moved from Garmin’s kind to another, whichever order the two records arrive in', async () => {
+    const row = { id: 'act-1', startedAt: 5, sport: 'Run', name: 'Run', movingS: 600, source: 'garmin', garminId: '1' }
+    await mac.db.activities.put(row as never)
+    await mac.sync.pass()
+    await phone.sync.pass()
+    // the same id, now an entry by hand (the kinds are worked out from the row)
+    await mac.db.activities.put({ ...row, source: 'manual', garminId: undefined } as never)
+    await mac.sync.pass()
+    expect(cloud.records.get(recordId('db:garminActivities', 'act-1'))?.deleted).toBe(true)
+    expect(cloud.records.get(recordId('db:activities', 'act-1'))?.deleted).toBe(false)
+    await phone.sync.pass()
+    expect((await phone.db.activities.get('act-1'))?.source).toBe('manual')
   })
 
   it('carries a delete across', async () => {
@@ -480,5 +518,39 @@ describe('cloud data sync between two devices', () => {
     await sync.ensureAccount('someone-else@example.test')
     await sync.pass()
     expect(other.records.get(recordId('db:rides', 'r1'))).toBeDefined()
+  })
+
+  it('never carries Garmin rows into a different account, and gives intervals.icu back what Garmin covered', async () => {
+    await mac.db.activities.put({ id: 'garmin-1', startedAt: 5, sport: 'Run', name: 'Run', movingS: 600, source: 'garmin', garminId: '1' } as never)
+    await mac.db.kv.bulkPut([
+      { key: 'intervals.activities.hidden', value: ['i1', 'i2'] },
+      { key: 'garmin.activities.covers', value: ['i1'] },
+      { key: 'garmin.activities.cursor', value: 9 },
+    ])
+    await mac.sync.pass()
+    const other = new FakeCloud()
+    const sync = new DataSync(mac.db, other, { get: () => mac.settings, patch: async () => undefined }, () => 'mac')
+    await sync.ensureAccount('someone-else@example.test')
+    await sync.pass()
+    expect(await mac.db.activities.get('garmin-1')).toBeUndefined()
+    expect([...other.records.keys()].some((k) => k.includes('garmin-1'))).toBe(false)
+    expect((await mac.db.kv.get('intervals.activities.hidden'))?.value).toEqual(['i2'])
+    expect(await mac.db.kv.get('garmin.activities.cursor')).toBeUndefined()
+  })
+})
+
+describe('forgetGarminHere', () => {
+  it('drops the last rider’s Garmin say-so as another account signs in, Use my weight from Garmin Connect included', async () => {
+    const d = new CrankHogDb(`forget-garmin-${Math.random()}`)
+    await d.open()
+    await d.kv.bulkPut([
+      { key: 'garmin.consent.weight', value: true },
+      { key: 'garmin.weighIn.applied', value: { day: '2026-12-11', from: 0 } },
+      { key: 'garmin.consent.coach', value: true },
+      { key: 'someone.else', value: 1 },
+    ])
+    await forgetGarminHere(d)
+    expect((await d.kv.toArray()).map((r) => r.key)).toEqual(['someone.else'])
+    await d.delete()
   })
 })

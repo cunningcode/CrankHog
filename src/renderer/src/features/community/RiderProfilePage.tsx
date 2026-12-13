@@ -214,6 +214,12 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
         {!mine && !card && <Empty title={`${shown.name} keeps their awards and totals to themselves`}>Their rides still show in the feed.</Empty>}
         {!mine && <Versus me={p.userId} them={shown} rides={rides} duels={state.duels} scores={state.scores} kudos={kudos} units={units} now={now} />}
         {card?.year && <YearSquares year={card.year} />}
+        {/* Garmin's brand rules: a card that counted Garmin Connect's activities credits Garmin and the device */}
+        {card?.garmin && (
+          <p className="text-xs text-ink-dim" data-testid="card-garmin-credit">
+            {card.garmin}
+          </p>
+        )}
         {/* the totals and form are up in the header, beside the avatar; training levels and the power curve side by side */}
         <div className={cn('grid gap-4', card?.levels && card.curve && card.curve.length > 1 && 'lg:grid-cols-2')}>
           {card?.levels && (

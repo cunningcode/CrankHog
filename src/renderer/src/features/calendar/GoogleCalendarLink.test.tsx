@@ -55,7 +55,7 @@ describe('GoogleCalendarLink', () => {
     fakeMain(() => ({ ...signedOut, configured: false, builtInApp: false }))
     render(<GoogleCalendarLink onNotice={() => undefined} />)
     fireEvent.click(await screen.findByText('Connect Google Calendar'))
-    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'integrations' } })
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'connections' } })
     expect(invoke).not.toHaveBeenCalledWith('google.connect', {})
   })
 
@@ -71,7 +71,7 @@ describe('GoogleCalendarLink', () => {
     fakeMain(() => signedIn)
     render(<GoogleCalendarLink onNotice={() => undefined} />)
     fireEvent.click(await screen.findByText('Google Calendar is off'))
-    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'integrations' } })
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'connections' } })
     cleanup()
 
     syncOn(true)

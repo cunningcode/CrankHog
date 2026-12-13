@@ -48,6 +48,12 @@ describe('importFitFiles', () => {
     expect(await db().activities.get('icu-9')).toBeUndefined()
   })
 
+  it('takes the place of the same ride brought in from Garmin Connect, so it counts once', async () => {
+    await db().activities.put({ id: 'garmin-9', startedAt: T0 + 30_000, sport: 'Ride', subSport: null, name: 'Morning ride', movingS: 1200, distanceM: 10_800, avgHr: 135, maxHr: 150, hrLoad: 30, trainingEffect: null, garminLoad: null, device: 'Edge 840', source: 'garmin', group: 'ride', garminId: '9' })
+    await importFitFiles([{ name: 'power.fit', bytes: fitBytes() }])
+    expect(await db().activities.get('garmin-9')).toBeUndefined()
+  })
+
   it('keeps its own TSS when the file has power', async () => {
     await twin(48)
     const r = await importFitFiles([{ name: 'power.fit', bytes: fitBytes() }])

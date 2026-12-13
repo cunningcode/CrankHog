@@ -1,6 +1,7 @@
 import { Tabs } from 'radix-ui'
+import { useEffect } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Bot, Cloud, Database, Gauge, HeartHandshake, Info, Link2, MapPinned, Maximize2, Megaphone, Smartphone, SlidersHorizontal, SunMoon, Users, UsersRound } from 'lucide-react'
+import { Bot, Cloud, Database, Gauge, HeartHandshake, Info, Link2, MapPinned, Maximize2, Megaphone, Smartphone, SlidersHorizontal, SunMoon, Users } from 'lucide-react'
 import { PageHeader } from '../../ui/PageHeader'
 import { AthleteSection } from './AthleteSection'
 import { TrainerSection } from './TrainerSection'
@@ -20,15 +21,30 @@ import { CommunitySection } from './CommunitySection'
 import { useCloud } from '../../cloud/runtime'
 import { ProfilesSection } from '../profiles/ProfilesSection'
 
+const PROFILES_ANCHOR = 'settings-profiles'
+/** Tabs that became part of another or were renamed, and where they are now: older links (`?tab=profiles`) still land there. */
+const FOLDED: Record<string, string> = { profiles: 'athlete', integrations: 'connections' }
+
 const ALL_TABS = [
   // only in builds that carry a cloud project
   { id: 'account', label: 'Account', icon: Cloud, el: <AccountSection /> },
-  { id: 'athlete', label: 'Athlete & FTP', icon: Gauge, el: <AthleteSection /> },
-  // everyone who rides on this device, each with a CrankHog of their own
-  { id: 'profiles', label: 'Profiles', icon: UsersRound, el: <ProfilesSection /> },
+  {
+    id: 'athlete',
+    label: 'Athlete & FTP',
+    icon: Gauge,
+    el: (
+      <>
+        <AthleteSection />
+        {/* everyone who rides on this device, each with a CrankHog of their own; `?tab=profiles` scrolls here */}
+        <div id={PROFILES_ANCHOR} className="scroll-mt-4">
+          <ProfilesSection />
+        </div>
+      </>
+    ),
+  },
+  { id: 'connections', label: 'Connections', icon: Link2, el: <IntegrationsSection /> },
   { id: 'trainer', label: 'Trainer feel', icon: SlidersHorizontal, el: <TrainerSection /> },
   { id: 'coach', label: 'Coach', icon: Megaphone, el: <CoachSection /> },
-  { id: 'integrations', label: 'Integrations', icon: Link2, el: <IntegrationsSection /> },
   // only in builds that carry a cloud project
   { id: 'community', label: 'Community', icon: HeartHandshake, el: <CommunitySection /> },
   { id: 'journeys', label: 'Journeys', icon: MapPinned, el: <JourneysSection /> },
@@ -47,7 +63,20 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const cloud = useCloud((s) => s.status)
   const TABS = ALL_TABS.filter((t) => (t.id !== 'account' && t.id !== 'community') || cloud.available)
-  const initial = TABS.some((t) => t.id === tab) ? tab! : 'athlete'
+  const wanted = tab && FOLDED[tab] ? FOLDED[tab] : tab
+  const initial = TABS.some((t) => t.id === wanted) ? wanted! : 'athlete'
+  // Profiles lives at the foot of Athlete & FTP: a link to it opens that tab scrolled to the list
+  // (again a moment later: a dialog that sent us here, Who's riding?, gives the page its scroll back as it closes)
+  useEffect(() => {
+    if (tab !== 'profiles') return
+    const go = () => document.getElementById(PROFILES_ANCHOR)?.scrollIntoView({ block: 'start' })
+    const frame = requestAnimationFrame(go)
+    const later = setTimeout(go, 300)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(later)
+    }
+  }, [tab])
   const where = __CRANKHOG_WEB__ ? 'in this browser, on this device' : 'on this Mac'
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-12">

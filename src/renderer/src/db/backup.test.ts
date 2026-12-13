@@ -67,6 +67,19 @@ describe('backup / restore', () => {
     expect(Array.from(s.ts)).toEqual(Array.from(before.streams[0]!.ts))
   })
 
+  // the review: a restore after a disconnect brought back the Garmin data it deleted
+  it('never brings Garmin Connect’s rows back, and keeps every other activity', async () => {
+    await db().activities.bulkPut([
+      { id: 'garmin-1', startedAt: 1, sport: 'Run', subSport: null, name: 'Run', movingS: 600, distanceM: null, avgHr: null, maxHr: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'garmin', group: 'run', garminId: '1' },
+      { id: 'act-1', startedAt: 2, sport: 'running', subSport: null, name: 'Run', movingS: 600, distanceM: null, avgHr: null, maxHr: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'fit', group: 'run' },
+    ] as never)
+    const zip = await createBackup()
+    await db().delete()
+    await db().open()
+    await restoreBackup(zip)
+    expect((await db().activities.toArray()).map((a) => a.id)).toEqual(['act-1'])
+  })
+
   it('rejects files that are not CrankHog backups', async () => {
     const { zipSync, strToU8 } = await import('fflate')
     await expect(restoreBackup(zipSync({ 'manifest.json': strToU8('{"format":"other"}') }))).rejects.toThrow(/not a CrankHog backup/)

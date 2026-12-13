@@ -12,7 +12,7 @@ import type { SessionThresholds } from '@core/multisport/estimate'
 import { isSessionFile } from '@core/multisport/parse'
 import type { SessionWorkout } from '@core/multisport/model'
 import { activityGroup } from '@core/sport/group'
-import { addDays, completions, dateKey, dateKeyToMs, isBikeWorkout, pushedChanges, type DateKey, type ScheduledWorkout } from '@core/workout/schedule'
+import { addDays, completions, dateKey, dateKeyToMs, isBikeWorkout, garminChanges, pushedChanges, type DateKey, type ScheduledWorkout } from '@core/workout/schedule'
 import type { Workout } from '@core/workout/model'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -20,6 +20,7 @@ import { BUILTINS, parseWorkoutFile, saveWorkout } from '../workouts/library'
 import { plannedFrom, saveSessionWorkout, sessionThresholds } from '../workouts/sessions-repo'
 import type { ImportLine } from '../workouts/session-import'
 import { followPushed } from './intervals-push'
+import { followGarmin } from './garmin-push'
 
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${crypto.randomUUID().slice(0, 8)}`
 
@@ -225,15 +226,18 @@ async function relay(plan: TrainingPlan): Promise<void> {
         }
         return { ...common, workoutId: item.workoutId, workout: null, name: names.get(item.workoutId) ?? 'Workout' }
       })
-    // a session sent to intervals.icu keeps its event there
+    // a session sent to intervals.icu keeps its event there, and one sent to Garmin its workout
     const sent = new Map(mine.filter((e) => e.pushedEventId).map((e) => [e.id, e.pushedEventId!]))
-    const kept = entries.map((e) => (sent.has(e.id) ? { ...e, pushedEventId: sent.get(e.id) } : e))
+    const sentGarmin = new Map(mine.filter((e) => e.garminWorkoutId).map((e) => [e.id, e.garminWorkoutId!]))
+    const kept = entries.map((e) => ({ ...e, ...(sent.has(e.id) ? { pushedEventId: sent.get(e.id) } : {}), ...(sentGarmin.has(e.id) ? { garminWorkoutId: sentGarmin.get(e.id) } : {}) }))
     await d.schedule.bulkPut(kept)
     after = [...after, ...kept]
   })
   // and moves or goes there when the re-lay moved or dropped it here
   const changes = pushedChanges(before, after)
   if (changes.moved.length + changes.removed.length > 0) void followPushed(changes)
+  const toGarmin = garminChanges(before, after)
+  if (toGarmin.moved.length + toGarmin.removed.length > 0) void followGarmin(toGarmin)
 }
 
 /** Re-lays every plan on the calendar (after an event or a day off changes). A race-dated plan's start follows its race. */

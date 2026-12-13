@@ -109,7 +109,8 @@ describe("Connecting through CrankHog's own Strava app", () => {
     fakeMain()
     render(<IntegrationsSection />)
     const connect = await screen.findByTestId('strava-connect')
-    expect(connect.textContent).toBe('Connect with Strava')
+    // Strava's own button image, named for screen readers
+    expect(connect.querySelector('img')?.getAttribute('alt')).toBe('Connect with Strava')
     expect(screen.queryByPlaceholderText('123456')).toBeNull() // the rider's own app (its Client ID box) is folded away until asked for
     fireEvent.click(screen.getByTestId('strava-own-app'))
     screen.getByPlaceholderText('123456')

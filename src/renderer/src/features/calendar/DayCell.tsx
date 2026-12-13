@@ -4,6 +4,7 @@ import type { RideSummary } from '@core/ride/types'
 import { formatSportDistance } from '@core/sport/format'
 import { activityGroup } from '@core/sport/group'
 import { activityLoad } from '@core/sport/load'
+import { garminCredit } from '@core/sport/garmin-activity'
 import { entrySport, isBikeWorkout } from '@core/workout/schedule'
 import type { OtherActivity } from '../../db/db'
 import { useSettings } from '../../stores/settings'
@@ -207,7 +208,13 @@ export function DayCell({ day: d, variant = 'month', planNames, previews, stats,
               </span>
               {week && (
                 <StatsLine
-                  parts={[formatDurationShort(a.movingS), a.distanceM && a.distanceM > 0 && group !== 'other' ? formatSportDistance(a.distanceM, group, units) : null, load !== null ? `${Math.round(load)} TSS` : null]}
+                  parts={[
+                    formatDurationShort(a.movingS),
+                    a.distanceM && a.distanceM > 0 && group !== 'other' ? formatSportDistance(a.distanceM, group, units) : null,
+                    load !== null ? `${Math.round(load)} TSS` : null,
+                    // Garmin's brand rules: each of its activities credited with the device (the page credits them too)
+                    a.source === 'garmin' ? garminCredit(a.device) : null,
+                  ]}
                 />
               )}
             </button>

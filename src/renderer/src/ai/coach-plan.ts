@@ -21,6 +21,7 @@ import { bridge } from '../platform/bridge'
 import { checkItem, PARALLEL_PARTS, prepareImport, saveImportUndoable, undoImport, type ImportMade, type PreparedImport } from '../plan/doc-import'
 import { sessionThresholds } from '../workouts/sessions-repo'
 import { coachContext } from './client'
+import { GARMIN_COACH_KEY, garminConsent } from '../plan/garmin-consent'
 
 export type DraftStatus = 'drafting' | 'ready' | 'failed' | 'superseded' | 'accepted'
 
@@ -130,7 +131,7 @@ async function structured<T>(purpose: 'plan-outline' | 'plan-weeks', input: stri
 
 /** The rider's numbers for the planner: thresholds, fitness, recent weeks, and hours a week of each sport lately. No names, no Strava data. */
 async function athleteFacts(): Promise<string> {
-  const ctx = JSON.parse(await coachContext()) as {
+  const ctx = JSON.parse(await coachContext(undefined, undefined, undefined, { garmin: await garminConsent(GARMIN_COACH_KEY) })) as {
     athlete?: unknown
     fitness?: unknown
     weeks?: unknown

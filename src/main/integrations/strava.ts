@@ -245,7 +245,7 @@ export class StravaClient {
   /** New tokens, from whichever app these came from. */
   private async refreshed(t: StravaTokens): Promise<TokenResponse> {
     if (t.via === 'crankhog') {
-      if (!this.server) throw new Error('This build of CrankHog can’t reach its Strava app. Connect Strava again in Settings → Integrations.')
+      if (!this.server) throw new Error('This build of CrankHog can’t reach its Strava app. Connect Strava again in Settings → Connections.')
       return this.server.refresh(t.refreshToken)
     }
     const app = this.app()

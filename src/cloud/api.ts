@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient, type SupportedStorage } from '@supab
 import { PUSH_BATCH, PULL_PAGE, type CloudRecord, type CloudScope, type RecordPush } from '@core/cloud/records'
 import { WatchApi } from './watch'
 import { CommunityApi } from './community'
+import { GarminApi } from './garmin'
 
 export interface CloudConfig {
   url: string
@@ -105,6 +106,8 @@ export class CloudApi {
   readonly community: CommunityApi
   /** Watching a friend ride, live (watch.ts). */
   readonly watch: WatchApi
+  /** Garmin Connect, through CrankHog's server (garmin.ts). */
+  readonly garmin: GarminApi
 
   /** `storageKey`: a profile in the web app gets its own (web-profiles.ts), so tabs on two profiles never hear each other's sign-ins. */
   constructor(config: CloudConfig, storage: SupportedStorage, storageKey = CLOUD_AUTH_KEY) {
@@ -114,6 +117,7 @@ export class CloudApi {
     })
     this.community = new CommunityApi(this.client, () => this.userId(), check)
     this.watch = new WatchApi(this.client, check)
+    this.garmin = new GarminApi(this.client, check)
   }
 
   /** The signed-in rider, or null. */
@@ -256,6 +260,9 @@ export class CloudApi {
 
   /** Deletes the rider's whole cloud copy and account: blobs first (Storage only lets its API delete), then everything else. Devices keep their data. */
   async deleteMe(): Promise<void> {
+    // Garmin is told first, as Disconnect does (its rules: deleting the account takes back the consent). Deleting the
+    // account deletes the connection and its activities whatever Garmin said (supabase/migrations/*_garmin.sql).
+    if ((await this.garmin.status().catch(() => null))?.connected) await this.garmin.disconnect().catch(() => undefined)
     const paths: string[] = []
     for (let from = 0; ; from += 1000) {
       const data = await check(this.client.from('records').select('blob_path').not('blob_path', 'is', null).order('kind').order('key').range(from, from + 999))

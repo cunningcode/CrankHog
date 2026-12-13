@@ -142,7 +142,7 @@ export class IntervalsClient {
       return await requestBytes(`${this.api}/activity/${encodeURIComponent(id)}/fit-file`, { headers: { authorization: basicAuth(c.apiKey) }, maxBytes: 30_000_000 })
     } catch (e) {
       if (e instanceof HttpError && (e.status === 403 || e.status === 404 || e.status === 422)) throw new Error('intervals.icu won’t pass this ride’s file on (one it got from Strava, or from Garmin, which it may not share).', { cause: e })
-      if (e instanceof HttpError && e.status === 401) throw new Error('intervals.icu didn’t take your API key: check it in Settings → Integrations.', { cause: e })
+      if (e instanceof HttpError && e.status === 401) throw new Error('intervals.icu didn’t take your API key: check it in Settings → Connections.', { cause: e })
       if (e instanceof HttpError && e.status === 429) throw new Error('intervals.icu is busy with too many requests just now: try again in a few minutes.', { cause: e })
       throw e
     }

@@ -15,7 +15,7 @@ test.afterAll(async () => {
 test('Settings: Google Calendar starts signed out, takes the rider’s own app, and main sends nothing until sign-in', async () => {
   const { page } = ctx
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await page.getByRole('tab', { name: 'Integrations' }).click()
+  await page.getByRole('tab', { name: 'Connections' }).click()
   await expect(page.getByText('Google Calendar', { exact: true })).toBeVisible()
   const signIn = page.getByTestId('google-connect')
   await expect(signIn).toBeVisible()

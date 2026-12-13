@@ -9,6 +9,7 @@ import { useCommunity } from '../../community/runtime'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { CustomChallenges } from './CustomChallenges'
+import { GarminTotalsCredit } from '../garmin/GarminCredit'
 import { Empty, RiderFace } from './shared'
 
 const amount = (kind: ChallengeKind, v: number, units: UnitSystem): string =>
@@ -128,6 +129,7 @@ export function ChallengesTab() {
       })}
     </div>
     <CustomChallenges />
+    <GarminTotalsCredit />
     </>
   )
 }

@@ -13,15 +13,16 @@ import { formatDurationShort } from '../../ui/format'
 import { SessionFields } from './SessionFields'
 import { readDraft, type SessionDraft } from './session-draft'
 import { sportLabel } from './sport'
+import { garminCredit } from '@core/sport/garmin-activity'
 
 const WHEN = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
-const SOURCE: Record<NonNullable<OtherActivity['source']>, string> = { fit: 'A FIT file', intervals: 'intervals.icu', manual: 'Entered by hand' }
+const SOURCE: Record<NonNullable<OtherActivity['source']>, string> = { fit: 'A FIT file', intervals: 'intervals.icu', manual: 'Entered by hand', garmin: 'Garmin Connect' }
 
 /** The load line: the number and where it came from. */
 function loadText(a: OtherActivity): string {
-  if (a.hrLoad !== null && a.hrLoad !== undefined) return `${Math.round(a.hrLoad)} hrTSS`
+  if (a.hrLoad !== null && a.hrLoad !== undefined) return `${Math.round(a.hrLoad)} hrTSS${a.source === 'garmin' ? ', from Garmin’s heart rate' : ''}`
   if (typeof a.icuLoad === 'number') return `${Math.round(a.icuLoad)} TSS, from intervals.icu`
   if (typeof a.manualLoad === 'number') return `${Math.round(a.manualLoad)} TSS${a.effort ? `, ${EFFORT_LABEL[a.effort].toLowerCase()}` : ''}`
   if (a.source === 'manual') return 'None: pick how hard it was, or give a load'
@@ -56,7 +57,8 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
     ['Load', loadText(a)],
     ...(a.trainingEffect ? [['Training Effect', `${a.trainingEffect.aerobic.toFixed(1)} aerobic${a.trainingEffect.anaerobic !== null ? ` · ${a.trainingEffect.anaerobic.toFixed(1)} anaerobic` : ''}`] as [string, string]] : []),
     ...(a.garminLoad !== null ? [['Garmin training load', String(Math.round(a.garminLoad))] as [string, string]] : []),
-    ...(a.device ? [['Recorded with', a.device] as [string, string]] : []),
+    // Garmin's brand rules: its data is credited to Garmin and the device
+    ...(a.device || a.source === 'garmin' ? [['Recorded with', a.source === 'garmin' ? garminCredit(a.device) : a.device!] as [string, string]] : []),
     ['From', SOURCE[a.source ?? 'fit']],
     ...(a.notes ? [['Notes', a.notes] as [string, string]] : []),
   ]
@@ -107,7 +109,9 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
   )
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={a.name} description={manual ? DAY.format(a.startedAt) : `${sportLabel(a.sport, a.subSport)}: ${WHEN.format(a.startedAt)}`} footer={footer}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={a.name}
+      // Garmin's brand rules: its data credited "Garmin [device model]" right under the title
+      description={manual ? DAY.format(a.startedAt) : `${sportLabel(a.sport, a.subSport)}: ${WHEN.format(a.startedAt)}${a.source === 'garmin' ? ` · ${garminCredit(a.device)}` : ''}`} footer={footer}>
       {editing ? (
         <>
           <SessionFields draft={draft} onChange={setDraft} idPrefix="activity" />

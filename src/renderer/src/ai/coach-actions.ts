@@ -24,6 +24,7 @@ import { updatePlan } from '../plan/plans-repo'
 import { followPushed, sendToIntervals } from '../plan/intervals-push'
 import { moveScheduled, removeScheduled, scheduleSession, scheduleWorkout } from '../plan/schedule-repo'
 import { BUILTINS, deleteWorkout, describeWorkout, getWorkout, plannedStatsOf, saveWorkout } from '../workouts/library'
+import { sendToGarmin } from '../plan/garmin-push'
 import { deleteSessionWorkout, planSessionWorkout, plannedFrom, saveSessionWorkout, sessionThresholds } from '../workouts/sessions-repo'
 
 /** One way to take back a change, as plain data. */
@@ -56,13 +57,17 @@ export interface Applied {
 /** How far back the snapshot reads the calendar: what the coach's data shows, and a margin. */
 const PAST_DAYS = 60
 
-/** The calendar, events, days off and library as they are now, for resolving a proposal. */
-export async function actionWorld(now = Date.now()): Promise<ActionWorld> {
+/**
+ * The calendar, events, days off and library as they are now, for resolving a proposal. Garmin Connect's activities
+ * mark sessions done only with `garmin` (the coach chat with the rider's say-so): Claude over MCP never learns of them.
+ */
+export async function actionWorld(now = Date.now(), opts: { garmin?: boolean } = {}): Promise<ActionWorld> {
   const today = dateKey(now)
   const from = addDays(today, -PAST_DAYS)
   const [schedule, marks, own, sessions] = await Promise.all([db().schedule.where('date').aboveOrEqual(from).toArray(), db().dayMarks.toArray(), db().workouts.toArray(), db().sessionWorkouts.toArray()])
   const start = dateKeyToMs(from)
-  const [rides, activities] = await Promise.all([db().rides.where('startedAt').aboveOrEqual(start).toArray(), db().activities.where('startedAt').aboveOrEqual(start).toArray()])
+  const [rides, all] = await Promise.all([db().rides.where('startedAt').aboveOrEqual(start).toArray(), db().activities.where('startedAt').aboveOrEqual(start).toArray()])
+  const activities = opts.garmin === true ? all : all.filter((a) => a.source !== 'garmin')
   const done = completions(
     schedule,
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),
@@ -208,8 +213,8 @@ const RIDE_POWER: Record<NonNullable<NewSession['effort']>, number> = { easy: 60
 const rideSteps = (s: NewSession): NewSession => (s.sport === 'bike' && !s.steps && s.minutes ? { ...s, steps: `- ${s.minutes}m ${RIDE_POWER[s.effort ?? 'easy']}%` } : s)
 
 /** A proposal as the card shows it: resolved against the calendar now, and each new session's steps checked. */
-export async function checkProposal(p: Proposal, day: (d: DateKey) => string, now = Date.now()): Promise<CheckedProposal> {
-  const world = await actionWorld(now)
+export async function checkProposal(p: Proposal, day: (d: DateKey) => string, now = Date.now(), opts: { garmin?: boolean } = {}): Promise<CheckedProposal> {
+  const world = await actionWorld(now, opts)
   const r = resolveProposal(p, world)
   const ctx = await ctxNow(now)
   const problems = [...r.problems]
@@ -229,8 +234,8 @@ export async function checkProposal(p: Proposal, day: (d: DateKey) => string, no
  * since the card was shown), then each change in order. If one fails, the
  * ones before it are undone and the error thrown, so it's all or nothing.
  */
-export async function applyProposal(p: Proposal, now = Date.now()): Promise<Applied> {
-  const r = await checkProposal(p, (d) => d, now)
+export async function applyProposal(p: Proposal, now = Date.now(), opts: { garmin?: boolean } = {}): Promise<Applied> {
+  const r = await checkProposal(p, (d) => d, now, opts)
   if (r.problems.length > 0) throw new Error(r.problems.join(' '))
   const ctx = await ctxNow(now)
   const out: Applied = { undo: [], workouts: [] }
@@ -293,6 +298,8 @@ async function contentOf(s: NewSession, ctx: Ctx, out: Applied): Promise<Pick<Sc
  */
 async function follow(entryId: string, resend = false): Promise<void> {
   const e = await db().schedule.get(entryId)
+  // sent to Garmin before: its watch copy follows the edit too (garmin-push.ts; the server keeps one per session)
+  if (e?.garminWorkoutId) await sendToGarmin(entryId).catch(() => undefined)
   if (!e || (!e.pushedEventId && !resend)) return
   try {
     if (!isBikeWorkout(e)) await sendToIntervals(entryId)

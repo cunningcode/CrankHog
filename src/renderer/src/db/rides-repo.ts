@@ -71,7 +71,7 @@ export async function saveFinishedRide(
   return { summary: fin.summary, fitPath, uploads, stravaSkip }
 }
 
-/** The description under an uploaded ride, from the rider's text in Settings → Integrations. */
+/** The description under an uploaded ride, from the rider's text in Settings → Connections. */
 function rideUploadDescription(ride: RideSummary, extra?: string): string {
   const { text, stats } = settingsStore.getState().rideDescription
   return uploadDescription({ text, stats, numbers: ride, extra })

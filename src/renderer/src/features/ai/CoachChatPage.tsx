@@ -19,8 +19,10 @@ import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Markdown } from '../../ui/Markdown'
 import { PageHeader } from '../../ui/PageHeader'
+import { GarminCredit } from '../garmin/GarminCredit'
 import { ChangesCard } from './ChangesCard'
 import { PlanDraftCard } from './PlanDraftCard'
+import { GARMIN_COACH_KEY, garminConsent } from '../../plan/garmin-consent'
 
 const KV_KEY = 'coach.chat'
 const SUGGESTIONS = [
@@ -132,7 +134,7 @@ export function CoachChatPage() {
     try {
       // a long master prompt or notes leave less room, so the data drops detail (far days, laps) rather than overfill the message
       const room = MESSAGE_ROOM - coachVoiceNow().length - turn.content.length
-      data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)))
+      data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)), { garmin: await garminConsent(GARMIN_COACH_KEY) })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setMessages([...prior])
@@ -217,6 +219,7 @@ export function CoachChatPage() {
           )
         }
       />
+      <GarminCredit coach />
       <div className="mb-3 flex items-center gap-3 text-sm text-ink-dim" data-testid="chat-persona">
         <PersonaAvatar persona={persona} />
         <div className="min-w-0">

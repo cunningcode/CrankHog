@@ -81,6 +81,13 @@ const base = (extra: Partial<CardInput> = {}): CardInput => ({
 })
 
 describe('buildProfileCard', () => {
+  it('credits Garmin and the device when the card counted Garmin Connect’s activities, and friends read only such a line', () => {
+    const c = buildProfileCard(base({ garmin: 'Includes data from Garmin Forerunner 965.' }))
+    expect(readCard(c)!.garmin).toBe('Includes data from Garmin Forerunner 965.')
+    expect(buildProfileCard(base()).garmin).toBeUndefined()
+    expect(readCard({ ...c, garmin: 'Visit my site' })!.garmin).toBeUndefined()
+  })
+
   it('totals the whole History and the last year by sport', () => {
     const c = buildProfileCard(base())
     expect(c.totals).toEqual({ rides: 3, distanceM: 110_000, climbM: 1100, movingS: 13_800, kj: 2700, longestM: 60_000, longestS: 7200 })

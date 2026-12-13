@@ -98,6 +98,7 @@ export const INVOKE_CHANNELS = [
   'cloud.syncMain',
   'community',
   'watch',
+  'garmin',
   'profiles.list',
   'profiles.create',
   'profiles.rename',

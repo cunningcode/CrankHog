@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ExternalLink, FolderOpen } from 'lucide-react'
+import { CheckCircle2, FolderOpen } from 'lucide-react'
 import type { RideSummary } from '@core/ride/types'
 import type { InvokeRes } from '@shared/ipc/contract'
 import { stravaBackfillRides } from '../../db/rides-repo'
@@ -10,7 +10,13 @@ import { Field, Input, Section, Switch } from '../../ui/form'
 import { RideDescriptionFields } from './RideDescriptionFields'
 import { GoogleCalendarSection } from './GoogleCalendarSection'
 import { ClaudeSection } from './ClaudeSection'
+import { GarminSection } from './GarminSection'
 import { StravaBackfillDialog } from './StravaBackfillDialog'
+import { ServiceTitle } from './ServiceTitle'
+import stravaCompatible from './brands/strava-compatible-orange.svg'
+import stravaCompatibleWhite from './brands/strava-compatible-white.svg'
+import stravaConnectButton from './brands/strava-connect-orange.svg'
+import intervalsIcon from './brands/intervals-icu.png'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lastActivitySync } from '../../plan/intervals-activities'
 import { stravaHint } from '../calendar/sync-text'
@@ -134,18 +140,18 @@ export function IntegrationsSection() {
 
   return (
     <>
-      <Section title="Ride files" description="Every finished ride is saved as a .fit file. Point this at iCloud Drive or Dropbox for free syncing.">
-        <Field label="Save FIT files to">
-          <div className="flex items-center gap-2">
-            <code className="truncate rounded-lg bg-panel-2 px-3 py-2 text-xs">{exportDir}</code>
-            <Button size="sm" onClick={() => void bridge().invoke('files.chooseExportDir', {}).then(refresh)}>
-              <FolderOpen className="size-3.5" /> Change
-            </Button>
-          </div>
-        </Field>
-      </Section>
-
-      <Section title="Strava" description="CrankHog uploads your rides as Virtual Rides. It never reads anything from Strava.">
+      <Section
+        title={
+          // Strava's rules: its logo apart from CrankHog's, unaltered, and no bigger than the words around it
+          <span className="flex flex-wrap items-center justify-between gap-3">
+            <span>Strava</span>
+            {/* the orange logo's words are black: Strava's white one on the dark theme; the name beside it says it already */}
+            <img src={stravaCompatibleWhite} alt="" className="h-5 w-auto [[data-theme=light]_&]:hidden" />
+            <img src={stravaCompatible} alt="" className="hidden h-5 w-auto [[data-theme=light]_&]:block" />
+          </span>
+        }
+        description="CrankHog uploads your rides as Virtual Rides. It never reads anything from Strava."
+      >
         {strava?.connected ? (
           <Field label="Status" hint={strava.via === 'crankhog' ? 'Through CrankHog’s Strava app.' : 'Through your own Strava API app.'}>
             <div className="flex items-center gap-3 pt-2 text-sm">
@@ -159,9 +165,10 @@ export function IntegrationsSection() {
           <>
             <Field label="Connect" hint="Any Strava account works, free or subscribed. You approve it on Strava’s own page.">
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button size="sm" variant="primary" disabled={busy} onClick={() => void connect('crankhog')} data-testid="strava-connect">
-                  Connect with Strava
-                </Button>
+                {/* Strava's own Connect with Strava button, as its brand rules ask; it opens Strava's authorize page */}
+                <button type="button" className="no-drag rounded-md disabled:opacity-50" disabled={busy} onClick={() => void connect('crankhog')} data-testid="strava-connect">
+                  <img src={stravaConnectButton} alt="Connect with Strava" className="h-12 w-auto" />
+                </button>
                 <Button size="sm" variant="ghost" aria-expanded={ownOpen} onClick={() => setOwnOpen((o) => !o)} data-testid="strava-own-app">
                   Use your own Strava API app instead
                 </Button>
@@ -195,15 +202,9 @@ export function IntegrationsSection() {
         />
       </Section>
 
-      <Section title="Garmin Connect" description="Garmin has no public upload API for individuals, and the unofficial login libraries broke in 2026. Import the FIT file by hand: it takes 10 seconds.">
-        <Field label="Import">
-          <Button size="sm" onClick={() => open('https://connect.garmin.com/modern/import-data')}>
-            <ExternalLink className="size-3.5" /> Open Garmin Connect import
-          </Button>
-        </Field>
-      </Section>
+      <GarminSection />
 
-      <Section title="intervals.icu" description="Optional. Uses your personal API key (Settings → Developer Settings on intervals.icu).">
+      <Section title={<ServiceTitle icon={intervalsIcon} name="intervals.icu" />} description="Optional. Uses your personal API key (Settings → Developer Settings on intervals.icu).">
         {icu?.configured ? (
           <Field label="Status">
             <div className="flex items-center gap-3 pt-2 text-sm">
@@ -233,7 +234,7 @@ export function IntegrationsSection() {
         </Field>
         <Field
           label="Completed activities"
-          hint="Runs, swims, squash and outdoor rides recorded on your Garmin show on the Calendar and count in weekly volume and fitness. Turning it on brings in the last 90 days; after that it checks at launch and every two hours. Connect Garmin to intervals.icu directly: activities it got from Strava can't be shared. Like everything kept in CrankHog, they go to your AI provider when you chat."
+          hint="Runs, swims, squash and outdoor rides recorded on your Garmin show on the Calendar and count in weekly volume and fitness. Turning it on brings in the last 90 days; after that it checks at launch and every two hours. Connect Garmin to intervals.icu directly: activities it got from Strava can't be shared. With Garmin Connect connected above too, an activity Garmin sent comes in once, as Garmin's. Like everything kept in CrankHog, they go to your AI provider when you chat (Garmin's only if you allow it)."
         >
           <Switch checked={intervalsSync.activities} disabled={!icu?.configured} onChange={(v) => void patchSettings({ intervalsSync: { ...intervalsSync, activities: v } })} label={intervalsSync.activities ? 'On' : 'Off'} />
           {intervalsSync.activities && lastSync && (
@@ -246,6 +247,17 @@ export function IntegrationsSection() {
 
       {!__CRANKHOG_WEB__ && <GoogleCalendarSection />}
       {!__CRANKHOG_WEB__ && <ClaudeSection />}
+
+      <Section title="Ride files" description="Every finished ride is saved as a .fit file. Point this at iCloud Drive or Dropbox for free syncing.">
+        <Field label="Save FIT files to">
+          <div className="flex items-center gap-2">
+            <code className="truncate rounded-lg bg-panel-2 px-3 py-2 text-xs">{exportDir}</code>
+            <Button size="sm" onClick={() => void bridge().invoke('files.chooseExportDir', {}).then(refresh)}>
+              <FolderOpen className="size-3.5" /> Change
+            </Button>
+          </div>
+        </Field>
+      </Section>
     </>
   )
 }

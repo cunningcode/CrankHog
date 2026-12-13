@@ -40,6 +40,7 @@ import { SmackBoard } from './crew/SmackBoard'
 import { Empty, RiderFace } from './shared'
 import { CrewFriends } from './CrewmateFriends'
 import { useAskCrewmates } from '../../community/ask-crewmates'
+import { GarminTotalsCredit } from '../garmin/GarminCredit'
 import { TermsGate } from './TermsGate'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -446,6 +447,7 @@ function CrewView() {
             {board && <CrewFriends mates={members} me={me} asking={asking} />}
           </CardBody>
         </Card>
+        <GarminTotalsCredit />
 
         <p className="text-sm text-ink-dim">
           Getting more people in: <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => (setAdding(true), setAddFocus((n) => n + 1))}>Add people</button>, at the top of the page.

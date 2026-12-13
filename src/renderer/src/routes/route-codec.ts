@@ -52,6 +52,8 @@ export interface StoredRoute {
    * routes/course-prep.ts has worked it out; it syncs with the route. `points` stay as the file had them.
    */
   prep?: RoutePrep
+  /** The Garmin Connect course CrankHog sent it as (routes/garmin-course-push.ts), so sending again replaces it there. */
+  garminCourseId?: number
 }
 
 /**

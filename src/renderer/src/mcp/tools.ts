@@ -3,7 +3,7 @@
 // the rider allows changes. Reads give what the coach chat gets; changes go
 // through the coach chat's own code (coach-actions.ts) and the plan import's
 // (doc-import.ts), so they're checked, applied and undone the same way, and
-// every one goes on Claude's list in Settings, Integrations.
+// every one goes on Claude's list in Settings, Connections.
 import { refOf } from '@core/coach-actions/refs'
 import type { Proposal } from '@core/coach-actions/actions'
 import { planDoc, type McpPlan } from '@core/mcp/plan'
@@ -43,7 +43,8 @@ export async function runTool(name: string, args: unknown, now = Date.now()): Pr
   try {
     switch (name as McpToolName) {
       case 'get_training':
-        return ok(await coachContext(now))
+        // never Garmin Connect's activities: Garmin hasn't approved Claude (its agreement §5.2(o))
+        return ok(await coachContext(now, undefined, undefined, { garmin: false }))
       case 'get_calendar':
         return await calendar(args as CalendarQuery, now)
       case 'list_workouts':
@@ -81,7 +82,8 @@ async function calendar(q: CalendarQuery, now: number): Promise<ToolAnswer> {
   ])
   const start = dateKeyToMs(q.from)
   const end = dateKeyToMs(addDays(q.to, 1))
-  const [rides, activities] = await Promise.all([db().rides.where('startedAt').between(start, end).toArray(), db().activities.where('startedAt').between(start, end).toArray()])
+  // Garmin Connect's activities never reach Claude, not even as a session marked done (Garmin's agreement)
+  const [rides, activities] = await Promise.all([db().rides.where('startedAt').between(start, end).toArray(), db().activities.where('startedAt').between(start, end).filter((a) => a.source !== 'garmin').toArray()])
   const done = completions(
     entries,
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),

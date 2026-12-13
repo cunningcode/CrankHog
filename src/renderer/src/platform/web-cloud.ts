@@ -7,6 +7,7 @@ import type { CloudStatus, EventChannel, EventMap, InvokeChannel, InvokeReq, Inv
 import { syncPhoneFiles } from '../cloud/phone-files'
 import { runCommunityOp } from '@cloud/community-ops'
 import { WatchSessions } from '@cloud/watch'
+import { runGarminOp } from '@cloud/garmin'
 import { cloudAuthKey, profileKey } from './web-profiles'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
@@ -52,7 +53,7 @@ async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boo
   }
 }
 
-type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community' | 'watch'>
+type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community' | 'watch' | 'garmin'>
 type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> }
 
 export function webCloudHandlers(opts: {
@@ -128,5 +129,6 @@ export function webCloudHandlers(opts: {
     'cloud.removeBlobs': ({ paths }) => result(async () => (await need().removeBlobs(paths), {})),
     community: (op) => result(async () => ({ data: await runCommunityOp(need().community, op) })),
     watch: (op) => result(async () => watching.run(op)),
+    garmin: (op) => result(async () => ({ data: await runGarminOp(need().garmin, op) })),
   }
 }

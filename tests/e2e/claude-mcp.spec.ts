@@ -28,7 +28,7 @@ test('Claude reads the training, changes the calendar, and the rider undoes it, 
   ctx = await launchApp()
   const { page, userData } = ctx
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await page.getByRole('tab', { name: 'Integrations', exact: true }).click()
+  await page.getByRole('tab', { name: 'Connections', exact: true }).click()
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Claude', exact: true }) })
   const [useSwitch, changesSwitch] = [section.getByRole('switch').nth(0), section.getByRole('switch').nth(1)]
   await useSwitch.click()

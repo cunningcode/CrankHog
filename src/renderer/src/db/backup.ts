@@ -155,7 +155,9 @@ export async function restoreBackup(zip: Uint8Array): Promise<RestoreResult> {
   const schedule = json<unknown[]>('schedule.json', [])
   const plans = json<unknown[]>('plans.json', [])
   // activities from a version 2 backup get the source and group the v6 upgrade gives them
-  const activities = json<OtherActivity[]>('activities.json', []).map(completeActivity)
+  // Garmin Connect's rows stay out: they come from the rider's Garmin connection (read again from the account while
+  // it's connected), and a restore must never bring back what a disconnect deleted
+  const activities = json<OtherActivity[]>('activities.json', []).map(completeActivity).filter((a) => a.source !== 'garmin')
   const dayMarks = json<unknown[]>('dayMarks.json', [])
   // backups from before multisport have no session workouts
   const sessionWorkouts = json<unknown[]>('sessionWorkouts.json', [])

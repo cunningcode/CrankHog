@@ -1,5 +1,5 @@
 // The description CrankHog writes under a ride it uploads to Strava and
-// intervals.icu. The rider writes it in Settings → Integrations; {stats}
+// intervals.icu. The rider writes it in Settings → Connections; {stats}
 // stands for the numbers they tick, in a fixed order. On a journey, the
 // journey's line goes just above the crankhog.app line, and only a free ride
 // puts the journey in its title.

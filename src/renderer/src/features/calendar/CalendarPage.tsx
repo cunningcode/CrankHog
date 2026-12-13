@@ -3,6 +3,7 @@ import { CalendarPlus, FileUp } from 'lucide-react'
 import { describeImport, importFitFiles } from '../../db/fit-import'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
+import { GarminCredit } from '../garmin/GarminCredit'
 import { cn } from '../../ui/cn'
 import { ActivitySync } from './ActivitySync'
 import { GoogleCalendarLink } from './GoogleCalendarLink'
@@ -99,6 +100,7 @@ export function CalendarPage() {
           </>
         }
       />
+      <GarminCredit />
       {notice && (
         <div className={cn('mb-4 rounded-xl border px-4 py-2 text-sm', notice.tone === 'good' ? 'border-good/40 bg-good/5' : 'border-bad/40 bg-bad/10')} role="status">
           {notice.text}

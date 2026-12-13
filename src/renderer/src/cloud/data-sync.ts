@@ -17,6 +17,8 @@ import type { AppSettings, AppSettingsPatch } from '@shared/settings'
 import { RIDER_SETTINGS_VERSION, deviceSettings, joinRiderSettings, lacksSettings, recordSettings, recordVersion, riderRecord, riderSettings } from '@shared/settings-sync'
 import { completeActivity, type CrankHogDb, type OtherActivity, type SyncStateRow } from '../db/db'
 import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db/backup'
+import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from '../plan/activities-repo'
+import { clearLater } from '../plan/garmin-later'
 
 export interface DataCloud {
   push(records: RecordPush[]): Promise<Map<string, number>>
@@ -37,6 +39,45 @@ export interface SettingsAccess {
  * state, and caches every device rebuilds from synced data (each ride's
  * progression score, rebuilt from its streams).
  */
+/**
+ * Drops this device's Garmin rows and Garmin's lists (a different account is signing in, or the account is deleted):
+ * they belong to the Garmin connection of the account before. The intervals.icu twins Garmin covered come off
+ * intervals.icu's hidden list, so its next sync brings them back.
+ */
+export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
+  await d.transaction('rw', [d.activities, d.kv], async () => {
+    await d.activities.where('source').equals('garmin').delete()
+    // Use my weight from Garmin Connect, and the weigh-in it last applied
+    await d.kv.bulkDelete(['garmin.consent.weight', 'garmin.weighIn.applied'])
+    const covers = (await d.kv.get(GARMIN_COVERS_KEY))?.value
+    const hidden = (await d.kv.get(HIDDEN_KEY))?.value
+    if (Array.isArray(covers) && Array.isArray(hidden)) await d.kv.put({ key: HIDDEN_KEY, value: (hidden as string[]).filter((id) => !(covers as string[]).includes(id)) })
+    // and the old rider's say-so goes with them: a new account never inherits it
+    await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor', 'garmin.consent.coach', 'garmin.consent.autoSend', 'garmin.autoSend.last', 'garmin.autoSend.fails', 'garmin.edits.fails'])
+    await clearLater(d)
+  })
+}
+
+/**
+ * Rows of a synced table that sync as a record kind of their own, which a CrankHog from before it doesn't know and so
+ * skips (apply leaves out any kind it can't place): Garmin Connect's activities, which no build from before Garmin may
+ * hand to its coach or to Claude (Garmin's agreement), live in `activities` here but go up as `db:garminActivities`.
+ */
+const PARTITIONS: readonly { kind: string; table: SyncedTable; holds: (row: Row) => boolean }[] = [{ kind: 'db:garminActivities', table: 'activities', holds: (row) => row.source === 'garmin' }]
+
+/** The table a kind's records go in: its own, or the table a partition of rows lives in. */
+const tableOf = (kind: string): string | null => PARTITIONS.find((p) => p.kind === kind)?.table ?? tableOfKind(kind)
+
+/**
+ * Whether a local row is one of `kind`'s: a row that changed kinds (a Garmin row that became something else, say) is
+ * no longer the business of its old kind, so that kind's delete, pulled after the new kind's put, never takes it.
+ */
+function belongs(kind: string, table: string, row: Row): boolean {
+  const part = PARTITIONS.find((p) => p.kind === kind)
+  if (part) return part.holds(row)
+  return !PARTITIONS.some((p) => p.table === table && p.holds(row))
+}
+
 export const LOCAL_ONLY_TABLES = ['syncState', 'rideScores'] as const
 
 /** Every other table in the local database. A new table must be added here or to LOCAL_ONLY_TABLES, or it won't sync (a test checks). */
@@ -118,6 +159,8 @@ export class DataSync {
   async ensureAccount(email: string): Promise<void> {
     const row = await this.db.syncState.get(metaId('account'))
     if (row?.hash === email && (await this.meta('format')) === FORMAT) return
+    // Garmin Connect's activities belong to the account that connected it: another account signing in here never gets them
+    if (row?.hash && row.hash !== email) await forgetGarminHere(this.db)
     await this.db.syncState.clear()
     await this.setMeta('account', 0, email)
     await this.setMeta('format', FORMAT)
@@ -158,8 +201,8 @@ export class DataSync {
     const byKind = new Map<string, CloudRecord[]>()
     for (const r of records) byKind.set(r.kind, [...(byKind.get(r.kind) ?? []), r])
     for (const [kind, recs] of byKind) {
-      const table = tableOfKind(kind)
-      if (table && (SYNCED_TABLES as readonly string[]).includes(table)) changed += await this.applyTable(table, recs)
+      const table = tableOf(kind)
+      if (table && (SYNCED_TABLES as readonly string[]).includes(table)) changed += await this.applyTable(table, recs, kind)
       else if (kind === KIND.settings) changed += await this.applySettings(recs)
       // 'device' records belong to the device that made them; anything else is from a newer CrankHog
     }
@@ -171,8 +214,7 @@ export class DataSync {
     return new Map(rows.filter((r): r is SyncStateRow => !!r).map((r) => [r.id, r]))
   }
 
-  private async applyTable(table: string, recs: readonly CloudRecord[]): Promise<number> {
-    const kind = dbKind(table)
+  private async applyTable(table: string, recs: readonly CloudRecord[], kind = dbKind(table)): Promise<number> {
     const auto = AUTO_ID.has(table)
     const state = await this.stateFor(recs.map((r) => recordId(r.kind, r.key)))
     // the local rows these records name
@@ -181,7 +223,7 @@ export class DataSync {
     const local = new Map<string, { hash: string; changedAt: number }>()
     recs.forEach((r, i) => {
       const row = localKeys[i] === undefined ? undefined : rows[i]
-      if (!row) return
+      if (!row || !belongs(kind, table, row)) return
       const id = recordId(kind, r.key)
       const st = state.get(id)
       const hash = table === STREAMS && st && !st.deleted ? st.hash : hashValue(encodeRow(table, row))
@@ -213,7 +255,8 @@ export class DataSync {
           changed++
         } else if (d.action === 'delete') {
           const key = auto ? prev?.localId : d.record.key
-          if (key !== undefined) await this.table(table).delete(key)
+          const here = key === undefined ? undefined : ((await this.table(table).get(key)) as Row | undefined)
+          if (key !== undefined && (!here || belongs(kind, table, here))) await this.table(table).delete(key)
           nextState.push(stateAfterPull(d, undefined, prev)!)
           changed++
         } else if (d.action === 'same') {
@@ -307,14 +350,14 @@ export class DataSync {
 
   /** Brings back records the rider chose to keep after a held delete: their cloud copies are written here again. */
   async restore(kind: string, keys: readonly string[]): Promise<number> {
-    const table = tableOfKind(kind)
+    const table = tableOf(kind)
     if (!table) return 0
     // forget the synced state, so each cloud copy is new to this device and goes in
     await this.db.syncState.bulkDelete(keys.map((k) => recordId(kind, k)))
     let n = 0
     for (let i = 0; i < keys.length; i += 200) {
       const recs = (await this.cloud.fetch(kind, keys.slice(i, i + 200))).filter((r) => !r.deleted)
-      n += await this.applyTable(table, recs)
+      n += await this.applyTable(table, recs, kind)
     }
     return n
   }
@@ -335,7 +378,20 @@ export class DataSync {
   }
 
   private async pushTable(table: string, allowMassDelete: ReadonlySet<string> | undefined): Promise<{ pushed: number; held: HeldDelete[] }> {
-    const kind = dbKind(table)
+    const parts = PARTITIONS.filter((p) => p.table === table)
+    if (parts.length === 0) return this.pushKind(table, dbKind(table), null, allowMassDelete)
+    // a table some of whose rows go as a kind of their own: its own kind takes the rest
+    let pushed = 0
+    const held: HeldDelete[] = []
+    for (const [kind, holds] of [[dbKind(table), (row: Row) => !parts.some((p) => p.holds(row))] as const, ...parts.map((p) => [p.kind, p.holds] as const)]) {
+      const r = await this.pushKind(table, kind, holds, allowMassDelete)
+      pushed += r.pushed
+      held.push(...r.held)
+    }
+    return { pushed, held }
+  }
+
+  private async pushKind(table: string, kind: string, holds: ((row: Row) => boolean) | null, allowMassDelete: ReadonlySet<string> | undefined): Promise<{ pushed: number; held: HeldDelete[] }> {
     const auto = AUTO_ID.has(table)
     const now = this.now()
     const state = (await this.db.syncState.where('kind').equals(kind).toArray()) as SyncStateRow[]
@@ -360,6 +416,7 @@ export class DataSync {
       }
     } else {
       for (const row of await this.table(table).toArray()) {
+        if (holds && !holds(row)) continue
         const localKey = row[keyPath]
         const key = auto ? (byLocalId.get(localKey as number)?.key ?? `${this.deviceId()}.${String(localKey)}`) : String(localKey)
         rows.set(key, row)

@@ -11,7 +11,9 @@
 // - activities the rider removed here.
 // An activity already on the calendar from its FIT file is matched rather
 // than added twice: it keeps its own heart-rate load and learns its
-// intervals.icu id and load.
+// intervals.icu id and load. One Garmin Connect brought in (garmin-activity.ts)
+// is Garmin's: intervals.icu got it from Garmin too, so it's left out, and only
+// hands the Garmin row what Garmin doesn't send (its load, eFTP, power).
 import { findTriathlons, isIndoorRide } from '../crew-race/calibrate'
 import { groupOfFitSport, groupOfIntervalsType, type SportGroup } from './group'
 
@@ -46,8 +48,10 @@ export interface IcuActivity {
 export interface StoredActivityRef extends Partial<Omit<SyncedActivity, 'id' | 'startedAt' | 'externalId'>> {
   id: string
   startedAt: number
-  source?: 'fit' | 'intervals' | 'manual'
+  source?: 'fit' | 'intervals' | 'manual' | 'garmin'
   externalId?: string
+  /** A Garmin row's heart-rate load, set aside once intervals.icu's load counts instead. */
+  hrLoad?: number | null
   /** A FIT import's sub-sport, for its group when it has none stored. */
   subSport?: string | null
 }
@@ -96,9 +100,23 @@ export interface SyncPlan {
   attach: { id: string; externalId: string; icuLoad: number | null }[]
   /** Rows imported from their FIT file (matched now or before) that take intervals.icu's climbing and time start to finish. */
   fill: ClimbFill[]
-  /** Activities an earlier sync added that intervals.icu no longer has. */
+  /** Activities an earlier sync added that intervals.icu no longer has, and ones a Garmin row now stands for. */
   remove: string[]
-  counts: { added: number; updated: number; unchanged: number; removed: number; ownUploads: number; rides: number; hidden: number }
+  /** Garmin rows taking what intervals.icu worked out for the same activity. */
+  enrich: GarminEnrich[]
+  counts: { added: number; updated: number; unchanged: number; removed: number; ownUploads: number; rides: number; hidden: number; garmin: number }
+}
+
+/** What intervals.icu adds to a Garmin row of the same activity (garmin-activity.ts `fromIntervals`, the same rule). */
+export interface GarminEnrich {
+  id: string
+  icuLoad: number | null
+  /** Null once intervals.icu's load counts instead of the heart-rate estimate. */
+  hrLoad: number | null
+  eftpW: number | null
+  avgW: number | null
+  npW: number | null
+  climbM: number | null
 }
 
 const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor'] as const
@@ -160,6 +178,31 @@ export function onARide(a: Pick<IcuActivity, 'type' | 'moving_time'>, startedAt:
   return rides.some((r) => (ride ? sameRide(startedAt, a.moving_time, r) : Math.abs(r.startedAt - startedAt) < SAME_ACTIVITY_MS))
 }
 
+/** Whether a stored Garmin row is this intervals.icu activity: the same kind, and a ride alongside it or anything else starting within 90 s. */
+function garminCovers(row: StoredActivityRef, a: IcuActivity, startedAt: number): boolean {
+  const group = groupOfIntervalsType(a.type)
+  if ((row.group ?? groupOfIntervalsType(row.sport ?? null)) !== group) return false
+  if (group === 'ride') return sameRide(startedAt, a.moving_time, { startedAt: row.startedAt, movingS: row.movingS })
+  return Math.abs(row.startedAt - startedAt) < SAME_ACTIVITY_MS
+}
+
+/** What a Garmin row takes from its intervals.icu twin, or null when it has it all already. */
+function enrichFor(row: StoredActivityRef, a: IcuActivity): GarminEnrich | null {
+  const ride = (row.group ?? groupOfIntervalsType(row.sport ?? null)) === 'ride'
+  const icuLoad = a.icu_training_load ?? row.icuLoad ?? null
+  const next: GarminEnrich = {
+    id: row.id,
+    icuLoad,
+    hrLoad: icuLoad != null ? null : (row.hrLoad ?? null),
+    eftpW: ride ? (wattsOf(a.icu_rolling_ftp) ?? row.eftpW ?? null) : null,
+    avgW: row.avgW ?? wattsOf(a.icu_average_watts),
+    npW: row.npW ?? wattsOf(a.icu_weighted_avg_watts),
+    climbM: row.climbM ?? climbOf(a),
+  }
+  const same = (['icuLoad', 'hrLoad', 'eftpW', 'avgW', 'npW', 'climbM'] as const).every((k) => (row[k] ?? null) === next[k])
+  return same ? null : next
+}
+
 /** The id an intervals.icu activity is stored under. */
 export const syncedId = (icuId: string) => `icu-${icuId}`
 
@@ -201,13 +244,16 @@ export function syncedRow(a: IcuActivity, startedAt: number): SyncedActivity {
 }
 
 export function planIntervalsSync(input: SyncInput): SyncPlan {
-  const counts = { added: 0, updated: 0, unchanged: 0, removed: 0, ownUploads: 0, rides: 0, hidden: 0 }
+  const counts = { added: 0, updated: 0, unchanged: 0, removed: 0, ownUploads: 0, rides: 0, hidden: 0, garmin: 0 }
   const remove: string[] = []
   const put: SyncedActivity[] = []
   const attach: SyncPlan['attach'] = []
   const fill: ClimbFill[] = []
-  const byExternal = new Map(input.existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
-  const unmatched = input.existing.filter((e) => e.source !== 'intervals' && !e.externalId)
+  const enrich: GarminEnrich[] = []
+  // a Garmin row keeps the id of the intervals.icu twin it replaced: it's found as Garmin's, below
+  const byExternal = new Map(input.existing.filter((e) => e.externalId && e.source !== 'garmin').map((e) => [e.externalId!, e]))
+  const garmin = input.existing.filter((e) => e.source === 'garmin')
+  const unmatched = input.existing.filter((e) => e.source !== 'intervals' && e.source !== 'garmin' && !e.externalId)
   const seen = new Set<string>()
 
   for (const a of input.fetched) {
@@ -229,11 +275,22 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
       if (f) fill.push(f)
       continue
     }
-    // a ride recorded twice (here, and on a watch say) counts once: as the CrankHog ride
+    // a ride recorded twice (here, and on a watch say) counts once: as the CrankHog ride (a Garmin copy of it is swept
+    // by the Garmin sync)
     if (onARide(a, startedAt, input.rides)) {
       counts.rides++
       // its ride reached the history after it was synced (its FIT file, say): the ride counts, so this goes
       if (known) remove.push(known.id)
+      continue
+    }
+    // Garmin Connect brought it in already (the Garmin row names it, or matches it): Garmin's row stands, and takes
+    // what intervals.icu worked out
+    const own = garmin.find((g) => g.externalId === a.id) ?? garmin.find((g) => garminCovers(g, a, startedAt))
+    if (own) {
+      counts.garmin++
+      if (known && known.source === 'intervals') remove.push(known.id)
+      const e = enrichFor(own, a)
+      if (e) enrich.push(e)
       continue
     }
     if (!known) {
@@ -259,7 +316,7 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   const [from, to] = input.window
   remove.push(...input.existing.filter((e) => e.source === 'intervals' && e.externalId && !seen.has(e.externalId) && e.startedAt >= from && e.startedAt < to).map((e) => e.id))
   counts.removed = remove.length
-  return { put, attach, fill, remove, counts }
+  return { put, attach, fill, remove, enrich, counts }
 }
 
 /** A stored row's sport group: as stored, else from its FIT sport, else unknown. */
@@ -284,7 +341,7 @@ export interface ClimbBackfill {
  */
 export function planClimbBackfill(fetched: readonly IcuActivity[], existing: readonly StoredActivityRef[], opts: { rides?: readonly RideSpan[]; hidden?: ReadonlySet<string> } = {}): ClimbBackfill {
   const byExternal = new Map(existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
-  const loose = existing.filter((e) => !e.externalId && e.source !== 'intervals')
+  const loose = existing.filter((e) => !e.externalId && e.source !== 'intervals' && e.source !== 'garmin')
   const fill: ClimbFill[] = []
   const stored = new Set<string>()
   const starts = new Map<string, number>()

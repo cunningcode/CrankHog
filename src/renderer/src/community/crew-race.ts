@@ -16,7 +16,7 @@ import { courseRoute } from '@core/crew-race/course'
 import { draftFor, effortFor, inputsKey, withEquipment, withRaceDay, type Hardness, type PredictionInputs } from '@core/crew-race/inputs'
 import { ftpFromRide, hardnessFromHr, ridesFtp, RIDE_MIN_S, thresholdHr } from '@core/crew-race/rides'
 import { buildPaceCurve, movingTimeFromPace, PACE_TRUST, paceHash, predictFromPace, type PaceCurve, type PacedPiece, type PaceSource } from '@core/crew-race/pace'
-import { fetchRacePace, PaceHiccup, PaceRefused, savedPaces } from './race-pace'
+import { fetchRacePace, PaceHiccup, PaceRefused, paceFrom, savedPaces } from './race-pace'
 import { COURSE_OVERHEAD, coursePieces, effortShare, powerForSplit, predictionSpread, predictSplit, RACE_EFFORT, RACE_PRIOR, raceBike, raceCda, raceCrr, raceDraft, raceFtp, raceIntensity, usableEftp, usableEstimate, type Effort, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
 import { activityGroup } from '@core/sport/group'
@@ -919,13 +919,15 @@ const paceTriedKey = (raceId: string) => `crewRace.paceTried.${raceId}`
  * are asked for next sync. Returns how many were read.
  */
 export async function readRacePaces(now = Date.now()): Promise<number> {
-  if (__CRANKHOG_WEB__) return 0
   const off = new Set(settingsStore.getState().community.pastRacesOff)
   const races = (await myPastRaces(now)).filter((r) => r.from === 'found' && !off.has(r.id))
   const kept = await savedPaces(races.map((r) => r.id))
   let read = 0
   for (const r of races) {
     if (kept.has(r.id)) continue
+    // the web and iPhone apps can't fetch intervals.icu's files (that's the Mac's main process), but Garmin's are in the
+    // rider's own account: those they read themselves
+    if (__CRANKHOG_WEB__ && (await paceFrom(r)).kind !== 'garmin') continue
     const again = (await db().kv.get(paceTriedKey(r.id)))?.value
     if (typeof again === 'number' && now < again) continue
     try {

@@ -8,10 +8,12 @@ import { ftpTimeline, pmcSeries, powerCurve, weeklyLoad } from '../../db/fitness
 import { db } from '../../db/db'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
+import { GarminCredit } from '../garmin/GarminCredit'
 import { formatDuration } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
 import { cssVar } from '../../ui/zones'
 import { FitnessOverviewCard } from './FitnessOverviewCard'
+import { GarminTrendsCard } from './GarminTrendsCard'
 import { riderType } from '@core/progression/power-skills'
 import { usePowerSkills, useProgression } from '../../db/use-progression'
 import { PowerBestsCard, PowerSkillsCard } from '../progression/PowerSkillsCard'
@@ -33,6 +35,7 @@ export function FitnessPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-12">
       <PageHeader title="Fitness" subtitle="Training load from every sport; training levels, power skills, FTP and your power curve from rides. Simulated rides are excluded." />
+      <GarminCredit />
 
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Fitness (CTL)" value={latest ? Math.round(latest.ctl) : null} />
@@ -65,6 +68,7 @@ export function FitnessPage() {
             <CardBody>{ftp && ftp.length > 0 ? <FtpChart rows={ftp} /> : <Empty text="Set your FTP or take a test to start the history." />}</CardBody>
           </Card>
         </div>
+        <GarminTrendsCard />
         <Card>
           <CardHeader title="Weekly load" subtitle="TSS per week, last 16 weeks." />
           <CardBody>{weeks ? <WeeklyChart weeks={weeks} /> : <Empty />}</CardBody>

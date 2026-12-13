@@ -165,7 +165,7 @@ export class McpSocketServer {
     if (!tool) {
       const known = mcpTool(name, true)
       return known
-        ? write({ id, text: 'The athlete has not let Claude change things in CrankHog. They can allow it in CrankHog: Settings, Integrations, Claude.', isError: true })
+        ? write({ id, text: 'The athlete has not let Claude change things in CrankHog. They can allow it in CrankHog: Settings, Connections, Claude.', isError: true })
         : write({ id, error: `CrankHog has no tool named ${name}.` })
     }
     const args = readInput(tool, req.data.arguments)

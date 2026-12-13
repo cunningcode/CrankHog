@@ -30,13 +30,15 @@ export const RACE_CARD_VERSION = 1
  * past races. 3: intervals.icu's eFTP as one more estimate of that power, and a past race's own day left out of the FTP
  * it's graded with (renderer community/crew-race.ts `estimatedFtpAt`). 4: the rider's own races set the effort the line is
  * ridden at rather than stretching its time, one effort equation for every kind of race (about 68 % of FTP for a three-hour 70.3, 61 % for a seven-hour full), drafting as a share of drag, and the
- * rider's own numbers (core/crew-race/inputs.ts). A line set by an older model is set again at
+ * rider's own numbers (core/crew-race/inputs.ts). 5: outdoor rides from Garmin Connect count among the rides the FTP
+ * estimate and the past races read, as intervals.icu's do (core/community/activity.ts `isSyncedRide`). A line set by
+ * an older model is set again at
  * once, inside the week's band, so a better model doesn't wait for Monday; an older device never sets again a newer
  * model's line, so two devices never take turns. So anything that changes a line or its tuning for the same rider and
  * race (what feeds `riderAt`, the race finder, the model) is a new model: two versions working it out differently would
  * otherwise retune each other's lines, at any distance, on every sync.
  */
-export const LINE_MODEL = 4
+export const LINE_MODEL = 5
 /** How many weeks of lines the card keeps. */
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */

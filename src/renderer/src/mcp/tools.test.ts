@@ -62,6 +62,17 @@ describe('reading', () => {
     expect(r.text).toMatch(/"today"/)
   })
 
+  // Garmin's agreement: Claude never gets Garmin data, not even a Garmin activity marking a session done
+  it('never shows Claude a Garmin Connect activity, or a session one of them did', async () => {
+    await scheduleSession(today, 'run', 'Easy run', { durationS: 2400 })
+    const start = new Date(`${today}T06:00:00`).getTime()
+    await db().activities.put({ id: 'garmin-1', startedAt: start, sport: 'Run', subSport: null, name: 'Norfolk Running', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 170, hrLoad: 50, trainingEffect: null, garminLoad: null, device: 'Forerunner 965', source: 'garmin', group: 'run', garminId: '1' })
+    const cal = await call('get_calendar', { from: today, to: today })
+    expect((cal.json.sessions as { status: string }[])[0]!.status).not.toBe('done')
+    const training = await call('get_training', {})
+    expect(training.text).not.toMatch(/Norfolk|Forerunner|garmin/i)
+  })
+
   it('answers nothing while the rider is riding', async () => {
     rideStore.setState({ active: true })
     expect(await call('get_training', {})).toMatchObject({ isError: true, text: expect.stringMatching(/riding right now/) })

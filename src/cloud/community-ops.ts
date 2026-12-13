@@ -46,6 +46,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.joinedAt()
     case 'unpublishSynced':
       return api.unpublishSynced()
+    case 'unpublishGarmin':
+      return api.unpublishGarmin()
     case 'activities':
       return api.activities(op.from, op.to)
     case 'feed':

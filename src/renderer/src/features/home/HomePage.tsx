@@ -20,6 +20,8 @@ import { useNow } from '../../ui/useNow'
 import { HomeHero } from './HomeHero'
 import { HomeProgress } from '../progression/HomeProgress'
 import { HomeCommunity } from '../community/HomeCommunity'
+import { GarminCredit } from '../garmin/GarminCredit'
+import { ReadinessCard } from './ReadinessCard'
 import { useCommunity } from '../../community/runtime'
 
 const ICONS: Record<AchievementIcon, LucideIcon> = { bike: Bike, flame: Flame, zap: Zap, mountain: Mountain, trophy: Trophy, sunrise: Sunrise, moon: Moon, gauge: Gauge, calendar: Calendar }
@@ -78,6 +80,11 @@ export function HomePage() {
       <div className="pt-12" />
       <HomeHero rides={data?.rides ?? []} tsb={data?.today?.tsb ?? null} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
 
+      {/* Garmin's brand rules: Home's form, week and today count Garmin Connect's activities, so it credits them */}
+      <div className="mt-4">
+        <GarminCredit />
+      </div>
+
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Your numbers">
         <Stat
           label="FTP"
@@ -109,6 +116,8 @@ export function HomePage() {
           note={derived ? `Best: ${derived.streaks.bestDays} days, ${derived.streaks.bestWeeks} weeks` : undefined}
         />
       </section>
+
+      <ReadinessCard />
 
       <HomeCommunity />
 

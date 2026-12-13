@@ -1,6 +1,6 @@
 // CrankHog Wrapped's data: the rider's year, read from this device's
 // database and worked out in core (src/core/community/wrapped.ts).
-import { isSyncedRide } from '@core/community/activity'
+import { isSyncedRide, sharesSynced } from '@core/community/activity'
 import { computeWrapped, wrappedRides, wrappedYearAt, type WrappedRides, type WrappedSummary } from '@core/community/wrapped'
 import { typeName } from '@core/sport/intervals-activity'
 import { coachPackOrNull } from '../coach/custom'
@@ -34,7 +34,7 @@ export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forF
     d.journeys.toArray(),
   ])
   const { coach, community } = settingsStore.getState()
-  const synced = opts.forFriends && !community.shareSyncedRides ? [] : activities.filter(isSyncedRide)
+  const synced = opts.forFriends ? activities.filter((a) => sharesSynced(a, community)) : activities.filter(isSyncedRide)
   return computeWrapped(
     {
       rides: wrappedRides(
@@ -44,7 +44,8 @@ export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forF
         synced.map((a) => ({ ...a, name: opts.forFriends ? typeName(a.sport) : a.name, avgW: opts.forFriends ? null : a.avgW, utcOffsetMin: offsetAt(a.startedAt) })),
         opts.rides ?? 'all',
       ),
-      activities: activities.map((a) => ({ ...a, utcOffsetMin: offsetAt(a.startedAt) })),
+      // Garmin Connect's runs and swims only while the rider lets friends see their Garmin activities
+      activities: activities.filter((a) => !opts.forFriends || a.source !== 'garmin' || community.shareGarminRides !== false).map((a) => ({ ...a, utcOffsetMin: offsetAt(a.startedAt) })),
       ftp,
       journeys: opts.forFriends ? journeys.filter((j) => j.kind !== 'route') : journeys,
       coach: coach.enabled ? (coachPackOrNull(coach.personaId)?.meta.name ?? null) : null,

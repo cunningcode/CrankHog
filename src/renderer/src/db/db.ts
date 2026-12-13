@@ -64,12 +64,15 @@ export interface ProfileEntry {
   sex?: 'female' | 'male'
 }
 
-/** Where an activity came from. Rows from before 1.1 have none and came from a FIT file. */
-export type ActivitySource = 'fit' | 'intervals' | 'manual'
+/**
+ * Where an activity came from: a FIT file imported, intervals.icu, entered by hand, or Garmin Connect
+ * (src/core/sport/garmin-activity.ts). Rows from before 1.1 have none and came from a FIT file.
+ */
+export type ActivitySource = 'fit' | 'intervals' | 'manual' | 'garmin'
 
 /**
  * An activity that isn't a ride in the history: a run, a swim, a squash game,
- * a gym session, or an outdoor ride synced from intervals.icu. A summary for
+ * a gym session, or an outdoor ride synced from intervals.icu or Garmin Connect. A summary for
  * the calendar, weekly volume, fitness and the coach chat; never seen by
  * the power curve or FTP.
  */
@@ -107,6 +110,10 @@ export interface OtherActivity {
   notes?: string
   /** The intervals.icu activity id, once matched to one. */
   externalId?: string
+  /** Garmin Connect's activity id, on a row Garmin Connect brought in (source 'garmin'). */
+  garminId?: string
+  /** A multisport leg's parent activity at Garmin, whose file holds the whole race. */
+  garminParentId?: string
   /** Metres climbed, from intervals.icu (a past race's climbing tunes the crew race line; the year in review counts it). */
   climbM?: number | null
   /** Seconds start to finish, stops and all, from intervals.icu. */

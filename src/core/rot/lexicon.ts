@@ -29,7 +29,7 @@ const LABELS: Record<string, string> = {
   "Account": "Account (fr)",
   "Athlete & FTP": "Athlete & Fanum Tax Power",
   "Trainer feel": "Trainer vibes",
-  "Integrations": "Link-ups",
+  "Connections": "Link-ups",
   "Journeys": "Side quests",
   "Full-window view": "Theater mode",
   "Ride with others": "Squad rides",

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AlertTriangle, Bike, Ghost, Gauge, MapPinned, Trash2 } from 'lucide-react'
+import { AlertTriangle, Bike, Ghost, Gauge, MapPinned, Send, Trash2 } from 'lucide-react'
 import { prepNotes, type RoutePrep } from '@core/journeys/prep'
 import { DEFAULT_BIKE } from '@core/physics/bike'
 import { chunkSpeeds, gradeChunks, recordedPaceTimes, recordedTimeBetween, timeAtSpeeds } from '@core/ride/route-course'
@@ -18,6 +18,8 @@ import { formatDate, formatDuration } from '../../ui/format'
 import { formatKm } from '../../routes/format'
 import { distanceUnit, formatElevation, formatSpeedKmh, speedUnit, type UnitSystem } from '@core/units'
 import { formatGrade } from '../../routes/grade'
+import { garminTakesCourses, removeRouteFromGarmin, sendRouteToGarmin } from '../../routes/garmin-course-push'
+import { bridge } from '../../platform/bridge'
 import { deleteRoute, loadRoute, routePrep, routeRides, type RouteEntry, type RouteRideEntry } from '../../routes/routes-repo'
 import { startRouteRide, type GhostChoice } from '../../routes/start'
 import { sharedTrack } from '@core/openbikenet/tracks'
@@ -63,6 +65,18 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
   const [ghostKey, setGhostKey] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // the rider's own routes and saved race courses go to Garmin as courses, while Garmin lets CrankHog send them
+  const own = !entry.builtin && entry.sharedTrack === null
+  const [garmin, setGarmin] = useState(false)
+  const [sentToGarmin, setSentToGarmin] = useState(false)
+  useEffect(() => {
+    if (!own) return
+    let live = true
+    void garminTakesCourses().then((ok) => live && setGarmin(ok))
+    return () => {
+      live = false
+    }
+  }, [own])
 
   // The default ghost: your fastest finish here, else the file's recorded pace, else your latest partial ride.
   const fastest = rides?.find((r) => r.finishS !== null)
@@ -88,8 +102,16 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
       await navigate({ to: '/ride' })
     })
 
+  const toGarmin = () =>
+    run(async () => {
+      await sendRouteToGarmin(entry.id)
+      setSentToGarmin(true)
+      onNotice({ tone: 'good', text: `Sent ${entry.name} to Garmin Connect. It reaches your bike computer or watch when it syncs.` })
+    })
+
   const remove = () =>
     run(async () => {
+      await removeRouteFromGarmin(entry.id)
       await deleteRoute(entry.id)
       onNotice({ tone: 'good', text: `Deleted ${entry.name}. Its rides stay in History.` })
       onClose()
@@ -183,6 +205,16 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
               </Button>
             ))}
             <span className="ml-1 text-xs text-ink-faint">Switch Reactive and Steady any time during the ride.</span>
+            {garmin && (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => void toGarmin()}
+                data-testid="route-send-garmin"
+              >
+                <Send className="size-3.5" /> {sentToGarmin ? 'Sent to Garmin' : 'Send to Garmin'}
+              </Button>
+            )}
             {!entry.builtin && (
               <span className="ml-auto flex items-center gap-2">
                 {confirmDelete ? (
@@ -203,6 +235,16 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
               </span>
             )}
           </div>
+          {garmin && (
+            // Garmin's agreement §4.5: where it goes, Garmin's privacy policy, and only when asked, in words anyone can read and tap
+            <p className="mt-2 text-xs text-ink-faint" data-testid="route-garmin-notice">
+              Send to Garmin puts the route (its name, track and climbing) in your Garmin Connect courses, where{' '}
+              <button type="button" className="text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.garmin.com/privacy/connect' })}>
+                Garmin’s privacy policy
+              </button>{' '}
+              applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect. Deleting the route here takes it out of Garmin too.
+            </p>
+          )}
         </div>
       )}
     </Dialog>

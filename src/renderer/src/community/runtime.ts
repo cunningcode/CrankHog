@@ -211,6 +211,7 @@ const publish = () =>
     profile: myProfile,
     prefs: () => settingsStore.getState().community.share,
     syncedRides: () => settingsStore.getState().community.shareSyncedRides,
+    garminRides: () => settingsStore.getState().community.shareGarminRides,
     shoutouts: () => settingsStore.getState().community.shoutouts,
     joinedAt: community.joinedAt,
   })

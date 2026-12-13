@@ -9,7 +9,7 @@ import { Dialog } from '../../ui/Dialog'
 import { Input, Section } from '../../ui/form'
 import { cn } from '../../ui/cn'
 
-// Settings → Profiles: everyone who rides on this device with a CrankHog of
+// Settings → Athlete & FTP → Profiles: everyone who rides on this device with a CrankHog of
 // their own. The list itself lives outside every profile (src/core/profiles).
 
 const RESTART = __CRANKHOG_WEB__ ? 'reloads CrankHog' : 'starts CrankHog again'

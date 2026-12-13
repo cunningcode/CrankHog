@@ -105,7 +105,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: 'make_changes',
     title: "Change the athlete's training",
-    description: `Change the athlete's CrankHog: their calendar, workouts, days off, events, history or thresholds. Every change for one request goes in one call, in order, and they apply together or not at all. Plans re-lay, and intervals.icu and Google Calendar follow. Returns what changed and an id; undo_change takes it back, and so can the athlete in CrankHog (Settings, Integrations).\n\n${CHANGES}`,
+    description: `Change the athlete's CrankHog: their calendar, workouts, days off, events, history or thresholds. Every change for one request goes in one call, in order, and they apply together or not at all. Plans re-lay, and intervals.icu and Google Calendar follow. Returns what changed and an id; undo_change takes it back, and so can the athlete in CrankHog (Settings, Connections).\n\n${CHANGES}`,
     schema: ProposalSchema,
     changes: true,
     destructive: true,

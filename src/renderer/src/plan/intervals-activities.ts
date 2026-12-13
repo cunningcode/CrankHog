@@ -2,7 +2,7 @@
 // squash games and outdoor rides recorded on a Garmin and synced there. The
 // rules are in @core/sport/intervals-activity; this fetches, applies the
 // result in one transaction, and runs it on a schedule while the rider has
-// it turned on (Settings, Integrations).
+// it turned on (Settings, Connections).
 //
 // Activities intervals.icu got from Strava can't be passed on (Strava's API
 // terms), so they are only counted, and the rider is told to connect Garmin
@@ -13,7 +13,7 @@ import { addDays, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
 import { settingsStore } from '../stores/settings'
-import { HIDDEN_KEY } from './activities-repo'
+import { GARMIN_CARRY_KEY, HIDDEN_KEY } from './activities-repo'
 
 /** The first sync, and the one when the rider turns it on, look at least this far back, so fitness has the weeks it needs. */
 export const FIRST_SYNC_DAYS = 90
@@ -78,6 +78,9 @@ export function chunkDays(oldest: string, newest: string): [string, string][] {
 }
 
 /** Fetches recent activities from intervals.icu and brings the calendar in line. */
+/** Only what the rider sets on an activity, from a carried-over entry. */
+const pick = (o: Partial<OtherActivity>): Partial<OtherActivity> => Object.fromEntries((['label', 'effort', 'notes', 'manualLoad'] as const).filter((k) => o[k] != null).map((k) => [k, o[k]]))
+
 export async function syncIntervalsActivities(now = Date.now(), opts: { full?: boolean } = {}): Promise<ActivitySyncResult> {
   const last = await lastActivitySync()
   const today = dateKey(now)
@@ -102,10 +105,20 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
       kvGet<string[]>(HIDDEN_KEY),
     ])
     const plan = planIntervalsSync({ fetched, existing, rides: rides.filter((r) => !r.simulated), hidden: new Set(hidden ?? []), window })
-    const rows: OtherActivity[] = plan.put.map((a) => ({ ...a, subSport: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals' }))
+    // a twin coming back after Garmin was disconnected takes back what the rider set on Garmin's row
+    const carry = (await kvGet<Record<string, Partial<OtherActivity>>>(GARMIN_CARRY_KEY)) ?? {}
+    const rows: OtherActivity[] = plan.put.map((a) => ({ ...a, subSport: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', ...(a.externalId && carry[a.externalId] ? pick(carry[a.externalId]!) : {}) }))
     await d.activities.bulkPut(rows)
+    const used = plan.put.map((a) => a.externalId).filter((id): id is string => !!id && !!carry[id])
+    if (used.length > 0) {
+      const left = Object.fromEntries(Object.entries(carry).filter(([id]) => !used.includes(id)))
+      if (Object.keys(left).length > 0) await d.kv.put({ key: GARMIN_CARRY_KEY, value: left })
+      else await d.kv.delete(GARMIN_CARRY_KEY)
+    }
     for (const a of plan.attach) await d.activities.update(a.id, { externalId: a.externalId, icuLoad: a.icuLoad })
     for (const f of plan.fill) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
+    // a Garmin row of the same activity takes intervals.icu's load, eFTP and anything Garmin didn't send
+    for (const { id, ...fields } of plan.enrich) await d.activities.update(id, fields)
     // a ride already in the history with no power (a file without it) takes intervals.icu's load, so fitness counts it
     for (const r of rides) {
       if (r.simulated || r.tss !== null || r.icuLoad != null) continue

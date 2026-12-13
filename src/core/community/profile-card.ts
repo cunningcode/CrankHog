@@ -72,6 +72,11 @@ export interface ProfileCard {
   wrappedOwn?: WrappedSummary | null
   /** The rider's best time up each journey climb: the Hog of the hill board. */
   hills: HillTime[]
+  /**
+   * "Includes data from Garmin Forerunner 965.": the card's totals, year, form or awards counted activities from Garmin
+   * Connect (Garmin's brand rules: credit Garmin and the device wherever its data shows). Missing when none.
+   */
+  garmin?: string
 }
 
 export interface CardRide {
@@ -103,6 +108,8 @@ export interface CardInput {
   wrappedOwn?: WrappedSummary | null
   /** Settings → Community: the whole ride (the power curve goes with it). */
   shareCurve: boolean
+  /** The credit line when anything on the card came from Garmin Connect (core/sport/garmin-activity.ts `garminDataLine`). */
+  garmin?: string
 }
 
 const r1 = (x: number) => Math.round(x * 10) / 10
@@ -197,6 +204,7 @@ export function buildProfileCard(i: CardInput): ProfileCard {
     wrapped: i.wrapped ? cleanWrapped(i.wrapped) : null,
     ...(i.wrapped && i.wrappedOwn ? { wrappedOwn: cleanWrapped(i.wrappedOwn) } : {}),
     hills: [...hills.values()].slice(0, 200),
+    ...(i.garmin ? { garmin: cleanText(i.garmin.slice(0, 120)) } : {}),
   }
   return fitCard(card)
 }
@@ -324,5 +332,6 @@ export function readCard(raw: unknown): ProfileCard | null {
     coach: c.coach && typeof c.coach.name === 'string' ? { ...c.coach, name: cleanText(c.coach.name) } : null,
     wrapped: c.wrapped && typeof c.wrapped === 'object' ? cleanWrapped(c.wrapped) : null,
     wrappedOwn: c.wrapped && c.wrappedOwn && typeof c.wrappedOwn === 'object' ? cleanWrapped(c.wrappedOwn) : null,
+    ...(typeof c.garmin === 'string' && /^Includes data from Garmin/.test(c.garmin) ? { garmin: cleanText(c.garmin.slice(0, 120)) } : { garmin: undefined }),
   }
 }

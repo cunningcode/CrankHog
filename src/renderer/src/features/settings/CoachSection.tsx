@@ -23,6 +23,7 @@ import { CoachPicker } from './CoachPicker'
 import { CustomCoachDialog } from './CustomCoachDialog'
 import { Segmented, type SegmentedOption } from '../../ui/Segmented'
 import { NaturalVoiceSelect, VoiceEngineField } from './NaturalVoices'
+import { GARMIN_COACH_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
 
 const SPICE: readonly { label: string; hint: string }[] = [
   { label: 'Gentle', hint: 'Encouragement with a wink.' },
@@ -74,6 +75,7 @@ const MOMENT: Partial<Record<CoachTrigger, string>> = {
 
 export function CoachSection() {
   const c = useSettings((s) => s.coach)
+  const garminCoach = useGarminConsent(GARMIN_COACH_KEY)
   const fuel = useSettings((s) => s.fueling)
   const set = (patch: Partial<CoachPrefs>) => void patchSettings({ coach: { ...c, ...patch } })
   const setFuel = (patch: Partial<FuelingPrefs>) => void patchSettings({ fueling: { ...fuel, ...patch } })
@@ -235,6 +237,13 @@ export function CoachSection() {
           hint="What any coach should know in chats, debriefs and the fitness overview, whoever you pick: goals, injuries, your week. Each coach you make can also have a master prompt of its own."
         >
           <CoachNotes notes={c.notes} onSave={(notes) => set({ notes })} />
+        </Field>
+        {/* Garmin's agreement §15.10: an AI transparency statement and consent the rider gives and can take back (crankhog.app/privacy/#garmin-ai) */}
+        <Field
+          label="Let my coach see Garmin data"
+          hint="Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) and of your daily numbers (sleep, HRV, resting heart rate, stress, Body Battery, steps, VO2 max, pulse ox, breathing, skin temperature, weigh-ins and body composition, blood pressure, and the food and water totals you log) go to your AI provider when you chat with the coach and when it drafts a plan, so it can answer about them and plan around them. Debriefs, the fitness overview, ride lines and anything friends or your crew see never get them, and nor do Claude Desktop and Claude Code. Off, they’re left out of everything the AI gets. Garmin data is never used to train AI."
+        >
+          <Switch checked={garminCoach} onChange={(v) => void setGarminConsent(GARMIN_COACH_KEY, v)} label={garminCoach ? 'On' : 'Off'} />
         </Field>
         {ai && (
           <Field label="Use AI for fresh lines" hint="At the start of each ride, asks your AI provider for new lines in this persona's style. If the AI is slow or says no, the canned lines carry the ride.">

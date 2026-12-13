@@ -6,6 +6,10 @@ import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
+import googleCalendarIcon from './brands/google-calendar.png'
+import googleSignInDark from './brands/google-signin-dark.svg'
+import googleSignInLight from './brands/google-signin-light.svg'
+import { ServiceTitle } from './ServiceTitle'
 
 const open = (url: string) => void bridge().invoke('files.openUrl', { url })
 
@@ -63,7 +67,7 @@ export function GoogleCalendarSection() {
   }
 
   return (
-    <Section title="Google Calendar" description="Your planned workouts and sessions, as all-day events in a calendar named CrankHog. Move or remove one here and Google follows within seconds.">
+    <Section title={<ServiceTitle icon={googleCalendarIcon} name="Google Calendar" asIs />} description="Your planned workouts and sessions, as all-day events in a calendar named CrankHog. Move or remove one here and Google follows within seconds.">
       {status?.connected ? (
         <Field label="Status">
           <div className="flex flex-wrap items-center gap-3 pt-2 text-sm">
@@ -108,9 +112,11 @@ export function GoogleCalendarSection() {
                   Save app
                 </Button>
               )}
-              <Button size="sm" variant="primary" disabled={!status?.configured || busy} onClick={() => void connect()} data-testid="google-connect">
-                Sign in with Google
-              </Button>
+              {/* Google's own Sign in with Google button (its branding guidelines), in the theme's light or dark version */}
+              <button type="button" className="no-drag rounded disabled:opacity-50" disabled={!status?.configured || busy} onClick={() => void connect()} data-testid="google-connect" aria-label="Sign in with Google">
+                <img src={googleSignInDark} alt="" className="h-10 w-auto [[data-theme=light]_&]:hidden" />
+                <img src={googleSignInLight} alt="" className="hidden h-10 w-auto [[data-theme=light]_&]:block" />
+              </button>
             </div>
           </Field>
         </>

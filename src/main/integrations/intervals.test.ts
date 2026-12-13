@@ -226,7 +226,7 @@ describe('intervals.icu activity FIT files', () => {
 
   it('puts a refused key and a busy intervals.icu into words', async () => {
     const key = await fakeFit(401, new TextEncoder().encode('unauthorized'))
-    await expect(key.client.activityFit('i1')).rejects.toThrow('intervals.icu didn’t take your API key: check it in Settings → Integrations.')
+    await expect(key.client.activityFit('i1')).rejects.toThrow('intervals.icu didn’t take your API key: check it in Settings → Connections.')
     server?.close()
     const busy = await fakeFit(429, new TextEncoder().encode('slow down'))
     await expect(busy.client.activityFit('i1')).rejects.toThrow(/busy with too many requests/)

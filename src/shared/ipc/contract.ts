@@ -210,6 +210,40 @@ export const CloudStatusSchema = z.object({
 export type CloudStatus = z.infer<typeof CloudStatusSchema>
 const CloudResult = z.object({ ok: z.boolean(), error: z.string().optional(), code: z.string().optional() })
 
+/**
+ * Garmin Connect through the rider's CrankHog account (src/cloud/garmin.ts): whether they're connected, Garmin's
+ * consent page to open, disconnecting, and the activities Garmin pushed since a server counter. No token ever comes.
+ */
+/** The most a workout or course sent to Garmin may be, as JSON text. */
+export const GARMIN_PAYLOAD_MAX = 256_000
+
+export const GarminOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('status') }),
+  // `port`: the Mac's loopback listener for the sign-in's claim (main sets it, never the page)
+  z.object({ op: z.literal('start'), port: z.number().int().min(1024).max(65535).optional() }),
+  // the one-time claim Garmin's landing page gave the rider's browser: links the account for this session only
+  z.object({ op: z.literal('finish'), claim: z.string().min(1).max(40) }),
+  z.object({ op: z.literal('disconnect') }),
+  z.object({ op: z.literal('activities'), since: z.number().int().min(0) }),
+  // a workout core/workout/garmin-workout.ts built, onto a day in the rider's Garmin Connect, in place of `replace`
+  z.object({
+    op: z.literal('sendWorkout'),
+    // a Garmin workout is a few kB; a multisport day's at most a few tens
+    workout: z.record(z.string(), z.unknown()).refine((w) => JSON.stringify(w).length <= GARMIN_PAYLOAD_MAX, 'Too big for Garmin.'),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    replace: z.number().int().positive().optional(),
+    /** What it's sent for (the calendar entry's id, or a multisport day's ids): the server keeps one Garmin workout per key, so two devices sending it never make two. */
+    key: z.string().min(1).max(400).optional(),
+  }),
+  z.object({ op: z.literal('removeWorkout'), workoutId: z.number().int().positive(), key: z.string().min(1).max(400).optional() }),
+  // a route core/routes/garmin-course.ts built, to the rider's Garmin Connect courses, in place of `replace`
+  z.object({ op: z.literal('sendCourse'), course: z.record(z.string(), z.unknown()).refine((c) => JSON.stringify(c).length <= GARMIN_PAYLOAD_MAX, 'Too big for Garmin.'), replace: z.number().int().positive().optional() }),
+  z.object({ op: z.literal('removeCourse'), courseId: z.number().int().positive() }),
+  // the rider's sleep and recovery days from `from` on (Health API; core/health/readiness.ts)
+  z.object({ op: z.literal('health'), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+])
+export type GarminOp = z.infer<typeof GarminOpSchema>
+
 /** Friends, the feed, kudos, comments and challenges (src/cloud/community.ts): one channel, one op per call. */
 const ActivityPushSchema = z.object({
   rideId: z.string().min(1).max(80),
@@ -403,6 +437,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('joinedAt') }),
   z.object({ op: z.literal('unpublish'), rideIds: z.array(z.string().min(1).max(80)).max(500) }),
   z.object({ op: z.literal('unpublishSynced') }),
+  z.object({ op: z.literal('unpublishGarmin') }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),
   z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional() }),
   z.object({ op: z.literal('ride'), activityId: Uuid }),
@@ -792,6 +827,7 @@ export const invoke = {
   /** Main's own pass on the Mac (keys and tokens, files, the upload outbox); the page runs it next to its own. */
   /** A community call (see CommunityOpSchema); `data` is what src/cloud/community.ts returns for the op. */
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
+  'garmin': { req: GarminOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
   /** Watching a friend ride, live (see WatchOpSchema): what the rooms say comes back as watch.heard. */
   'watch': {

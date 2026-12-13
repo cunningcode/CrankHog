@@ -29,7 +29,7 @@ export function GoogleCalendarLink({ onNotice }: { onNotice: (n: { tone: 'good' 
     }
   }, [])
   if (!status) return null
-  const toSettings = () => void navigate({ to: '/settings', search: { tab: 'integrations' } })
+  const toSettings = () => void navigate({ to: '/settings', search: { tab: 'connections' } })
 
   if (status.connected) {
     const account = status.email ? `Signed in as ${status.email}. ` : ''

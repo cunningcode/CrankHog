@@ -1,6 +1,6 @@
 // Renderer-side AI helpers. All calls go through main (keys never live here).
 import { coachVoice } from '@core/coach'
-import { athleteContext, CONTEXT_BUDGET, type ContextPlanned, type ContextProgression, type ContextWorkout } from '@core/ai/athlete-context'
+import { athleteContext, CONTEXT_BUDGET, type ContextPlanned, type ContextProgression, type ContextRecovery, type ContextWorkout } from '@core/ai/athlete-context'
 import type { AiMessage, AiToolCall } from '@core/ai/types'
 import type { FitnessFacts } from '@core/metrics'
 import { dailyLoad } from '@core/sport/daily-load'
@@ -16,6 +16,8 @@ import { coachPack, customCoach } from '../coach/custom'
 import { settingsStore } from '../stores/settings'
 import { describeWorkout, getWorkout, loadLibrary, plannedStatsOf } from '../workouts/library'
 import { listSessionWorkouts, plannedFrom, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
+import { garminHealthDays } from '../health/garmin-health'
+import { readiness } from '@core/health/readiness'
 import { riderType, tierName, type Skill } from '@core/progression/power-skills'
 import { powerSkillsData, progressionData } from '../db/progression'
 
@@ -99,17 +101,21 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
 /**
  * Everything the coach chat is given about the rider, read fresh for each
  * message: see src/core/ai/athlete-context.ts for what it holds. Every
- * stored ride, other sport, plan and calendar entry; never Strava data.
+ * stored ride, other sport, plan and calendar entry; never Strava data, and
+ * Garmin Connect's activities only when the rider allows it.
  */
-export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET): Promise<string> {
+export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
+  // Garmin Connect's data only where a caller says so: the coach chat and its plans, with the rider's say-so (Settings →
+  // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
+  const garmin = opts.garmin === true
   const [ftps, profile, curve, weeks, rides, activities, plans, schedule, marks, sessions, thresholds] = await Promise.all([
     ftpHistory(),
     currentProfile(now),
     powerCurve(),
-    weeklyLoad(6),
+    weeklyLoad(6, { garmin }),
     realRides(0),
-    otherActivities(0),
+    otherActivities(0, { garmin }),
     db().plans.toArray(),
     db().schedule.toArray(),
     db().dayMarks.toArray(),
@@ -151,7 +157,16 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     workouts,
     ...(draft !== undefined ? { draft } : {}),
     progression: await progressionContext(now),
+    // sleep and recovery from the rider's Garmin: with their say-so only, as everything from Garmin
+    recovery: garmin ? await recoveryContext(now) : null,
   }, budget)
+}
+
+/** The rider's Garmin sleep and recovery for the coach: today's readiness and the nights behind it, or null. */
+async function recoveryContext(now: number): Promise<ContextRecovery | null> {
+  const days = await garminHealthDays(now)
+  if (days.length === 0) return null
+  return { readiness: readiness(days, dateKey(now)), days }
 }
 
 const STANDARDS_FOR_COACH = { female: "women's", male: "men's" } as const

@@ -14,6 +14,7 @@ import { Field, Input, NumberInput, Section } from '../../ui/form'
 import { THIS_DEVICE } from '../../platform/where'
 import { Segmented } from '../../ui/Segmented'
 import { saveStandards, standardsOptions } from '../progression/power-skills-copy'
+import { GarminWeightSwitch } from '../garmin/GarminWeightSwitch'
 
 const SOURCE_LABEL: Record<string, string> = {
   'test-20min': '20-min test',
@@ -103,6 +104,7 @@ export function AthleteSection() {
             <Segmented ariaLabel="Weight units" value={units} onChange={(v) => void patchSettings({ weightUnit: v })} options={WEIGHTS} />
           </div>
         </Field>
+        <GarminWeightSwitch />
         <Field label="Threshold HR (LTHR)" hint="Your average HR over a hard 20-min test × 0.95 is a good estimate.">
           <DraftNumber value={profile?.lthr ?? null} onCommit={(v) => void updateProfile({ lthr: v ?? undefined })} unit="bpm" min={100} max={220} aria-label="Threshold HR" />
         </Field>

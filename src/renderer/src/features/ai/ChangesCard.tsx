@@ -13,6 +13,7 @@ import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { formatDate, formatDurationShort } from '../../ui/format'
+import { GARMIN_COACH_KEY, garminConsent } from '../../plan/garmin-consent'
 import { SportIcon } from '../calendar/SportIcon'
 
 const dayLabel = (d: DateKey) => formatDate(dateKeyToMs(d))
@@ -27,7 +28,8 @@ export function ChangesCard({ card }: { card: Extract<ChatCard, { kind: 'changes
   useEffect(() => {
     let live = true
     if (s.state === 'pending')
-      void checkProposal(card.proposal, dayLabel)
+      void garminConsent(GARMIN_COACH_KEY)
+        .then((garmin) => checkProposal(card.proposal, dayLabel, Date.now(), { garmin }))
         .then((c) => live && setChecked(c))
         .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
     return () => {
@@ -46,7 +48,7 @@ export function ChangesCard({ card }: { card: Extract<ChatCard, { kind: 'changes
       setBusy(false)
     }
   }
-  const apply = () => act(async () => void (await setChangeState(card.id, { state: 'applied', items: checked?.items ?? [], ...(await applyProposal(card.proposal)) })))
+  const apply = () => act(async () => void (await setChangeState(card.id, { state: 'applied', items: checked?.items ?? [], ...(await applyProposal(card.proposal, Date.now(), { garmin: await garminConsent(GARMIN_COACH_KEY) })) })))
   const undo = () =>
     act(async () => {
       if (s.state !== 'applied') return

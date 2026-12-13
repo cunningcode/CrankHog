@@ -12,7 +12,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Section } from '../../ui/form'
 import { clearPresence } from '../../community/presence'
 import { isOtherAccount, maskEmail } from '@core/profiles/sign-in'
-import { lastAccountEmail } from '../../cloud/data-sync'
+import { forgetGarminHere, lastAccountEmail } from '../../cloud/data-sync'
 import { db } from '../../db/db'
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
@@ -101,7 +101,16 @@ export function AccountSection() {
       return bridge().invoke('cloud.signOut', {})
     }, 'Signed out. This device keeps everything, and so does your account.')
   const deleteAll = () =>
-    run(() => bridge().invoke('cloud.deleteMe', {}), 'Your account and its cloud copy are deleted. Everything on this device is still here.', () => setConfirmDelete(false))
+    run(
+      async () => {
+        const r = await bridge().invoke('cloud.deleteMe', {})
+        // Garmin Connect's activities went with the account's Garmin connection: this device's copies go too
+        await forgetGarminHere(db())
+        return r
+      },
+      'Your account and its cloud copy are deleted. Everything else on this device is still here.',
+      () => setConfirmDelete(false),
+    )
 
   const held: HeldDelete[] = [...page.held, ...status.held.map((h) => ({ ...h, keys: [] }))]
   const syncing = page.syncing || status.syncing

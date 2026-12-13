@@ -9,7 +9,9 @@ import { launchApp } from './launch'
 const userDataOf = (app: ElectronApplication) => app.evaluate(({ app }) => app.getPath('userData'))
 const openProfiles = async (page: Page) => {
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await page.getByRole('tab', { name: 'Profiles' }).click()
+  // Profiles is at the foot of Athlete & FTP
+  await page.getByRole('tab', { name: /Athlete/ }).click()
+  await page.getByTestId('profiles-list').scrollIntoViewIfNeeded()
 }
 const closed = (app: ElectronApplication) => new Promise<void>((done) => app.process().once('exit', () => done()))
 
@@ -31,16 +33,16 @@ test('a second profile keeps its own data, and switching opens it in its own fol
     await ctx.page.getByTestId('add-profile').click()
     const reg = JSON.parse(readFileSync(join(base, 'profiles.json'), 'utf8')) as { profiles: { id: string; name: string | null }[] }
     const jo = reg.profiles.find((p) => p.name === 'Jo')!.id
-    // a link to another Settings tab works while Settings is open: Athlete, then Who's riding? from the sidebar, then
-    // Manage profiles lands on Profiles (the sign-in question's "Add a profile for them" takes the same path)
-    await ctx.page.getByRole('tab', { name: /Athlete/ }).click()
-    await expect(ctx.page.getByTestId('rider-name')).toBeVisible()
+    // a link to another Settings tab works while Settings is open: Connections, then Who's riding? from the sidebar,
+    // then Manage profiles lands on Athlete & FTP with Profiles in view (the sign-in question's "Add a profile for
+    // them" takes the same path, `?tab=profiles`, from before Profiles was folded into Athlete & FTP)
+    await ctx.page.getByRole('tab', { name: 'Connections' }).click()
+    await expect(ctx.page.getByTestId('rider-name')).toHaveCount(0)
     await ctx.page.getByTestId('switch-profile').click()
     await expect(ctx.page.getByTestId('who-is-riding')).toBeVisible()
     await ctx.page.getByRole('button', { name: 'Manage profiles' }).click()
-    await expect(ctx.page.getByTestId('profiles-list')).toBeVisible()
-    await expect(ctx.page.getByRole('tab', { name: 'Profiles' })).toHaveAttribute('data-state', 'active')
-    await expect(ctx.page.getByTestId('rider-name')).toHaveCount(0)
+    await expect(ctx.page.getByRole('tab', { name: /Athlete/ })).toHaveAttribute('data-state', 'active')
+    await expect(ctx.page.getByTestId('profiles-list')).toBeInViewport()
 
     // the first profile took its rider's name
     await expect.poll(() => (JSON.parse(readFileSync(join(base, 'profiles.json'), 'utf8')) as typeof reg).profiles[0]!.name).toBe('Ray')

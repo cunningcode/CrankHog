@@ -56,10 +56,12 @@ const rideDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/h
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
-  // the tab, and `predictions: 'open'` to open Race predictions in Community (from a crew race's pacing plan)
-  validateSearch: (s: Record<string, unknown>): { tab?: string; predictions?: 'open' } => ({
+  // the tab, `predictions: 'open'` to open Race predictions in Community (from a crew race's pacing plan), and `garmin`:
+  // a Garmin sign-in's claim, from Garmin's landing page to the web app (in the URL's fragment, never sent anywhere)
+  validateSearch: (s: Record<string, unknown>): { tab?: string; predictions?: 'open'; garmin?: string } => ({
     ...(typeof s.tab === 'string' ? { tab: s.tab } : {}),
     ...(s.predictions === 'open' ? { predictions: 'open' as const } : {}),
+    ...(typeof s.garmin === 'string' && /^[A-Za-z0-9-]{10,20}$/.test(s.garmin) ? { garmin: s.garmin } : {}),
   }),
   component: SettingsPage,
 })

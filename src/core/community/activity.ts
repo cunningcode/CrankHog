@@ -3,6 +3,7 @@
 import type { RideSummary } from '../ride/types'
 import { activityGroup, type SportGroup } from '../sport/group'
 import { typeName } from '../sport/intervals-activity'
+import { garminCredit } from '../sport/garmin-activity'
 import { sharedExtras, type RideExtras } from './extras'
 import { cleanText } from './filter'
 import { DEFAULT_SHARE, sharedRide, type SharedRide, type SharePrefs } from './share'
@@ -61,7 +62,7 @@ export function shouldShare(ride: Pick<RideSummary, 'simulated' | 'startedAt' | 
 }
 
 /**
- * The kind a ride synced from intervals.icu goes up as (outdoors, or in another app): its time, distance and climbing
+ * The kind a ride synced from intervals.icu or Garmin Connect goes up as (outdoors, or in another app): its time, distance and climbing
  * count in the boards, challenges, duels and crew hours (they're summed in the database, `ride_total`), but it's never a
  * card in the feed or a ride to open.
  */
@@ -78,10 +79,22 @@ export interface SyncedRideInput {
   movingS: number
   distanceM: number | null
   climbM?: number | null
+  /** The device, on a ride from Garmin Connect: Garmin's brand rules credit its data to Garmin and the device. */
+  device?: string | null
 }
 
-/** Whether an activity is a ride synced from intervals.icu: one done outside CrankHog (one done here is a ride in the history). */
-export const isSyncedRide = (a: SyncedRideInput): boolean => a.source === 'intervals' && activityGroup(a) === 'ride'
+/**
+ * Whether an activity is a ride synced from intervals.icu or brought in from Garmin Connect: one done outside CrankHog
+ * (one done here is a ride in the history).
+ */
+export const isSyncedRide = (a: SyncedRideInput): boolean => (a.source === 'intervals' || a.source === 'garmin') && activityGroup(a) === 'ride'
+
+/**
+ * Whether a synced ride counts for friends, each source on its own switch in Settings → Community: Rides from
+ * intervals.icu (`community.shareSyncedRides`), Rides from Garmin (`community.shareGarminRides`).
+ */
+export const sharesSynced = (a: SyncedRideInput, prefs: { shareSyncedRides: boolean; shareGarminRides?: boolean }): boolean =>
+  isSyncedRide(a) && (a.source === 'garmin' ? prefs.shareGarminRides !== false : prefs.shareSyncedRides)
 
 /**
  * How far back a new rider's totals go up: Road to race day's twelve UTC weeks (crew_race_hours) and one to spare, so a
@@ -160,7 +173,13 @@ export function activityTotalsFromRide(ride: Pick<RideSummary, 'id' | 'startedAt
  * power and all, wherever the rider's intervals.icu sharing allows it; and not a hash of it either, since those ids are
  * short and counted up, so a hash is undone by trying them all.
  */
-export const syncedRideId = (a: Pick<SyncedRideInput, 'startedAt'>): string => `synced-${Math.round(a.startedAt)}`
+export const syncedRideId = (a: Pick<SyncedRideInput, 'startedAt'> & { source?: string }): string => `${a.source === 'garmin' ? GARMIN_RIDE_PREFIX : 'synced-'}${Math.round(a.startedAt)}`
+
+/**
+ * What a Garmin Connect total's ride id starts with: how the database and the app find them to take down (Rides from
+ * Garmin turned off, a disconnect), never by their name.
+ */
+export const GARMIN_RIDE_PREFIX = 'garmin-'
 
 /**
  * The synced rides to put up, one per `syncedRideId`: two activities starting the same second (one file from two
@@ -182,7 +201,9 @@ export function oneRidePerId<T extends SyncedRideInput>(rides: readonly T[]): T[
  * "Virtual ride"), never its own name (often where it was), its power, heart rate, or anything to open.
  */
 export function activityFromSynced(a: SyncedRideInput): ActivityPush {
-  return totalsOnly(syncedRideId(a), a.startedAt, typeName(a.sport), SYNCED_RIDE_KIND, a.movingS, a.distanceM, a.climbM)
+  // one from Garmin Connect is credited to Garmin and the device wherever it's named ("Ride · Garmin Edge 840")
+  const name = a.source === 'garmin' ? `${typeName(a.sport)} · ${garminCredit(a.device)}`.slice(0, 120) : typeName(a.sport)
+  return totalsOnly(syncedRideId(a), a.startedAt, name, SYNCED_RIDE_KIND, a.movingS, a.distanceM, a.climbM)
 }
 
 /**

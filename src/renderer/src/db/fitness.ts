@@ -11,6 +11,11 @@ import { db, type FtpEntry, type OtherActivity } from './db'
 /** Which sessions count: every sport (the default), or rides alone (for what the AI is given). */
 export interface SportsOption {
   sports?: 'all' | 'rides'
+  /**
+   * Whether activities Garmin Connect brought in count (the default). What goes to an AI leaves them out unless the
+   * rider let their coach see Garmin data (Settings → Coach; Garmin's agreement §15.10), and Claude never gets them.
+   */
+  garmin?: boolean
 }
 
 const DAY = 86_400_000
@@ -25,16 +30,16 @@ export async function realRides(sinceMs = 0): Promise<RideSummary[]> {
   return rows.filter((r) => !r.simulated).sort((a, b) => a.startedAt - b.startedAt)
 }
 
-/** Runs, swims and other sports since `sinceMs`, oldest first. */
-export async function otherActivities(sinceMs = 0): Promise<OtherActivity[]> {
+/** Runs, swims and other sports since `sinceMs`, oldest first (without Garmin Connect's with `garmin: false`). */
+export async function otherActivities(sinceMs = 0, opts: Pick<SportsOption, 'garmin'> = {}): Promise<OtherActivity[]> {
   const rows = await db().activities.where('startedAt').above(sinceMs).toArray()
-  return rows.sort((a, b) => a.startedAt - b.startedAt)
+  return rows.filter((a) => opts.garmin !== false || a.source !== 'garmin').sort((a, b) => a.startedAt - b.startedAt)
 }
 
 export async function pmcSeries(days = 180, opts: SportsOption = {}): Promise<PmcRow[]> {
   // Warm the model up with everything we have; display the last `days`.
   const rides = await realRides(0)
-  const activities = opts.sports === 'rides' ? [] : await otherActivities(0)
+  const activities = opts.sports === 'rides' ? [] : await otherActivities(0, opts)
   if (rides.length === 0 && activities.length === 0) return []
   const now = new Date()
   const today = isoDay(now.getTime())
@@ -75,7 +80,7 @@ export async function weeklyLoad(weeks = 16, opts: SportsOption = {}): Promise<W
     w.rides++
   }
   if (opts.sports !== 'rides') {
-    for (const a of await otherActivities(start)) {
+    for (const a of await otherActivities(start, opts)) {
       const w = weekOf(a.startedAt)
       if (!w) continue
       w.tss += activityLoad(a) ?? 0

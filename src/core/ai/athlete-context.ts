@@ -9,6 +9,7 @@
 import { refOf } from '../coach-actions/refs'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
+import type { HealthDay, Readiness } from '../health/readiness'
 import type { RideSummary } from '../ride/types'
 import { activityGroup, type SportGroup } from '../sport/group'
 import { activityLoad, type Effort } from '../sport/load'
@@ -52,7 +53,8 @@ export interface ContextActivity {
   trainingEffect: { aerobic: number; anaerobic: number | null } | null
   effort?: Effort
   notes?: string
-  source?: 'fit' | 'intervals' | 'manual'
+  /** Garmin Connect's rows reach the coach only with Settings → Coach → Let my coach see Garmin data on (renderer ai/client.ts). */
+  source?: 'fit' | 'intervals' | 'manual' | 'garmin'
   /** From intervals.icu: metres climbed, average and normalized watts, its eFTP as of a ride, and a trainer ride. */
   climbM?: number | null
   avgW?: number | null
@@ -112,6 +114,17 @@ export interface AthleteContextInput {
   draft?: unknown
   /** Training levels (1-10 per category, relative to FTP) and power skills tiers, when any ride counts. */
   progression?: ContextProgression | null
+  /**
+   * Sleep and recovery from the rider's Garmin (core/health/readiness.ts): last night's readiness and the last two
+   * weeks' nights, only with Settings → Coach → Let my coach see Garmin data on, never for Claude over MCP.
+   */
+  recovery?: ContextRecovery | null
+}
+
+export interface ContextRecovery {
+  readiness: Readiness | null
+  /** Oldest first. */
+  days: readonly HealthDay[]
 }
 
 export interface ContextProgression {
@@ -162,6 +175,8 @@ const BEST_DURATIONS = [5, 60, 300, 1200, 3600]
 const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 const DAY_MS = 86_400_000
 
+/** A measurement, or nothing: zero and below never stand for one. */
+const pos = (v: number | null | undefined): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined)
 const r1 = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 10) / 10)
 const r2 = (v: number) => Math.round(v * 100) / 100
 /** "2026-11-18 Wed": models get weekdays wrong when left to work them out. */
@@ -407,6 +422,34 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
       .slice(-d.activities)
       .map(activityFacts),
     trainingLevels: input.progression ? progressionFacts(input.progression) : undefined,
+    // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given
+    recovery: input.recovery
+      ? {
+          source: 'Garmin',
+          today: input.recovery.readiness ? { level: input.recovery.readiness.level, reasons: input.recovery.readiness.reasons, baseline: input.recovery.readiness.baseline } : undefined,
+          // missing is not zero: a 0 Garmin sent for a night it didn't measure is left out, as readiness() leaves it
+          nights: input.recovery.days.slice(-14).map((h) => ({
+            date: h.day,
+            sleepH: pos(h.sleepS) ? r1(h.sleepS! / 3600) : undefined,
+            sleepScore: pos(h.sleepScore),
+            hrv: pos(h.hrv),
+            restingHr: pos(h.restingHr),
+            bodyBattery: pos(h.bbCharged),
+            vo2Max: pos(h.vo2MaxCycling) ?? pos(h.vo2Max),
+            stress: pos(h.stressAvg),
+            steps: pos(h.steps),
+            spo2: pos(h.spo2Avg),
+            breaths: pos(h.breathsAvg),
+            skinTempDev: h.skinTempDev ?? undefined,
+            weightKg: pos(h.weightKg),
+            bodyFatPct: pos(h.bodyFatPct),
+            bp: pos(h.bpSys) && pos(h.bpDia) ? `${h.bpSys}/${h.bpDia}` : undefined,
+            kcalIn: pos(h.kcalIn),
+            carbsG: pos(h.carbsG),
+            fluidMl: pos(h.fluidMl),
+          })),
+        }
+      : undefined,
     workouts: input.workouts.slice(0, d.workouts).map((w) => ({
       name: clip(w.name, 80),
       sport: w.sport,

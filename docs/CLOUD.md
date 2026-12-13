@@ -203,6 +203,35 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    Strava lets the app connect 10 riders until it reviews it (the count is on strava.com/settings/api; Disconnect in CrankHog revokes, which should free a place). For more, fill in Strava's Developer Program form (share.hsforms.com/1VXSwPUYqSH6IxK0y51FjHwcnkd8) with screenshots of the Connect with Strava button. Riders on their own API app carry on as they were. A build without a cloud project offers only that.
 
+9. **Garmin Connect.** CrankHog is in Garmin's Connect Developer Program (Starter access, December 2026: up to 1,000 riders, push only, no history; the app is **CrankHog** in developerportal.garmin.com, account crankhogapp@gmail.com, with the Activity, Training and Courses APIs). Garmin only talks to a server: the `garmin-oauth` Edge Function does the sign-in (PKCE, the verifier kept in `garmin_pending`), keeps the tokens in Vault as `garmin/<user_id>/access` and `/refresh` (out of `get_my_secrets`' reach, so no app holds them), takes Garmin's pushes, and disconnects (`supabase/functions/garmin-oauth/`, `supabase/migrations/*_garmin.sql`). Activities land in `garmin_activities` as summaries only (core/sport/garmin-activity.ts `GarminSummary`: never GPS or samples), and each device reads the new ones (`src/renderer/src/plan/garmin-activities.ts`). Garmin's documents and credentials are confidential: keep them out of this public repo, and add anyone who works on it under Manage Company → Members in the portal first.
+   - Run the migrations on hosted first, in order: `*_garmin.sql`, `*_garmin_health.sql`, `*_garmin_files.sql`, `*_garmin_fixes.sql` (the review's fixes: sign-ins finished with a claim, the refresh lock, workouts kept one per session, ride files listed for the sweep, and the hourly sweep in pg_cron).
+   - Secrets (**Edge Functions → Secrets**): `GARMIN_CLIENT_ID` and `GARMIN_CLIENT_SECRET`, from the portal's app page (Show key), `GARMIN_WEBHOOK_SECRET`, 32 or more random characters (`openssl rand -hex 24`): the last part of the webhook's URL, so only Garmin, which holds that URL, can push (the client id in Garmin's header is in every consent link, so it proves nothing); and `GARMIN_SWEEP_SECRET`, another 32 or more, the last part of the hourly sweep's URL (never the webhook's, which Garmin holds). Optional: `GARMIN_REDIRECT_URI` (default `<project>/functions/v1/garmin-oauth/callback`, which must be the portal's OAuth redirect URL exactly) and `GARMIN_DONE_URL` (default `https://crankhog.app/garmin/`, the page the browser lands on).
+   - Deploy it with JWT checks off (Garmin's redirect and pushes carry no CrankHog session; the rider's own calls are checked in the function):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy garmin-oauth --no-verify-jwt
+     ```
+
+   - In Garmin's API Tools (apis.garmin.com/tools/endpoints, signed in with the client ID and secret), point every push CrankHog takes at `<project>/functions/v1/garmin-oauth/webhook/<GARMIN_WEBHOOK_SECRET>`, enabled, push: **Activities**, **Activity Details**, **Manually Updated Activities**, **Activity Files**, **Deregistrations** and **User Permissions** (and the Health ones below). Leave Move IQ off. A new domain gets a security review there of 24 to 48 hours.
+   - The hourly sweep (pg_cron, from `*_garmin_fixes.sql`) deletes ride files past their 30 days, or a rider's no longer connected, wherever no push came to do it. It also asks Garmin again about deregistrations and permission changes it couldn't be asked about at the time (`check_due_at`), and tells Garmin to stop sending for sign-ins left unfinished. It calls the function with the URL in Vault as `garmin.sweep_url`: `<project>/functions/v1/garmin-oauth/sweep/<GARMIN_SWEEP_SECRET>`. Add it in the dashboard's Vault (Project Settings → Vault → Add new secret, named `garmin.sweep_url`), not the SQL editor, whose history would keep the secret. Nothing runs until it's set.
+   - A sign-in no longer links the account in the callback: Garmin's redirect parks the tokens under the sign-in and sends the browser to crankhog.app/garmin/ with a one-time claim in the URL's fragment. The landing page hands it to the Mac app's loopback (the port came with Start), offers the web app a link with it, or shows it to type in Settings → Connections (the iPhone app). The app's `finish` links the account only for the CrankHog account that started the sign-in, so a consent link sent to someone else never links their Garmin to the sender.
+   - Check it answers: a push to a wrong secret gets 404, a push for another client 401, and a start without a session asks for one (401); 503 means the secrets aren't set:
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/garmin-oauth/webhook/nope" -H 'garmin-client-id: nope' -d '{}'
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/garmin-oauth" -H 'content-type: application/json' -d '{"op":"start"}'
+     ```
+
+   Sleep and recovery (Health API) needs Health ticked on the app (the portal's API Configuration Tool) and, in API Tools, **Dailies**, **Sleeps**, **HRV**, **User Metrics**, **Body Composition**, **Pulse Ox**, **Respiration**, **Skin Temperature**, **Blood Pressure**, **Nutrition** and **Hydration** pointed at the same webhook URL (with its secret). Riders then allow Health on Garmin's consent page (or later in Garmin Connect, under Connected apps).
+
+   Ride files for race pace come with **Activity Files** (above). The function keeps an outdoor ride's or multisport's FIT file in the rider's storage folder (`<uid>/garmin/<id>.fit`) for 30 days; at roughly 0.3 MB a ride, ten riders' month is well inside the free tier's 1 GB.
+
+   Sending workouts (Training API) needs nothing in API Tools: the app's `sendWorkout` and `removeWorkout` ops go through the same function with the rider's token, and Garmin answers 412 when the rider didn't allow workouts. Each names what it's for (`key`), and the function keeps one Garmin workout per key (`garmin_workouts`), deleting a workout Garmin wouldn't schedule.
+
+   Deregistrations and permission changes aren't taken on their word: the function asks Garmin for the rider's permissions with their own token, and only Garmin's answer (or its refusal of the token) changes anything. Token refreshes take turns per rider (`garmin_lock_refresh`): Garmin's refresh tokens rotate, so two calls refreshing at once would lock one, or the rider, out.
+
+   Garmin reviews a Starter app as it grows and may hold new connections until then; it needs the public site and privacy policy (crankhog.app/privacy/#garmin), which bind the build: the coach sees Garmin data only with Settings → Coach → Let my coach see Garmin data on, Claude over MCP never does, friends see Garmin rides credited to Garmin and the device, and disconnecting deletes everything.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:

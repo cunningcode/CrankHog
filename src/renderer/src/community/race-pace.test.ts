@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, type OtherActivity } from '../db/db'
 import { fetchRacePace, PaceHiccup, PaceRefused, paceFrom, paceKey, savedPaces } from './race-pace'
 
-const h = vi.hoisted(() => ({ asked: [] as string[], reply: 'ok' as string }))
+const h = vi.hoisted(() => ({ asked: [] as string[], reply: 'ok' as string, blobs: new Set<string>() }))
 
 /** A made-up bike leg: 20 km flat at 10 m/s, then 2 km at 6 % at 5 m/s. */
 function legRecords() {
@@ -22,7 +22,12 @@ function legRecords() {
 
 vi.mock('../platform/bridge', () => ({
   bridge: () => ({
-    invoke: async (channel: string, req: { id: string }) => {
+    invoke: async (channel: string, req: { id: string; path?: string }) => {
+      if (channel === 'cloud.getBlob') {
+        h.asked.push(`blob:${req.path}`)
+        if (h.reply === 'network') return { ok: false, code: 'offline', error: 'No network' }
+        return h.blobs.has(req.path!) ? { ok: true, bytes: new Uint8Array([1, 2, 3]) } : { ok: false, code: 'missing', error: 'Not found' }
+      }
       h.asked.push(`${channel}:${req.id}`)
       if (h.reply === 'refuse') throw new Error("Error invoking remote method 'intervals.activityFit': Error: intervals.icu won’t pass this ride’s file on (one it got from Strava, or from Garmin, which it may not share).")
       if (h.reply === 'network') throw new Error("Error invoking remote method 'intervals.activityFit': Error: Network error calling intervals.icu: fetch failed")
@@ -48,6 +53,7 @@ const activity = (id: string, externalId: string | null, source = 'intervals'): 
 beforeEach(async () => {
   h.asked = []
   h.reply = 'ok'
+  h.blobs.clear()
   await db().delete()
   await db().open()
 })
@@ -63,6 +69,39 @@ describe('a past race’s pace by grade on this device', () => {
     expect(await paceFrom({ id: 'fit-abc', from: 'found' })).toEqual({ kind: 'fit', rideId: 'fit-abc' })
     expect(await paceFrom({ id: 'added-1', from: 'added' })).toEqual({ kind: 'none' })
     expect(await paceFrom({ id: 'gone', from: 'found' })).toEqual({ kind: 'none' })
+  })
+
+  it('reads a Garmin race from Garmin’s file while it’s kept, then from intervals.icu’s copy', async () => {
+    const at = Date.UTC(2026, 11, 6, 16)
+    const leg = { ...activity('garmin-222', 'i9', 'garmin'), garminId: '222', garminParentId: '111' } as OtherActivity
+    await db().activities.put(leg)
+    expect(await paceFrom({ id: 'garmin-222', from: 'found' }, at + 86_400_000)).toEqual({ kind: 'garmin', activityId: '222', parentId: '111' })
+    // past the server's 30 days, the intervals.icu copy it replaced (its id kept on the row)
+    expect(await paceFrom({ id: 'garmin-222', from: 'found' }, at + 31 * 86_400_000)).toEqual({ kind: 'intervals', activityId: 'i9' })
+  })
+
+  it('reads the leg’s own file, else its multisport parent’s', async () => {
+    const at = Date.UTC(2026, 11, 6, 16)
+    await db().activities.put({ ...activity('garmin-222', null, 'garmin'), garminId: '222', garminParentId: '111' } as OtherActivity)
+    h.blobs.add('garmin/111.fit')
+    const p = await fetchRacePace({ id: 'garmin-222', from: 'found', distanceM: 22_000 }, at + 86_400_000)
+    expect(h.asked).toEqual(['blob:garmin/222.fit', 'blob:garmin/111.fit'])
+    expect(p.source).toBe('fit')
+  })
+
+  it('waits hours, not a week, for the file of a race Garmin sent only just now', async () => {
+    const at = Date.UTC(2026, 11, 6, 16)
+    await db().activities.put({ ...activity('garmin-222', null, 'garmin'), garminId: '222' } as OtherActivity)
+    const fresh = fetchRacePace({ id: 'garmin-222', from: 'found', distanceM: 22_000 }, at + 3_600_000)
+    await expect(fresh).rejects.toThrow(/hasn’t sent this ride’s file yet/)
+    await expect(fresh).rejects.not.toBeInstanceOf(PaceRefused)
+    await expect(fetchRacePace({ id: 'garmin-222', from: 'found', distanceM: 22_000 }, at + 5 * 86_400_000)).rejects.toBeInstanceOf(PaceRefused)
+    // one that replaced an intervals.icu copy reads that copy's file instead
+    await db().activities.put({ ...activity('garmin-223', 'i9', 'garmin'), garminId: '223' } as OtherActivity)
+    expect((await fetchRacePace({ id: 'garmin-223', from: 'found', distanceM: 22_000 }, at + 5 * 86_400_000)).source).toBe('intervals')
+    expect(h.asked).toContain('intervals.activityFit:i9')
+    h.reply = 'network'
+    await expect(fetchRacePace({ id: 'garmin-222', from: 'found', distanceM: 22_000 }, at + 5 * 86_400_000)).rejects.toBeInstanceOf(PaceHiccup)
   })
 
   it('reads a race’s ride from intervals.icu’s FIT file and keeps only its summary by grade', async () => {

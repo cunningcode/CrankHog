@@ -267,6 +267,11 @@ export const CommunityPrefsSchema = z.object({
    * off never turns itself back on.
    */
   shareSyncedRides: z.boolean().default(true),
+  /**
+   * Rides Garmin Connect brought in count the same way, shown as from Garmin with the device (Settings → Community →
+   * Rides from Garmin).
+   */
+  shareGarminRides: z.boolean().default(true),
   /** The version of the Community terms this rider agreed to (core/community/safety.ts); null until they do. */
   termsAgreed: z.string().max(20).nullable().default(null),
   /** The terms version the question at launch asked about, answered either way: it asks once per version. */

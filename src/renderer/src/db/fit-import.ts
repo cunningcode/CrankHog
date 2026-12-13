@@ -88,11 +88,12 @@ async function importLeg(fileName: string, decoded: DecodedFit, into: { starts: 
     elevationGainM: imp.elevationGainM,
   })
   await db().transaction('rw', db().rides, db().rideStreams, db().activities, async () => {
-    // the same ride synced from intervals.icu earlier: the ride, with its streams, takes its place
+    // the same ride synced from intervals.icu or brought in from Garmin Connect earlier: the ride, with its streams,
+    // takes its place (the Garmin sync's own rules keep Garmin's copy out after this)
     const twins = await db()
       .activities.where('startedAt')
       .between(imp.startedAt - SAME_RIDE_MS, imp.startedAt + SAME_RIDE_MS)
-      .filter((a) => a.source === 'intervals')
+      .filter((a) => a.source === 'intervals' || a.source === 'garmin')
       .toArray()
     // a file without power gives no TSS: the twin's load (from heart rate, say) keeps the ride in fitness
     const icuLoad = fin.summary.tss === null ? (twins.find((t) => t.icuLoad != null)?.icuLoad ?? null) : null

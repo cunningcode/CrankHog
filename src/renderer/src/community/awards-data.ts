@@ -23,7 +23,8 @@ import { CATALOGUE, loadCourse } from '../journeys/catalogue'
 import { upcomingEvents } from '../plan/day-marks-repo'
 import { patchSettings, settingsStore } from '../stores/settings'
 import { loadWrapped, wrappedYear } from './wrapped-data'
-import { isSyncedRide } from '@core/community/activity'
+import { sharesSynced } from '@core/community/activity'
+import { garminDataLine } from '@core/sport/garmin-activity'
 
 const DAY = 86_400_000
 /** Minutes east of UTC on this device at t: DST as it was then, not as it is today. */
@@ -92,8 +93,11 @@ function awardRide(r: RideSummary, tooHard: Set<string>): AwardRide {
   }
 }
 
-/** The trophy case's inputs, from this device and (when given) the cloud's counts. */
-export async function awardInput(social: AwardSocial | null, now = Date.now()): Promise<AwardInput> {
+/**
+ * The trophy case's inputs, from this device and (when given) the cloud's counts. `garmin: false` leaves Garmin
+ * Connect's activities out (the card friends see, with Rides from Garmin off).
+ */
+export async function awardInput(social: AwardSocial | null, now = Date.now(), opts: { garmin?: boolean } = {}): Promise<AwardInput> {
   const d = db()
   const [all, ftp, profile, others, journeys, schedule] = await Promise.all([
     d.rides.toArray(),
@@ -105,7 +109,7 @@ export async function awardInput(social: AwardSocial | null, now = Date.now()): 
   ])
   const rides = all.filter((r) => !r.simulated)
   const tooHard = await tooHardRides(rides)
-  const acts = others.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a), distanceM: a.distanceM ?? 0, movingS: a.movingS }))
+  const acts = others.filter((a) => opts.garmin !== false || a.source !== 'garmin').map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a), distanceM: a.distanceM ?? 0, movingS: a.movingS }))
   const done = completions(schedule, rides, acts)
   return {
     now,
@@ -157,27 +161,32 @@ async function nextRace(now: number): Promise<ProfileCard['race']> {
 export async function myCard(social: AwardSocial | null, now = Date.now(), statuses?: AwardStatus[]): Promise<ProfileCard | null> {
   const prefs = settingsStore.getState().community
   if (!prefs.awards) return null
-  const s = statuses ?? (await myAwards(social, now))
+  // Settings → Community → Rides from Garmin: everything friends see from Garmin Connect, runs and swims in the totals,
+  // year, form and awards too, and credited to Garmin and the device while it's on
+  const garminOn = prefs.shareGarminRides !== false
+  const s = garminOn ? (statuses ?? (await myAwards(social, now))) : evaluateAwards(await awardInput(social, now, { garmin: false }))
   const earned = earnedAwards(s)
   const d = db()
-  const [rides, others, pmc, progression, journeys] = await Promise.all([
+  const [rides, recent, pmc, progression, journeys, garminRows] = await Promise.all([
     d.rides.toArray(),
     d.activities.where('startedAt').above(now - 366 * DAY).toArray(),
-    pmcSeries(YEAR_DAYS),
+    pmcSeries(YEAR_DAYS, garminOn ? {} : { garmin: false }),
     progressionData(now).catch(() => null),
     passport(),
+    garminOn ? d.activities.where('source').equals('garmin').toArray() : Promise.resolve([]),
   ])
+  const others = recent.filter((a) => garminOn || a.source !== 'garmin')
   const coachId = settingsStore.getState().coach.personaId
   const pack = coachPackOrNull(coachId)
   const year = wrappedYear(now)
   const awardsInYear = year === null ? 0 : earned.filter((a) => new Date(a.at).getFullYear() === year).length
   const wrapped = year === null ? null : await loadWrapped(year, awardsInYear, { forFriends: true }).catch(() => null)
   const wrappedOwn = year === null ? null : await loadWrapped(year, awardsInYear, { forFriends: true, rides: 'crankhog' }).catch(() => null)
-  // rides synced from intervals.icu count in the totals and the year of squares while the rider shares them, with no
-  // energy: the card's kJ rising by one ride, over its time, would give its average power away
-  const synced = prefs.shareSyncedRides
-    ? others.filter(isSyncedRide).map((a) => ({ startedAt: a.startedAt, movingS: a.movingS, distanceM: a.distanceM ?? 0, elevationGainM: a.climbM ?? null, kj: 0, mmp: [] }))
-    : []
+  // rides synced from intervals.icu or Garmin Connect count in the totals and the year of squares while the rider shares
+  // them, with no energy: the card's kJ rising by one ride, over its time, would give its average power away
+  const synced = others
+    .filter((a) => sharesSynced(a, prefs))
+    .map((a) => ({ startedAt: a.startedAt, movingS: a.movingS, distanceM: a.distanceM ?? 0, elevationGainM: a.climbM ?? null, kj: 0, mmp: [] }))
   return buildProfileCard({
     now,
     rides: [...rides.filter((r) => !r.simulated), ...synced],
@@ -193,5 +202,6 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
     // only when it says something else: some of the year's rides came from files or intervals.icu
     wrappedOwn: wrapped && wrappedOwn && wrappedOwn.rides !== wrapped.rides ? wrappedOwn : null,
     shareCurve: prefs.share.details,
+    ...(garminRows.length > 0 ? { garmin: garminDataLine(garminRows.sort((a, b) => b.startedAt - a.startedAt).map((a) => a.device ?? '')) } : {}),
   })
 }

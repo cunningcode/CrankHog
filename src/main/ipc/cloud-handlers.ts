@@ -4,7 +4,9 @@
 // token, a key or a file.
 import { toCloudError } from '@cloud/api'
 import { runCommunityOp } from '@cloud/community-ops'
+import { runGarminOp } from '@cloud/garmin'
 import type { CloudService } from '../cloud/service'
+import { listenForGarminClaim } from '../integrations/garmin-claim'
 import { handle } from './register'
 
 async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boolean; error?: string; code?: string } & Partial<T>> {
@@ -43,4 +45,18 @@ export function registerCloudHandlers(cloud: CloudService): void {
   handle('cloud.getBlob', ({ path }) => result(async () => ({ bytes: new Uint8Array(await api().getBlob(path)) })))
   handle('cloud.removeBlobs', ({ paths }) => result(async () => (await api().removeBlobs(paths), {})))
   handle('community', (op) => result(async () => ({ data: await runCommunityOp(api().community, op) })))
+  handle('garmin', (op) =>
+    result(async () => {
+      // the Mac opens Garmin's page in the rider's browser: a loopback takes the sign-in's claim back from the landing
+      // page, and main finishes it under this session (the page never sets the port itself)
+      if (op.op === 'start') {
+        const port = await listenForGarminClaim(async (claim) => {
+          const r = await api().garmin.finish(claim)
+          return r.switched ? 'Garmin Connect is connected, in place of the Garmin account before. You can close this tab.' : 'Garmin Connect is connected. You can close this tab and go back to CrankHog.'
+        })
+        return { data: { url: await api().garmin.start(port) } }
+      }
+      return { data: await runGarminOp(api().garmin, op) }
+    }),
+  )
 }
