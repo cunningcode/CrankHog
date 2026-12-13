@@ -23,7 +23,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     points: [
       'Your line moves after every ride you sync: CrankHog’s, outdoors, or another trainer’s through intervals.icu.',
       'It moves when your FTP or weight changes too. A change worth less than 10 seconds leaves it where it is.',
-      'Your coach still weighs in once a week, and every bet keeps the line and odds it was taken at.',
+      'Your coach still weighs in once a week, on Monday, and their take rides on every move that week.',
     ],
   },
   {
