@@ -20,6 +20,7 @@ import { RiderProfilePage } from '../features/community/RiderProfilePage'
 import { CrewPage } from '../features/community/CrewPage'
 import { JoinCrewPage } from '../features/community/JoinCrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
+import { WatchPage } from '../features/watch/WatchPage'
 import { YouPage, type YouTab } from '../features/you/YouPage'
 
 const rootRoute = createRootRoute({ component: AppShell })
@@ -91,6 +92,7 @@ const communityRoute = createRoute({
 })
 const friendRideRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/ride/$activityId', component: FriendRidePage })
 const riderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/rider/$userId', component: RiderProfilePage })
+const watchRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/watch/$userId', component: WatchPage })
 const crewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community/crew/$crewId',
@@ -123,6 +125,7 @@ const routeTree = rootRoute.addChildren([
   communityRoute,
   friendRideRoute,
   riderRoute,
+  watchRoute,
   crewRoute,
   joinCrewRoute,
   wrappedRoute,

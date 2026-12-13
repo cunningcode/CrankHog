@@ -5,6 +5,7 @@
 
 import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js'
 import { PUSH_BATCH, PULL_PAGE, type CloudRecord, type CloudScope, type RecordPush } from '@core/cloud/records'
+import { WatchApi } from './watch'
 import { CommunityApi } from './community'
 
 export interface CloudConfig {
@@ -102,6 +103,8 @@ export class CloudApi {
   private readonly client: SupabaseClient
   /** Friends, the feed, kudos, comments and challenges. */
   readonly community: CommunityApi
+  /** Watching a friend ride, live (watch.ts). */
+  readonly watch: WatchApi
 
   /** `storageKey`: a profile in the web app gets its own (web-profiles.ts), so tabs on two profiles never hear each other's sign-ins. */
   constructor(config: CloudConfig, storage: SupportedStorage, storageKey = CLOUD_AUTH_KEY) {
@@ -110,6 +113,7 @@ export class CloudApi {
       global: { headers: { 'x-client-info': 'crankhog' } },
     })
     this.community = new CommunityApi(this.client, () => this.userId(), check)
+    this.watch = new WatchApi(this.client, check)
   }
 
   /** The signed-in rider, or null. */

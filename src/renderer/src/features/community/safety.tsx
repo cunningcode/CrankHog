@@ -25,10 +25,11 @@ function titleFor(t: ReportTarget): string {
   if (t.kind === 'crew_post') return 'Report this post'
   if (t.kind === 'crew_race') return 'Report this race’s name and facts'
   if (t.kind === 'crew_list_item') return 'Report this line'
+  if (t.kind === 'watch_cheer') return 'Report this cheer'
   return `Report ${t.rider.name}`
 }
 
-function ReportForm({ target, onClose }: { target: ReportTarget & { onDone?: (blocked: boolean) => void }; onClose: () => void }) {
+function ReportForm({ target, onClose, layered = false }: { target: ReportTarget & { onDone?: (blocked: boolean) => void }; onClose: () => void; layered?: boolean }) {
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [note, setNote] = useState('')
   const [alsoBlock, setAlsoBlock] = useState(false)
@@ -73,6 +74,9 @@ function ReportForm({ target, onClose }: { target: ReportTarget & { onDone?: (bl
     <Dialog
       open
       onOpenChange={(o) => !o && close()}
+      // over the full-window ride view (z-50) when a watcher's cloud asked for it
+      className={layered ? 'z-[60]' : undefined}
+      overlayClassName={layered ? 'z-[60]' : undefined}
       title={titleFor(target)}
       description={done ? undefined : REPORT_PROMISE}
       footer={
@@ -137,7 +141,7 @@ function ReportForm({ target, onClose }: { target: ReportTarget & { onDone?: (bl
   )
 }
 
-function BlockQuestion({ rider, onClose }: { rider: RiderRef & { onDone?: () => void }; onClose: () => void }) {
+function BlockQuestion({ rider, onClose, layered = false }: { rider: RiderRef & { onDone?: () => void }; onClose: () => void; layered?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const block = async () => {
@@ -159,6 +163,8 @@ function BlockQuestion({ rider, onClose }: { rider: RiderRef & { onDone?: () => 
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
+      className={layered ? 'z-[60]' : undefined}
+      overlayClassName={layered ? 'z-[60]' : undefined}
       title={`Block ${rider.name}?`}
       description="You stop being friends, and neither of you sees the other’s rides, comments or kudos, here or on a friend you share. They can’t find or add you again. CrankHog doesn’t tell them. You can unblock them in Settings → Community."
       footer={
@@ -185,14 +191,17 @@ function BlockQuestion({ rider, onClose }: { rider: RiderRef & { onDone?: () => 
   )
 }
 
-/** The report form and the block question, for whatever asked for them (community/safety.ts). Mount once per page. */
-export function SafetyDialogs() {
+/**
+ * The report form and the block question, for whatever asked for them (community/safety.ts). Mount once per page;
+ * `layered` puts them over the full-window ride view.
+ */
+export function SafetyDialogs({ layered = false }: { layered?: boolean }) {
   const report = useSafety((s) => s.report)
   const block = useSafety((s) => s.block)
   return (
     <>
-      {report && <ReportForm key={`${report.kind}:${report.id}`} target={report} onClose={() => safetyStore.setState({ report: null })} />}
-      {block && <BlockQuestion key={block.userId} rider={block} onClose={() => safetyStore.setState({ block: null })} />}
+      {report && <ReportForm key={`${report.kind}:${report.id}`} target={report} layered={layered} onClose={() => safetyStore.setState({ report: null })} />}
+      {block && <BlockQuestion key={block.userId} rider={block} layered={layered} onClose={() => safetyStore.setState({ block: null })} />}
     </>
   )
 }

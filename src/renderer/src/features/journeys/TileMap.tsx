@@ -393,7 +393,7 @@ function gripFor(standing: boolean, effort: number, speedMps: number, gradePct: 
   return 'hoods'
 }
 
-function kits(): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
+function kits(watched?: Look): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
   const personaId = settingsStore.getState().coach.personaId
   const colours = avatarColors(personaId)
   // a coach drawn as an avatar (core/avatar/coaches.ts) rides in their own look, as on the Pixel Road
@@ -401,7 +401,8 @@ function kits(): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
   const hue = /hsl\((\d+)/.exec(colours.background)?.[1] ?? '200'
   // the rider wears their wardrobe and their own body (skin, hair), the same look the Pixel Road draws; the kit's
   // colours are left to looks made from a kit (the coach's)
-  const look = wardrobeStore.getState().look
+  // a friend's ride being watched (features/watch): them in their own look
+  const look = watched ?? wardrobeStore.getState().look
   return {
     look,
     ...(coachLook ? { coachLook } : {}),
@@ -437,6 +438,18 @@ export interface TileMapProps {
   /** Show the riders' name tags: while the mouse moves, as the ride's controls do; they fade when it's still. */
   labels?: boolean
   onFail: () => void
+  /**
+   * A friend's ride being watched (features/watch/WatchPage): them in their own look, at their power and cadence, and
+   * no coach. Left out, it's this rider's own ride.
+   */
+  watched?: WatchedRider
+}
+
+/** A friend's ride as the 3D view draws it while watching: their look, and their power and cadence as they come. */
+export interface WatchedRider {
+  look: Look
+  live: () => { power3s: number | null; cadence: number | null }
+  ftpW: number
 }
 
 interface Sample {
@@ -447,7 +460,7 @@ interface Sample {
   speed: number
 }
 
-export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels = false, onFail }: TileMapProps) {
+export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels = false, onFail, watched }: TileMapProps) {
   const box = useRef<HTMLDivElement>(null)
   // the coach's name tag, moved over their head every frame
   const tag = useRef<HTMLDivElement>(null)
@@ -470,8 +483,12 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     fillRef.current = fill
   }, [fill])
   useEffect(() => {
-    ftpRef.current = ftpW
-  }, [ftpW])
+    ftpRef.current = watched?.ftpW ?? ftpW
+  }, [ftpW, watched?.ftpW])
+  const watchedRef = useRef(watched)
+  useEffect(() => {
+    watchedRef.current = watched
+  }, [watched])
   const points = course.route.points
   // whether sharp aerial photos have come in where the rider is: the boxes of the fine tiles that arrived from any
   // service but the global mosaic (a service that has no photo somewhere sends none, see the ch-photo protocol)
@@ -731,7 +748,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     const deckAt = (m: number) => sampleAt(course.route.profile, m).ele * CHASE_EXAGGERATION
     const grades = GRADE_CLASSES.map((_, i) => rgb(cssVar(`--color-grade-${i}`), '#8d887c'))
     const stripeAt = (m: number) => grades[gradeClass(sampleAt(course.route.profile, m).gradePct)] ?? '#8d887c'
-    const riders = riderLayer(points, kits(), toon && personaId ? { personaId, heads: toon.heads } : null, { bridges: course.bridges, deckAt, stripeAt })
+    const riders = riderLayer(points, kits(watchedRef.current?.look), toon && personaId ? { personaId, heads: toon.heads } : null, { bridges: course.bridges, deckAt, stripeAt })
     // the way in: from wherever the camera is (the journey overview, say) down to behind the rider. Its eye comes
     // down through the heights evenly (by ratio, so the last metres don't rush), and its gaze settles on the rider
     // early, so they're in the picture as the camera arrives
@@ -851,7 +868,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       const ahead = height(m + dir * 4, pointAt(points, m + dir * 4))
       const behind = height(m - dir * 4, pointAt(points, m - dir * 4))
       rider.grade += (((ahead - behind) / 8) * 100 - rider.grade) * Math.min(1, dt * 4)
-      const live = liveStore.getState()
+      const live = watchedRef.current ? watchedRef.current.live() : liveStore.getState()
       const ftp = ftpRef.current
       const effort = (live.power3s ?? 0) / Math.max(1, ftp)
       const realGrade = rider.grade / CHASE_EXAGGERATION
@@ -878,7 +895,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       }
 
       let coach: Placed | null = null
-      if (settingsStore.getState().coach.onRoad !== 'off') {
+      if (!watchedRef.current && settingsStore.getState().coach.onRoad !== 'off') {
         const cm = m + dir * rideAlongGapM()
         coachHeading.s ??= damped(roadHeading(cm, dir))
         const cBefore = coachHeading.s.value

@@ -77,6 +77,8 @@ export interface FriendNow {
   hills: HillTime[]
   /** When they were last using CrankHog (core/community/presence.ts); null when they hide it, or a database from before it. */
   seenAt: number | null
+  /** Their ride can be watched now (core/community/watch.ts): they let friends watch and the door is open. */
+  watchOpen: boolean
 }
 
 export interface KudosCounts {
@@ -504,13 +506,14 @@ export class CommunityApi {
   }
 
   async friendsNow(): Promise<FriendNow[]> {
-    const rows = (await this.check(this.client.rpc('friends_now'))) as { user_id: string; status: string | null; riding_at: string | null; hills: unknown; seen_at?: string | null }[]
+    const rows = (await this.check(this.client.rpc('friends_now'))) as { user_id: string; status: string | null; riding_at: string | null; hills: unknown; seen_at?: string | null; watch_open?: boolean | null }[]
     return (rows ?? []).map((r) => ({
       userId: r.user_id,
       status: r.status ? cleanText(r.status) : null,
       ridingAt: ms(r.riding_at),
       hills: Array.isArray(r.hills) ? (r.hills as HillTime[]) : [],
       seenAt: ms(r.seen_at),
+      watchOpen: r.watch_open === true,
     }))
   }
 

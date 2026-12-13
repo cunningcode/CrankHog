@@ -3,7 +3,7 @@
 // and blocking. What the database does with each is described there.
 import { CONTACT_EMAIL } from '../support/contact'
 
-export type ReportKind = 'ride' | 'comment' | 'rider' | 'cheer' | 'gift' | 'crew' | 'challenge' | 'crew_post' | 'crew_race' | 'crew_list_item'
+export type ReportKind = 'ride' | 'comment' | 'rider' | 'cheer' | 'gift' | 'crew' | 'challenge' | 'crew_post' | 'crew_race' | 'crew_list_item' | 'watch_cheer'
 export type ReportReason = 'offensive' | 'harassment' | 'sexual' | 'spam' | 'other'
 
 /** Why a rider reports something, in the order the report form lists them. */
@@ -25,12 +25,12 @@ export const REPORT_PROMISE = 'It disappears for you straight away. The develope
  * riders must agree again, and change the site's terms page (crankhog.app/terms)
  * to match.
  */
-export const COMMUNITY_TERMS_VERSION = '2026-12-09'
+export const COMMUNITY_TERMS_VERSION = '2026-12-12'
 
 export const COMMUNITY_TERMS: readonly string[] = [
-  'No hate, harassment, threats, bullying, sexual content or spam: not in comments, smack board posts, stickers or pictures, names, photos, race names, ride titles or notes. CrankHog has zero tolerance for objectionable content and abusive riders.',
+  'No hate, harassment, threats, bullying, sexual content or spam: not in comments, smack board posts, stickers or pictures, cheers while watching a friend ride, names, photos, race names, ride titles or notes. CrankHog has zero tolerance for objectionable content and abusive riders.',
   'Report anything that breaks these rules. It disappears for you at once, and the developer acts on every report within 24 hours: content that breaks them is removed, and so is the rider who posted it.',
-  'Block anyone, any time. You stop seeing each other’s rides and comments, and they can’t find or add you again.',
+  'Block anyone, any time. You stop seeing each other’s rides and comments, and they can’t find, add or watch you again.',
   `Questions or problems: ${CONTACT_EMAIL}.`,
 ]
 

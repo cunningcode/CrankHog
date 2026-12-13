@@ -11,7 +11,7 @@ vi.mock('../../community/runtime', () => ({
 
 const { RiderFace } = await import('./shared')
 
-const stamp = (userId: string, ridingAt: number | null, seenAt: number | null): FriendNow => ({ userId, status: null, ridingAt, hills: [], seenAt })
+const stamp = (userId: string, ridingAt: number | null, seenAt: number | null): FriendNow => ({ userId, status: null, ridingAt, hills: [], seenAt, watchOpen: false })
 const jo = { userId: 'jo', name: 'Jo Bloggs', photo: null }
 
 afterEach(() => {

@@ -9,6 +9,7 @@
 // a unit test keeps that list identical to the keys of `invoke`.
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
+import { CHEER_MAX, EMOTES, RiderSignalSchema, type WatchHeard } from '@core/community/watch'
 import { CARD_DB_BYTES, jsonbBytes } from '@core/community/profile-card'
 import { RACE_CARD_DB_BYTES } from '@core/crew-race/card'
 import { COURSE_DB_BYTES } from '@core/crew-race/course'
@@ -418,7 +419,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   // reporting and blocking (core/community/safety.ts)
   z.object({
     op: z.literal('report'),
-    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item']),
+    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item', 'watch_cheer']),
     targetId: Uuid,
     reason: z.enum(['offensive', 'harassment', 'sexual', 'spam', 'other']),
     note: z.string().trim().max(REPORT_NOTE_MAX).nullable(),
@@ -429,6 +430,23 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('agreeToTerms'), version: z.string().min(1).max(20) }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
+
+/** Watching a friend ride, live (src/cloud/watch.ts): the rider's room, and a seat in a friend's. */
+export const WatchOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('room'), open: z.boolean().nullable(), fresh: z.boolean() }),
+  z.object({ op: z.literal('signal'), signal: RiderSignalSchema }),
+  z.object({ op: z.literal('leaveRoom') }),
+  z.object({ op: z.literal('reset'), off: z.boolean() }),
+  z.object({ op: z.literal('join'), rider: Uuid }),
+  z.object({ op: z.literal('here'), on: z.boolean() }),
+  z.object({
+    op: z.literal('cheer'),
+    body: z.string().trim().min(1).max(CHEER_MAX).refine((b) => !hasBlockedWords(b), 'Community doesn’t allow one of the words in that.').nullable(),
+    emote: z.enum(EMOTES).nullable(),
+  }),
+  z.object({ op: z.literal('leave') }),
+])
+export type WatchOpReq = z.infer<typeof WatchOpSchema>
 
 const ProfileId = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/)
 const ProfileName = z.string().trim().min(1).max(MAX_PROFILE_NAME)
@@ -775,6 +793,11 @@ export const invoke = {
   /** A community call (see CommunityOpSchema); `data` is what src/cloud/community.ts returns for the op. */
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
+  /** Watching a friend ride, live (see WatchOpSchema): what the rooms say comes back as watch.heard. */
+  'watch': {
+    req: WatchOpSchema,
+    res: CloudResult.extend({ topic: z.string().nullable().optional(), refused: z.enum(['closed', 'off']).nullable().optional(), id: z.string().optional() }),
+  },
 
   // ---- profiles on this device (src/core/profiles): each its own rides, settings, keys and account ----
   /** The profiles here, the one open, and whether this launch should ask who's riding. */
@@ -827,6 +850,8 @@ export interface EventMap {
   'groupRide.state': GroupRideState
   /** Sign-in, sign-out, or main's pass started or finished. */
   'cloud.status': CloudStatus
+  /** A message off a watch room (the rider's own, or a friend's this device watches), or how the link to it is going. */
+  'watch.heard': WatchHeard
   /** A command from the mini-HUD or phone remote, delivered to the main window. */
   'ride.command': RideCommand
 }

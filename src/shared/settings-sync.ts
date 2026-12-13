@@ -122,9 +122,9 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * (wardrobe.petNames). 7: past races that tune a crew race line (community.pastRaces, community.pastRacesOff). 8: rides
  * synced from intervals.icu shared as totals (community.shareSyncedRides). 9: "On CrankHog" for friends
  * (community.showActive). 10: the rider's own numbers for their crew race line (community.prediction). 11: being found
- * by name (community.findable).
+ * by name (community.findable). 12: friends watching a ride live, and what they see (community.watch).
  */
-export const RIDER_SETTINGS_VERSION = 11
+export const RIDER_SETTINGS_VERSION = 12
 
 /** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
 const SHAPE_KEY = '#version'

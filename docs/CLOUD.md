@@ -67,6 +67,16 @@ Deleting an account takes the rider's part in crew races with it, by the databas
 
 A rider who leaves a crew before its race starts but is named on a bet someone took is still written into that race's field at the start (their id, last line and result, the field's usual three), and the crew sees that row through `crew_race_field`, so the bets on them are graded like any other.
 
+### Watching a ride live
+
+Friends can watch a ride as it happens (`src/core/community/watch.ts`, `src/cloud/watch.ts`, migration `*_watch_along.sql`), unless the rider turns off **Let friends watch me ride** in Settings → Community (it starts on, and needs Share my rides). Its own switches leave out power and cadence, heart rate, the workout and the place on a journey, and turn cheers off. Heart rate goes only while the rider's rides share it too, and the FTP (targets in watts) only with FTP and weight shared and power on; otherwise the workout goes as its shape alone.
+
+- Each ride gets a room: a private Realtime Broadcast channel named `watch:<rider>:<key>`, the key new each ride (`watch_set`), and its stands, `watch:<rider>:<key>:stands`. Only the rider sends into the room (`watch_send` on `realtime.messages`), nobody's app into the stands; only friends who joined (`watch_join`, written down in `watch_guests`) can read either (`watch_read`).
+- The rider's app sends the ride every two seconds, and only while someone is watching. Watchers never send into a channel themselves: `watch_here` (still here, every 30 s, passed on at most every 10 s) and `watch_cheer` go through the database, which stamps who said it and passes it on in the stands with `realtime.send`. Cheers are kept two days in `watch_cheers` so they can be reported (kind `watch_cheer`), then go. One a second, 600 a day; 200 rides watched a day.
+- The corner button closes the room to anyone new (`watch_open` off); whoever's in stays and can come back. Blocking a watcher gives the room a new key at once, so they're left in a room nobody uses. A ride's end closes the door, and a room left open by an app that never got to close it shuts at its next launch (`watch_reset`), unless the account is riding on another device.
+- **Free tier:** Realtime counts a broadcast once sent and once per watcher who gets it. A watched hour is about 3,600 messages with one watcher, 5,400 with two, so the free 2 million a month cover about 550 watched hours. Over the quota on Free, Supabase emails and gives a grace period; nothing is billed. 200 connections at once: each rider being watched and each watcher is one.
+- **Realtime settings:** in the dashboard, **Realtime → Settings → Allow public access** should be off, so every channel goes through the policies above. The room names are unguessable, so rooms stay private even while it's on, but nothing in CrankHog uses a public channel.
+
 ### Keeping it safe
 
 What App Review asks of an app where riders post for each other (guideline 1.2), and where each piece lives. Schema: `*_community_safety.sql`.
@@ -203,6 +213,16 @@ npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgpro
 
 ```bash
 CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/live.test.ts
+```
+
+Watching a ride live needs Realtime, so its check (`src/cloud/watch.live.test.ts`) wants a stack started without `realtime` in the `-x` list:
+
+```bash
+npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta
+```
+
+```bash
+CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/watch.live.test.ts
 ```
 
 ```bash

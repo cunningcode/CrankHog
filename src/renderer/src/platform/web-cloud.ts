@@ -6,6 +6,7 @@ import { CLOUD_AUTH_KEY, CloudApi, toCloudError, type CloudConfig } from '@cloud
 import type { CloudStatus, EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { syncPhoneFiles } from '../cloud/phone-files'
 import { runCommunityOp } from '@cloud/community-ops'
+import { WatchSessions } from '@cloud/watch'
 import { cloudAuthKey, profileKey } from './web-profiles'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
@@ -51,7 +52,7 @@ async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boo
   }
 }
 
-type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community'>
+type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community' | 'watch'>
 type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> }
 
 export function webCloudHandlers(opts: {
@@ -78,6 +79,11 @@ export function webCloudHandlers(opts: {
     return api
   }
   if (config) need()
+  // the page holds the session here, so it opens the Realtime sockets itself (the Mac keeps them in main)
+  const watching = new WatchSessions(
+    () => need().watch,
+    (heard) => opts.fire('watch.heard', heard),
+  )
 
   return {
     'cloud.status': () => status,
@@ -121,5 +127,6 @@ export function webCloudHandlers(opts: {
     'cloud.getBlob': ({ path }) => result(async () => ({ bytes: await need().getBlob(path) })),
     'cloud.removeBlobs': ({ paths }) => result(async () => (await need().removeBlobs(paths), {})),
     community: (op) => result(async () => ({ data: await runCommunityOp(need().community, op) })),
+    watch: (op) => result(async () => watching.run(op)),
   }
 }

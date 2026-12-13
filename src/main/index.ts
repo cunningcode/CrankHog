@@ -15,6 +15,7 @@ import { registerUpdateHandlers } from './ipc/update-handlers'
 import { registerMcpHandlers } from './ipc/mcp-handlers'
 import { registerGroupRideHandlers } from './ipc/group-ride-handlers'
 import { registerCloudHandlers } from './ipc/cloud-handlers'
+import { registerWatchHandlers } from './ipc/watch-handlers'
 import { registerVoiceHandlers } from './ipc/voice-handlers'
 import { holdForRide } from './voices/natural-voices'
 import { CloudService } from './cloud/service'
@@ -88,6 +89,7 @@ void app.whenReady().then(() => {
     onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'cloud.status', status),
   })
   registerCloudHandlers(cloud)
+  const watching = registerWatchHandlers(cloud, () => mainWindow)
   void cloud.start()
   registerIntegrationHandlers({
     secrets,
@@ -139,14 +141,18 @@ void app.whenReady().then(() => {
     journal.closeAll()
     mcp.pageReset()
     groupRides.pageReset()
+    watching.pageReset()
   })
   mainWindow.webContents.on('did-navigate', () => {
     journal.closeAll()
     mcp.pageReset()
     groupRides.pageReset()
+    watching.pageReset()
   })
   runSelfTestIfRequested(mainWindow)
   mainWindow.on('closed', () => {
+    // out of any watch room and seat, so friends' screens hear the ride end rather than wait for it
+    watching.pageReset()
     mainWindow = null
   })
 

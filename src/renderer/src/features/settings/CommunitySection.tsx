@@ -203,6 +203,42 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
   )
 }
 
+/** What each "Watching you ride" switch leaves out (core/community/watch.ts WatchPrefs). */
+const WATCH_OPTIONS: { key: 'power' | 'heartRate' | 'workout' | 'place' | 'cheers'; label: string; hint: string }[] = [
+  { key: 'power', label: 'Power and cadence', hint: 'Off: they see your speed, distance and time.' },
+  { key: 'heartRate', label: 'Heart rate', hint: 'Your heart rate as you ride.' },
+  { key: 'workout', label: 'Your workout', hint: 'Its steps, the one you’re on and its target, and how far through you are.' },
+  { key: 'place', label: 'Where you are on a journey', hint: 'Lets them watch in 3D on the journey you’re riding. Never a route you imported, which can start at your door.' },
+  { key: 'cheers', label: 'Cheers and emotes', hint: 'What friends say pops up over their cloud, and their emotes fall out of it. Off, they can still watch.' },
+]
+
+/** Friends watching a ride live (core/community/watch.ts): on, and everything shown, unless the rider says not. */
+function WatchingSection() {
+  const prefs = useSettings((s) => s.community)
+  const watch = prefs.watch
+  const set = (patch: Partial<typeof watch>) => void patchSettings({ community: { watch: { ...watch, ...patch } } })
+  return (
+    <Section
+      title="Watching you ride"
+      description="While you ride, friends can watch live from your profile or their Friends list. They sit on clouds in your sky, on the Pixel Road, the map and in 3D, and can cheer you on. Point at a cloud to high five them or boot them off it; the eye in the corner of the full-window view closes a ride to anyone new. Only friends, and only while you ride."
+    >
+      <Field label="Let friends watch me ride" hint={prefs.shareRides ? 'Off: nobody can watch your rides, from any of your devices.' : 'Needs Share my rides with friends on.'}>
+        <Switch checked={watch.on && prefs.shareRides} disabled={!prefs.shareRides} onChange={(v) => set({ on: v })} label={watch.on && prefs.shareRides ? 'On' : 'Off'} />
+      </Field>
+      {WATCH_OPTIONS.map((o) => {
+        // heart rate goes only when rides share it too
+        const held = o.key === 'heartRate' && !prefs.share.heartRate
+        const on = watch[o.key] && !held
+        const hint = held ? 'Off while Heart rate is off under Sharing with friends.' : o.key === 'workout' && !prefs.share.ftpWeight ? `${o.hint} Only its shape, with no watts, while FTP and weight is off above.` : o.hint
+        return (
+          <Field key={o.key} label={o.label} hint={hint}>
+            <Switch checked={on} disabled={!watch.on || !prefs.shareRides || held} onChange={(v) => set({ [o.key]: v })} label={on ? 'On' : 'Off'} />
+          </Field>
+        )
+      })}
+    </Section>
+  )
+}
 
 /** What friends get of your rides (everything starts on), your race predictions, and blocking and reporting. */
 export function CommunitySection() {
@@ -266,6 +302,7 @@ export function CommunitySection() {
           </div>
         )}
       </Section>
+      <WatchingSection />
       <ProfileSection save={save} signedIn={signedIn} />
       {signedIn && <RacePredictions startOpen={predictions === 'open'} />}
       <SafetySection />

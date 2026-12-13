@@ -38,6 +38,7 @@ import { useRide } from '../../stores/ride'
 import { useWardrobe, WARDROBE_ACCENT } from '../../wardrobe/store'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { WaveButton } from './WaveButton'
+import { WatchButton } from '../watch/WatchButton'
 import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
 import { CurveCompare, HeaderTotals, Passport, RecentRides, YearSquares } from './profile/sections'
 import { FrontMedals, TrophyCase } from './profile/TrophyCase'
@@ -436,7 +437,8 @@ function Header({
           </>
         ) : (
           <>
-            {riding && <WaveButton userId={shown.userId} name={shown.name} variant="primary" />}
+            {riding && <WatchButton userId={shown.userId} name={shown.name} variant="primary" />}
+            {riding && <WaveButton userId={shown.userId} name={shown.name} variant="secondary" />}
             {thisWeek?.status === 'pending' && thisWeek.challenger !== meId ? (
               <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/community', search: { tab: 'inbox' } })}>
                 <Swords className="size-3.5" /> Answer their duel

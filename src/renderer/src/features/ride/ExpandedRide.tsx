@@ -19,6 +19,7 @@ import { VIEW_LABELS, type PanelView } from './ride-views'
 import { PixelRoadFill } from '../pixel-road/PixelRoad'
 import { BubbleFloor } from '../pixel-road/use-bubble-place'
 import { FailsQuietly } from '../../ui/FailsQuietly'
+import { MapHostSky, WatchDoor } from '../watch/HostSky'
 
 const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default: m.TileMap })))
 
@@ -111,12 +112,23 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
             <div ref={snap} className="pointer-events-none absolute inset-x-0 bottom-0" data-snap data-testid="expanded-snap" />
           </BubbleFloor.Provider>
         ) : (
-          <FailsQuietly onFail={onClose}>
-            <Suspense fallback={<div className="size-full bg-panel-2" />}>
-              <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} />
-            </Suspense>
-          </FailsQuietly>
+          <>
+            <FailsQuietly onFail={onClose}>
+              <Suspense fallback={<div className="size-full bg-panel-2" />}>
+                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} />
+              </Suspense>
+            </FailsQuietly>
+            {/* friends watching, on their clouds in the sky (watch-host.ts) */}
+            <BubbleFloor.Provider value={floor}>
+              <MapHostSky labels={!idle} layered />
+            </BubbleFloor.Provider>
+          </>
         )}
+        {/* how many are watching, and the door to anyone new: in the corner, fading with the controls (over the Pixel
+            Road's place tag, and clear of the map's credits button on the map and in 3D) */}
+        <div className={cn('absolute bottom-12 right-3 transition-opacity duration-500', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')} data-testid="watch-door-slot">
+          <WatchDoor />
+        </div>
       </div>
       {road && (
         <div className={cn('border-t border-line bg-bg pt-3', SAFE_BAR)} data-testid="expanded-bar">

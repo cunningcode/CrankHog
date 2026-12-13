@@ -196,6 +196,16 @@ export const SharePrefsSchema = z.object({
   notes: z.boolean().default(true),
 })
 
+/** Watching this rider ride, live (core/community/watch.ts WatchPrefs): everything on, as Ray chose. */
+export const WatchPrefsSchema = z.object({
+  on: z.boolean().default(true),
+  power: z.boolean().default(true),
+  heartRate: z.boolean().default(true),
+  workout: z.boolean().default(true),
+  place: z.boolean().default(true),
+  cheers: z.boolean().default(true),
+})
+
 /** A past race the rider typed in for their crew race line: its day, kind, bike course length and climbing, and split. */
 export const PastRaceSchema = z.object({
   id: z.string().min(1).max(40),
@@ -290,6 +300,11 @@ export const CommunityPrefsSchema = z.object({
    * and photo, and ask to be friends. It goes up with the profile (`profiles.findable`), only once the terms are agreed.
    */
   findable: z.boolean().default(true),
+  /**
+   * Friends watching this rider ride, live (core/community/watch.ts), and what they see. Two levels deep, so an older
+   * version that drops it gets it put back (RIDER_SETTINGS_VERSION 12) rather than turning anything back on.
+   */
+  watch: WatchPrefsSchema.default(WatchPrefsSchema.parse({})),
   /** What this rider ticked off on a crew race's race week and packing lists, by race (core/crew-race/lists.ts keys). */
   raceTicks: z.record(z.string().max(40), z.array(z.string().max(80)).max(300)).default({}),
   /** The wire across the top of a crew's page: the latest from the crew, on a loop. */

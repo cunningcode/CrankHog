@@ -12,6 +12,7 @@ import { Field, Input, Section } from '../../ui/form'
 import { ContactEmail } from '../support/ContactEmail'
 import { SafetyMenu } from './safety'
 import { WaveButton } from './WaveButton'
+import { WatchButton } from '../watch/WatchButton'
 import { Empty, RiderFace } from './shared'
 import { CrewmatesSection } from './CrewmateFriends'
 import { RiderSearch } from './RiderSearch'
@@ -67,6 +68,7 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
         who
       )}
       <div className="flex shrink-0 items-center gap-1">
+        {friend && riding && <WatchButton userId={f.userId} name={f.name} variant="ghost" short />}
         {friend && riding && <WaveButton userId={f.userId} name={f.name} variant="ghost" />}
         {children}
         <SafetyMenu rider={{ userId: f.userId, name: f.name }} />

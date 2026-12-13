@@ -14,6 +14,7 @@ import { useIdle } from '../../ui/use-idle'
 import { ExpandButton } from '../ride/ExpandButton'
 import { realMapAllowed } from '../ride/ride-views'
 import { FailsQuietly } from '../../ui/FailsQuietly'
+import { MapHostSky, WatchDoor } from '../watch/HostSky'
 
 const TileMap = lazy(() => import('./TileMap').then((m) => ({ default: m.TileMap })))
 
@@ -82,6 +83,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
           </span>
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
+          <WatchDoor compact />
           <Segmented
             ariaLabel="Map zoom"
             value={zoom}
@@ -94,7 +96,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
           {onExpand && <ExpandButton onExpand={onExpand} />}
         </div>
       </div>
-      <div className="mt-1 w-full">
+      <div className="relative mt-1 w-full">
         {allowed && !failed ? (
           <FailsQuietly onFail={fail}>
             <Suspense fallback={<div className="w-full rounded-xl bg-panel-2" style={{ height: TILE_H }} />}>
@@ -104,6 +106,8 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
         ) : (
           <RoadSketch course={course} tick={tick} zoom={zoom} />
         )}
+        {/* friends watching, on their clouds over the map (watch-host.ts) */}
+        <MapHostSky labels={false} layered={false} />
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 text-xs text-ink-dim">
         <span className="flex items-center gap-1.5" data-testid="journey-next">

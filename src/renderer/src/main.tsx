@@ -18,6 +18,7 @@ import { startClaudeTools } from './mcp/listen'
 import { startCloudSync } from './cloud/runtime'
 import { runSettingsUpgrades } from './stores/settings-upgrades'
 import { startCommunity } from './community/runtime'
+import { startWatchHost } from './community/watch-host'
 import { startCoursePrep } from './routes/course-prep'
 import './brand/fonts'
 import { isNative } from './platform/native'
@@ -53,6 +54,7 @@ void startWhatsNew(info)
 startActivitySync()
 startGoogleMirror()
 startCommunity({ simulated: info.sim })
+startWatchHost({ simulated: info.sim })
 startRot()
 startCoursePrep()
 // The one-time settings changes run once cloud sync is listening, so each counts as the rider's newest change and

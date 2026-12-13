@@ -97,6 +97,7 @@ export const INVOKE_CHANNELS = [
   'cloud.removeBlobs',
   'cloud.syncMain',
   'community',
+  'watch',
   'profiles.list',
   'profiles.create',
   'profiles.rename',
@@ -106,4 +107,4 @@ export const INVOKE_CHANNELS = [
 
 export const SEND_CHANNELS = ['live.publish'] as const
 
-export const EVENT_CHANNELS = ['app.log', 'settings.changed', 'ble.chooser', 'ble.chosen', 'power.suspend', 'uploads.changed', 'google.calendar.changed', 'update.status', 'voices.status', 'ai.stream.delta', 'ai.stream.end', 'live.broadcast', 'ride.command', 'mcp.call', 'mcp.status', 'groupRide.state', 'cloud.status', 'window.shown'] as const
+export const EVENT_CHANNELS = ['app.log', 'settings.changed', 'ble.chooser', 'ble.chosen', 'power.suspend', 'uploads.changed', 'google.calendar.changed', 'update.status', 'voices.status', 'ai.stream.delta', 'ai.stream.end', 'live.broadcast', 'ride.command', 'mcp.call', 'mcp.status', 'groupRide.state', 'cloud.status', 'watch.heard', 'window.shown'] as const
