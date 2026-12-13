@@ -18,13 +18,15 @@ export interface HogbucksState {
   /** What the rider owns from the shop, and the database's prices (item → Hogbucks, null for any amount). */
   owned: Owned[]
   prices: Map<string, number | null> | null
+  /** What a watcher's sends cost (dares, boars, gifts, pranks), for the shop's greyed list: the database's, else the trays' own. */
+  sendPrices: Map<string, number | null> | null
   /** The rider's own flair as friends see it (hogbucks_my_flair): what they wear and own now. */
   flair: Flair
   loaded: boolean
   error: string | null
 }
 
-export const EMPTY: HogbucksState = { me: null, ledger: [], more: false, payZones: null, bestZones: null, owned: [], prices: null, flair: NO_FLAIR, loaded: false, error: null }
+export const EMPTY: HogbucksState = { me: null, ledger: [], more: false, payZones: null, bestZones: null, owned: [], prices: null, sendPrices: null, flair: NO_FLAIR, loaded: false, error: null }
 
 export const hogbucksStore = createStore<HogbucksState>(() => ({ ...EMPTY }))
 

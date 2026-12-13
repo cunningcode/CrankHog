@@ -26,6 +26,7 @@ import { UseInSky } from './YourCloud'
 import { ShelfArt, ShelfUse } from './ShopExtras'
 import { UseOnRides } from './YourRoad'
 import { ShaveOffer } from './ShaveOffer'
+import { WatchSends } from './WatchSends'
 import { SillyArt, SillyPanel } from './Silly'
 import { buysItself } from '../../hogbucks/silly'
 import { BigHogPanel, BigHogPixels } from './BigHog'
@@ -109,6 +110,8 @@ export function Shop() {
                   <ItemCard key={i.id} item={i} onOpen={() => setOpen(i)} />
                 ))}
             </div>
+            {/* the dares themselves, priced but never sold here: watchers send them from the tray */}
+            {s.id === 'dares' && <WatchSends />}
           </section>
         ))}
       {open && <ItemDialog item={open} onClose={() => setOpen(null)} />}

@@ -2,6 +2,7 @@
 // spending a use and the burn pile. Every purchase goes through the database
 // (it refuses below zero), then the piggy bank and the list are read again.
 import { readPrices, SHOP } from '@core/hogbucks/shop'
+import { readSendPrices } from '@core/hogbucks/watch-sends'
 import { mustacheUntilOf } from '@core/hogbucks/tray'
 import { pushToast } from '../stores/ride'
 import { hogbucksCloud } from './client'
@@ -25,7 +26,7 @@ export async function refreshShop(): Promise<void> {
   const [first, prices, flair] = await Promise.all([hogbucksCloud.owned().catch(() => null), hogbucksCloud.prices().catch(() => null), hogbucksCloud.myFlair().catch(() => null)])
   const shaved = first && mustacheUntilOf(first, Date.now()) !== null ? await hogbucksCloud.shaveBlocked().catch(() => false) : false
   const owned = shaved ? await hogbucksCloud.owned().catch(() => first) : first
-  hogbucksStore.setState({ ...(owned ? { owned } : {}), ...(prices ? { prices: readPrices(prices) } : {}), ...(flair ? { flair } : {}) })
+  hogbucksStore.setState({ ...(owned ? { owned } : {}), ...(prices ? { prices: readPrices(prices), sendPrices: readSendPrices(prices) } : {}), ...(flair ? { flair } : {}) })
 }
 
 async function after(): Promise<void> {
