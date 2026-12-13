@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.25',
+    title: 'Your heart rate from Garmin Connect, if you want it.',
+    points: [
+      'Settings → Athlete & FTP → Use my heart rate from Garmin Connect keeps your resting HR in step with Garmin Connect, and raises your max HR when a Garmin activity sees a higher one.',
+      'It starts off, never fills an empty field, and never changes a number you typed later than Garmin’s.',
+    ],
+  },
+  {
     version: '2.2.24',
     title: 'Garmin readings from the evening you connect now count, wherever you live.',
     points: [
