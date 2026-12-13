@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.3',
+    title: 'Your own max heart rate can overrule your Garmin’s zones.',
+    points: [
+      'Your Garmin’s heart-rate zones still come first, but a max heart rate you type in Settings → Athlete & FTP now takes their place.',
+      'Under the zones table you can go back to your Garmin’s zones, or put first a max you typed before they arrived.',
+      'The piggy bank’s zones card links there with Use your own.',
+    ],
+  },
+  {
     version: '2.3.2',
     title: 'Heart-rate zones are Garmin’s five, everywhere.',
     points: [
