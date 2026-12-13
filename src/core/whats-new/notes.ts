@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.1',
+    title: 'Garmin activities earn Hogbucks, and Send to Garmin from the builder.',
+    points: [
+      'Garmin Connect activities pay Hogbucks now, credited to Garmin and your device. The same workout from Garmin, intervals.icu or a ride here pays once.',
+      'Hogbucks count from the day you made your account, so workouts since then pay on your next sync.',
+      'Send to Garmin is in the builder and the library, and the Other tab builds strength, cardio, yoga and pilates by exercise, with reps and weights.',
+      'An imported workout shows what it earned in its top corner, and shop prices you can’t pay yet are greyed out.',
+    ],
+  },
+  {
     version: '2.3.0',
     title: 'Hogbucks: earn them by training, spend them on silly things.',
     points: [
