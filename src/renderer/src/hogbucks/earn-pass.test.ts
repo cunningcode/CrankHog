@@ -113,6 +113,15 @@ describe('the earn pass', () => {
     expect(calls).toContain('ledger')
   })
 
+  it('gives a backlog one toast, not one a workout', async () => {
+    rides = [ride('r1', 9)]
+    activities = [run('icu-1', 8), run('icu-2', 7), run('icu-3', 6)]
+    synced = [inCloud('db:rides', 'r1'), ...['icu-1', 'icu-2', 'icu-3'].map((k) => inCloud('db:activities', k))]
+    await runEarnPass()
+    expect(calls.filter((c) => c.startsWith('earn'))).toEqual(['earn r1', 'earn icu-1', 'earn icu-2', 'earn icu-3'])
+    expect(toasts).toEqual(['4 workouts paid 168 Hogbucks'])
+  })
+
   it('remembers what was paid on this device, so the next pass asks nothing', async () => {
     rides = [ride('r1', 2)]
     activities = []

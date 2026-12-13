@@ -53,7 +53,7 @@ export const SHELVES: readonly { id: Shelf; name: string; blurb: string }[] = [
   { id: 'coach', name: 'Coach', blurb: 'For the coach, and for bothering it.' },
   { id: 'profile', name: 'Profile', blurb: 'What friends see.' },
   { id: 'pets', name: 'Pets', blurb: 'For the pet that follows you.' },
-  { id: 'dares', name: 'Dares', blurb: 'Counters for when friends dare you. Each one is used up on its own, the next time it’s needed.' },
+  { id: 'dares', name: 'Dares', blurb: 'Friends send the dares while they watch you ride. These are your counters: each one is used up on its own, the next time it’s needed.' },
   { id: 'silly', name: 'Silly', blurb: 'Hogbucks for nothing at all.' },
 ]
 

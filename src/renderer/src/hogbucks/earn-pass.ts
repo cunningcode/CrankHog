@@ -70,7 +70,9 @@ export async function earnedFor(kind: WorkoutKind, key: string, zones: PayZones)
 /** How long a workout was, for the toast: "52-min". */
 const minutes = (s: number) => `${Math.max(1, Math.round(s / 60))}-min`
 
-function toastFor(paid: number, found: NonNullable<Awaited<ReturnType<typeof earnedFor>>>): void {
+type Found = NonNullable<Awaited<ReturnType<typeof earnedFor>>>
+
+function toastFor(paid: number, found: Found): void {
   const what = found.activity ? (found.activity.label ?? found.activity.name ?? 'workout') : (found.ride?.name ?? 'ride')
   const from = found.activity?.source === 'intervals' ? ' from intervals.icu' : found.ride?.imported ? ' from its FIT file' : ''
   const secs = found.activity?.movingS ?? found.ride?.movingS ?? 0
@@ -80,6 +82,20 @@ function toastFor(paid: number, found: NonNullable<Awaited<ReturnType<typeof ear
     .map((z) => `${ZONE_SHORT[z.i]} ${Math.round(z.s / 60)} min`)
     .join(' · ')
   pushToast({ tone: 'hogbucks', title: `Your ${minutes(secs)} ${what.toLowerCase()}${from} paid ${hogbucks(paid)} Hogbucks`, ...(top ? { body: top } : {}) })
+}
+
+/**
+ * What a pass paid, as toasts: one for each import (a ride recorded here shows its Hogbucks on its saved card), or one
+ * for the lot when three workouts or more paid at once (back after time away, or catching up to the day the account
+ * was made), so a backlog never buries the screen in toasts.
+ */
+function toastPaid(paid: readonly { paid: number; found: Found }[]): void {
+  if (paid.length >= 3) {
+    const total = paid.reduce((a, p) => a + p.paid, 0)
+    pushToast({ tone: 'hogbucks', title: `${paid.length} workouts paid ${hogbucks(total)} Hogbucks`, body: 'Your piggy bank lists each one.' })
+    return
+  }
+  for (const p of paid) if (p.found.activity || p.found.ride?.imported) toastFor(p.paid, p.found)
 }
 
 let running: Promise<void> | null = null
@@ -112,6 +128,7 @@ async function pass(fresh: boolean): Promise<void> {
     workoutsToPay({ rides, activities, startedAt: before.startedAt, memory: m, synced: (kind, key) => inCloud.has(recordId(kind, key)), hasStreams: (id) => withStreams.has(id), now })
 
   let paidAny = false
+  const paidNow: { paid: number; found: Found }[] = []
   let toPay = plan(memory)
   if (toPay.length > 0) {
     // what another device (or an earlier pass) already got paid needn't be asked
@@ -132,8 +149,9 @@ async function pass(fresh: boolean): Promise<void> {
       const streams = await db().rideStreams.get(c.key)
       if (streams) await rememberSeen(c.key, found.ride.startedAt, streams.hr)
     }
-    if (r.paid > 0 && (found.activity || found.ride?.imported)) toastFor(r.paid, found)
+    if (r.paid > 0) paidNow.push({ paid: r.paid, found })
   }
+  toastPaid(paidNow)
 
   // the FTP jackpot: tests on or after the start, once each, after their rides are paid
   const tests = await db().ftpHistory.where('date').aboveOrEqual(before.startedAt).filter((f) => f.source.startsWith('test-') && !!f.rideId).toArray()

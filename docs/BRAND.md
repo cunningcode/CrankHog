@@ -313,7 +313,8 @@ like CrankHog's instrument panel. These are its rules.
   more smoke, and a quick run of clicks fills the board and the pulled pork
   meme comes out: the whole app ripples away like water and the picture comes
   up through it (`smoker.ts`, `PulledPork`; nothing ripples under Reduce
-  Motion). It is the one pork joke in the app, so it is
+  Motion). It is the one pork joke in the app (with the Hogbucks bacon decoy,
+  see "Hogbucks"), so it is
   only ever the boards' wild boars, never Sir Loin, and it only happens where
   the joke boards are. Riders rarely have a hand free mid-ride, so there are
   two ways in off the bike: before recording, the ride screen's road is lined
@@ -475,6 +476,12 @@ piggy bank's list), and never a UI state.
 - **Bets never show where the book is left out** (the iPhone build): the piggy
   bank's list says "Held", "Back", "Won" and "To the Big Hog" there, never a
   bet's words.
+- **The bacon decoy is the other pork** (the shop's Dares shelf,
+  `counter-decoy`; Ray's call, 13 December 2026: "bacon is fine"). A strip of
+  pixel bacon thrown down for a chasing boar, which goes for it instead of the
+  rider. It's bait for the wild boars only, so the joke is on the boar: Sir
+  Loin is never in its scene, never looks at it or reacts to it, and it's
+  never about what he's made of.
 
 ## Crews
 
