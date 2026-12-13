@@ -160,6 +160,9 @@ function heard(h: WatchHeard): void {
   }
 }
 
+/** How often a ride's app says its door again (watch_set): another device's launch may have closed it during a long pause. */
+const DOOR_EVERY_MS = 5 * 60_000
+
 let opening: Promise<unknown> = Promise.resolve()
 
 /** Opens (or with `fresh`, re-keys) the ride's room, or with `open` null shuts it. One at a time, in order. */
@@ -181,6 +184,8 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     if (want === on) return
     on = want
     if (want) {
+      // a new ride, a new key: nobody's in it yet
+      roster.clear()
       watchHostStore.setState({ ...EMPTY_SKY, live: false, open: true })
       room(true, true)
     } else {
@@ -191,7 +196,14 @@ export function startWatchHost(opts: { simulated: boolean }): void {
   }
   rideStore.subscribe((s, prev) => {
     if (s.active !== prev.active) check()
+    // pedalling again after a long pause: the door as this ride has it, in case another device's launch closed it
+    // while "Riding now" had lapsed
+    else if (on && s.snapshot?.state === 'riding' && prev.snapshot?.state === 'paused') room(watchHostStore.getState().open, false)
   })
+  // and now and then while the ride goes on, for the same reason
+  setInterval(() => {
+    if (on && watchHostStore.getState().live) room(watchHostStore.getState().open, false)
+  }, DOOR_EVERY_MS)
   settingsStore.subscribe((s, prev) => {
     if (s.community !== prev.community) {
       check()
@@ -220,7 +232,8 @@ export function startWatchHost(opts: { simulated: boolean }): void {
   communityStore.subscribe((s, prev) => {
     if (!on || !s.loaded || s.friends === prev.friends) return
     const friends = new Set(s.friends.filter((f) => f.direction === 'friend').map((f) => f.userId))
-    const gone = roster.present(Date.now()).filter((id) => !friends.has(id))
+    // anyone the key may let in, not only those on the sky: one gone quiet can still be listening
+    const gone = roster.admittedIds().filter((id) => !friends.has(id))
     if (gone.length > 0) leaveBehind(gone)
   })
   setInterval(() => {
@@ -261,10 +274,14 @@ export function afterBlock(id: string): void {
   leaveBehind([id])
 }
 
-/** Takes watchers off the sky at once and gives the room a new key (once, however many). */
+/**
+ * Takes watchers off the sky at once and gives the room a new key: once, however many, for anyone the key as it is may
+ * let in (heard from since it last changed, quiet or not), and not again for the same block (a block from a cloud is
+ * heard twice, as the friends list refreshes and as the dialog closes; the first new key already left them behind).
+ */
 function leaveBehind(ids: readonly string[]): void {
   const now = Date.now()
-  for (const id of ids) roster.here(id, false, now)
+  if (!roster.leaveBehind(ids, now)) return
   showWatchers(now)
   room(watchHostStore.getState().open, true)
 }

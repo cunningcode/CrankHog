@@ -185,6 +185,14 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
     expect((await sessions.dana.run({ op: 'join', rider: uid.jack })).topic).toBe(topic)
   })
 
+  it('lets a watcher report someone else watching whom they aren’t friends with', async () => {
+    // Ray and Dana are both Jack's friends, not each other's
+    await api.ray.community.report('rider', uid.dana, 'spam', null)
+    expect(sql(`select content from public.reports where kind = 'rider' and target_id = '${uid.dana}'`)).toMatch(/^Name: Dana/)
+    // someone who never watched with them can't
+    await expect(api.stranger.community.report('rider', uid.dana, 'spam', null)).rejects.toThrow(/isn.t there to report/)
+  })
+
   it('leaves a blocked watcher in a room nobody uses', { timeout: 15_000 }, async () => {
     await api.jack.community.block(uid.dana)
     const moved = (await sessions.jack.run({ op: 'room', open: true, fresh: true })).topic!
@@ -213,8 +221,13 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
     expect(sql(`select watch_open from public.profiles where user_id = '${uid.jack}'`)).toBe('t')
     await api.jack.watch.reset(true)
     expect(sql(`select watch_key is not null from public.profiles where user_id = '${uid.jack}'`)).toBe('t')
-    // not riding (the stamp gone stale): it shuts
+    // the stamp lapsed in a long pause, but someone was watching a moment ago: the ride's still going
     sql(`update public.profiles set riding_at = now() - interval '1 hour' where user_id = '${uid.jack}'`)
+    sql(`update public.watch_guests set seen_at = now() where rider = '${uid.jack}'`)
+    await api.jack.watch.reset(false)
+    expect(sql(`select watch_open from public.profiles where user_id = '${uid.jack}'`)).toBe('t')
+    // nobody riding and nobody watching: it shuts
+    sql(`update public.watch_guests set seen_at = now() - interval '10 minutes' where rider = '${uid.jack}'`)
     await api.jack.watch.reset(false)
     expect(sql(`select watch_open from public.profiles where user_id = '${uid.jack}'`)).toBe('f')
   })

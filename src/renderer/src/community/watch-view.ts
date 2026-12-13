@@ -58,6 +58,13 @@ let tidy: ReturnType<typeof setInterval> | null = null
 let stopHeard: (() => void) | null = null
 let rejoin: ReturnType<typeof setTimeout> | null = null
 let lastCheer = 0
+/** When this rider last said "here", and when they got into the room. */
+let lastBeat = 0
+let joinedAt = 0
+/** No ride from the room for this long and it's gone quiet (the rider's app closed or crashed)... */
+const QUIET_BEAT_MS = 2 * 60_000
+/** ...so "here" goes only this often, and the dead room's door can shut (watch_reset waits two minutes after the last). */
+const SLOW_BEAT_MS = 5 * 60_000
 const avatars = new Map<string, AvatarCard | null>()
 /** Riders this one has blocked: never on their sky, whoever's ride it is (a block reaches a friend you share). */
 let blocked = new Set<string>()
@@ -92,6 +99,15 @@ function set(patch: Partial<WatchViewState>): void {
   watchViewStore.setState(patch)
 }
 
+/** "Here", every HERE_MS while the ride comes in; once it's gone quiet, only every SLOW_BEAT_MS. */
+function beatOnce(): void {
+  const now = Date.now()
+  const heardAt = Math.max(watchViewStore.getState().tickAt, joinedAt)
+  if (now - heardAt > QUIET_BEAT_MS && now - lastBeat < SLOW_BEAT_MS) return
+  lastBeat = now
+  void watchOp({ op: 'here', on: true }).catch(() => undefined)
+}
+
 function stopBeat(): void {
   if (beat) clearInterval(beat)
   beat = null
@@ -118,9 +134,11 @@ function heard(h: WatchHeard): void {
   if ('status' in h) {
     if (h.status === 'joined') {
       set({ status: 'watching', error: null })
-      void watchOp({ op: 'here', on: true }).catch(() => undefined)
+      joinedAt = Date.now()
+      lastBeat = 0
+      beatOnce()
       stopBeat()
-      beat = setInterval(() => void watchOp({ op: 'here', on: true }).catch(() => undefined), HERE_MS)
+      beat = setInterval(beatOnce, HERE_MS)
       showWatchers()
     } else if (h.status === 'dropped' && (s.status === 'watching' || s.status === 'joining')) {
       // the network, or the room given a new key: join again in a moment (the database says if we may)
@@ -198,14 +216,16 @@ export function startWatching(rider: string): void {
     .then((a) => watchViewStore.getState().rider === rider && set({ riderAvatar: a }))
     .catch(() => undefined)
   blocked = new Set()
+  // this rider's blocks first, so nobody they blocked flashes up in the room as it opens (no network: join anyway)
   void community
     .blocks()
     .then((list) => {
       blocked = new Set(list.map((b) => b.userId))
-      showWatchers()
     })
     .catch(() => undefined)
-  void join(rider)
+    .then(() => {
+      if (watchViewStore.getState().rider === rider) return join(rider)
+    })
 }
 
 /** After blocking someone watching the same ride (from their cloud's menu): off this sky at once, cheers and all. */

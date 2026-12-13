@@ -238,7 +238,7 @@ function StatusCover({ name, userId }: { name: string; userId: string }) {
       </div>
     </div>
   )
-  if (quiet) return card(`No word from ${name}’s ride`, 'Their app may have closed or lost its connection. It picks up here if it comes back.')
+  if (quiet) return card(`No word from ${name}’s ride`, 'Their app may have closed or lost its connection. It picks up here if it comes back.', { label: 'Try again', onClick: watchAgain })
   switch (status) {
     case 'booted':
       return card(`${name} booted you off the cloud`, 'No hard feelings. You can come back whenever you like.', { label: 'Watch again', onClick: watchAgain })

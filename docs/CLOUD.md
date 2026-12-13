@@ -73,7 +73,7 @@ Friends can watch a ride as it happens (`src/core/community/watch.ts`, `src/clou
 
 - Each ride gets a room: a private Realtime Broadcast channel named `watch:<rider>:<key>`, the key new each ride (`watch_set`), and its stands, `watch:<rider>:<key>:stands`. Only the rider sends into the room (`watch_send` on `realtime.messages`), nobody's app into the stands; only friends who joined (`watch_join`, written down in `watch_guests`) can read either (`watch_read`).
 - The rider's app sends the ride every two seconds, and only while someone is watching. Watchers never send into a channel themselves: `watch_here` (still here, every 30 s, passed on at most every 10 s) and `watch_cheer` go through the database, which stamps who said it and passes it on in the stands with `realtime.send`. Cheers are kept two days in `watch_cheers` so they can be reported (kind `watch_cheer`), then go. One a second, 600 a day; 200 rides watched a day.
-- The corner button closes the room to anyone new (`watch_open` off); whoever's in stays and can come back. Blocking a watcher gives the room a new key at once, so they're left in a room nobody uses. A ride's end closes the door, and a room left open by an app that never got to close it shuts at its next launch (`watch_reset`), unless the account is riding on another device.
+- The corner button closes the room to anyone new (`watch_open` off); whoever's in stays and can come back. Blocking a watcher gives the room a new key at once, so they're left in a room nobody uses. A ride's end closes the door, and a room left open by an app that never got to close it shuts at its next launch (`watch_reset`), unless the account is riding on another device or someone was watching in the last two minutes (a long pause lets "Riding now" lapse). Someone watching the same ride can be reported from their cloud, friends or not (`*_watch_along_fixes.sql`).
 - **Free tier:** Realtime counts a broadcast once sent and once per watcher who gets it. A watched hour is about 3,600 messages with one watcher, 5,400 with two, so the free 2 million a month cover about 550 watched hours. Over the quota on Free, Supabase emails and gives a grace period; nothing is billed. 200 connections at once: each rider being watched and each watcher is one.
 - **Realtime settings:** in the dashboard, **Realtime → Settings → Allow public access** should be off, so every channel goes through the policies above. The room names are unguessable, so rooms stay private even while it's on, but nothing in CrankHog uses a public channel.
 
@@ -224,6 +224,8 @@ npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgpro
 ```bash
 CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/watch.live.test.ts
 ```
+
+A local stack that ran an early draft of `*_watch_along.sql` can't take the final one over it (`watch_room_of` gained an out column): `npx supabase@3.4.0 db reset` it. Hosted never had the draft.
 
 ```bash
 npm run build && CRANKHOG_LIVE_SUPABASE=1 npx playwright test tests/e2e/cloud-live.spec.ts

@@ -255,10 +255,13 @@ export function sharedHello(h: WatchHello, p: WatchShare): WatchHello {
 export class WatchRoster {
   private readonly heard = new Map<string, number>()
   private readonly booted = new Set<string>()
+  /** Everyone heard from since the room's key last changed, gone quiet, booted or left: the key may still let them read. */
+  private readonly admitted = new Set<string>()
 
   /** A "here" or "gone" from the database. Returns 'joined' for someone new on the sky, 'left' for someone gone from it. */
   here(id: string, on: boolean, now: number): 'joined' | 'left' | null {
     const was = this.heard.has(id) && !this.booted.has(id)
+    this.admitted.add(id)
     if (!on) {
       this.heard.delete(id)
       this.booted.delete(id)
@@ -272,6 +275,36 @@ export class WatchRoster {
     this.booted.add(id)
   }
 
+  /**
+   * Whether the room's key as it is may still let them read it: heard from since it last changed, even if they've gone
+   * quiet or said they'd gone (an app that stops saying so can keep listening). A block needs a new key for them.
+   */
+  admits(id: string): boolean {
+    return this.admitted.has(id)
+  }
+
+  /** Everyone the key as it is may let in. */
+  admittedIds(): string[] {
+    return [...this.admitted]
+  }
+
+  /** The room has a new key: nobody's in it until they join again (and say so). */
+  rekeyed(): void {
+    this.admitted.clear()
+  }
+
+  /**
+   * Blocked or no longer friends: off the sky at once. True when the room needs a new key to leave them behind, which
+   * is when the key as it is let any of them in; the same block heard again finds them already left.
+   */
+  leaveBehind(ids: readonly string[], now: number): boolean {
+    const inRoom = ids.filter((id) => this.admitted.has(id))
+    if (inRoom.length === 0) return false
+    for (const id of inRoom) this.here(id, false, now)
+    this.rekeyed()
+    return true
+  }
+
   /** Who's on the sky now, oldest first; anyone silent too long is let go. */
   present(now: number): string[] {
     for (const [id, at] of this.heard) if (now - at > GONE_MS) this.heard.delete(id)
@@ -281,6 +314,7 @@ export class WatchRoster {
   clear(): void {
     this.heard.clear()
     this.booted.clear()
+    this.admitted.clear()
   }
 }
 

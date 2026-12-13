@@ -175,6 +175,47 @@ describe('who is watching', () => {
   })
 })
 
+describe('who a block has to leave behind', () => {
+  it('counts anyone the key let in, gone quiet or gone, until the room gets a new key', () => {
+    const r = new WatchRoster()
+    r.here(A, true, 0)
+    r.here(B, true, 0)
+    // A goes quiet past GONE_MS (an app that stopped saying so can still be listening): off the sky, still let in
+    expect(r.present(GONE_MS + 1_000)).toEqual([])
+    expect(r.admits(A)).toBe(true)
+    // B says it's gone: off the sky, but the key may still let it read
+    r.here(B, false, GONE_MS + 1_000)
+    expect(r.admits(B)).toBe(true)
+    expect(r.admittedIds().sort()).toEqual([A, B].sort())
+    // a new key: nobody is let in until they join again
+    r.rekeyed()
+    expect(r.admits(A)).toBe(false)
+    expect(r.admittedIds()).toEqual([])
+    r.here(A, true, GONE_MS + 2_000)
+    expect(r.admits(A)).toBe(true)
+  })
+})
+
+describe('a block, wherever it comes from', () => {
+  it('re-keys for someone heard then gone quiet past GONE_MS, once, and not for the same block again', () => {
+    const r = new WatchRoster()
+    r.here(A, true, 0)
+    r.present(GONE_MS + 5_000)
+    expect(r.leaveBehind([A], GONE_MS + 5_000)).toBe(true)
+    expect(r.leaveBehind([A], GONE_MS + 6_000)).toBe(false)
+  })
+
+  it('needs no new key for someone the key never let in', () => {
+    const r = new WatchRoster()
+    r.here(A, true, 0)
+    expect(r.leaveBehind([B], 1)).toBe(false)
+    // and one new key for several at once
+    r.here(B, true, 2)
+    expect(r.leaveBehind([A, B], 3)).toBe(true)
+    expect(r.present(4)).toEqual([])
+  })
+})
+
 describe("the watcher's screen", () => {
   it('carries the rider on between ticks, then holds', () => {
     expect(carriedM(tick, 1)).toBeCloseTo(1209.5)
