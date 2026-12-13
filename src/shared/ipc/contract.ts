@@ -631,10 +631,14 @@ export const invoke = {
       connected: z.boolean(),
       athleteName: z.string().optional(),
       clientId: z.string().optional(),
-      /** Whose app the connection is through: CrankHog's own, or the rider's own API app. */
-      via: z.enum(['crankhog', 'own']).optional(),
+      /** Whose app the connection is through: CrankHog's own, the rider's own API app, or CrankHog's own through the rider's CrankHog account (the web and iPhone apps). */
+      via: z.enum(['crankhog', 'own', 'account']).optional(),
       /** This build can connect riders to CrankHog's own Strava app. */
       shared: z.boolean().optional(),
+      /** Strava connects through the rider's CrankHog account here (the web and iPhone apps): `strava.start` and `strava.finish`, signed in. */
+      account: z.boolean().optional(),
+      /** With `account`: signed in to CrankHog, so Connect can go ahead. */
+      signedIn: z.boolean().optional(),
     }),
   },
   'strava.setApp': {
@@ -642,7 +646,11 @@ export const invoke = {
     res: Ok,
   },
   'strava.connect': { req: z.object({ via: z.enum(['crankhog', 'own']).optional() }).strict(), res: z.object({ ok: z.boolean(), athleteName: z.string().optional(), error: z.string().optional() }) },
-  'strava.disconnect': { req: Empty, res: Ok },
+  'strava.disconnect': { req: Empty, res: z.object({ ok: z.boolean(), strava: z.enum(['removed', 'not-reached', 'none']).optional() }) },
+  /** The web and iPhone apps: Strava's consent page for a sign-in through the rider's CrankHog account (src/cloud/strava.ts). */
+  'strava.start': { req: z.object({ client: z.enum(['web', 'ios']) }).strict(), res: z.object({ url: z.string() }) },
+  /** The web and iPhone apps: finishes that sign-in with the one-time claim Strava's landing page gave (in the web app's address, or typed). */
+  'strava.finish': { req: z.object({ claim: z.string().min(1).max(40) }).strict(), res: z.object({ ok: z.boolean(), athleteName: z.string().optional(), error: z.string().optional() }) },
   'intervals.status': { req: Empty, res: z.object({ configured: z.boolean(), athleteId: z.string().optional() }) },
   'intervals.configure': { req: z.object({ apiKey: z.string().min(8).max(200), athleteId: z.string().max(40).default('0') }), res: Ok },
   'intervals.clear': { req: Empty, res: Ok },

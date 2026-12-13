@@ -47,7 +47,8 @@ function claimInUrl(): string | null {
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 
-export function GarminSection() {
+/** `onConnected`: whether Garmin Connect is connected, each time the card finds out (Connections folds intervals.icu away then). */
+export function GarminSection({ onConnected }: { onConnected?: (connected: boolean) => void } = {}) {
   const cloud = useCloud((s) => s.status)
   const autoSend = useGarminConsent(GARMIN_AUTOSEND_KEY)
   const lastSend = useLiveQuery(async () => (await db().kv.get(AUTO_SEND_LAST_KEY))?.value as AutoSendLast | undefined, [])
@@ -80,6 +81,10 @@ export function GarminSection() {
       live.current = false
     }
   }, [signedIn])
+
+  useEffect(() => {
+    if (status) onConnected?.(status.connected)
+  }, [status, onConnected])
 
   const connected = (s: Status) =>
     setMsg(

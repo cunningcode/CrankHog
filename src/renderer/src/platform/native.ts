@@ -30,6 +30,17 @@ export async function saveFile(folder: string, fileName: string, bytes: Uint8Arr
   return path
 }
 
+/** A file saveFile wrote, as base64 (a ride's FIT file going to Strava); null when it's gone. */
+export async function readFileBase64(path: string): Promise<string | null> {
+  const { Directory, Filesystem } = await import('@capacitor/filesystem')
+  try {
+    const { data } = await Filesystem.readFile({ path, directory: Directory.Documents })
+    return typeof data === 'string' ? data : toBase64(new Uint8Array(await data.arrayBuffer()))
+  } catch {
+    return null
+  }
+}
+
 /** Opens a link in an in-app Safari sheet (Strava, GitHub, Garmin…). */
 export async function openUrl(url: string): Promise<void> {
   const { Browser } = await import('@capacitor/browser')

@@ -9,6 +9,7 @@ import { runCommunityOp } from '@cloud/community-ops'
 import { WatchSessions } from '@cloud/watch'
 import { runGarminOp } from '@cloud/garmin'
 import { cloudAuthKey, profileKey } from './web-profiles'
+import { webStravaHandlers, type StravaHandlers } from './web-strava'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
 
@@ -54,7 +55,7 @@ async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boo
 }
 
 type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community' | 'watch' | 'garmin'>
-type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> }
+type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers
 
 export function webCloudHandlers(opts: {
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
@@ -69,13 +70,26 @@ export function webCloudHandlers(opts: {
     status = { ...status, ...patch }
     opts.fire('cloud.status', status)
   }
+  // Strava through the account (web-strava.ts): its queue goes once the rider is signed in, for that account's rides
+  let userId: string | null = null
+  const strava = webStravaHandlers({
+    api: () => (config ? need().strava : null),
+    signedIn: () => status.signedIn,
+    account: () => userId,
+    fire: opts.fire,
+  })
+  const account = (a: { userId: string; email: string | null } | null) => {
+    userId = a?.userId ?? null
+    set({ signedIn: a !== null, email: a?.email ?? null })
+    strava.signedInChanged()
+  }
   const need = (): CloudApi => {
     if (!config) throw new Error('This build has no cloud project.')
     if (!api) {
       // its own key per profile: tabs open on two profiles never hear each other's sign-ins and token refreshes
       api = new CloudApi(config, sessionStorageAdapter, cloudAuthKey(CLOUD_AUTH_KEY))
-      api.onAccountChange((a) => set({ signedIn: a !== null, email: a?.email ?? null }))
-      void api.account().then((a) => set({ signedIn: a !== null, email: a?.email ?? null }))
+      api.onAccountChange(account)
+      void api.account().then(account)
     }
     return api
   }
@@ -130,5 +144,6 @@ export function webCloudHandlers(opts: {
     community: (op) => result(async () => ({ data: await runCommunityOp(need().community, op) })),
     watch: (op) => result(async () => watching.run(op)),
     garmin: (op) => result(async () => ({ data: await runGarminOp(need().garmin, op) })),
+    ...strava.handlers,
   }
 }

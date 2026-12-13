@@ -65,6 +65,11 @@ export function registerIntegrationHandlers(deps: {
     await strava.disconnect()
     return { ok: true }
   })
+  // the web and iPhone apps' sign-in through the CrankHog account (platform/web-strava.ts); the Mac keeps its own tokens
+  handle('strava.start', () => {
+    throw new Error('The Mac app connects Strava itself: press Connect with Strava.')
+  })
+  handle('strava.finish', () => ({ ok: false, error: 'The Mac app connects Strava itself: press Connect with Strava.' }))
 
   handle('intervals.status', () => intervals.status())
   handle('intervals.configure', ({ apiKey, athleteId }) => {

@@ -48,6 +48,8 @@ export const INVOKE_CHANNELS = [
   'strava.setApp',
   'strava.connect',
   'strava.disconnect',
+  'strava.start',
+  'strava.finish',
   'intervals.status',
   'intervals.configure',
   'intervals.clear',

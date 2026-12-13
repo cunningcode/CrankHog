@@ -104,20 +104,19 @@ describe('Connecting Strava offers the rides saved before it', () => {
 })
 
 describe("Connecting through CrankHog's own Strava app", () => {
-  it('is one button, with the rider’s own API app folded away under it', async () => {
+  it('is one button, with no API app boxes, nor the way to them', async () => {
     shared = true
     fakeMain()
     render(<IntegrationsSection />)
     const connect = await screen.findByTestId('strava-connect')
     // Strava's own button image, named for screen readers
     expect(connect.querySelector('img')?.getAttribute('alt')).toBe('Connect with Strava')
-    expect(screen.queryByPlaceholderText('123456')).toBeNull() // the rider's own app (its Client ID box) is folded away until asked for
-    fireEvent.click(screen.getByTestId('strava-own-app'))
-    screen.getByPlaceholderText('123456')
+    expect(screen.queryByPlaceholderText('123456')).toBeNull()
+    expect(screen.queryByTestId('strava-own-app')).toBeNull()
     await act(async () => fireEvent.click(connect))
     expect(invoke).toHaveBeenCalledWith('strava.connect', { via: 'crankhog' })
     await screen.findByText(/Connected as Jess\. Rides now upload when you finish/)
-    screen.getByText('Through CrankHog’s Strava app.')
+    screen.getByText(/^Through CrankHog’s Strava app\./)
   })
 
   it('points to the rider’s own app when it fails, but not when the rider said no on Strava', async () => {
@@ -127,7 +126,9 @@ describe("Connecting through CrankHog's own Strava app", () => {
     render(<IntegrationsSection />)
     const connect = await screen.findByTestId('strava-connect')
     await act(async () => fireEvent.click(connect))
-    await screen.findByText(/^Timed out waiting for Strava authorization\. .*if it says the app is full, use your own Strava API app below\.$/)
+    await screen.findByText(/^Timed out waiting for Strava authorization\. .*if it said the app is full, you can use a Strava API app of your own instead \(below\)\.$/)
+    fireEvent.click(screen.getByTestId('strava-own-app'))
+    screen.getByPlaceholderText('123456')
 
     connectError = 'Strava authorization access_denied'
     await act(async () => fireEvent.click(connect))

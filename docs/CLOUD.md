@@ -182,14 +182,15 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    A build without them has no Account tab and works exactly as before.
 
-8. **CrankHog's Strava app.** Riders connect Strava to one app of CrankHog's (Client ID `283634`, on Ray's Strava account, strava.com/settings/api), so they need neither an API app nor a Strava subscription of their own. Its secret must never ship in the app (Strava's API Policy §5.16), so the `strava-oauth` Edge Function holds it and does the code swap, refreshes and revokes for the Mac app (`supabase/functions/strava-oauth/`). It keeps and logs nothing.
+8. **CrankHog's Strava app.** Riders connect Strava to one app of CrankHog's (Client ID `283634`, on Ray's Strava account, strava.com/settings/api), so they need neither an API app nor a Strava subscription of their own. Its secret must never ship in the app (Strava's API Policy §5.16), so the `strava-oauth` Edge Function holds it (`supabase/functions/strava-oauth/`). For the Mac app it does the code swap, refreshes and revokes, keeping and logging nothing. The web and iPhone apps can't keep a token, so there a rider signed in to CrankHog connects through their account: the function does the sign-in (`start`, then Strava sends the browser to its `/callback`, which parks the tokens in Vault under the sign-in and sends the browser on to crankhog.app/strava/ with a one-time claim; the app finishes with it, `finish`, only for the account that started it), keeps the tokens in Vault as `strava/<user_id>/access` and `/refresh` (out of `get_my_secrets`' reach), uploads each ride's FIT file (`upload`, `uploadStatus`; 40 uploads and 400 looks a rider a day, `strava_usage`), and disconnects (`supabase/migrations/*_strava_account.sql`).
    - Give the function the secret: **Edge Functions → Secrets** in the dashboard, `STRAVA_CLIENT_SECRET` (and `STRAVA_CLIENT_ID` only if the app ever changes), or:
 
      ```bash
      npx supabase@3.4.0 secrets set STRAVA_CLIENT_SECRET=<the app's Client Secret>
      ```
 
-   - Deploy it with JWT checks off, since riders without a CrankHog account connect Strava too:
+   - On strava.com/settings/api (the app's owner account), set **Authorization Callback Domain** to the project's host, `<project ref>.supabase.co`, so Strava sends the web and iPhone apps' sign-ins back to the function's `/callback`. The Mac's `127.0.0.1` loopback keeps working: Strava always allows `localhost` and `127.0.0.1`. Run the migration `*_strava_account.sql` in the SQL editor too.
+   - Deploy it with JWT checks off, since riders without a CrankHog account connect Strava too, and Strava's redirect carries no session:
 
      ```bash
      npx supabase@3.4.0 functions deploy strava-oauth --no-verify-jwt
@@ -201,7 +202,13 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
      curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/strava-oauth" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"exchange","code":"nope"}'
      ```
 
-   Strava lets the app connect 10 riders until it reviews it (the count is on strava.com/settings/api; Disconnect in CrankHog revokes, which should free a place). For more, fill in Strava's Developer Program form (share.hsforms.com/1VXSwPUYqSH6IxK0y51FjHwcnkd8) with screenshots of the Connect with Strava button. Riders on their own API app carry on as they were. A build without a cloud project offers only that.
+   - Check the account side answers too (401 without a CrankHog session means it's set up; 503 means the database or the callback isn't):
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/strava-oauth" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"start","client":"web"}'
+     ```
+
+   Strava lets the app connect 10 riders until it reviews it (the count is on strava.com/settings/api; Disconnect in CrankHog revokes, which should free a place, and so does deleting an account). For more, fill in Strava's Developer Program form (share.hsforms.com/1VXSwPUYqSH6IxK0y51FjHwcnkd8) with screenshots of the Connect with Strava button. Riders on their own API app carry on as they were; the Mac only offers that setup to riders who have one already, or when Strava turns CrankHog's app away. A build without a cloud project offers only that.
 
 9. **Garmin Connect.** CrankHog is in Garmin's Connect Developer Program (Starter access, December 2026: up to 1,000 riders, push only, no history; the app is **CrankHog** in developerportal.garmin.com, account crankhogapp@gmail.com, with the Activity, Training and Courses APIs). Garmin only talks to a server: the `garmin-oauth` Edge Function does the sign-in (PKCE, the verifier kept in `garmin_pending`), keeps the tokens in Vault as `garmin/<user_id>/access` and `/refresh` (out of `get_my_secrets`' reach, so no app holds them), takes Garmin's pushes, and disconnects (`supabase/functions/garmin-oauth/`, `supabase/migrations/*_garmin.sql`). Activities land in `garmin_activities` as summaries only (core/sport/garmin-activity.ts `GarminSummary`: never GPS or samples), and each device reads the new ones (`src/renderer/src/plan/garmin-activities.ts`). Garmin's documents and credentials are confidential: keep them out of this public repo, and add anyone who works on it under Manage Company → Members in the portal first.
    - Run the migrations on hosted first, in order: `*_garmin.sql`, `*_garmin_health.sql`, `*_garmin_files.sql`, `*_garmin_fixes.sql` (the review's fixes: sign-ins finished with a claim, the refresh lock, workouts kept one per session, ride files listed for the sweep, and the hourly sweep in pg_cron).

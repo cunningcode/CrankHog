@@ -148,7 +148,8 @@ describe('sending a past ride to Strava', () => {
   it('leaves the ride as it was when the queue turns it down', async () => {
     const ride = past()
     await db().rides.put(ride)
-    // the web build's queue: it has nowhere to send it
+    // a queue that answers with an error rather than throwing
+    queue({ id: 'strava:r-past', status: 'error' })
     expect(await sendRideToStrava(ride)).toEqual({ id: 'strava:r-past', status: 'error' })
     queue(new Error("Error invoking remote method 'uploads.enqueue': Error: That FIT file isn’t in the CrankHog export folder."))
     await expect(sendRideToStrava(ride)).rejects.toThrow(/export folder/)

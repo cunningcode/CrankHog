@@ -9,6 +9,7 @@
 // to intervals.icu directly. What is synced goes to the AI with the coach chat,
 // like everything else kept in CrankHog; nothing from Strava ever does.
 import { icuStart, onARide, planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_MS, type IcuActivity } from '@core/sport/intervals-activity'
+import { countSources } from '@core/sport/intervals-sources'
 import { addDays, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
@@ -34,6 +35,8 @@ export interface ActivitySyncResult {
   removed: number
   /** Activities intervals.icu got from Strava, which it can't pass on. */
   fromStrava: number
+  /** How many of the activities it passed on came from where ("GARMIN_CONNECT", "COROS"…): core/sport/intervals-sources.ts. Missing before December 2026. */
+  sources?: Record<string, number>
   at: number
 }
 
@@ -127,7 +130,7 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
       if (twin) await d.rides.update(r.id, { icuLoad: twin.icu_training_load })
     }
     await d.activities.bulkDelete(plan.remove)
-    const r: ActivitySyncResult = { added: plan.counts.added, updated: plan.counts.updated, removed: plan.counts.removed, fromStrava, at: now }
+    const r: ActivitySyncResult = { added: plan.counts.added, updated: plan.counts.updated, removed: plan.counts.removed, fromStrava, sources: countSources(fetched), at: now }
     await d.kv.put({ key: LAST_KEY, value: r })
     if (opts.full || !last) await d.kv.put({ key: DETAIL_KEY, value: true })
     return r

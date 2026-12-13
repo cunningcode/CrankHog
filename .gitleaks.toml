@@ -1,0 +1,18 @@
+# gitleaks (CI's "Scan for committed secrets", gitleaks/gitleaks-action) reads
+# this from the repo root. It keeps every default rule and adds one narrow
+# allowlist: the Vault secret NAMES the Strava and Garmin migrations build,
+# such as 'strava/pending/' || p.state || '/access', which the generic-api-key
+# rule mistakes for a key. They hold no secret value, only the name a
+# security-definer function looks the secret up by. The allowlist matches the
+# whole line against that one shape, never a path, so a real key anywhere,
+# those migrations included, is still caught.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Vault secret names built in the Strava and Garmin migrations (no values)"
+regexTarget = "line"
+regexes = [
+  '''^\s*(?:select s\.decrypted_secret into (?:access|refresh) from vault\.decrypted_secrets s where s\.name = |(?:access|refresh) := \(select s\.decrypted_secret from vault\.decrypted_secrets s where s\.name = |select p\.state, \(select s\.decrypted_secret from vault\.decrypted_secrets s where s\.name = |delete from vault\.secrets where name in \()'(?:strava|garmin)/pending/' \|\| (?:old|p)\.state \|\| '/(?:access|refresh)'(?:, '(?:strava|garmin)/pending/' \|\| old\.state \|\| '/refresh'\))?\)?;?\s*$''',
+]

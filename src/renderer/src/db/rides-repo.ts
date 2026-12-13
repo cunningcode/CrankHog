@@ -13,6 +13,8 @@ import type { SavedJourney } from '../journeys/ride'
 import type { SavedMoment } from '../moments/store'
 import type { InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { bridge } from '../platform/bridge'
+import { hasStashedFit } from '../platform/fit-stash'
+import { isNative } from '../platform/native'
 import { settingsStore } from '../stores/settings'
 import { db } from './db'
 
@@ -113,7 +115,11 @@ export async function stravaBackfillRides(now = Date.now()): Promise<RideSummary
   const queuedHere = new Set(items.filter((i) => i.provider === 'strava').map((i) => i.rideId))
   const candidates = rides.map((r) => ({ id: r.id, startedAt: r.startedAt, simulated: r.simulated, imported: !!r.imported, hasFit: !!r.fit?.path, movingS: r.movingS, queuedForStrava: !!r.uploads?.strava }))
   const byId = new Map(rides.map((r) => [r.id, r]))
-  return stravaBackfill(candidates, queuedHere, now).map((id) => byId.get(id)!)
+  const offered = stravaBackfill(candidates, queuedHere, now).map((id) => byId.get(id)!)
+  // a browser has only the files it kept a copy of (fit-stash.ts); the Mac and the iPhone have their own files
+  if (!__CRANKHOG_WEB__ || isNative()) return offered
+  const kept = await Promise.all(offered.map((r) => (r.fit?.path ? hasStashedFit(r.fit.path) : false)))
+  return offered.filter((_, i) => kept[i])
 }
 
 /** Sends rides to Strava one after another; one the queue won't take doesn't stop the rest. */

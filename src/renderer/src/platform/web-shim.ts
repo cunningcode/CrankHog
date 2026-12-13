@@ -9,7 +9,8 @@ import { AppSettingsPatchSchema, AppSettingsSchema, DEFAULT_SETTINGS, mergeSetti
 import { bugIssueUrl } from '@core/support/bug-report'
 import { demoMode } from './demo'
 import * as native from './native'
-import { webCloudHandlers } from './web-cloud'
+import { webCloudConfig, webCloudHandlers } from './web-cloud'
+import { stashFit } from './fit-stash'
 import { profileKey, webProfileHandlers } from './web-profiles'
 
 // Storage keys keep the old brand so the rename doesn't wipe an iPhone's
@@ -191,6 +192,8 @@ export function createWebShim(): CrankHogBridge {
     'files.saveFit': async ({ fileName, bytes }) => {
       const name = fileName.endsWith('.fit') ? fileName : `${fileName}.fit`
       if (native.isNative()) return { path: await native.saveFile('Rides', name, bytes), fileName: name }
+      // a download can't be read back: a copy stays in the browser for Strava (fit-stash.ts), where Strava can connect at all
+      if (webCloudConfig()) await stashFit(`Downloads/${name}`, bytes)
       const url = URL.createObjectURL(new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
       const a = document.createElement('a')
       a.href = url
@@ -248,11 +251,8 @@ export function createWebShim(): CrankHogBridge {
       window.open(url, '_blank', 'noopener')
       return { ok: true }
     },
-    // Integrations need the main process (secrets, loopback OAuth): unavailable in the browser build.
-    'strava.status': () => ({ configured: false, connected: false }),
-    'strava.setApp': () => ({ ok: false }),
-    'strava.connect': () => ({ ok: false, error: 'Strava needs the desktop app' }),
-    'strava.disconnect': () => ({ ok: true }),
+    // Strava goes through the rider's CrankHog account (web-strava.ts, in webCloudHandlers below); the rest
+    // need the main process (secrets, loopback OAuth): unavailable in the browser build.
     'intervals.status': () => ({ configured: false }),
     'intervals.configure': () => ({ ok: false }),
     'intervals.clear': () => ({ ok: true }),
@@ -274,9 +274,6 @@ export function createWebShim(): CrankHogBridge {
     'google.connect': () => ({ ok: false, error: 'Google Calendar needs the Mac app, which keeps your sign-in safe.' }),
     'google.disconnect': () => ({ ok: true }),
     'google.calendar.sync': () => ({ ok: false }),
-    'uploads.enqueue': ({ rideId, provider }) => ({ id: `${provider}:${rideId}`, status: 'error' }),
-    'uploads.list': () => ({ items: [] }),
-    'uploads.retry': () => ({ ok: false }),
     // AI runs in main (keys never touch the renderer); the browser build uses offline personas only.
     'ai.status': () => ({ provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }),
     'ai.configure': () => ({ provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }),
