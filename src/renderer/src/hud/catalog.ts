@@ -5,7 +5,8 @@ import type { LiveFrame } from '@shared/live'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { kcalShown } from '@core/metrics/energy'
-import { COGGAN_POWER, FRIEL_HR_LTHR } from '@core/metrics/zones'
+import { hrZoneLabel } from '@core/metrics/hr-zones5'
+import { COGGAN_POWER } from '@core/metrics/zones'
 import { shownTargetW } from '@core/ride/plan'
 import { isRouteTick } from '@core/ride/route-plan'
 import { displayElevation, distanceUnit, elevationUnit, formatLongDistanceFixed, formatSpeedKmh, formatTempC, speedUnit, tempUnit, type SpeedUnitSetting, type UnitSystem } from '@core/units'
@@ -115,9 +116,10 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: 'lapHr', label: 'Interval avg HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.lap.avgHr ?? null },
   { id: 'avgHr', label: 'Ride avg HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.avgHr ?? null },
   { id: 'maxHr', label: 'Max HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.maxHr ?? null },
-  { id: 'pctMaxHr', label: '% max HR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.maxHr) },
+  { id: 'pctMaxHr', label: '% max HR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.hrZones?.maxHr ?? s.athlete.maxHr) },
   { id: 'pctLthr', label: '% LTHR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.lthr) },
-  { id: 'hrZone', label: 'HR zone', group: 'Heart rate', read: (s) => (s.athlete.lthr && s.frame.hr !== null ? zoneName(s.frame.hr / s.athlete.lthr, FRIEL_HR_LTHR) : null) },
+  // Garmin's five zones, from the rider's zones as athleteSnapshot reads them (core/metrics/hr-zones5.ts)
+  { id: 'hrZone', label: 'HR zone', group: 'Heart rate', read: (s) => hrZoneLabel(s.frame.hr, s.athlete.hrZones?.bottoms) },
   { id: 'dfa', label: 'DFA α1', group: 'Heart rate', read: (s) => (s.frame.dfaA1 === null ? null : s.frame.dfaA1.toFixed(2)), sub: () => 'Experimental · ~0.75 at aerobic threshold' },
   { id: 'rmssd', label: 'HRV (RMSSD)', group: 'Heart rate', unit: 'ms', read: (s) => s.frame.rmssd },
   { id: 'decoupling', label: 'Decoupling (Pa:HR)', group: 'Heart rate', unit: '%', read: (s) => (s.ride.metrics?.decouplingPct === null || s.ride.metrics?.decouplingPct === undefined ? null : s.ride.metrics.decouplingPct.toFixed(1)) },

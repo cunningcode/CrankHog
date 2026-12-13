@@ -5,6 +5,7 @@
 import type { RideExtras } from '../community/extras'
 import { encodeFitActivity, type FitLapSummary } from '../fit/activity'
 import { WPrimeBalance, averagePower, kilojoules, maxPower, normalizedPower, summarizeRide } from '../metrics'
+import { readHrZones } from '../metrics/hr-zones5'
 import { closePauses } from './close-pauses'
 import type { RideRecord } from './recorder'
 import { recordsToStreams, type RideStreams } from './streams'
@@ -61,6 +62,17 @@ const max = (xs: (number | null)[]): number | null => {
 }
 const round = (v: number | null, dp = 0): number | null => (v === null ? null : Math.round(v * 10 ** dp) / 10 ** dp)
 
+/**
+ * The athlete snapshot as the saved ride keeps it: without its heart-rate zones, which an older build's share would hand
+ * to friends whatever their heart-rate switch says. `hrZonesFrom` says which zones the seconds were counted by.
+ */
+export function savedAthlete(a: AthleteSnapshot): AthleteSnapshot {
+  if (!a.hrZones) return a
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { hrZones, ...rest } = a
+  return rest
+}
+
 export function computeLaps(records: RideRecord[], labels: string[] = []): LapRow[] {
   const laps: LapRow[] = []
   let start = 0
@@ -94,6 +106,9 @@ export function computeLaps(records: RideRecord[], labels: string[] = []): LapRo
 
 export function finalizeRide(input: FinalizeInput): FinalizedRide {
   const { athlete } = input
+  // the rider's five heart-rate zones as the ride started (Garmin's: core/metrics/hr-zones5.ts), checked, as a
+  // recovered ride's come back from its journal
+  const hrZones = readHrZones(athlete.hrZones)
   // someone else's file is kept as their device recorded it
   const records = input.imported ? input.records : closePauses(input.records)
   const power = records.map((r) => r.power)
@@ -102,8 +117,7 @@ export function finalizeRide(input: FinalizeInput): FinalizedRide {
     hr: records.map((r) => r.hr),
     cadence: records.map((r) => r.cadence),
     ftp: athlete.ftpW,
-    lthr: athlete.lthr,
-    maxHr: athlete.maxHr,
+    hrBottoms: hrZones?.bottoms,
     weightKg: athlete.weightKg,
   })
   const laps = computeLaps(records, input.lapLabels)
@@ -151,9 +165,10 @@ export function finalizeRide(input: FinalizeInput): FinalizedRide {
     decouplingPct: round(s.decouplingPct, 1),
     powerZonesS: s.powerZonesS,
     hrZonesS: s.hrZonesS,
+    ...(hrZones ? { hrZonesFrom: hrZones.source } : {}),
     mmp: s.mmp.map((p) => ({ durationS: p.durationS, watts: Math.round(p.watts) })),
     laps,
-    athlete,
+    athlete: savedAthlete(athlete),
     workoutId: input.workoutId,
     workoutName: input.workoutName,
     workoutJson: input.workoutJson,

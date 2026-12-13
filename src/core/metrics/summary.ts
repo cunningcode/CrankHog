@@ -12,8 +12,9 @@ import {
   variabilityIndex,
   wattsPerKg,
 } from './power'
+import { hrZoneSeconds, readBottoms } from './hr-zones5'
 import { isValidSample, maxOf, meanOf, type Sample } from './sample'
-import { COGGAN_POWER, FRIEL_HR_LTHR, MAX_HR_5, TimeInZones, type ZoneScheme } from './zones'
+import { COGGAN_POWER, TimeInZones, type ZoneScheme } from './zones'
 
 export interface RideSummaryInput {
   /** Power per second of moving time, W (null = missing). */
@@ -24,10 +25,8 @@ export interface RideSummaryInput {
   cadence: readonly Sample[]
   /** FTP snapshot for this ride, W. */
   ftp: number
-  /** Lactate-threshold HR, bpm. When set, HR zones are Friel % LTHR. */
-  lthr?: number
-  /** The athlete's max HR, bpm. Used for % max HR zones when lthr is not set. */
-  maxHr?: number
+  /** Where the rider's five heart-rate zones start, bpm (HrZones.bottoms, Garmin's five: hr-zones5.ts). */
+  hrBottoms?: readonly number[]
   /** Rider weight, kg. */
   weightKg?: number
 }
@@ -65,10 +64,8 @@ export interface RideSummary {
   decouplingPct: number | null
   /** Seconds per COGGAN_POWER zone, or [] without a valid FTP. */
   powerZonesS: number[]
-  /** Seconds per zone of hrZoneSchemeId, or [] without an HR reference. */
+  /** Seconds in each of the five heart-rate zones (Garmin's: hr-zones5.ts), or [] without zones. */
   hrZonesS: number[]
-  /** Id of the HR zone scheme used (FRIEL_HR_LTHR or MAX_HR_5), or null. */
-  hrZoneSchemeId: string | null
   /** Power-duration curve over STANDARD_DURATIONS. */
   mmp: MmpPoint[]
 }
@@ -93,8 +90,8 @@ export function summarizeRide(input: RideSummaryInput): RideSummary {
   const avgHr = meanOf(hr)
 
   const powerZones = ftp > 0 ? zoneSeconds(power, COGGAN_POWER, ftp) : []
-  const hrScheme = hrZoneScheme(input)
-  const hrZones = hrScheme ? zoneSeconds(hr, hrScheme.scheme, hrScheme.reference) : []
+  const bottoms = readBottoms(input.hrBottoms)
+  const hrZones = bottoms ? hrZoneSeconds(hr, bottoms) : []
 
   return {
     durationS: Math.max(power.length, input.hr.length, cadence.length),
@@ -114,15 +111,8 @@ export function summarizeRide(input: RideSummaryInput): RideSummary {
     decouplingPct: aerobicDecoupling(power, hr),
     powerZonesS: powerZones,
     hrZonesS: hrZones,
-    hrZoneSchemeId: hrScheme?.scheme.id ?? null,
     mmp: meanMaxPower(power),
   }
-}
-
-function hrZoneScheme(input: RideSummaryInput): { scheme: ZoneScheme; reference: number } | null {
-  if (input.lthr !== undefined && input.lthr > 0) return { scheme: FRIEL_HR_LTHR, reference: input.lthr }
-  if (input.maxHr !== undefined && input.maxHr > 0) return { scheme: MAX_HR_5, reference: input.maxHr }
-  return null
 }
 
 function zoneSeconds(samples: readonly Sample[], scheme: ZoneScheme, reference: number): number[] {

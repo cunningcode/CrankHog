@@ -4,12 +4,15 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import type uPlot from 'uplot'
 import { ArrowLeft, FolderOpen, Trash2 } from 'lucide-react'
 import { normalizeRide } from '@core/ride/normalize'
+import type { HrZones } from '@core/metrics/hr-zones5'
+import { hrZonesSubtitle, rideHrZones } from '@core/ride/hr-zones'
 import { WPrimeBalance } from '@core/metrics'
 import { kcalShown } from '@core/metrics/energy'
 import { column, type RideStreams } from '@core/ride/streams'
 import type { RideSummary } from '@core/ride/types'
 import { axis, line } from '../../charts/style'
 import { UPlot } from '../../charts/UPlot'
+import { hrZonesNow } from '../../db/athlete-repo'
 import { db } from '../../db/db'
 import { deleteRide, updateRide } from '../../db/rides-repo'
 import { bridge } from '../../platform/bridge'
@@ -20,7 +23,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { formatDateTime, formatDuration } from '../../ui/format'
 import { displaySpeedKmh, distanceUnit, formatLongDistance, speedUnit } from '@core/units'
 import { useSettings } from '../../stores/settings'
-import { POWER_ZONE_LABELS, zoneVar } from '../../ui/zones'
+import { HR_ZONE_LABELS, POWER_ZONE_LABELS, zoneVar } from '../../ui/zones'
 import { DebriefCard } from '../ai/DebriefCard'
 import { RideLevelsCard } from '../progression/RideLevels'
 import { StravaSendButton, StravaSendNote } from './StravaSend'
@@ -32,7 +35,10 @@ export function RideDetailPage() {
   const { rideId } = useParams({ from: '/history/$rideId' })
   // Dexie resolves a missing row as undefined, which useLiveQuery also means "loading": map it to null
   const ride = useLiveQuery(() => db().rides.get(rideId).then((r) => (r ? normalizeRide(r) : null)), [rideId])
-  const streams = useLiveQuery(() => db().rideStreams.get(rideId), [rideId])
+  // a ride with no streams comes back null, not undefined, so the zones card knows loading from none
+  const streams = useLiveQuery(() => db().rideStreams.get(rideId).then((x) => x ?? null), [rideId])
+  // for an older ride with no max heart rate of its own, its time in zones by the rider's zones now
+  const zonesNow = useLiveQuery(() => hrZonesNow(), [])
   const navigate = useNavigate()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const strava = useStravaSend(rideId, ride)
@@ -71,6 +77,8 @@ export function RideDetailPage() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Laps r={ride} />
         <Zones r={ride} />
+        {/* an older ride is counted again from its heart rate: wait for that rather than show its old count first */}
+        {(ride.hrZonesFrom || (streams !== undefined && zonesNow !== undefined)) && <HrZonesCard r={ride} hr={streams?.hr} now={zonesNow ?? null} />}
       </div>
       <RideLevelsCard ride={ride} />
       <Notes r={ride} />
@@ -236,6 +244,35 @@ export function Zones({ r }: { r: RideSummary }) {
         {r.powerZonesS.map((s, i) => (
           <div key={i} className="flex items-center gap-3 text-sm">
             <div className="w-36 shrink-0 text-ink-dim">{POWER_ZONE_LABELS[i]}</div>
+            <div className="h-3 flex-1 rounded-full bg-panel-3">
+              <div className="h-3 rounded-full" style={{ width: `${(s / total) * 100}%`, background: zoneVar(i) }} />
+            </div>
+            <div className="tabular w-24 text-right">
+              {formatDuration(s)} <span className="text-ink-faint">{Math.round((s / total) * 100)}%</span>
+            </div>
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  )
+}
+
+/**
+ * Time in Garmin's five heart-rate zones (core/ride/hr-zones.ts): as the ride counted it, or an older ride counted
+ * again from its heart rate (`hr`, one reading a second) by its own max heart rate, else the rider's zones now (`now`;
+ * null on a friend's ride). Nothing without heart rate.
+ */
+export function HrZonesCard({ r, hr, now, friend = false }: { r: Pick<RideSummary, 'hrZonesS' | 'hrZonesFrom' | 'athlete'>; hr: ArrayLike<number | null> | null | undefined; now: HrZones | null; friend?: boolean }) {
+  const shown = useMemo(() => rideHrZones(r, hr, now), [r, hr, now])
+  if (!shown) return null
+  const total = shown.seconds.reduce((a, b) => a + b, 0) || 1
+  return (
+    <Card data-testid="ride-hr-zones">
+      <CardHeader title="Time in heart-rate zones" subtitle={hrZonesSubtitle(shown.from, friend)} />
+      <CardBody className="space-y-2">
+        {shown.seconds.map((s, i) => (
+          <div key={i} className="flex items-center gap-3 text-sm">
+            <div className="w-36 shrink-0 text-ink-dim">{HR_ZONE_LABELS[i]}</div>
             <div className="h-3 flex-1 rounded-full bg-panel-3">
               <div className="h-3 rounded-full" style={{ width: `${(s / total) * 100}%`, background: zoneVar(i) }} />
             </div>

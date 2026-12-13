@@ -201,7 +201,9 @@ export class RideSession {
       simulated: this.options.simulated,
       ftpW: this.options.athlete.ftpW,
       weightKg: this.options.athlete.weightKg,
-      athlete: this.options.athlete,
+      // the zones beside the athlete, never in it (JournalMeta.hrZones)
+      athlete: withoutHrZones(this.options.athlete),
+      ...(this.options.athlete.hrZones ? { hrZones: this.options.athlete.hrZones } : {}),
       workoutId: this.plan.workoutId,
       workoutJson: this.plan.workoutJson,
     })
@@ -598,3 +600,10 @@ export class RideSession {
 }
 
 const roundOrNull = (v: number | null, dp: number) => (v === null ? null : Math.round(v * 10 ** dp) / 10 ** dp)
+
+/** The athlete snapshot without its heart-rate zones (the journal keeps them beside it). */
+function withoutHrZones(a: AthleteSnapshot): AthleteSnapshot {
+  if (!a.hrZones) return a
+  const { hrZones: _zones, ...rest } = a
+  return rest
+}

@@ -15,7 +15,7 @@ import { Card, CardBody, CardHeader } from '../../ui/Card'
 import { Markdown } from '../../ui/Markdown'
 import { PageHeader } from '../../ui/PageHeader'
 import { formatDateTime, formatDuration } from '../../ui/format'
-import { FtpTestNote, Laps, Streams, SummaryGrid, Zones } from '../history/RideDetailPage'
+import { FtpTestNote, HrZonesCard, Laps, Streams, SummaryGrid, Zones } from '../history/RideDetailPage'
 import { SafetyDialogs, SafetyMenu } from './safety'
 import { Empty } from './shared'
 import { TermsGate } from './TermsGate'
@@ -168,6 +168,8 @@ function FriendRide() {
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {ride.laps.length > 0 && <Laps r={ride} />}
             {ride.powerZonesS.some((s) => s > 0) && <Zones r={ride} />}
+            {/* their zones aren't known here: an older ride without its max heart rate shows none */}
+            <HrZonesCard r={ride} hr={streams?.hr} now={null} friend />
           </div>
           <TheirNotes r={ride} name={name} />
         </>

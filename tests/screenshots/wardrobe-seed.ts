@@ -3,6 +3,7 @@
 // part of the wardrobe and leave the rest part of the way, so the page shows
 // both. The minutes ladder's picture adds a year and a half of base miles.
 // Nothing in here is a real ride or a real rider, and the seeds are fixed.
+import { zoneBottoms } from '../../src/core/metrics/hr-zones5'
 import { summarizeRide } from '../../src/core/metrics/summary'
 import type { RideKind, RideSummary } from '../../src/core/ride/types'
 import { rng } from './community-seed'
@@ -82,7 +83,8 @@ function ridesOf(list: Plan[], seed: number, prefix: string): RideSummary[] {
     const power = Array.from({ length: movingS }, () => Math.round(FTP * p.f * (1 + (next() - 0.5) * 0.12)))
     const hr = power.map((w) => Math.round(92 + (LTHR - 92) * (w / FTP) ** 0.85))
     const cadence = power.map(() => 86 + Math.round((next() - 0.5) * 8))
-    const sum = summarizeRide({ power, hr, cadence, ftp: FTP, lthr: LTHR, weightKg: WEIGHT_KG })
+    // Garmin's five heart-rate zones, from a max about the threshold's
+    const sum = summarizeRide({ power, hr, cadence, ftp: FTP, hrBottoms: zoneBottoms(Math.round(LTHR / 0.9)), weightKg: WEIGHT_KG })
     // hilly roads are slower than flat ones
     const speed = p.climbM > 0 ? 7.1 : 8.4
     const distanceM = Math.round(movingS * speed)
@@ -117,6 +119,7 @@ function ridesOf(list: Plan[], seed: number, prefix: string): RideSummary[] {
       decouplingPct: round(sum.decouplingPct, 1),
       powerZonesS: sum.powerZonesS,
       hrZonesS: sum.hrZonesS,
+      hrZonesFrom: 'set',
       mmp: sum.mmp.map((m) => ({ durationS: m.durationS, watts: Math.round(m.watts) })),
       laps: [],
       athlete: { ftpW: FTP, weightKg: WEIGHT_KG, lthr: LTHR },

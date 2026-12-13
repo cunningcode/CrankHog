@@ -172,7 +172,8 @@ export async function recoverRide(rideId: string): Promise<SaveResult | null> {
     kind: j.meta.kind,
     simulated: j.meta.simulated,
     startedAt: j.meta.startedAt,
-    athlete: { ...j.meta.athlete, ftpW: j.meta.ftpW, weightKg: j.meta.weightKg },
+    // the zones come back from beside the athlete (JournalMeta.hrZones); a journal from before kept them inside it
+    athlete: { ...j.meta.athlete, ...(j.meta.hrZones ? { hrZones: j.meta.hrZones } : {}), ftpW: j.meta.ftpW, weightKg: j.meta.weightKg },
     records: j.records,
     workoutId: j.meta.workoutId,
     workoutJson: j.meta.workoutJson,

@@ -1,6 +1,8 @@
-// Training zones as fractions of a reference value (FTP, LTHR or max HR).
+// Training zones as fractions of a reference value (FTP or LTHR).
 // Boundaries are contiguous: lo is inclusive, hi is exclusive, and the top
-// zone is open-ended (hi = null).
+// zone is open-ended (hi = null). Heart-rate zones everywhere in the app are
+// Garmin's five (hr-zones5.ts); Friel's seven stay only for the coach's heart-rate
+// cap on steady work (core/coach/detector.ts).
 
 import { isValidSample, type Sample } from './sample'
 
@@ -19,7 +21,7 @@ export interface Zone {
 export interface ZoneScheme {
   readonly id: string
   readonly name: string
-  readonly reference: 'ftp' | 'lthr' | 'maxHr'
+  readonly reference: 'ftp' | 'lthr'
   readonly zones: readonly Zone[]
 }
 
@@ -44,7 +46,8 @@ export const COGGAN_POWER: ZoneScheme = {
 }
 
 /**
- * Joe Friel's cycling heart-rate zones, as fractions of lactate-threshold HR.
+ * Joe Friel's cycling heart-rate zones, as fractions of lactate-threshold HR. No longer what the app shows or counts
+ * (Garmin's five are, hr-zones5.ts): only the coach's cap on steady work reads them.
  * The published ranges are Z1 < 81 %, Z2 81–89, Z3 90–93, Z4 94–99, Z5a 100–102,
  * Z5b 103–106 and Z5c > 106. They are made contiguous in the same way as COGGAN_POWER.
  */
@@ -63,23 +66,6 @@ export const FRIEL_HR_LTHR: ZoneScheme = {
   ],
 }
 
-/**
- * Five heart-rate zones as fractions of max HR (50–60 / 60–70 / 70–80 / 80–90 / 90–100 %).
- * Readings below 50 % fall in no zone. Z5 is open-ended so that a max HR set too low still counts.
- */
-export const MAX_HR_5: ZoneScheme = {
-  id: 'max-hr-5',
-  name: 'Heart rate (% max HR)',
-  reference: 'maxHr',
-  zones: [
-    { id: 1, name: 'Very Light', short: 'Z1', lo: 0.5, hi: 0.6 },
-    { id: 2, name: 'Light', short: 'Z2', lo: 0.6, hi: 0.7 },
-    { id: 3, name: 'Moderate', short: 'Z3', lo: 0.7, hi: 0.8 },
-    { id: 4, name: 'Hard', short: 'Z4', lo: 0.8, hi: 0.9 },
-    { id: 5, name: 'Maximum', short: 'Z5', lo: 0.9, hi: null },
-  ],
-}
-
 // Index of the zone containing value/reference, or -1. Dividing (rather than
 // comparing value with lo·reference) keeps exact boundaries exact: 140 W at
 // FTP 250 gives exactly the double 0.56.
@@ -92,7 +78,7 @@ function zoneIndex(value: number, scheme: ZoneScheme, reference: number): number
 /**
  * The zone that `value` falls in, or null if it lies outside every zone.
  * @param value reading in the reference's unit (W for FTP, bpm for HR)
- * @param reference FTP (W), LTHR (bpm) or max HR (bpm), as the scheme requires
+ * @param reference FTP (W) or LTHR (bpm), as the scheme requires
  */
 export function zoneFor(value: number, scheme: ZoneScheme, reference: number): Zone | null {
   return scheme.zones[zoneIndex(value, scheme, reference)] ?? null
@@ -105,7 +91,7 @@ export class TimeInZones {
   private readonly perZone: number[]
   private outside = 0
 
-  /** @param reference FTP (W), LTHR (bpm) or max HR (bpm), as the scheme requires */
+  /** @param reference FTP (W) or LTHR (bpm), as the scheme requires */
   constructor(scheme: ZoneScheme, reference: number) {
     if (!(reference > 0) || !Number.isFinite(reference)) {
       throw new RangeError(`zone reference must be a positive number, got ${reference}`)
@@ -133,7 +119,7 @@ export class TimeInZones {
     return [...this.perZone]
   }
 
-  /** Seconds with a valid reading that fell outside every zone (for example < 50 % max HR). */
+  /** Seconds with a valid reading that fell outside every zone (for example a negative one). */
   get unzonedS(): number {
     return this.outside
   }

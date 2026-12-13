@@ -40,7 +40,10 @@ export function sharedRide(ride: RideSummary, p: SharePrefs): SharedRide | null 
     delete athlete.lthr
     delete athlete.maxHr
     delete athlete.restHr
+    // never on a saved ride (finalize leaves the zones off), but never to friends either way
+    delete athlete.hrZones
     r = { ...r, avgHr: null, maxHr: null, hrZonesS: [], ef: null, decouplingPct: null, laps: r.laps.map((l) => ({ ...l, avgHr: null, maxHr: null })), athlete }
+    delete r.hrZonesFrom
   }
   if (!p.ftpWeight) {
     r = { ...r, wkg: null, intensityFactor: null, athlete: { ftpW: 0, weightKg: 0 } }

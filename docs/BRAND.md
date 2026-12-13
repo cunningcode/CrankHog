@@ -107,6 +107,8 @@ Each theme has its own steps, checked with the dataviz validator: colour-blind s
   - Track day: `#848d98 #1f6fca #399d57 #cbae31 #bb7234 #c01323 #8652b9`.
   - Z1 is neutral by design. Z4 is a bright true yellow, so colour-blind riders can tell it from Z5.
   - Zones are always labelled and drawn at their height.
+- **Heart-rate zones (Garmin's Z1–Z5):** the first five zone colours, grey, blue, green, yellow, orange (`--color-z1` to `--color-z5`), as Hogbucks' zones wear them. The seven were validated together, so any five of them stay apart in both themes.
+  - Always named beside the colour: Z1 Warm up, Z2 Easy, Z3 Aerobic, Z4 Threshold, Z5 Maximum (Garmin's names, in sentence case).
 - **Series (power, HR, cadence, speed, W′bal):**
   - Night: `#cf8020 #dc374f #348dd7 #2f9e71 #8c69c5`.
   - Track day: `#c3760a #c23246 #1274bd #0c8a5e #7347af`.

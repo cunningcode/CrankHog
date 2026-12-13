@@ -12,7 +12,7 @@ import { distanceUnit, weightUnit } from '@core/units'
 import { toIntervalsText } from '@core/workout/io/intervals-text'
 import { addDays, dateKey, isBikeWorkout, type ScheduledWorkout } from '@core/workout/schedule'
 import { isoDay, otherActivities, pmcSeries, powerCurve, realRides, weeklyLoad } from '../db/fitness'
-import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory } from '../db/athlete-repo'
+import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory, hrZonesNow } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { bridge } from '../platform/bridge'
 import { coachPack, customCoach } from '../coach/custom'
@@ -166,6 +166,8 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     recovery: garmin ? await recoveryContext(now) : null,
     // the piggy bank and today's dares: the coach chat only (the balance is private)
     hogbucks: opts.hogbucks ? await hogbucksContext(now) : null,
+    // the rider's heart-rate zones, Garmin's five (core/metrics/hr-zones5.ts)
+    hrZones: await hrZonesNow(now).catch(() => null),
   }, budget)
 }
 

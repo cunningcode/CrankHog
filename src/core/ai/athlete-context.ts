@@ -10,6 +10,8 @@ import { refOf } from '../coach-actions/refs'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
 import { intensityMinutes, type HealthDay, type Readiness } from '../health/readiness'
+import type { HrZones } from '../metrics/hr-zones5'
+import { storedHrZones } from '../ride/hr-zones'
 import type { RideSummary } from '../ride/types'
 import { activityGroup, type SportGroup } from '../sport/group'
 import { activityLoad, type Effort } from '../sport/load'
@@ -125,6 +127,8 @@ export interface AthleteContextInput {
    * private: never a crew race note friends read, never Claude for now). Never a friend's name.
    */
   hogbucks?: ContextHogbucks | null
+  /** The rider's heart-rate zones now: Garmin's five, from the best source there is (core/metrics/hr-zones5.ts). */
+  hrZones?: HrZones | null
 }
 
 export interface ContextHogbucks {
@@ -238,6 +242,8 @@ export function rideFacts(r: RideSummary, laps = 30) {
     vi: r.vi,
     ftpAtRide: r.athlete.ftpW,
     zonesMin: r.powerZonesS.map((s) => Math.round(s / 60)),
+    // Garmin's five heart-rate zones (a ride from before them counted in them where it can be: core/ride/hr-zones.ts)
+    hrZonesMin: storedHrZones(r)?.seconds.map((s) => Math.round(s / 60)),
     best: best(r.mmp),
     ...(laps > 0 ? { laps: r.laps.slice(0, laps).map((l) => ({ label: clip(l.label, 40), s: l.durationS, avgW: l.avgPower, targetW: l.targetW, hr: l.avgHr, rpm: l.avgCadence })) } : {}),
     rpe: r.rpe,
@@ -296,8 +302,11 @@ function athleteFacts(input: AthleteContextInput, today: DateKey) {
     age: p?.birthYear ? Number(today.slice(0, 4)) - p.birthYear : undefined,
     heightCm: p?.heightCm,
     lthr: p?.lthr,
-    maxHr: p?.maxHr,
+    // the max the zones go by (a Garmin's, the strap's seen twice, or the one typed), so it agrees with hrZones
+    maxHr: input.hrZones?.maxHr ?? p?.maxHr,
     restHr: p?.restHr,
+    // where each of the five heart-rate zones starts, and where they came from (garmin, set, learned, intervals, age, guess)
+    hrZones: input.hrZones ? { maxHr: input.hrZones.maxHr, startBpm: input.hrZones.bottoms, from: input.hrZones.source } : undefined,
     cpW: p?.cpW,
     wPrimeKj: p?.wPrimeJ ? r1(p.wPrimeJ / 1000) : undefined,
     runThresholdPace: p?.runThresholdPaceSPerKm ? `${formatPace(p.runThresholdPaceSPerKm)}/km` : undefined,

@@ -16,6 +16,7 @@ import { Segmented } from '../../ui/Segmented'
 import { saveStandards, standardsOptions } from '../progression/power-skills-copy'
 import { GarminWeightSwitch } from '../garmin/GarminWeightSwitch'
 import { GarminHeartRateSwitch } from '../garmin/GarminHeartRateSwitch'
+import { HrZonesField } from './HrZonesField'
 
 const SOURCE_LABEL: Record<string, string> = {
   'test-20min': '20-min test',
@@ -114,18 +115,18 @@ export function AthleteSection() {
           </div>
         </Field>
         <GarminWeightSwitch />
-        <Field label="Threshold HR (LTHR)" hint="Your average HR over a hard 20-min test × 0.95 is a good estimate.">
+        <Field label="Threshold HR (LTHR)" hint="Your average HR over a hard 20-min test × 0.95 is a good estimate. It scores your heart-rate load; your zones go by your max HR.">
           <DraftNumber value={profile?.lthr ?? null} onCommit={(v) => void updateProfile({ lthr: v ?? undefined })} unit="bpm" min={100} max={220} aria-label="Threshold HR" />
         </Field>
         <div ref={maxHrBox} className="scroll-mt-4">
-          <Field label="Max HR" hint="Your Hogbucks zones are Garmin’s, as percentages of it, unless a FIT file from your Garmin brought its own.">
+          <Field label="Max HR" hint="Your heart-rate zones are percentages of it, unless your Garmin’s FIT files have brought a max or zones of their own: those come first. Never below the highest your strap has seen on two rides.">
             <DraftNumber value={profile?.maxHr ?? null} onCommit={(v) => void updateProfile({ maxHr: v ?? undefined })} unit="bpm" min={120} max={230} aria-label="Max HR" />
           </Field>
         </div>
         <Field label="Resting HR">
           <DraftNumber value={profile?.restHr ?? null} onCommit={(v) => void updateProfile({ restHr: v ?? undefined })} unit="bpm" min={30} max={100} aria-label="Resting HR" />
         </Field>
-        <Field label="Birthday" hint="Optional. Without heart-rate numbers, it sets your starting Hogbucks zones from your age. Friends never see it.">
+        <Field label="Birthday" hint="Optional. Without heart-rate numbers, it sets your starting heart-rate zones from your age. Friends never see it.">
           <input
             type="date"
             value={profile?.birthDate ?? ''}
@@ -141,6 +142,7 @@ export function AthleteSection() {
           />
         </Field>
         <GarminHeartRateSwitch />
+        <HrZonesField />
         <Field label="Power standards" hint="Which Allen and Coggan rider standards the power skills chart on the Fitness page ranks you against. Not set uses the men's.">
           <Segmented ariaLabel="Power standards" value={profile?.sex ?? 'unset'} onChange={saveStandards} options={standardsOptions(true)} className="flex-wrap" />
         </Field>

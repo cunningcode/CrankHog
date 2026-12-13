@@ -79,4 +79,21 @@ describe('finalizeRide', () => {
     expect(finalizeRide(input(morning(), { extras })).summary.extras).toEqual(extras)
     expect('extras' in finalizeRide(input(morning())).summary).toBe(false)
   })
+
+  it('counts heart rate in the rider’s five zones and keeps where they came from, never the zones themselves', () => {
+    // a Garmin's own edges: Zone 3 from 125 bpm, so the ride's 130 bpm is all Zone 3
+    const hrZones = { maxHr: 186, bottoms: [95, 112, 125, 149, 167], source: 'garmin' as const, own: true }
+    const fin = finalizeRide(input(morning(), { athlete: { ftpW: 250, weightKg: 75, maxHr: 190, hrZones } }))
+    expect(fin.summary.hrZonesS).toEqual([0, 0, 1203, 0, 0])
+    expect(fin.summary.hrZonesFrom).toBe('garmin')
+    // the saved snapshot has no zones (an older build's share would hand them to friends); the rest stays
+    expect('hrZones' in fin.summary.athlete).toBe(false)
+    expect(fin.summary.athlete).toEqual({ ftpW: 250, weightKg: 75, maxHr: 190 })
+  })
+
+  it('counts no heart-rate zones for a snapshot without them (an older build’s journal)', () => {
+    const fin = finalizeRide(input(morning(), { athlete: { ftpW: 250, weightKg: 75, lthr: 165, maxHr: 190 } }))
+    expect(fin.summary.hrZonesS).toEqual([])
+    expect('hrZonesFrom' in fin.summary).toBe(false)
+  })
 })

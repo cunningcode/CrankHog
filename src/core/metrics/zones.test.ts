@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { COGGAN_POWER, FRIEL_HR_LTHR, MAX_HR_5, TimeInZones, zoneFor, type ZoneScheme } from './zones'
+import { COGGAN_POWER, FRIEL_HR_LTHR, TimeInZones, zoneFor, type ZoneScheme } from './zones'
 
 const short = (value: number, scheme: ZoneScheme, reference: number) => zoneFor(value, scheme, reference)?.short ?? null
 
 describe('zone schemes', () => {
-  it.each([COGGAN_POWER, FRIEL_HR_LTHR, MAX_HR_5])('$id is contiguous with an open top zone', (scheme) => {
+  it.each([COGGAN_POWER, FRIEL_HR_LTHR])('$id is contiguous with an open top zone', (scheme) => {
     scheme.zones.forEach((z, i) => {
       expect(z.id).toBe(i + 1)
       const next = scheme.zones[i + 1]
@@ -40,13 +40,6 @@ describe('zone schemes', () => {
     expect(short(183, FRIEL_HR_LTHR, lthr)).toBe('Z5c') // 107.6 %
   })
 
-  it('% max HR zones leave readings below 50 % unzoned', () => {
-    expect(short(90, MAX_HR_5, 200)).toBeNull()
-    expect(short(100, MAX_HR_5, 200)).toBe('Z1')
-    expect(short(150, MAX_HR_5, 200)).toBe('Z3')
-    expect(short(210, MAX_HR_5, 200)).toBe('Z5') // max HR set too low still counts
-  })
-
   it('returns null for an invalid reference or reading', () => {
     expect(zoneFor(200, COGGAN_POWER, 0)).toBeNull()
     expect(zoneFor(200, COGGAN_POWER, Number.NaN)).toBeNull()
@@ -65,9 +58,11 @@ describe('TimeInZones', () => {
   })
 
   it('counts valid readings outside every zone separately', () => {
-    const tiz = new TimeInZones(MAX_HR_5, 190)
+    // a scheme with a gap under its first zone
+    const gapped: ZoneScheme = { id: 'gapped', name: 'Gapped', reference: 'lthr', zones: [{ id: 1, name: 'One', short: 'Z1', lo: 0.5, hi: 0.8 }, { id: 2, name: 'Two', short: 'Z2', lo: 0.8, hi: null }] }
+    const tiz = new TimeInZones(gapped, 200)
     for (const hr of [80, 90, 120, 180]) tiz.push(hr)
-    expect(tiz.seconds()).toEqual([0, 1, 0, 0, 1])
+    expect(tiz.seconds()).toEqual([1, 1])
     expect(tiz.unzonedS).toBe(2)
   })
 

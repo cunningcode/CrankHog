@@ -205,7 +205,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 - **HUD tiles.** Over 40 metrics in tiles you arrange and save per view, with presets:
   - **Power:** 3/10/30 s and interval averages, NP, IF, TSS, W/kg, % FTP, zone.
   - **W′ balance** and **L/R balance.**
-  - **Heart rate:** HR zones, % max and % LTHR, decoupling, RMSSD and DFA-α1.
+  - **Heart rate:** your heart-rate zone, % max and % LTHR, decoupling, RMSSD and DFA-α1. Heart-rate zones are Garmin's five, by percent of your max HR, or your own Garmin's zones when a FIT file from it brings them; **Settings → Athlete & FTP** lists them and says where they came from.
   - **Cadence** against its target band.
   - **Also:** calories, kJ and carbs, time, speed, grade and what was sent to the trainer. The default ride, workout and route layouts show Calories with the kJ under it.
 - **Mini-HUD.** An always-on-top panel you can float over Netflix.
@@ -278,7 +278,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
   - **Other sports:** runs, swims, squash and strength sessions show up too: from Garmin Connect, from intervals.icu, from your watch's FIT files, or logged by hand. A Garmin activity carries "Garmin" and the device under its title. Squash, the gym and other sports that aren't a run or a swim keep their full time from a FIT file: only the watch's own pauses count as stopped. Importing a file again re-reads it. Each has a load on the same scale as ride TSS (hrTSS from heart rate, intervals.icu's load, or how hard you say it was).
   - **Planning any sport:** click a day to plan a run, a swim or a squash game, or import planned sessions as text files named `YYYY-MM-DD_Name.txt`. The format is in [docs/WORKOUT-FORMAT.md](docs/WORKOUT-FORMAT.md) and the in-app **Format guide**. A planned session turns green when an activity of its sport lands on its day. **Send to Garmin** puts a planned ride, run, swim or gym session on your Garmin watch or bike computer, and a day with two sports or more can go as one multisport workout.
   - **Beside each week:** planned against done time, load and sessions, split into Ride, Run, Swim and Other, with fitness, fatigue and form at the week's end, projected from your plan for the weeks ahead. Fitness counts every sport; the power curve and FTP stay rides only.
-- **Ride detail:** power, cadence, HR, speed and W′ balance charts, laps, time in zones, calories with the kJ of work, RPE and notes, and an AI debrief.
+- **Ride detail:** power, cadence, HR, speed and W′ balance charts, laps, time in power and heart-rate zones, calories with the kJ of work, RPE and notes, and an AI debrief.
 - **Fitness:** the PMC (fitness, fatigue, form), weekly load, the power curve against your 90-day best, and FTP history. With Garmin Connect's Health allowed, twelve weeks of HRV, resting heart rate, sleep, VO2 max, weight, body fat, Body Battery, stress, pulse ox, breathing and steps.
 - **Training levels and power skills** (contributed by [Jackson Smith](https://github.com/jackson-smith0)).
   - **Training levels:** a level from 1 to 10 in each of endurance, tempo, sweet spot, threshold, VO2 max, anaerobic and sprint, worked out from your rides. A ride harder than your level raises it; missing a planned workout by more than a level takes a little off; two weeks without a ride near a level lets it slip. When your FTP changes, your levels are rescaled to it.

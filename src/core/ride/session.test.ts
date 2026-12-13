@@ -51,7 +51,7 @@ function setup(opts: { autoPause?: boolean; plan?: RidePlan; layer?: PlanLayer; 
       name: 'Test ride',
       kind: opts.plan?.kind ?? 'free',
       simulated: true,
-      athlete: { ftpW: 250, weightKg: 75, lthr: 165 },
+      athlete: { ftpW: 250, weightKg: 75, lthr: 165, hrZones: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' } },
       autoPause: opts.autoPause ?? true,
       plan: opts.plan,
       ...(opts.layer ? { layer: opts.layer } : {}),
@@ -114,7 +114,10 @@ describe('RideSession', () => {
 
     const j = parseJournal(journal.files.get('ride-test-01')!.join('\n'))
     expect(j.meta?.name).toBe('Test ride')
-    expect(j.meta?.athlete?.lthr).toBe(165) // a recovered ride keeps its HR zones
+    expect(j.meta?.athlete?.lthr).toBe(165) // a recovered ride keeps its athlete
+    // and its HR zones, beside the athlete rather than in it: an older build's recovery spreads `athlete` into the ride
+    expect(j.meta?.athlete?.hrZones).toBeUndefined()
+    expect(j.meta?.hrZones).toEqual({ maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' })
     expect(j.records.length).toBe(records.length)
     expect(j.ended).toBe(true)
 

@@ -98,6 +98,16 @@ describe('what friends see is filtered', () => {
     expect(shared).toEqual(expect.objectContaining({ name: '****** intervals', workoutName: '**** this', notes: 'Legs felt ****', debrief: 'You rode like a *****.' }))
     expect(ride.notes).toBe(`Legs felt ${w('fuvg')}`)
   })
+
+  it('keeps the heart-rate zones only with heart rate shared', () => {
+    const withHr = { ...ride, hrZonesS: [60, 120, 600, 300, 0], hrZonesFrom: 'garmin', athlete: { ftpW: 250, weightKg: 80, maxHr: 190 } } as RideSummary
+    expect(sharedRide(withHr, DEFAULT_SHARE)).toEqual(expect.objectContaining({ hrZonesS: [60, 120, 600, 300, 0], hrZonesFrom: 'garmin' }))
+    // a snapshot that somehow kept its zones loses them with heart rate off, and the source with them
+    const off = sharedRide({ ...withHr, athlete: { ...withHr.athlete, hrZones: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' } } }, { ...DEFAULT_SHARE, heartRate: false })!
+    expect(off.hrZonesS).toEqual([])
+    expect('hrZonesFrom' in off).toBe(false)
+    expect(off.athlete).toEqual({ ftpW: 250, weightKg: 80 })
+  })
 })
 
 describe('the Community terms', () => {

@@ -1,5 +1,6 @@
 // Persistent ride types (stored in IndexedDB by the renderer).
 import type { RideExtras } from '../community/extras'
+import type { HrZones, ZoneSource } from '../metrics/hr-zones5'
 
 export type RideKind = 'free' | 'workout' | 'route' | 'ftp-test'
 
@@ -14,6 +15,13 @@ export interface AthleteSnapshot {
   restHr?: number
   cpW?: number
   wPrimeJ?: number
+  /**
+   * The rider's heart-rate zones at the start (Garmin's five, core/metrics/hr-zones5.ts): what the ride screen's HR
+   * zone and the ride's time in zones go by. Only while the ride is under way (and in its journal, so a recovered ride
+   * keeps them): finalize leaves it off the saved ride, since an older build's share would pass it to friends whatever
+   * their heart-rate switch says. The saved ride carries `hrZonesFrom` instead.
+   */
+  hrZones?: HrZones
 }
 
 export interface LapRow {
@@ -63,7 +71,17 @@ export interface RideSummary {
   ef: number | null
   decouplingPct: number | null
   powerZonesS: number[]
+  /**
+   * Seconds in each heart-rate zone. With `hrZonesFrom`, Garmin's five (core/metrics/hr-zones5.ts). Rides saved before
+   * it counted Friel's seven on the LTHR, or with no LTHR five by percent of the max (Garmin's percentages, less the time
+   * under 50 %); core/ride/hr-zones.ts shows those in the five zones.
+   */
   hrZonesS: number[]
+  /**
+   * `hrZonesS` is Garmin's five zones, and where the zones came from (Settings → Athlete & FTP's source). Holds no heart
+   * rate, so an older build passing it to friends gives nothing away. Absent on rides from before.
+   */
+  hrZonesFrom?: ZoneSource
   mmp: { durationS: number; watts: number }[]
   laps: LapRow[]
   athlete: AthleteSnapshot

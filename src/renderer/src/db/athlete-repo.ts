@@ -1,7 +1,9 @@
 // Athlete profile + FTP history. Both are effective-dated so any ride can be
 // re-analysed with the values that applied on the day it was ridden.
+import type { HrZones } from '@core/metrics/hr-zones5'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { db, type FtpEntry, type ProfileEntry } from './db'
+import { hrZonesFor } from './hr-zones'
 
 export const DEFAULT_FTP_W = 200
 export const DEFAULT_WEIGHT_KG = 75
@@ -51,7 +53,7 @@ export function updateProfile(patch: Partial<Omit<ProfileEntry, 'id' | 'from'>>)
   return run
 }
 
-/** Values to freeze into a ride at its start. */
+/** Values to freeze into a ride at its start, its heart-rate zones among them (Garmin's five, db/hr-zones.ts). */
 export async function athleteSnapshot(at = Date.now()): Promise<AthleteSnapshot> {
   const [ftp, profile] = await Promise.all([currentFtp(at), currentProfile(at)])
   return {
@@ -63,5 +65,12 @@ export async function athleteSnapshot(at = Date.now()): Promise<AthleteSnapshot>
     restHr: profile?.restHr,
     cpW: profile?.cpW,
     wPrimeJ: profile?.wPrimeJ,
+    // the zones are a nicety at the start of a ride: a bad synced record leaves them off, never the ride
+    hrZones: await hrZonesFor(profile, at).catch(() => undefined),
   }
+}
+
+/** The rider's heart-rate zones now (Garmin's five, from the best source there is): what Settings and History show. */
+export async function hrZonesNow(at = Date.now()): Promise<HrZones> {
+  return hrZonesFor(await currentProfile(at), at)
 }

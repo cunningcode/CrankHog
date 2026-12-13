@@ -7,7 +7,7 @@ import { groupOfFitSport } from '@core/sport/group'
 import { finalizeRide } from '@core/ride/finalize'
 import { athleteSnapshot } from './athlete-repo'
 import { db } from './db'
-import { rememberGarminZones } from '../hogbucks/zone-inputs'
+import { rememberGarminZones } from './hr-zones'
 
 export interface FitImportReport {
   imported: { name: string; rideId: string }[]
@@ -49,7 +49,7 @@ export async function importFitFiles(files: { name: string; bytes: Uint8Array }[
       } catch {
         throw new FitImportError('no-records', 'Not a readable FIT file.')
       }
-      // a Garmin's own heart-rate zones and max: where Hogbucks' zones come from first
+      // a Garmin's own heart-rate zones and max: where the rider's zones come from first
       const watch = garminHrNumbers(decoded)
       const fileAt = decoded.sessions?.[0]?.start_time
       if (watch) await rememberGarminZones({ ...watch, at: whenMs(fileAt) ?? Date.now() }).catch(() => undefined)

@@ -10,6 +10,7 @@ import { powerTrace } from '../../src/core/community/activity'
 import type { RideExtras } from '../../src/core/community/extras'
 import { climbsOf } from '../../src/core/journeys/climbs'
 import { courseFromData, type JourneyData } from '../../src/core/journeys/course'
+import { zoneBottoms } from '../../src/core/metrics/hr-zones5'
 import { summarizeRide } from '../../src/core/metrics/summary'
 import { biomeAt, createWorld, type BiomeId } from '../../src/core/pixel-road/biomes'
 import { seedFromId } from '../../src/core/pixel-road/noise'
@@ -235,7 +236,8 @@ export function seedRider(r: Rider, now = Date.now()): Seeded {
     }
 
     const s = ride(blocks, ftp, r.weightKg, r.lthr, next)
-    const sum = summarizeRide({ power: s.power, hr: s.hr, cadence: s.cadence, ftp, lthr: r.lthr, weightKg: r.weightKg })
+    // Garmin's five heart-rate zones, from a max about the threshold's
+    const sum = summarizeRide({ power: s.power, hr: s.hr, cadence: s.cadence, ftp, hrBottoms: zoneBottoms(Math.round(r.lthr / 0.9)), weightKg: r.weightKg })
     const movingS = s.power.length
     let distanceM = s.distance.at(-1)!
     // a drop is ridden end to end
@@ -292,6 +294,7 @@ export function seedRider(r: Rider, now = Date.now()): Seeded {
       decouplingPct: round(sum.decouplingPct, 1),
       powerZonesS: sum.powerZonesS,
       hrZonesS: sum.hrZonesS,
+      hrZonesFrom: 'set',
       mmp: sum.mmp.map((p) => ({ durationS: p.durationS, watts: Math.round(p.watts) })),
       laps: [],
       athlete: { ftpW: ftp, weightKg: r.weightKg, lthr: r.lthr },

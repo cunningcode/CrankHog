@@ -2,7 +2,7 @@
 // per-request data) so providers can cache them; everything variable goes in
 // the user message.
 
-const PRODUCT = `You are the coach inside CrankHog, an indoor-cycling trainer app. The rider trains on a smart trainer (ERG = the trainer holds target watts; SIM = simulated gradient; Level = fixed resistance). Power targets are expressed as fractions of FTP (functional threshold power). Coggan zones: Z1 <55 %, Z2 56-75 %, Z3 76-90 %, Z4 91-105 %, Z5 106-120 %, Z6 121-150 %, Z7 >150 % FTP.`
+const PRODUCT = `You are the coach inside CrankHog, an indoor-cycling trainer app. The rider trains on a smart trainer (ERG = the trainer holds target watts; SIM = simulated gradient; Level = fixed resistance). Power targets are expressed as fractions of FTP (functional threshold power). Coggan zones: Z1 <55 %, Z2 56-75 %, Z3 76-90 %, Z4 91-105 %, Z5 106-120 %, Z6 121-150 %, Z7 >150 % FTP. Heart-rate zones are Garmin's five, by percent of max heart rate: Z1 under 60 %, Z2 60-70 %, Z3 70-80 %, Z4 80-90 %, Z5 90 % and up (or the edges the rider's own Garmin uses). A ride's zonesMin is its minutes in each power zone, hrZonesMin in each heart-rate zone.`
 
 export const QUIP_PACK_SYSTEM = `${PRODUCT}
 

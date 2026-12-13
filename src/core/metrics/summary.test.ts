@@ -4,7 +4,8 @@ import { meanMaxPower } from './mmp'
 import { normalizedPower } from './power'
 import type { Sample } from './sample'
 import { summarizeRide } from './summary'
-import { COGGAN_POWER, FRIEL_HR_LTHR, MAX_HR_5 } from './zones'
+import { zoneBottoms } from './hr-zones5'
+import { COGGAN_POWER } from './zones'
 
 const steady = (v: Sample, seconds: number): Sample[] => Array.from({ length: seconds }, () => v)
 
@@ -13,7 +14,8 @@ const steady = (v: Sample, seconds: number): Sample[] => Array.from({ length: se
 const power: Sample[] = [...steady(150, 600), ...steady(250, 1200), ...steady(null, 60), ...steady(250, 1140), ...steady(0, 600)]
 const hr: Sample[] = [...steady(120, 600), ...steady(150, 1200), ...steady(152, 1200), ...steady(110, 600)]
 const cadence: Sample[] = [...steady(85, 600), ...steady(92, 2400), ...steady(0, 600)]
-const ride = { power, hr, cadence, ftp: 250, lthr: 165, weightKg: 70 }
+// Garmin's five zones for a max of 190 start at 95, 114, 133, 152 and 171 bpm
+const ride = { power, hr, cadence, ftp: 250, hrBottoms: zoneBottoms(190), weightKg: 70 }
 
 describe('summarizeRide', () => {
   const s = summarizeRide(ride)
@@ -45,19 +47,20 @@ describe('summarizeRide', () => {
     expect(s.powerZonesS).toHaveLength(COGGAN_POWER.zones.length)
     // coasting (Z1), 150 W = 60 % (Z2) and 250 W = 100 % (Z4). The dropout is in no zone.
     expect(s.powerZonesS).toEqual([600, 600, 0, 2340, 0, 0, 0])
-    expect(s.hrZoneSchemeId).toBe(FRIEL_HR_LTHR.id)
-    // 120 and 110 bpm are Z1 (< 81 % of 165); 150 and 152 bpm are Z3 (90–93 %).
-    expect(s.hrZonesS).toEqual([1200, 0, 2400, 0, 0, 0, 0])
+    // Garmin's five: 110 bpm is Z1, 120 Z2, 150 Z3 and 152 exactly Z4's bottom (80 % of 190)
+    expect(s.hrZonesS).toEqual([600, 600, 1200, 1200, 0])
     expect(s.mmp).toEqual(meanMaxPower(power))
     expect(s.mmp.find((p) => p.durationS === 1200)?.watts).toBe(250)
   })
 
-  it('treats HR 0 as missing and falls back to % max HR zones', () => {
-    const noLthr = summarizeRide({ ...ride, lthr: undefined, maxHr: 190, hr: hr.map((h, i) => (i < 600 ? 0 : h)) })
-    expect(noLthr.hrZoneSchemeId).toBe(MAX_HR_5.id)
-    // Of max HR 190: 150 bpm is Z3, 152 bpm is exactly 80 % (Z4), 110 bpm is Z1. The zeroed first 10 min are missing.
-    expect(noLthr.hrZonesS).toEqual([600, 0, 1200, 1200, 0])
-    expect(noLthr.avgHr).toBeCloseTo((150 * 1200 + 152 * 1200 + 110 * 600) / 3000, 9)
+  it('treats HR 0 as missing, counts anything under Zone 1 as Zone 1, and counts no zones without them', () => {
+    const zeroed = summarizeRide({ ...ride, hr: hr.map((h, i) => (i < 600 ? 0 : h)) })
+    // the zeroed first 10 min are missing, not Zone 1
+    expect(zeroed.hrZonesS).toEqual([600, 0, 1200, 1200, 0])
+    expect(zeroed.avgHr).toBeCloseTo((150 * 1200 + 152 * 1200 + 110 * 600) / 3000, 9)
+    // 80 bpm is under 50 % of 190: Zone 1, as Hogbucks pays it
+    expect(summarizeRide({ ...ride, hr: steady(80, 3600) }).hrZonesS).toEqual([3600, 0, 0, 0, 0])
+    expect(summarizeRide({ ...ride, hrBottoms: undefined }).hrZonesS).toEqual([])
   })
 
   it('returns nulls, not zeros, when a sensor is missing', () => {
@@ -80,7 +83,6 @@ describe('summarizeRide', () => {
       decouplingPct: null,
       powerZonesS: [],
       hrZonesS: [],
-      hrZoneSchemeId: null,
       mmp: [],
     })
   })

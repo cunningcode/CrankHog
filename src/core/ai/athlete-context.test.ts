@@ -181,6 +181,21 @@ describe('athleteContext', () => {
     expect(c.workouts).toEqual([{ name: 'My threshold', sport: 'ride', min: 60, load: 80, tags: ['threshold'], favorite: true }])
   })
 
+  it('gives the rider’s heart-rate zones and each ride’s minutes in them, Garmin’s five, where a ride can say', () => {
+    const rides = [
+      ride('garmin', '2026-11-14', { hrZonesS: [600, 1200, 1500, 300, 0], hrZonesFrom: 'garmin' }),
+      // saved before the five zones: Friel's seven on the LTHR can't be read as Garmin's, five by percent of max can
+      ride('friel', '2026-11-15', { hrZonesS: [600, 0, 1200, 0, 0, 0, 0], athlete: { ftpW: 250, weightKg: 75, lthr: 165 } }),
+      ride('pct', '2026-11-16', { hrZonesS: [600, 0, 1200, 1200, 0], athlete: { ftpW: 250, weightKg: 75, maxHr: 190 } }),
+    ]
+    const c = parse(athleteContext(input({ rides, hrZones: { maxHr: 186, bottoms: [93, 112, 131, 149, 168], source: 'garmin' } })))
+    expect(c.athlete.hrZones).toEqual({ maxHr: 186, startBpm: [93, 112, 131, 149, 168], from: 'garmin' })
+    expect(c.rides.map((r) => r.hrZonesMin)).toEqual([[10, 20, 25, 5, 0], undefined, [10, 0, 20, 20, 0]])
+    // power zones stay Coggan's
+    expect(c.rides[0]?.zonesMin).toEqual([])
+    expect(parse(athleteContext(input())).athlete.hrZones).toBeUndefined()
+  })
+
   it('keeps laps for the latest rides only', () => {
     const rides = Array.from({ length: 15 }, (_, i) => ride(`r${i}`, `2026-11-${String(i + 1).padStart(2, '0')}`))
     const c = parse(athleteContext(input({ rides })))

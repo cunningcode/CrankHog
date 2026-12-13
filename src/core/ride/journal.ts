@@ -17,8 +17,14 @@ export interface JournalMeta {
   simulated: boolean
   ftpW: number
   weightKg: number
-  /** The whole athlete snapshot (HR zones, CP), so a recovered ride keeps its zones. Absent in older journals. */
+  /** The athlete snapshot (CP, LTHR…), so a recovered ride keeps it. Absent in older journals. Never with its HR zones: */
   athlete?: AthleteSnapshot
+  /**
+   * The ride's heart-rate zones, beside the athlete rather than in it: a recovery by an older build (2.3.1 and before)
+   * spreads `athlete` into the saved ride, where its share, which strips only the heart-rate fields it knows, would
+   * pass them to friends whose rider shares no heart rate (and a guess from the birthday gives the age away).
+   */
+  hrZones?: AthleteSnapshot['hrZones']
   workoutId?: string
   /** JSON snapshot of the workout, so a recovered ride is self-contained. */
   workoutJson?: string

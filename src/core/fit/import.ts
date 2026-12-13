@@ -76,7 +76,7 @@ export interface GarminHrNumbers {
 }
 
 /**
- * The heart-rate zones a Garmin's own FIT file carries, for Hogbucks' zones (core/hogbucks/zones.ts): where its five
+ * The heart-rate zones a Garmin's own FIT file carries, for the rider's zones (core/metrics/hr-zones5.ts): where its five
  * zones start, from a time in zone's `hr_zone_high_boundary` (zone 0's top, below Zone 1, and then each zone's, so each
  * zone starts a beat over the one below's top; the session's first), its max heart rate (its zones_target, time in
  * zone or user profile, else the top of its Zone 5) and its threshold (for 2.3.0 devices, which read it from the

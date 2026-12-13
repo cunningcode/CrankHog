@@ -1,8 +1,13 @@
 // Zone presentation shared by charts, the builder and the HUD. Colours come
 // from the validated CSS tokens (styles.css); labels always accompany them.
+// Heart-rate zones (Garmin's five, core/metrics/hr-zones5.ts) wear the first
+// five zone colours, grey to orange, as Hogbucks' zones do.
+import { HR_ZONE_NAMES } from '@core/metrics/hr-zones5'
 
 export const POWER_ZONE_LABELS = ['Z1 Recovery', 'Z2 Endurance', 'Z3 Tempo', 'Z4 Threshold', 'Z5 VO2max', 'Z6 Anaerobic', 'Z7 Neuromuscular'] as const
 export const POWER_ZONE_SHORT = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7'] as const
+/** Garmin's five heart-rate zones: "Z1 Warm up" to "Z5 Maximum". */
+export const HR_ZONE_LABELS: readonly string[] = HR_ZONE_NAMES.map((n, i) => `Z${i + 1} ${n}`)
 /** Upper bounds (exclusive) as fractions of FTP: Coggan zones. */
 export const POWER_ZONE_EDGES = [0.56, 0.76, 0.91, 1.06, 1.21, 1.51, Infinity] as const
 
