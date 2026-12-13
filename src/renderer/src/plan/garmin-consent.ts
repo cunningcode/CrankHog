@@ -20,7 +20,14 @@ export const GARMIN_AUTOSEND_KEY = 'garmin.consent.autoSend'
  */
 export const GARMIN_WEIGHT_KEY = 'garmin.consent.weight'
 
-export type GarminConsentKey = typeof GARMIN_COACH_KEY | typeof GARMIN_AUTOSEND_KEY | typeof GARMIN_WEIGHT_KEY
+/**
+ * Settings → Athlete & FTP → Use my heart rate from Garmin Connect: Garmin's resting heart rate becomes the rider's,
+ * and a higher max heart rate on a Garmin activity raises theirs (health/garmin-health.ts `followGarminHeartRate`),
+ * which then reach heart-rate zones, the coach, Claude and crew race lines. A switch of its own (Ray's call).
+ */
+export const GARMIN_HEART_KEY = 'garmin.consent.heartRate'
+
+export type GarminConsentKey = typeof GARMIN_COACH_KEY | typeof GARMIN_AUTOSEND_KEY | typeof GARMIN_WEIGHT_KEY | typeof GARMIN_HEART_KEY
 
 /** Whether the rider allows it now. Never throws: no answer, or a database that can't be read, is no. */
 export async function garminConsent(key: GarminConsentKey): Promise<boolean> {

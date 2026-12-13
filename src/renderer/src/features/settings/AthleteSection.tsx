@@ -15,6 +15,7 @@ import { THIS_DEVICE } from '../../platform/where'
 import { Segmented } from '../../ui/Segmented'
 import { saveStandards, standardsOptions } from '../progression/power-skills-copy'
 import { GarminWeightSwitch } from '../garmin/GarminWeightSwitch'
+import { GarminHeartRateSwitch } from '../garmin/GarminHeartRateSwitch'
 
 const SOURCE_LABEL: Record<string, string> = {
   'test-20min': '20-min test',
@@ -114,6 +115,7 @@ export function AthleteSection() {
         <Field label="Resting HR">
           <DraftNumber value={profile?.restHr ?? null} onCommit={(v) => void updateProfile({ restHr: v ?? undefined })} unit="bpm" min={30} max={100} aria-label="Resting HR" />
         </Field>
+        <GarminHeartRateSwitch />
         <Field label="Power standards" hint="Which Allen and Coggan rider standards the power skills chart on the Fitness page ranks you against. Not set uses the men's.">
           <Segmented ariaLabel="Power standards" value={profile?.sex ?? 'unset'} onChange={saveStandards} options={standardsOptions(true)} className="flex-wrap" />
         </Field>

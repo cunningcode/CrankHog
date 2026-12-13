@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import { currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
-import { followGarminWeight, forgetGarminHealth, WEIGH_IN_APPLIED_KEY } from './garmin-health'
-import { GARMIN_WEIGHT_KEY, setGarminConsent } from '../plan/garmin-consent'
+import { followGarminHeartRate, followGarminWeight, forgetGarminHealth, WEIGH_IN_APPLIED_KEY } from './garmin-health'
+import { GARMIN_HEART_KEY, GARMIN_WEIGHT_KEY, setGarminConsent } from '../plan/garmin-consent'
 
 const invoke = vi.fn()
 const NOW = new Date(2026, 11, 12, 9).getTime()
@@ -112,5 +112,133 @@ describe('Use my weight from Garmin Connect', () => {
     account([{ day: '2026-12-11', data: { weightKg: 75 } }], ['ACTIVITY_EXPORT'])
     expect(await followGarminWeight(NOW)).toBe(false)
     expect(await weight()).toBe(78)
+  })
+})
+
+describe('Use my heart rate from Garmin Connect', () => {
+  const on = () => setGarminConsent(GARMIN_HEART_KEY, true)
+  const at = (day: number, hour = 8) => new Date(2026, 11, day, hour).getTime()
+  const profile = async () => currentProfile(Date.now() + 1)
+  /** Resting HR by day, the 12th last: [6th … 12th]. */
+  const week = (bpm: number[], last = 12) => bpm.map((restingHr, i) => ({ day: `2026-12-${String(last - bpm.length + 1 + i).padStart(2, '0')}`, data: { restingHr } }))
+  const ride = (id: string, startedAt: number, maxHr: number) =>
+    db().activities.put({ id, startedAt, sport: 'Ride', subSport: null, name: 'Ride', movingS: 3600, distanceM: null, avgHr: null, maxHr, hrLoad: null, trainingEffect: null, garminLoad: null, device: 'Edge 840', source: 'garmin' })
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+
+  beforeEach(() => {
+    // the profile rows it writes are dated by the clock, so the clock is the test's
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('changes nothing while it’s off, the default', async () => {
+    await db().profile.add({ from: 0, restHr: 52, maxHr: 182 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]))
+    await ride('garmin-1', at(10), 186)
+    await ride('garmin-2', at(5), 184)
+    expect(await followGarminHeartRate(NOW)).toBe(false)
+    expect(await profile()).toMatchObject({ restHr: 52, maxHr: 182 })
+    expect(await db().profile.count()).toBe(1)
+  })
+
+  it('makes resting HR the middle of Garmin’s last seven days, once, and moves it only 2 bpm or more', async () => {
+    await on()
+    await db().profile.add({ from: 0, restHr: 52, lthr: 165, weightKg: 70 } as never)
+    // last night's 58 is outvoted by the week
+    account(week([48, 47, 46, 47, 49, 47, 58]))
+    expect(await followGarminHeartRate(NOW)).toBe(true)
+    // threshold HR is never touched: Garmin doesn't share it
+    expect(await profile()).toMatchObject({ restHr: 47, lthr: 165, weightKg: 70 })
+    // asked again (another sync, another device's read): not applied twice
+    forgetGarminHealth()
+    later(60_000)
+    expect(await followGarminHeartRate(Date.now())).toBe(false)
+    expect(await db().profile.count()).toBe(2)
+    // the next day: a bpm off is a wobble, not a change
+    vi.setSystemTime(at(13, 9))
+    account(week([47, 46, 47, 49, 47, 58, 48], 13))
+    forgetGarminHealth()
+    expect(await followGarminHeartRate(Date.now())).toBe(false)
+    // the day after, 2 bpm down follows
+    vi.setSystemTime(at(14, 9))
+    account(week([45, 44, 45, 46, 44, 45, 45], 14))
+    forgetGarminHealth()
+    expect(await followGarminHeartRate(Date.now())).toBe(true)
+    expect((await profile())?.restHr).toBe(45)
+  })
+
+  it('raises max HR to the highest a Garmin activity saw, never for a spike and never down', async () => {
+    await on()
+    await db().profile.add({ from: 0, maxHr: 182 } as never)
+    account([])
+    await ride('garmin-spike', at(11), 214)
+    await ride('garmin-1', at(10), 186)
+    await ride('garmin-2', at(5), 184)
+    expect(await followGarminHeartRate(NOW)).toBe(true)
+    expect((await profile())?.maxHr).toBe(186)
+    // a max the rider types higher stays: Garmin never lowers it
+    later(1000)
+    await db().profile.add({ from: Date.now(), maxHr: 195 } as never)
+    later(1000)
+    expect(await followGarminHeartRate(Date.now())).toBe(false)
+    expect((await profile())?.maxHr).toBe(195)
+  })
+
+  it('never fills an empty field', async () => {
+    await on()
+    await db().profile.add({ from: 0, weightKg: 75 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]))
+    await ride('garmin-1', at(10), 186)
+    await ride('garmin-2', at(5), 184)
+    expect(await followGarminHeartRate(NOW)).toBe(false)
+    const p = await profile()
+    expect(p?.restHr).toBeUndefined()
+    expect(p?.maxHr).toBeUndefined()
+    expect(await db().profile.count()).toBe(1)
+  })
+
+  it('never goes over numbers typed on the day of Garmin’s figure or later', async () => {
+    await on()
+    // typed this morning, after the 10th's ride and on the day of the newest resting HR
+    await db().profile.add({ from: at(12, 7), restHr: 55, maxHr: 180 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]))
+    await ride('garmin-1', at(10), 186)
+    await ride('garmin-2', at(5), 184)
+    expect(await followGarminHeartRate(NOW)).toBe(false)
+    expect(await profile()).toMatchObject({ restHr: 55, maxHr: 180 })
+    // the next day brings a new figure and a new ride: they count, the 10th's 186 still doesn't
+    vi.setSystemTime(at(13, 19))
+    account(week([47, 47, 47, 47, 47, 47, 47], 13))
+    await ride('garmin-3', at(13, 17), 183)
+    forgetGarminHealth()
+    expect(await followGarminHeartRate(Date.now())).toBe(true)
+    expect(await profile()).toMatchObject({ restHr: 47, maxHr: 183 })
+  })
+
+  it('stops when it’s turned off, and the numbers stay as they are', async () => {
+    await on()
+    await db().profile.add({ from: 0, restHr: 52, maxHr: 182 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]))
+    await ride('garmin-1', at(10), 186)
+    await ride('garmin-2', at(5), 184)
+    expect(await followGarminHeartRate(NOW)).toBe(true)
+    await setGarminConsent(GARMIN_HEART_KEY, false)
+    vi.setSystemTime(at(13, 9))
+    account(week([43, 43, 43, 43, 43, 43, 43], 13))
+    await ride('garmin-3', at(13), 190)
+    forgetGarminHealth()
+    expect(await followGarminHeartRate(Date.now())).toBe(false)
+    expect(await profile()).toMatchObject({ restHr: 47, maxHr: 186 })
+  })
+
+  it('reads resting HR only with Health shared; max HR comes from the activities', async () => {
+    await on()
+    await db().profile.add({ from: 0, restHr: 52, maxHr: 182 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]), ['ACTIVITY_EXPORT'])
+    await ride('garmin-1', at(10), 186)
+    await ride('garmin-2', at(5), 184)
+    expect(await followGarminHeartRate(NOW)).toBe(true)
+    expect(await profile()).toMatchObject({ restHr: 52, maxHr: 186 })
   })
 })

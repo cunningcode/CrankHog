@@ -540,12 +540,15 @@ describe('cloud data sync between two devices', () => {
 })
 
 describe('forgetGarminHere', () => {
-  it('drops the last rider’s Garmin say-so as another account signs in, Use my weight from Garmin Connect included', async () => {
+  it('drops the last rider’s Garmin say-so as another account signs in, Use my weight and heart rate from Garmin Connect included', async () => {
     const d = new CrankHogDb(`forget-garmin-${Math.random()}`)
     await d.open()
     await d.kv.bulkPut([
       { key: 'garmin.consent.weight', value: true },
       { key: 'garmin.weighIn.applied', value: { day: '2026-12-11', from: 0 } },
+      { key: 'garmin.consent.heartRate', value: true },
+      { key: 'garmin.restingHr.applied', value: { day: '2026-12-11', from: 0 } },
+      { key: 'garmin.maxHr.applied', value: { id: 'garmin-1', from: 0 } },
       { key: 'garmin.consent.coach', value: true },
       { key: 'someone.else', value: 1 },
     ])
