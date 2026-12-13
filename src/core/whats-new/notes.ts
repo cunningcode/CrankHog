@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.0',
+    title: 'Hogbucks: earn them by training, spend them on silly things.',
+    points: [
+      'Every minute of every workout pays Hogbucks by heart-rate zone. You need an account, and they’re earned only by training, never bought. See You → Piggy bank.',
+      'The shop sells only silly things, never anything that makes you faster: 17 bikes, costumes, road packs, coach and pet extras, and the Big Hog.',
+      'Friends watching you ride can wave, send gifts and pranks, and dare you if you allow it. Shields and safety stops always come first.',
+      'Hog of the week, Hogbucks boards on Community, and a Hogbucks page in your year in review. Everyone is asked to agree to the Community terms again.',
+    ],
+  },
+  {
     version: '2.2.26',
     title: 'Body Battery on waking, and more of each day from Garmin Connect.',
     points: [
