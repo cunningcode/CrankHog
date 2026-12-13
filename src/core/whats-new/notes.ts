@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.23',
+    title: 'Strava in the web and iPhone apps, and Settings that fit any window.',
+    points: [
+      'The web and iPhone apps now connect Strava through your CrankHog account, and rides upload when you finish, as on the Mac.',
+      'Settings → Connections → Strava is one Connect with Strava button. Your own Strava API app stays available on the Mac.',
+      'Settings rows no longer spill out of their cards in a mid-size window: they stack when the card is narrow.',
+    ],
+  },
+  {
     version: '2.2.22',
     title: 'Garmin Connect comes to CrankHog: your activities, sleep and recovery in, workouts out.',
     points: [
