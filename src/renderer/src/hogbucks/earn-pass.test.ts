@@ -21,7 +21,7 @@ const me = (over: Partial<HogbucksMe> = {}): HogbucksMe => ({
 })
 
 let rides: { id: string; startedAt: number; simulated: boolean; movingS: number; avgHr: number | null; np: number | null; avgPower: number | null; athlete: { ftpW: number }; name: string; imported?: unknown }[] = []
-let activities: { id: string; startedAt: number; movingS: number; avgHr: number | null; source: string; name: string; sport: string; group: string; device?: string | null }[] = []
+let activities: { id: string; startedAt: number; movingS: number; avgHr: number | null; source: string; name: string; sport: string; group: string; device?: string | null; garmin?: object }[] = []
 let synced: { id: string; kind: string; key: string; rev: number; deleted?: boolean; localId?: number }[] = []
 const calls: string[] = []
 const earn = vi.fn(async (_kind: string, key: string): Promise<EarnResult> => (key === 'twin-run' ? { paid: 0, kept: 0, ref: `workout:x:${key}`, reason: 'twin', twin: 'workout:db:rides:r1' } : { paid: 42, kept: 42, ref: `workout:x:${key}` }))
@@ -134,6 +134,21 @@ describe('the earn pass', () => {
     await runEarnPass()
     expect(earn.mock.calls.map((c) => `${c[0]} ${c[1]}`)).toEqual(['db:garminActivities garmin-77'])
     expect(toasts).toEqual(['Your 30-min morning run from Garmin Forerunner 965 paid 42 Hogbucks'])
+  })
+
+  // Ray, 2026-12-13: the exact time in each zone, from the seconds at each heart rate Garmin's samples give
+  it('pays a Garmin activity by the second at each heart rate once its samples are in, and waits a while for them', async () => {
+    rides = []
+    // ended a minute ago with no samples yet: it waits for them
+    activities = [{ ...run('garmin-78', 0), startedAt: NOW - 1_860_000, source: 'garmin' }]
+    synced = [inCloud('db:garminActivities', 'garmin-78')]
+    await runEarnPass()
+    expect(earn).not.toHaveBeenCalled()
+    // half the run at 130, half at 172: Zone 2 and Zone 5 to the second (Garmin's zones from a max of 190), where its
+    // average (150) would be all Zone 3
+    activities = [{ ...activities[0]!, garmin: { hrHist: { lo: 130, s: [900, ...new Array(41).fill(0), 900] } } }]
+    await runEarnPass()
+    expect(earn.mock.calls.map((c) => (c as unknown[]).slice(0, 4))).toEqual([['db:garminActivities', 'garmin-78', [0, 900, 0, 0, 900], 'hr']])
   })
 
   it('remembers what was paid on this device, so the next pass asks nothing', async () => {

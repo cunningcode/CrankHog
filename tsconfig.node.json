@@ -3,7 +3,9 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM"],
-    "types": ["node"]
+    "types": ["node"],
+    // the Edge Functions' handlers import each other as Deno needs, with the .ts extension
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src/main/**/*.ts",

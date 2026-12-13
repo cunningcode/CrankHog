@@ -8,7 +8,8 @@
 // get a toast; a ride recorded here already showed what it earned on its
 // saved card. What the pass remembers (paid, refused, twins, back-offs) stays
 // on this device and profile: each device asks for itself.
-import { earnedOfRide, earnedOfSummary, readIcuZones, type Earned } from '@core/hogbucks/earn'
+import { earnedOfHrHist, earnedOfRide, earnedOfSummary, readIcuZones, type Earned } from '@core/hogbucks/earn'
+import { readHrHist } from '@core/sport/garmin-detail'
 import { existingRefs, pruneMemory, readMemory, remember, workoutRef, workoutsToPay, type PassMemory, type WorkoutKind } from '@core/hogbucks/plan'
 import { garminCredit } from '@core/sport/garmin-activity'
 import { hogbucks } from '@core/hogbucks/ranks'
@@ -76,6 +77,9 @@ export async function earnedFor(kind: WorkoutKind, key: string, zones: PayZones)
   const a = await db().activities.get(key)
   if (!a) return null
   const group = activityGroup(a)
+  // a Garmin activity by the second at each heart rate, from its samples
+  const hist = a.source === 'garmin' ? readHrHist(a.garmin?.hrHist) : null
+  if (hist) return { earned: earnedOfHrHist(hist, { movingS: a.movingS, avgHr: a.avgHr }, { bottoms: zones.bottoms, ftpW: null }), max, activity: a }
   return { earned: earnedOfSummary({ movingS: a.movingS, group, avgHr: a.avgHr, watts: a.npW ?? a.avgW ?? null, icuZones: readIcuZones(a.icuZones) }, { bottoms: zones.bottoms, ftpW: null }), max, activity: a }
 }
 

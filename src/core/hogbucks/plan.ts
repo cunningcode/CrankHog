@@ -43,6 +43,12 @@ export const RETRY_MS = { early: 3_600_000, gone: 6 * 3_600_000, error: 30 * 60_
 
 /** A ride whose streams haven't come down from the cloud yet waits this long for them before paying from its summary. */
 export const STREAMS_WAIT_MS = 7 * 86_400_000
+/**
+ * A Garmin activity waits this long after it ends for its samples (Garmin sends them a minute or two after the summary),
+ * so it's paid by the second at each heart rate rather than its average; past that (an entry made by hand, a device that
+ * sends none) its summary has to do.
+ */
+export const GARMIN_DETAILS_WAIT_MS = 6 * 3_600_000
 
 /** What this device remembers between passes (never synced: each device asks for itself). */
 export interface PassMemory {
@@ -75,7 +81,7 @@ export function readMemory(v: unknown): PassMemory {
 
 export interface PlanInput {
   rides: readonly { id: string; startedAt: number; simulated: boolean }[]
-  activities: readonly { id: string; startedAt: number; source?: string | null }[]
+  activities: readonly { id: string; startedAt: number; source?: string | null; movingS?: number; garmin?: { hrHist?: unknown; files?: { streams?: number } } }[]
   /** When the rider began earning, ms. */
   startedAt: number
   memory: PassMemory
@@ -124,7 +130,10 @@ export function workoutsToPay(i: PlanInput): PayCandidate[] {
     if (i.hasStreams && !i.hasStreams(r.id) && i.now - r.startedAt < STREAMS_WAIT_MS) continue
     add('db:rides', r.id, r.startedAt)
   }
-  for (const a of i.activities) add(activityKind(a), a.id, a.startedAt)
+  for (const a of i.activities) {
+    if (a.source === 'garmin' && !a.garmin?.hrHist && !a.garmin?.files?.streams && i.now - a.startedAt - (a.movingS ?? 0) * 1000 < GARMIN_DETAILS_WAIT_MS) continue
+    add(activityKind(a), a.id, a.startedAt)
+  }
   out.sort((a, b) => a.startedAt - b.startedAt)
   return out.slice(0, i.limit ?? 25)
 }

@@ -31,6 +31,7 @@ import { cloudStore } from '../cloud/runtime'
 import { followGarminHeartRate, followGarminWeight, forgetGarminHealth } from '../health/garmin-health'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from './activities-repo'
 import { clearLater } from './garmin-later'
+import { forgetGarminDetail } from './garmin-detail'
 
 /** The highest server counter applied. */
 export const GARMIN_CURSOR_KEY = 'garmin.activities.cursor'
@@ -98,8 +99,6 @@ export async function syncGarminActivities(now = Date.now()): Promise<GarminSync
         // what the rider set on a row Garmin sends again stays
         ...byId.get(p.id),
         subSport: null,
-        trainingEffect: null,
-        garminLoad: null,
         ...(p as Omit<typeof p, 'effort'>),
         ...(p.effort !== undefined ? { effort: p.effort as OtherActivity['effort'] } : {}),
         source: 'garmin',
@@ -150,8 +149,9 @@ async function sweepRecent(now: number): Promise<number> {
  * Returns how many rows went; a full intervals.icu sync follows when anything came off the list.
  */
 export async function dropGarminActivities(): Promise<number> {
-  // nothing read from Garmin's health before may show now
+  // nothing read from Garmin's health or activity details before may show now
   forgetGarminHealth()
+  forgetGarminDetail()
   const d = db()
   const { removed, unhid } = await d.transaction('rw', [d.activities, d.kv], async () => {
     const mine = await d.activities.filter((a) => a.source === 'garmin').toArray()

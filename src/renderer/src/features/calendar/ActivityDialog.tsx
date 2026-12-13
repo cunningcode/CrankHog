@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { LineChart, Pencil, Trash2 } from 'lucide-react'
 import { formatSportDistance } from '@core/sport/format'
 import { activityGroup, SPORT_GROUP_LABEL } from '@core/sport/group'
 import { EFFORT_LABEL, activityLoad, effortLoad } from '@core/sport/load'
@@ -15,6 +16,7 @@ import { readDraft, type SessionDraft } from './session-draft'
 import { sportLabel } from './sport'
 import { garminCredit } from '@core/sport/garmin-activity'
 import { HogbucksBadge } from '../hogbucks/HogbucksBadge'
+import { hasGarminDetail } from '../../plan/garmin-detail'
 
 const WHEN = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
@@ -106,6 +108,8 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
           <Pencil className="size-3.5" /> Edit
         </Button>
       )}
+      {/* a Garmin activity's page: everything Garmin sent, charts, route, laps and zones */}
+      {a.source === 'garmin' && <GarminPageButton a={a} onClose={onClose} />}
     </>
   )
 
@@ -138,5 +142,23 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
         </>
       )}
     </Dialog>
+  )
+}
+
+/** Opens a Garmin activity's page (its own component, so only a Garmin row needs the router). */
+function GarminPageButton({ a, onClose }: { a: OtherActivity; onClose: () => void }) {
+  const navigate = useNavigate()
+  const full = hasGarminDetail(a)
+  return (
+    <Button
+      variant={full ? 'primary' : 'secondary'}
+      data-testid="activity-open"
+      onClick={() => {
+        onClose()
+        void navigate({ to: '/history/activity/$activityId', params: { activityId: a.id } })
+      }}
+    >
+      <LineChart className="size-3.5" /> {full ? 'Charts and map' : 'All its numbers'}
+    </Button>
   )
 }

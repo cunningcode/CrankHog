@@ -32,22 +32,29 @@
 //   deregistrations and permission changes, and (Health API) each day's sleep,
 //   overnight HRV, resting heart rate, stress, Body Battery and VO2 max, of
 //   which a few numbers a day are kept (`healthRows`), and the one-time links to
-//   ride files (`activityFiles`): an outdoor ride's or a multisport's FIT file
-//   is fetched into the rider's own storage as garmin/<id>.fit and kept 30 days
-//   for race pace (`keepRideFiles`), deleted when they disconnect. Answered 200 at once, as Garmin
-//   requires; the work carries on after (`defer`). Only the summary numbers of
-//   each activity are kept (core/sport/garmin-activity.ts `GarminSummary`):
-//   the details' samples are read for power, moving time and heart rate, and
-//   dropped, GPS and all. A deregistration or permission change is never taken
+//   activity files (`activityFiles`): every activity's FIT file recorded on a
+//   device is fetched into the rider's own storage as garmin/<id>.fit and kept
+//   30 days (race pace reads a ride's), and read once for what only it holds
+//   (`keepActivityFiles`, handler-detail.ts `fitDetail`); everything goes when
+//   they disconnect. Answered 200 at once, as Garmin requires; the work carries
+//   on after (`defer`). Each activity's summary numbers go on its row
+//   (core/sport/garmin-activity.ts `GarminSummary`), with the seconds at each
+//   heart rate from its samples; the samples themselves, GPS track and all, go
+//   to the rider's own storage as garmin/detail/<id>.json.gz, and the FIT
+//   file's laps, lengths and running dynamics as garmin/detail/<id>.fit.json.gz,
+//   kept as long as the connection (handler-detail.ts). A deregistration or permission change is never taken
 //   on its word: Garmin is asked for the rider's permissions with their own
 //   token, and only its answer (or its refusal of the token) counts.
-// - POST /sweep/<GARMIN_SWEEP_SECRET>, called hourly by pg_cron (answered at once, the work after): ride files past
-//   their 30 days, or a rider's no longer connected, go, and old sign-ins.
+// - POST /sweep/<GARMIN_SWEEP_SECRET>, called hourly by pg_cron (answered at once, the work after): FIT files past
+//   their 30 days, and every file of a rider's no longer connected, go, and old sign-ins.
 //
 // Plain web APIs only (Request, Response, fetch, crypto), so the tests run it
-// under Node; index.ts serves it on Supabase's Deno runtime. The database is
+// under Node; index.ts serves it on Supabase's Deno runtime, and hands it the
+// FIT reader (fit-file-parser, from npm there). The database is
 // reached through `Db`: security-definer functions in
 // supabase/migrations/*_garmin.sql, as service_role.
+
+import { DETAIL_VERSION, detailPath, fitDetail, fitDetailPath, gzipJson, samplesDetail, sessionRow, summaryExtras, type ParsedFit, type StreamsFile } from './handler-detail.ts'
 
 export interface GarminApp {
   clientId: string
@@ -105,7 +112,7 @@ export interface FileStore {
 export interface Deps {
   app: GarminApp | null
   db: Db
-  /** Where ride files go; without it they're left (tests, a server set up without Storage). */
+  /** Where activity files go; without it they're left (tests, a server set up without Storage). */
   files?: FileStore
   urls?: GarminUrls
   fetch?: typeof fetch
@@ -114,6 +121,8 @@ export interface Deps {
   now?: () => number
   /** Waiting for another call's refresh (tests make it instant). */
   sleep?: (ms: number) => Promise<void>
+  /** Reads a FIT file (fit-file-parser in 'list' mode); without it activity files are kept but not read. */
+  decodeFit?: (bytes: Uint8Array) => Promise<ParsedFit>
 }
 
 const MAX_OP_BODY = 2_000
@@ -380,7 +389,7 @@ async function finish(user: string, claim: unknown, deps: Deps): Promise<Respons
   if (!new RegExp(`^[${CLAIM_ALPHABET}]{${CLAIM_LENGTH}}$`).test(code)) return json(400, { message: 'That code isn’t one CrankHog gave' })
   const status = await deps.db.rpc<string>('garmin_finish', { p_user: user, p_claim_hash: await sha256Hex(code) })
   if (status === 'ok' || status === 'switched') {
-    // another Garmin account in place of the one before: its ride files go with its activities and health
+    // another Garmin account in place of the one before: its files go with its activities and health
     if (status === 'switched') await dropRideFiles(user, deps).catch(() => undefined)
     return json(200, { connected: true, switched: status === 'switched' })
   }
@@ -644,8 +653,23 @@ export async function processPush(body: Record<string, unknown>, db: Db, deps: P
     byUser.set(userId, [...(byUser.get(userId) ?? []), row])
   }
   for (const key of ['activities', 'manuallyUpdatedActivities'] as const) for (const a of list(body[key])) add(userOf(a), summaryRow(a))
-  for (const d of list(body.activityDetails)) add(userOf(d), detailsRow(d))
-  for (const [userId, rows] of byUser) tasks.push(() => db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: mergeBy(rows, 'activityId') }))
+  // an activity's samples go to the rider's own storage as a streams file, its row saying so once it's there
+  const streams = new Map<string, { activityId: string; file: StreamsFile }[]>()
+  for (const d of list(body.activityDetails)) {
+    const u = userOf(d)
+    const got = detailsOf(d)
+    if (!got) continue
+    add(u, got.row)
+    // nothing from before the rider connected: its row is refused (garmin_put_activities), and its samples are never stored
+    if (got.streams && u && links.has(u) && afterConnecting(got.row.start, links.get(u)!)) streams.set(u, [...(streams.get(u) ?? []), { activityId: got.row.activityId as string, file: got.streams }])
+  }
+  for (const [userId, rows] of byUser)
+    tasks.push(async () => {
+      // the summaries go in whatever happens to the files (Garmin won't send them again)
+      const kept = await keepStreams(userId, links.get(userId)!, streams.get(userId) ?? [], full).catch(() => new Set<string>())
+      const merged = mergeBy(rows, 'activityId').map((r) => (kept.has(r.activityId as string) ? { ...r, detail: DETAIL_VERSION } : r))
+      return db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: merged })
+    })
 
   // a deregistration or permission change says only "ask Garmin": what it answers with the rider's own token counts
   const ask = new Set<string>()
@@ -661,7 +685,10 @@ export async function processPush(body: Record<string, unknown>, db: Db, deps: P
       const u = userOf(f)
       if (u && links.has(u)) files.set(u, [...(files.get(u) ?? []), f])
     }
-    for (const [u, fs] of files) tasks.push(() => keepRideFiles(u, links.get(u)!, fs, full))
+    // FIT files are read one at a time, and only so many bytes a push, so a week synced at once stays inside the
+    // function's CPU time (the rest are kept unread)
+    const reads: ReadBudget = { bytes: READ_BYTES_PER_PUSH, turn: Promise.resolve() }
+    for (const [u, fs] of files) tasks.push(() => keepActivityFiles(u, links.get(u)!, fs, full, reads))
   }
 
   // nothing from before the rider connected, placed as exactly as Garmin's times allow (healthRows `since`)
@@ -765,7 +792,10 @@ function activityIdOf(a: Record<string, unknown>): string | null {
 /** Only the fields that are there: a later push adds to a row and never blanks one (the database merges them). A false stays: an activity can stop being a manual entry or a multisport parent. */
 const present = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined))
 
-/** The numbers CrankHog keeps of an activity summary (GarminSummary): never where it started. */
+/**
+ * The numbers CrankHog keeps of an activity summary (GarminSummary), with the rest of what the summary says
+ * (`summaryExtras`: calories, speed, cadence, steps, lengths, the climbing lost, where it started).
+ */
 export function summaryRow(a: Record<string, unknown>): Record<string, unknown> | null {
   const activityId = activityIdOf(a)
   const start = num(a.startTimeInSeconds)
@@ -773,6 +803,7 @@ export function summaryRow(a: Record<string, unknown>): Record<string, unknown> 
   const durationS = num(a.durationInSeconds)
   if (!activityId || start === null || !type || durationS === null) return null
   return present({
+    ...summaryExtras(a),
     activityId,
     type,
     name: str(a.activityName),
@@ -790,39 +821,110 @@ export function summaryRow(a: Record<string, unknown>): Record<string, unknown> 
   })
 }
 
-/** An activity's details: its summary, plus what its samples say (moving time, power, heart rate). The samples go no further. */
+/** An activity's details as its row: its summary, plus what its samples say (moving time, power, heart rate and the seconds at each). */
 export function detailsRow(d: Record<string, unknown>): Record<string, unknown> | null {
+  return detailsOf(d)?.row ?? null
+}
+
+/** An activity's details: its row (`detailsRow`), and its samples as the streams file kept in the rider's storage. */
+export function detailsOf(d: Record<string, unknown>): { row: Record<string, unknown>; streams: StreamsFile | null } | null {
   const summary = d.summary && typeof d.summary === 'object' ? (d.summary as Record<string, unknown>) : {}
   const row = summaryRow({ ...summary, activityId: d.activityId ?? summary.activityId, summaryId: d.summaryId })
   if (!row) return null
-  return { ...row, ...present(fromSamples(list(d.samples, MAX_SAMPLES))) }
+  const samples = list(d.samples, MAX_SAMPLES)
+  const more = samplesDetail(samples, list(d.laps, 5000), typeof row.start === 'number' ? row.start : null)
+  return { row: { ...row, ...present(fromSamples(samples)), ...present({ hrHist: more.hrHist, lapCount: more.lapCount }) }, streams: more.streams }
 }
 
-// Ride files ----------------------------------------------------------------------------------------
+// Activity files --------------------------------------------------------------------------------------
 
-/** How long a ride's file is kept: long enough for a device to read a race's pace from it. */
+/** How long an activity's FIT file is kept: long enough for a device to read a race's pace from it. What's read from it stays. */
 export const RIDE_FILE_DAYS = 30
-/** A ride file bigger than this isn't kept (race pace reads up to 30 MB). */
+/** A file bigger than this isn't kept (race pace reads up to 30 MB). */
 const MAX_FILE_BYTES = 30_000_000
-/** Outdoor rides, and multisport (a triathlon's file holds its bike): the files race pace reads. */
-const FILE_TYPES = /^(CYCLING|ROAD_BIKING|GRAVEL_CYCLING|CYCLOCROSS|MOUNTAIN_BIKING|RECUMBENT_CYCLING|TRACK_CYCLING|MULTI_SPORT)$/
+/**
+ * A file bigger than this is kept but not read: reading one takes roughly 35 ms a MB under Node, more on the edge, and
+ * real Garmin files carry more kinds of message (a long day's ride or an ultra stays unread).
+ */
+const MAX_READ_BYTES = 5_000_000
+/** And at most this many bytes of FIT files are read in one push, one at a time; the rest are kept unread. */
+const READ_BYTES_PER_PUSH = 12_000_000
 
-const filesOf = (uid: string) => `${uid}/garmin/`
+/** What's left of a push's FIT reading, and the read under way (reads take turns). */
+interface ReadBudget {
+  bytes: number
+  turn: Promise<unknown>
+}
 
 /**
- * Fetches a push's ride files for one rider into their storage, one after another with one token (Garmin's refresh
- * tokens rotate: files fetched side by side would each refresh), and lets ones past their 30 days go. Only with the
- * activities permission, only an outdoor ride or a multisport recorded on a device, only a FIT, and only from Garmin's
- * own API host (a push names the link).
+ * Whether an activity started after the rider connected (start in epoch seconds): nothing from before is kept. Fails
+ * closed: with no time for the connection (garmin_links.connected_at is never null, but a look-up could leave it out),
+ * nothing is stored.
  */
-async function keepRideFiles(garminUser: string, link: Link, fs: readonly Record<string, unknown>[], deps: Deps): Promise<void> {
+function afterConnecting(start: unknown, link: Link): boolean {
+  if (link.connectedAt == null) return false
+  return typeof start === 'number' && Number.isFinite(start) && start * 1000 >= link.connectedAt
+}
+/** How far a multisport leg's start may be from its session's in the parent's file. */
+const LEG_SLACK_S = 300
+
+const filesOf = (uid: string) => `${uid}/garmin/`
+const detailFilesOf = (uid: string) => `${uid}/garmin/detail/`
+
+/** Whether the rider is still connected here with the activities permission (a file stored while they disconnected goes again). */
+async function stillLinked(garminUser: string, link: Link, deps: Deps): Promise<boolean> {
+  const now = (await linksOf([garminUser], deps.db)).get(garminUser)
+  return !!now && now.userId === link.userId && now.permissions.includes('ACTIVITY_EXPORT')
+}
+
+/**
+ * Writes a push's streams files for one rider into their storage (garmin/detail/<id>.json.gz, listed first so the
+ * sweep finds any a disconnect left behind). Returns the activities whose file is in place, whose rows then say so.
+ */
+async function keepStreams(garminUser: string, link: Link, wanted: readonly { activityId: string; file: StreamsFile }[], deps: Deps): Promise<Set<string>> {
+  const { db, files } = deps
+  const kept = new Set<string>()
+  if (!files || wanted.length === 0 || !link.permissions.includes('ACTIVITY_EXPORT')) return kept
+  for (const w of wanted) {
+    const path = `${link.userId}/${detailPath(w.activityId)}`
+    try {
+      await db.rpc('garmin_detail_kept', { p_user: link.userId, p_path: path })
+    } catch {
+      // not listed (the database is older than this function): not stored
+      continue
+    }
+    try {
+      await files.put(path, await gzipJson(w.file))
+      kept.add(w.activityId)
+    } catch {
+      // left listed: a copy stored before may still be there, and the sweep must still find it
+    }
+  }
+  if (kept.size > 0 && !(await stillLinked(garminUser, link, deps))) {
+    const paths = [...kept].map((id) => `${link.userId}/${detailPath(id)}`)
+    await files.remove(paths)
+    await db.rpc('garmin_files_gone', { p_paths: paths })
+    return new Set()
+  }
+  return kept
+}
+
+/**
+ * Fetches a push's activity files for one rider into their storage, one after another with one token (Garmin's
+ * refresh tokens rotate: files fetched side by side would each refresh), reads each once for what only it holds
+ * (`readActivityFile`), and lets files past their 30 days go. Every kind of activity, but only with the activities
+ * permission, only one recorded on a device, only a FIT, and only from Garmin's own API host (a push names the link).
+ */
+async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Record<string, unknown>[], deps: Deps, reads: ReadBudget = { bytes: READ_BYTES_PER_PUSH, turn: Promise.resolve() }): Promise<void> {
   const { db, files } = deps
   if (!files || !link.permissions.includes('ACTIVITY_EXPORT')) return
   let token: string | null | false | undefined
   for (const f of fs) {
     const id = activityIdOf(f)
     const url = typeof f.callbackURL === 'string' ? f.callbackURL : ''
-    if (!id || f.manual === true || f.fileType !== 'FIT' || !FILE_TYPES.test(String(f.activityType ?? '')) || !/^https:\/\/apis\.garmin\.com\//.test(url)) continue
+    if (!id || f.manual === true || f.fileType !== 'FIT' || !/^https:\/\/apis\.garmin\.com\//.test(url)) continue
+    // nothing from before the rider connected (an old activity renamed in Garmin Connect comes again): not even its file
+    if (!afterConnecting(num(f.startTimeInSeconds), link)) continue
     if (token === undefined) {
       const row = await readTokens(link.userId, db)
       token = row ? await usableToken(link.userId, row, deps) : false
@@ -836,35 +938,82 @@ async function keepRideFiles(garminUser: string, link: Link, fs: readonly Record
     try {
       await files.put(path, bytes)
     } catch {
-      await db.rpc('garmin_files_gone', { p_paths: [path] }).catch(() => undefined)
+      // left listed: a copy stored before may still be there, and the sweep must still find it
       continue
     }
     // disconnected (or activities taken back) while it came: it goes again at once
-    const now = (await linksOf([garminUser], db)).get(garminUser)
-    if (!now || now.userId !== link.userId || !now.permissions.includes('ACTIVITY_EXPORT')) {
+    if (!(await stillLinked(garminUser, link, deps))) {
       await files.remove([path])
       await db.rpc('garmin_files_gone', { p_paths: [path] })
       return
     }
+    // a file that won't read (or that this push has no time left to read) is still kept for its 30 days
+    if (bytes.length > MAX_READ_BYTES || bytes.length > reads.bytes) continue
+    reads.bytes -= bytes.length
+    const mine = reads.turn.then(() => readActivityFile(garminUser, link, id, f, bytes, deps)).catch(() => undefined)
+    reads.turn = mine
+    await mine
   }
-  // the rider's files past their days go now; the hourly sweep catches the rest
+  // the rider's FIT files past their days go now; the hourly sweep catches the rest (what was read from them stays)
   const cutoff = (deps.now ?? Date.now)() - RIDE_FILE_DAYS * 86_400_000
-  const old = (await files.list(filesOf(link.userId))).filter((x) => x.createdAt < cutoff).map((x) => `${filesOf(link.userId)}${x.name}`)
+  const old = (await files.list(filesOf(link.userId))).filter((x) => x.name.endsWith('.fit') && x.createdAt < cutoff).map((x) => `${filesOf(link.userId)}${x.name}`)
   if (old.length > 0) {
     await files.remove(old)
     await db.rpc('garmin_files_gone', { p_paths: old })
   }
 }
 
+/**
+ * Reads an activity's FIT file once (handler-detail.ts `fitDetail`): its laps, lengths, zones and running dynamics
+ * go to the rider's storage as garmin/detail/<id>.fit.json.gz, kept as long as the connection, and its session's
+ * numbers onto its row; a multisport's file holds its legs, whose rows (those already here) get their own session's.
+ */
+async function readActivityFile(garminUser: string, link: Link, id: string, f: Record<string, unknown>, bytes: Uint8Array, deps: Deps): Promise<void> {
+  const { db, files, decodeFit } = deps
+  if (!files || !decodeFit) return
+  const began = (deps.now ?? Date.now)()
+  const got = fitDetail(await decodeFit(bytes))
+  // how long reads take, so the budget can be tuned (no rider data)
+  console.log(`[garmin] read a ${Math.round(bytes.length / 1024)} KB FIT file in ${(deps.now ?? Date.now)() - began} ms`)
+  if (!got) return
+  const path = `${link.userId}/${fitDetailPath(id)}`
+  await db.rpc('garmin_detail_kept', { p_user: link.userId, p_path: path })
+  try {
+    await files.put(path, await gzipJson(got.file))
+  } catch {
+    // left listed: a copy stored before may still be there, and the sweep must still find it
+    return
+  }
+  if (!(await stillLinked(garminUser, link, deps))) {
+    await files.remove([path])
+    await db.rpc('garmin_files_gone', { p_paths: [path] })
+    return
+  }
+  const start = num(f.startTimeInSeconds) ?? got.sessions[0]!.start
+  const rows: Record<string, unknown>[] = []
+  if (got.sessions.length === 1) rows.push({ activityId: id, start, ...sessionRow(got.sessions[0]!) })
+  else {
+    rows.push({ activityId: id, start, fit: DETAIL_VERSION })
+    const legs = await db.rpc<{ activity_id: string; start: number }[]>('garmin_legs_of', { p_garmin_user: garminUser, p_parent: id }).catch(() => [])
+    for (const leg of legs ?? []) {
+      if (typeof leg?.activity_id !== 'string' || typeof leg.start !== 'number') continue
+      const s = got.sessions.reduce<(typeof got.sessions)[number] | null>((best, x) => (Math.abs(x.start - leg.start) <= LEG_SLACK_S && (!best || Math.abs(x.start - leg.start) < Math.abs(best.start - leg.start)) ? x : best), null)
+      // the leg's numbers from its own session; its laps and lengths are in the parent's file
+      if (s) rows.push({ activityId: leg.activity_id, start: leg.start, ...sessionRow(s), fit: null, fitParent: DETAIL_VERSION })
+    }
+  }
+  await db.rpc('garmin_put_activities', { p_garmin_user: garminUser, p_rows: rows.map(present) })
+}
+
 /** Kept for its old callers (tests): one file, as a push of one would fetch it. */
 export async function keepRideFile(f: Record<string, unknown>, deps: Deps): Promise<void> {
   if (typeof f.userId !== 'string') return
   const link = (await linksOf([f.userId], deps.db)).get(f.userId)
-  if (link) await keepRideFiles(f.userId, link, [f], deps)
+  if (link) await keepActivityFiles(f.userId, link, [f], deps)
 }
 
 /**
- * A ride file from Garmin: https only, following at most three redirects by hand, the rider's token sent only to the
+ * An activity file from Garmin: https only, following at most three redirects by hand, the rider's token sent only to the
  * host it was for, nothing over 30 MB (by its length and as it comes), and a minute at most.
  */
 async function download(url: string, token: string, deps: Deps): Promise<Uint8Array | null> {
@@ -893,17 +1042,20 @@ async function download(url: string, token: string, deps: Deps): Promise<Uint8Ar
   return null
 }
 
-/** Every Garmin ride file of the rider's goes (they disconnected, switched accounts, or took back activities). */
+/** Every Garmin file of the rider's goes, FIT files and what was read from them (they disconnected, switched accounts, or took back activities). */
 async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
   if (!deps.files) return
-  const all = (await deps.files.list(filesOf(uid))).map((x) => `${filesOf(uid)}${x.name}`)
-  if (all.length > 0) {
-    await deps.files.remove(all)
-    await deps.db.rpc('garmin_files_gone', { p_paths: all })
+  for (const prefix of [filesOf(uid), detailFilesOf(uid)]) {
+    const all = (await deps.files.list(prefix)).map((x) => `${prefix}${x.name}`)
+    for (let i = 0; i < all.length; i += 1000) {
+      const some = all.slice(i, i + 1000)
+      await deps.files.remove(some)
+      await deps.db.rpc('garmin_files_gone', { p_paths: some })
+    }
   }
 }
 
-/** The hourly sweep (pg_cron): ride files due to go (past 30 days, or a rider's no longer connected), and old sign-ins. */
+/** The hourly sweep (pg_cron): files due to go (FIT files past 30 days, anything of a rider's no longer connected), and old sign-ins. */
 async function sweep(given: string, deps: Deps): Promise<Response> {
   const { app } = deps
   if (!app?.sweepSecret || !sameSecret(given, app.sweepSecret)) return json(404, { message: 'Not found' })
@@ -921,7 +1073,7 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
   const { db, files } = deps
   {
     const due = await db.rpc<{ path: string }[]>('garmin_files_due', { p_limit: 500 })
-    const paths = (due ?? []).map((d) => d.path).filter((x) => /^[0-9a-f-]{36}\/garmin\/[0-9A-Za-z_-]{1,40}\.fit$/.test(x))
+    const paths = (due ?? []).map((d) => d.path).filter((x) => /^[0-9a-f-]{36}\/garmin\/([0-9A-Za-z_-]{1,40}\.fit|detail\/[0-9A-Za-z_-]{1,40}(\.fit)?\.json\.gz)$/.test(x))
     if (paths.length > 0 && files) {
       await files.remove(paths)
       await db.rpc('garmin_files_gone', { p_paths: paths })

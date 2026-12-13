@@ -10,11 +10,13 @@
 //   within 3 bpm of cadence for 5 minutes running, read as cadence, not effort);
 // - the Zone 2 rate for a second with neither.
 // Anything else (a run, a swim, a gym session, an outdoor ride), from what it
-// carries: intervals.icu's time in each heart-rate zone, mapped onto the
-// rider's zones; else its average heart rate's zone for the whole time; else,
-// for a ride, its average power's zone; else Zone 2. One max heart rate for
-// every sport.
+// carries: a Garmin activity's seconds at each heart rate, each in the rider's
+// zone for it (exact, against whatever zones the rider has); intervals.icu's
+// time in each heart-rate zone, mapped onto the rider's zones; else its average
+// heart rate's zone for the whole time; else, for a ride, its average power's
+// zone; else Zone 2. One max heart rate for every sport.
 import { COGGAN_POWER, zoneFor } from '../metrics/zones'
+import { hrHistSeconds, hrHistZones, type HrHist } from '../sport/garmin-detail'
 import { noZoneSeconds, Z2, ZONE_COUNT } from './rates'
 import { hrZoneOf } from './zones'
 
@@ -128,6 +130,25 @@ export function readIcuZones(v: unknown): IcuZones | null {
   if (!s || !bpm || s.length > bpm.length + 1) return null
   for (let i = 1; i < bpm.length; i++) if ((bpm[i] ?? 0) < (bpm[i - 1] ?? 0)) return null
   return { s, bpm }
+}
+
+/**
+ * A workout with its seconds at each heart rate (a Garmin activity's samples, core/sport/garmin-detail.ts): every one
+ * in the rider's zone for it. The samples count timer time, which a stop at a light can make longer than the moving
+ * time the database pays against, so they're scaled down to it; time the strap missed pays at the average's zone, or
+ * Zone 2.
+ */
+export function earnedOfHrHist(h: HrHist, w: Pick<SummaryWorkout, 'movingS' | 'avgHr'>, opts: EarnZones): Earned {
+  const total = Math.max(0, Math.round(w.movingS))
+  const zoneS = hrHistZones(h, (bpm) => hrZoneOf(bpm, opts.bottoms), ZONE_COUNT)
+  const held = hrHistSeconds(h)
+  if (held > total && held > 0) for (let i = 0; i < zoneS.length; i++) zoneS[i] = Math.floor(((zoneS[i] ?? 0) * total) / held)
+  const rest = total - zoneS.reduce((a, b) => a + b, 0)
+  if (rest > 0) {
+    const z = w.avgHr && w.avgHr > 0 ? hrZoneOf(w.avgHr, opts.bottoms) : Z2
+    zoneS[z] = (zoneS[z] ?? 0) + rest
+  }
+  return { zoneS, basis: 'hr' }
 }
 
 /** Any other workout's seconds in each zone. */

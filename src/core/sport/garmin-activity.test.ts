@@ -94,6 +94,8 @@ describe('planGarminSync', () => {
         eftpW: null,
         indoor: false,
         device: 'Forerunner 965',
+        trainingEffect: null,
+        garminLoad: null,
       },
     ])
     expect(p.counts).toMatchObject({ added: 1 })
@@ -268,9 +270,47 @@ describe('readGarminSummary', () => {
 
   it('reads what the server wrote and refuses anything malformed', () => {
     const ok = g('42', t(7))
-    expect(readGarminSummary(JSON.parse(JSON.stringify(ok)))).toEqual(ok)
+    expect(readGarminSummary(JSON.parse(JSON.stringify(ok)))).toEqual({ ...ok, te: null, teAn: null, garminLoad: null, extras: {} })
     expect(readGarminSummary({ ...ok, activityId: '../x' })).toBeNull()
     expect(readGarminSummary({ ...ok, start: 'soon' })).toBeNull()
     expect(readGarminSummary(null)).toBeNull()
+  })
+})
+
+// Ray, 2026-12-13: "bring in all of it"
+describe('everything else Garmin sends', () => {
+  const row = { activityId: '42', type: 'RUNNING', name: 'Long run', start: s(t(7)), durationS: 3700, movingS: 3600, distanceM: 12_000, avgHr: 150, maxHr: 171, device: 'Forerunner 965' }
+
+  it('carries Training Effect and load in the fields a FIT import fills, and the rest as Garmin’s extras', () => {
+    const full = { ...row, te: 3.4, teAn: 0.8, garminLoad: 142.6, kcal: 812, avgSpeed: 3.33, avgRunCad: 86, steps: 10_300, startLat: 36.85, startLon: -76.29, hrHist: { lo: 140, s: [1800, 1800] }, detail: 1, fit: 1, vo: 85.3, stroke: 'freestyle', junk: 'x' }
+    const p = plan([readGarminSummary(JSON.parse(JSON.stringify(full)))!])
+    expect(p.put[0]).toMatchObject({
+      trainingEffect: { aerobic: 3.4, anaerobic: 0.8 },
+      garminLoad: 143,
+      garmin: { kcal: 812, avgSpeed: 3.33, avgRunCad: 86, steps: 10_300, vo: 85.3, stroke: 'freestyle', hrHist: { lo: 140, s: [1800, 1800] }, files: { streams: 1, fit: 1 } },
+    })
+    // a row from a server that once kept where it started: never on the device
+    expect(JSON.stringify(p.put[0])).not.toContain('junk')
+    expect(JSON.stringify(p.put[0])).not.toContain('36.85')
+  })
+
+  it('leaves the extras off an activity from before, and anything malformed out', () => {
+    expect(plan([readGarminSummary(row)!]).put[0]).not.toHaveProperty('garmin')
+    expect(readGarminSummary({ ...row, hrHist: { lo: 140, s: [-1] } })!.extras).toEqual({})
+  })
+
+  // a device that has the activity gets the details when its row updates
+  it('writes a row again when the details or the FIT file add to it, and not when nothing changed', () => {
+    const first = plan([readGarminSummary(row)!])
+    const stored = { ...first.put[0]!, source: 'garmin' as const }
+    expect(plan([readGarminSummary(row)!], [stored]).counts.unchanged).toBe(1)
+    const withDetails = plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1 })!], [stored])
+    expect(withDetails.counts.updated).toBe(1)
+    const stored2 = { ...withDetails.put[0]!, source: 'garmin' as const }
+    // a stored copy round-tripped through sync compares the same, even with its keys in another order (jsonb sorts them)
+    expect(plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1 })!], [JSON.parse(JSON.stringify(stored2))]).counts.unchanged).toBe(1)
+    const reordered = { ...stored2, garmin: Object.fromEntries(Object.entries(stored2.garmin!).reverse()) }
+    expect(plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1 })!], [reordered]).counts.unchanged).toBe(1)
+    expect(plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1, te: 2.9 })!], [stored2]).counts.updated).toBe(1)
   })
 })

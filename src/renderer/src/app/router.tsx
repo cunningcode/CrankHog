@@ -9,6 +9,7 @@ import { BuilderPage } from '../features/builder/BuilderPage'
 import { parseBuilderSearch } from '../features/builder/search'
 import { HistoryPage } from '../features/history/HistoryPage'
 import { RideDetailPage } from '../features/history/RideDetailPage'
+import { GarminActivityPage } from '../features/garmin/GarminActivityPage'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { FitnessPage } from '../features/fitness/FitnessPage'
 import { CoachChatPage } from '../features/ai/CoachChatPage'
@@ -53,6 +54,8 @@ const routesRoute = createRoute({
 const devicesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/devices', component: DevicesPage })
 const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history', component: HistoryPage })
 const rideDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/$rideId', component: RideDetailPage })
+// a Garmin Connect activity's page: its charts, route, laps and zones
+const activityDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/activity/$activityId', component: GarminActivityPage })
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
@@ -121,6 +124,7 @@ const routeTree = rootRoute.addChildren([
   devicesRoute,
   historyRoute,
   rideDetailRoute,
+  activityDetailRoute,
   settingsRoute,
   fitnessRoute,
   coachRoute,

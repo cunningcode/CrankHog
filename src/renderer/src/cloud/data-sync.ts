@@ -19,6 +19,7 @@ import { completeActivity, type CrankHogDb, type OtherActivity, type SyncStateRo
 import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db/backup'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from '../plan/activities-repo'
 import { clearLater } from '../plan/garmin-later'
+import { forgetGarminDetail } from '../plan/garmin-detail'
 
 export interface DataCloud {
   push(records: RecordPush[]): Promise<Map<string, number>>
@@ -45,6 +46,8 @@ export interface SettingsAccess {
  * intervals.icu's hidden list, so its next sync brings them back.
  */
 export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
+  // the old rider's activity details in memory go too
+  forgetGarminDetail()
   await d.transaction('rw', [d.activities, d.kv], async () => {
     await d.activities.where('source').equals('garmin').delete()
     // Use my weight and Use my heart rate from Garmin Connect, and what each last applied

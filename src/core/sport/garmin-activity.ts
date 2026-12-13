@@ -17,10 +17,72 @@
 //   the rider put it there.
 import { SAME_ACTIVITY_MS, sameRide, type RideSpan } from './intervals-activity'
 import { groupOfFitSport, groupOfIntervalsType, type SportGroup } from './group'
+import { readHrHist, type HrHist } from './garmin-detail'
+import { stableStringify } from '../cloud/hash'
+
+/**
+ * What a Garmin activity carries past the basics (since CrankHog reads activities in full, December 2026; server
+ * handler-detail.ts): the summary's other numbers as Garmin gave them, the seconds at each heart rate, which of the
+ * server's detail files it has (core/sport/garmin-detail.ts reads them), and its FIT session's numbers. Every one
+ * optional: an activity from before has none, a manual one few. Never a position: the track stays in its file.
+ */
+export interface GarminExtras {
+  /** The device clock's offset from UTC at the start, s. */
+  offsetS?: number
+  kcal?: number
+  /** m/s */
+  avgSpeed?: number
+  maxSpeed?: number
+  /** Garmin's own pace, min/km. */
+  avgPace?: number
+  maxPace?: number
+  /** Cadence as Garmin gives it: bike rpm, run (Garmin's steps a minute, which some devices give as strides), swim strokes a minute. */
+  avgBikeCad?: number
+  maxBikeCad?: number
+  avgRunCad?: number
+  maxRunCad?: number
+  avgSwimCad?: number
+  steps?: number
+  /** Active lengths of a pool swim. */
+  lengths?: number
+  /** Metres descended. */
+  lossM?: number
+  /** Seconds at each heart rate, from the samples: what Hogbucks pays the exact time in each zone by. */
+  hrHist?: HrHist
+  lapCount?: number
+  /** Which detail files the server keeps: the samples (`streams`), the FIT file's (`fit`), or a multisport leg's in its parent's (`fitParent`). */
+  files?: { streams?: number; fit?: number; fitParent?: number }
+  /** Running dynamics: vertical oscillation (mm), ground contact (ms) and its balance (% left), vertical ratio (%), stride (m). */
+  vo?: number
+  gct?: number
+  gctBal?: number
+  vr?: number
+  stride?: number
+  /** A swim: the pool (m), strokes, metres a stroke, the main stroke. */
+  poolM?: number
+  strokes?: number
+  strokeM?: number
+  stroke?: string
+  /** The left leg's share of the power, %. */
+  lrBal?: number
+  avgTemp?: number
+  maxTemp?: number
+  minTemp?: number
+  /** Breaths a minute. */
+  breaths?: number
+  sweatMl?: number
+  /** The watch's question after it: how hard (1–10), how it felt (0–100). */
+  rpe?: number
+  feel?: number
+}
+
+/** The numbers GarminExtras keeps as the server wrote them, in the order a row lists them. */
+const EXTRA_NUMBERS = ['offsetS', 'kcal', 'avgSpeed', 'maxSpeed', 'avgPace', 'maxPace', 'avgBikeCad', 'maxBikeCad', 'avgRunCad', 'maxRunCad', 'avgSwimCad', 'steps', 'lengths', 'lossM', 'lapCount', 'vo', 'gct', 'gctBal', 'vr', 'stride', 'poolM', 'strokes', 'strokeM', 'lrBal', 'avgTemp', 'maxTemp', 'minTemp', 'breaths', 'sweatMl', 'rpe', 'feel'] as const
 
 /**
  * One activity as CrankHog's server keeps it (`garmin_activities.data`, written by the webhook from Garmin's
- * activity summary and, once it arrives, its details). Only these numbers: never the GPS track or the samples.
+ * activity summary and, once they arrive, its details and its FIT file). The samples and the FIT file's laps are in
+ * files of their own in the rider's storage (garmin-detail.ts), never here.
  */
 export interface GarminSummary {
   /** Garmin Connect's id for the activity. */
@@ -50,6 +112,12 @@ export interface GarminSummary {
   parent: boolean
   /** A multisport leg's parent's id: the file of the whole race is under it. */
   parentId?: string | null
+  /** Garmin's Training Effect (0–5) and load, from the FIT file. */
+  te?: number | null
+  teAn?: number | null
+  garminLoad?: number | null
+  /** Everything else (GarminExtras); missing on rows from before. */
+  extras?: GarminExtras
 }
 
 /** The id a Garmin activity is stored under. */
@@ -176,6 +244,11 @@ export interface GarminRow {
   eftpW: number | null
   indoor: boolean
   device: string | null
+  /** Garmin's Training Effect and load, from the FIT file (the fields a FIT import fills too). */
+  trainingEffect: { aerobic: number; anaerobic: number | null } | null
+  garminLoad: number | null
+  /** The rest of what Garmin sent (GarminExtras); left off when there's nothing. */
+  garmin?: GarminExtras
 }
 
 /** What the plan needs to know about an activity already stored (the renderer's OtherActivity will do). */
@@ -204,6 +277,9 @@ export interface StoredForGarmin {
   indoor?: boolean
   device?: string | null
   garminParentId?: string
+  trainingEffect?: { aerobic: number; anaerobic: number | null } | null
+  garminLoad?: number | null
+  garmin?: GarminExtras
   // what the rider set on it
   label?: string
   effort?: unknown
@@ -250,9 +326,12 @@ export function sameActivity(group: SportGroup, startedAt: number, seconds: numb
   return Math.abs(e.startedAt - startedAt) < SAME_ACTIVITY_MS
 }
 
-const FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'hrLoad', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'device', 'garminParentId'] as const
+const FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'hrLoad', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'device', 'garminParentId', 'garminLoad'] as const
+/** Fields holding an object, compared by what's in them, whatever order the keys came back in (jsonb reorders them). */
+const OBJECT_FIELDS = ['trainingEffect', 'garmin'] as const
 
-const unchanged = (stored: StoredForGarmin, next: GarminRow) => FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null))
+const unchanged = (stored: StoredForGarmin, next: GarminRow) =>
+  FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null)) && OBJECT_FIELDS.every((k) => stableStringify(stored[k] ?? null) === stableStringify(next[k] ?? null))
 
 const round = (v: number | null) => (v !== null && Number.isFinite(v) && v > 0 ? Math.round(v) : null)
 
@@ -281,6 +360,9 @@ export function garminRow(g: GarminSummary, lthr: number | null): GarminRow {
     eftpW: null,
     indoor,
     device: g.device?.trim() || null,
+    trainingEffect: g.te != null && g.te > 0 ? { aerobic: g.te, anaerobic: g.teAn != null && g.teAn >= 0 ? g.teAn : null } : null,
+    garminLoad: g.garminLoad != null && g.garminLoad >= 0 ? Math.round(g.garminLoad) : null,
+    ...(g.extras && Object.keys(g.extras).length > 0 ? { garmin: g.extras } : {}),
   }
 }
 
@@ -431,5 +513,31 @@ export function readGarminSummary(v: unknown): GarminSummary | null {
     npW: num(o.npW),
     parent: o.parent === true,
     ...(str(o.parentId) ? { parentId: str(o.parentId) } : {}),
+    te: within(o.te, 0, 5),
+    teAn: within(o.teAn, 0, 5),
+    garminLoad: within(o.garminLoad, 0, 10_000),
+    extras: readExtras(o),
   }
+}
+
+function within(v: unknown, lo: number, hi: number): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null
+}
+
+/** GarminExtras from a server row: each number only if it's one, nothing made up (a position, if a row has one, is left out). */
+function readExtras(o: Record<string, unknown>): GarminExtras {
+  const out: GarminExtras = {}
+  for (const k of EXTRA_NUMBERS) {
+    const v = o[k]
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
+  }
+  if (typeof o.stroke === 'string' && /^[A-Za-z0-9_ -]{1,40}$/.test(o.stroke)) out.stroke = o.stroke
+  const hrHist = readHrHist(o.hrHist)
+  if (hrHist) out.hrHist = hrHist
+  const files = Object.fromEntries((['streams', 'fit', 'fitParent'] as const).flatMap((k) => {
+    const v = o[k === 'streams' ? 'detail' : k]
+    return typeof v === 'number' && v >= 1 ? [[k, v]] : []
+  }))
+  if (Object.keys(files).length > 0) out.files = files
+  return out
 }
