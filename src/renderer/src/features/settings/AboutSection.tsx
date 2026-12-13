@@ -39,7 +39,7 @@ export function AboutSection() {
         </div>
       </Field>
       <Field label="Source">
-        <button type="button" className="pt-2 text-sm text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://github.com/raytfitzgerald/CrankHog' })}>
+        <button type="button" className="pt-2 text-left text-sm text-accent underline wrap-anywhere" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://github.com/raytfitzgerald/CrankHog' })}>
           github.com/raytfitzgerald/CrankHog
         </button>
       </Field>

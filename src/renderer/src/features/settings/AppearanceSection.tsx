@@ -35,7 +35,7 @@ export function AppearanceSection() {
   return (
     <Section title="Appearance" description="Charts, zones and the HUD switch with the theme. The mini-HUD always stays dark so it reads over video.">
       <Field label="Theme" hint={appearance === 'system' ? `Following macOS: ${theme} right now.` : undefined}>
-        <Segmented ariaLabel="Theme" value={appearance} onChange={(v) => void patchSettings({ appearance: v })} options={THEMES} />
+        <Segmented ariaLabel="Theme" value={appearance} onChange={(v) => void patchSettings({ appearance: v })} options={THEMES} className="flex-wrap" />
       </Field>
       <Field label="Units" hint="Distance, elevation and temperature. Changing this also sets speed and weight to match. Power stays in watts, and W/kg stays W/kg.">
         <Segmented ariaLabel="Units" value={units} onChange={(v) => void patchSettings({ units: v, ...unitPreset(v) })} options={UNITS} />

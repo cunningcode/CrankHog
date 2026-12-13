@@ -2,14 +2,23 @@ import { Slider as RSlider, Switch as RSwitch } from 'radix-ui'
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type Ref } from 'react'
 import { cn } from './cn'
 
+/**
+ * A label (and hint) with its control. They sit side by side only when the row itself is at least
+ * 28rem wide, measured as a container query on the row rather than on the window: Settings puts its
+ * cards in a column beside the section list, so a mid-size window can leave a card far narrower than
+ * `md:` suggests, and a fixed-width control would spill past the card's edge. Narrower, the control
+ * drops under its label. `className` lands on the outer box, so it places the row in a parent grid.
+ */
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid items-start gap-2 py-3 md:grid-cols-[minmax(160px,220px)_1fr] md:gap-6', className)}>
-      <div className="md:pt-2">
-        <div className="text-sm font-medium">{label}</div>
-        {hint && <div className="mt-0.5 text-xs leading-relaxed text-ink-faint">{hint}</div>}
+    <div className={cn('@container py-3', className)}>
+      <div className="grid items-start gap-2 @md:grid-cols-[minmax(160px,220px)_minmax(0,1fr)] @md:gap-6">
+        <div className="@md:pt-2">
+          <div className="text-sm font-medium">{label}</div>
+          {hint && <div className="mt-0.5 text-xs leading-relaxed text-ink-faint">{hint}</div>}
+        </div>
+        <div className="min-w-0">{children}</div>
       </div>
-      <div className="min-w-0">{children}</div>
     </div>
   )
 }
@@ -70,7 +79,7 @@ export function NumberInput({
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
-      className={cn('no-drag h-10 rounded-lg border border-line bg-panel-2 px-3 text-sm text-ink focus:border-accent focus:outline-none', className)}
+      className={cn('no-drag h-10 max-w-full rounded-lg border border-line bg-panel-2 px-3 text-sm text-ink focus:border-accent focus:outline-none', className)}
       {...props}
     >
       {children}

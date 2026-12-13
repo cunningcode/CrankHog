@@ -80,7 +80,7 @@ function FanSettings() {
   return (
     <Section title="Fan (KICKR Headwind)" description="Connect the fan on the Devices page; CrankHog sets its speed as you ride.">
       <Field label="Fan follows">
-        <Segmented ariaLabel="Fan mode" value={fan.mode} onChange={(mode) => set({ mode })} options={FAN_MODES} />
+        <Segmented ariaLabel="Fan mode" value={fan.mode} onChange={(mode) => set({ mode })} options={FAN_MODES} className="flex-wrap" />
       </Field>
       {fan.mode === 'fixed' && (
         <Field label="Speed">

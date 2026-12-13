@@ -595,7 +595,7 @@ function Numbers({ first, firstName, byKind }: { first: MyPrediction; firstName:
         <li className="border-t border-line py-2" data-testid="own-pacing">
           <div className="font-semibold">Pacing</div>
           <div className="text-xs text-ink-dim">How your power is spread over the course. Pushing the climbs is a little faster on a hilly course and costs more on the climbs.</div>
-          <Segmented className="mt-2" ariaLabel="Pacing" value={own.pacing} onChange={(v) => void setOwn({ pacing: v })} options={PACING_OPTIONS} />
+          <Segmented className="mt-2 flex-wrap" ariaLabel="Pacing" value={own.pacing} onChange={(v) => void setOwn({ pacing: v })} options={PACING_OPTIONS} />
         </li>
         <li className="border-t border-line py-2" data-testid="own-coach">
           <Switch checked={own.coachMoves} onChange={(on) => void setOwn({ coachMoves: on })} label="Your coach’s take moves your line" />

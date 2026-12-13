@@ -37,7 +37,7 @@ export function VoiceEngineField({
           : 'The voices built into macOS.'
       }
     >
-      <Segmented ariaLabel="Voices" value={engine} options={ENGINES} onChange={onEngine} />
+      <Segmented ariaLabel="Voices" value={engine} options={ENGINES} onChange={onEngine} className="flex-wrap" />
       {engine === 'natural' && <DownloadState status={status} />}
     </Field>
   )

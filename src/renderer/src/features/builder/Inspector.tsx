@@ -4,7 +4,7 @@ import type { WorkoutIssue } from '@core/workout/validate'
 import { CLIMB_GRADE_PCT } from '@core/ride/workout-plan'
 import { withDuration, withPower, type DurationField, type PowerField } from '@core/workout/edit'
 import type { CadenceTarget, IntervalPart, IntervalsSegment, PowerTarget, RampSegment, Segment } from '@core/workout/model'
-import { Field, Input, Select, Switch } from '../../ui/form'
+import { Input, Select, Switch } from '../../ui/form'
 import { zoneIndexForFraction, zoneVar, POWER_ZONE_LABELS } from '../../ui/zones'
 import { kindLabel, pct, segmentSummary } from './blocks'
 import { CommitInput } from './CommitInput'
@@ -197,17 +197,19 @@ function IntervalsFields({
   )
 }
 
-// The inspector is a 320 px column: its rows keep the narrow label column at every breakpoint, where
-// Field's own md: columns would otherwise win and squeeze the control into a sliver.
+// The inspector is a 320 px column: its rows keep a narrow label column beside the control at every
+// width, where Field would stack them.
 function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <Field
-      label={<span className="text-xs">{label}</span>}
-      className="grid-cols-[76px_minmax(0,1fr)] items-center gap-3 py-1.5 md:grid-cols-[76px_minmax(0,1fr)] md:gap-3 [&>div:first-child]:pt-0"
-    >
-      {children}
-      {hint && <div className="mt-1 text-[11px] text-ink-faint">{hint}</div>}
-    </Field>
+    <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3 py-1.5">
+      <div className="text-sm font-medium">
+        <span className="text-xs">{label}</span>
+      </div>
+      <div className="min-w-0">
+        {children}
+        {hint && <div className="mt-1 text-[11px] text-ink-faint">{hint}</div>}
+      </div>
+    </div>
   )
 }
 

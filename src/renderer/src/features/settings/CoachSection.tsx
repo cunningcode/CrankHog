@@ -224,13 +224,13 @@ export function CoachSection() {
           <Segmented ariaLabel="Spice level" className="flex-wrap" value={String(c.spice)} options={SPICE_OPTIONS} onChange={(v) => set({ spice: Number(v) })} />
         </Field>
         <Field label="Profanity" hint={persona === PROFESSIONAL ? 'Professional never swears, whatever you pick.' : PROFANITY_HINT[c.profanity]}>
-          <Segmented ariaLabel="Profanity" value={c.profanity} options={PROFANITY} onChange={(v) => set({ profanity: v })} />
+          <Segmented ariaLabel="Profanity" value={c.profanity} options={PROFANITY} onChange={(v) => set({ profanity: v })} className="flex-wrap" />
         </Field>
         <Field label="Pixel road" hint="A 16-bit road on the ride screen where your coach bikes with you and says their lines. You can fold it during a ride.">
           <Segmented ariaLabel="Pixel road" value={c.rideAlong} options={RIDE_ALONG} onChange={(v) => set({ rideAlong: v })} />
         </Field>
         <Field label="Where the coach rides" hint="On the 3D road and on the Pixel Road.">
-          <Segmented ariaLabel="Where the coach rides" value={c.onRoad} options={ON_ROAD} onChange={(v) => set({ onRoad: v })} />
+          <Segmented ariaLabel="Where the coach rides" value={c.onRoad} options={ON_ROAD} onChange={(v) => set({ onRoad: v })} className="flex-wrap" />
         </Field>
         <Field
           label="Notes for every coach"
