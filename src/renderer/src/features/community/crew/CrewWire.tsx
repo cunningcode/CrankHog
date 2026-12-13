@@ -1,5 +1,5 @@
 // The wire: the latest from the crew running across the top of its page, on
-// every tab. The countdown to the race, the lines that moved on Monday, who
+// every tab. The countdown to the race, the lines that moved this week, who
 // leads the week's hours, where the money is, the app's lines (joins, bets,
 // results) and the newest posts, newest first, on a loop. Still under Reduce
 // Motion (it scrolls by hand then). A rider who doesn't want it hides it here

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, CARD_WEEKS, CHART_WEEKS, clipNote, earlierWeeks, LINE_MODEL, lineDue, lineMove, lineNews, retuneDue, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, withEarlierWeeks, type CoachTake, type RaceCard } from './card'
+import { boundTake, CARD_WEEKS, CHART_WEEKS, clipNote, earlierWeeks, followDue, LAG_HOLD_MS, LINE_MODEL, LIVE_MIN_MOVE_S, lineDue, lineMove, lineNews, retuneDue, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, withEarlierWeeks, type CoachTake, type RaceCard } from './card'
 import { linesByWeek } from './road'
 import { addDays, dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
@@ -448,5 +448,86 @@ describe('how far a line moves', () => {
     expect(jump.line!.centerS).toBe(Math.round(10_000 * (1 - WEEKLY_MOVE)))
     // the race's course changed: a fresh line, wherever the model puts it
     expect(nextRaceCard(first, { seconds: 8_000, sigmaS: 500 }, null, null, on('2026-12-02', 'new course')).line!.centerS).toBe(8_000)
+  })
+})
+
+describe('a line that follows what it’s worked out from', () => {
+  const take: CoachTake = { shiftPct: 2, spread: 1, note: 'Long rides are back.', coachName: 'Coach', coachId: 'sergeant', at: 0 }
+  const on = (day: string, hour = 12) => ({ today: day, now: dateKeyToMs(day) + hour * 3_600_000, basis: 'race' })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
+  /** Last week's line with the coach's take, and this Monday's line from it (no new take: a device without AI). */
+  function monday() {
+    const lastWeek = nextRaceCard(null, model(10_000), null, { ...take, at: on('2026-11-30').now }, on('2026-11-30'))
+    return nextRaceCard(lastWeek, model(10_000), null, null, { ...on('2026-12-07'), fed: 'a' })
+  }
+
+  it('is due when what this device would work it out from differs, never when it’s the same', () => {
+    const mon = monday()
+    const later = on('2026-12-09').now
+    expect(mon.fed).toBe('a')
+    expect(followDue(mon, 'a', later)).toBe(false)
+    // a new FTP, a weight, a ride, an FTP taken back: the fingerprint moves
+    expect(followDue(mon, 'b', later)).toBe(true)
+    // a card from before `fed` is worked out again once
+    expect(followDue({ ...mon, fed: undefined }, 'a', later)).toBe(true)
+    expect(followDue({ ...mon, line: null }, 'b', later)).toBe(false)
+    expect(followDue(mon, null, later)).toBe(false)
+  })
+
+  it('leaves a line alone for five minutes after it was set, whichever device set it', () => {
+    const set = monday()
+    const setAt = set.line!.at
+    // a device that hasn't synced what set it yet would only move it back
+    expect(followDue(set, 'old', setAt + 60_000)).toBe(false)
+    expect(followDue(set, 'old', setAt + LAG_HOLD_MS)).toBe(true)
+    // a save of the training word alone since doesn't push the hold out
+    expect(followDue({ ...set, at: setAt + 4 * 60_000, status: 'behind' }, 'old', setAt + LAG_HOLD_MS)).toBe(true)
+  })
+
+  it('follows the model mid-week with the week’s coach’s take, counting the move from last week’s line', () => {
+    const mon = monday()
+    expect(mon.line).toEqual(expect.objectContaining({ centerS: 10_200, prevS: 10_200 }))
+    const wed = nextRaceCard(mon, model(9_800), 'on-track', null, { ...on('2026-12-09'), follow: true, fed: 'b' })
+    // 9,800 s with the coach's +2 %, inside the week's band
+    expect(wed.line).toEqual(expect.objectContaining({ centerS: 9_996, prevS: 10_200, note: 'Long rides are back.', at: on('2026-12-09').now }))
+    expect(lineMove(wed)).toBe(-204)
+    expect(wed.fed).toBe('b')
+    expect(wed.coach?.note).toBe('Long rides are back.')
+    expect(wed.weeks.at(-1)).toEqual({ week: '2026-12-07', s: 9_996 })
+    // another change the same week still counts from last week's line
+    const fri = nextRaceCard(wed, model(9_700), 'on-track', null, { ...on('2026-12-11'), follow: true, fed: 'c' })
+    expect(fri.line).toEqual(expect.objectContaining({ centerS: 9_894, prevS: 10_200 }))
+    expect(lineNews(fri, on('2026-12-11').now, 3_600_000)).toEqual({ retuned: false, centerS: 9_894, move: -306 })
+    // next Monday's line moves from Sunday's
+    const next = nextRaceCard(fri, model(9_700), 'on-track', null, on('2026-12-14'))
+    expect(next.line!.prevS).toBe(9_894)
+    expect(next.fed).toBe('c')
+  })
+
+  it('leaves the line, and what it was worked out from, as they are for a change that moves it by less than ten seconds', () => {
+    const mon = monday()
+    const tue = nextRaceCard(mon, model(10_000 - 5), 'building', null, { ...on('2026-12-08'), follow: true, fed: 'b' })
+    expect(Math.abs(Math.round((10_000 - 5) * 1.02) - 10_200)).toBeLessThan(LIVE_MIN_MOVE_S)
+    expect(tue.line).toEqual(mon.line)
+    expect(tue.status).toBe('building')
+    // crew-mates never see something changed without the line moving
+    expect(tue.fed).toBe('a')
+  })
+
+  it('holds a change’s move to the week’s band around the anchor, a tenth once the anchor is six days old', () => {
+    const anchor = { centerS: 10_000, sigmaS: 500, at: on('2026-12-07').now }
+    const set = nextRaceCard(null, model(10_000), null, null, { ...on('2026-12-07'), last: anchor })
+    const wed = nextRaceCard(set, model(12_000), null, null, { ...on('2026-12-09'), last: anchor, follow: true, fed: 'b' })
+    expect(wed.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    const sun = nextRaceCard(set, model(12_000), null, null, { ...on('2026-12-13', 13), last: anchor, follow: true, fed: 'b' })
+    expect(sun.line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
+  })
+
+  it('reads back what a line was worked out from, and nothing more', () => {
+    const card = nextRaceCard(null, model(10_000), null, null, { ...on('2026-12-07'), fed: '1a2b3c4d' })
+    expect(readRaceCard(JSON.parse(JSON.stringify(card)))!.fed).toBe('1a2b3c4d')
+    expect(readRaceCard({ ...card, fed: 7 })!.fed).toBeUndefined()
+    // a card from a build that carried when the newest change was: that's left behind
+    expect(Object.keys(readRaceCard({ ...card, seen: 1_765_000_000_000 })!)).not.toContain('seen')
   })
 })

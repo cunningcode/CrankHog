@@ -211,7 +211,7 @@ export function RoadToRaceDay({ raceOn, entries, hours, me }: { raceOn: string; 
         </div>
       )}
       <p className="text-xs text-ink-faint">
-        {MODE_NOTE[mode]} Hours are from rides shared on CrankHog, by the week (UTC); lines move on Mondays.
+        {MODE_NOTE[mode]} Hours are from rides shared on CrankHog, by the week (UTC); lines move with each ride, FTP and weight change.
         {mode === 'line' && entries.some((e) => e.card?.filledFrom !== undefined) ? ' Weeks before a rider joined are worked out from their training then.' : ''}
         {mode === 'line' && entries.some((e) => e.card?.rebuiltAt !== undefined) ? ' When a rider’s own past races retune their line, its earlier weeks are recalculated too.' : ''}
       </p>

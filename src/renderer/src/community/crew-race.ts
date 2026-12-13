@@ -3,13 +3,14 @@
 // from their own FTP, weight and bike on the race's course, ridden at the
 // effort their own past races show (core/crew-race/calibrate.ts), or with the
 // numbers they set themselves (core/crew-race/inputs.ts), how sure it is, a
-// word on their training; their line moves on Mondays, with their AI coach's
-// take.
+// word on their training; their line follows every change in what it's
+// worked out from (a ride, the FTP, the weight), with their AI coach's take
+// from Monday.
 // Their rides, power, FTP and weight never leave the device. The race is kept
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, earlierWeeks, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, pacesHeld, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, earlierWeeks, followDue, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, pacesHeld, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { addedRaceAt, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, tuneFromRaces, tuningKey, withFits, type ImportedRide, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
 import { draftFor, effortFor, inputsKey, withEquipment, withRaceDay, type Hardness, type PredictionInputs } from '@core/crew-race/inputs'
@@ -19,6 +20,7 @@ import { fetchRacePace, PaceHiccup, PaceRefused, savedPaces } from './race-pace'
 import { COURSE_OVERHEAD, coursePieces, effortShare, powerForSplit, predictionSpread, predictSplit, RACE_EFFORT, RACE_PRIOR, raceBike, raceCda, raceCrr, raceDraft, raceFtp, raceIntensity, usableEftp, usableEstimate, type Effort, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
 import { activityGroup } from '@core/sport/group'
+import { fnv1a32 } from '@core/workout/ids'
 import { isTriathlon, RACE_KIND_LABEL } from '@core/crew-race/types'
 import { isSyncedRide } from '@core/community/activity'
 import { cleanShoutOut } from '@core/community/shoutout'
@@ -314,10 +316,11 @@ async function importedRides(now: number): Promise<ImportedRide[]> {
 /** The rider at each past race's time, while what that reads stays the same: the one costly part of tuning. */
 let riders: { key: string; at: Map<number, RiderModel | null> } = { key: '', at: new Map() }
 
-/** For tests: forget the riders worked out for past races. */
+/** For tests: forget the riders worked out for past races, and what each race's line was last worked out from. */
 export const forgetRidersAtRaces = () => {
   riders = { key: '', at: new Map() }
   imported = { key: '', rides: [] }
+  workedOut.clear()
 }
 
 /**
@@ -720,6 +723,7 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
 /** Whether a fresh card says anything the one up doesn't. */
 const changed = (a: RaceCard | null, b: RaceCard) =>
   !a ||
+  (a.fed ?? null) !== (b.fed ?? null) ||
   a.line?.centerS !== b.line?.centerS ||
   a.line?.sigmaS !== b.line?.sigmaS ||
   a.line?.note !== b.line?.note ||
@@ -749,10 +753,62 @@ export const raceBasis = (race: CrewRace): string =>
   [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.bikeCourse ? `${race.bikeCourse.pts.length}:${courseHash(race.bikeCourse.pts)}` : 'none', race.basisAt ?? ''].join('|')
 
 /**
- * Works out this rider's card for one race and puts it up when it changed. The line moves on Mondays (with the
+ * A fingerprint of what this device would work the rider's line for `race` out from now (card.ts `fed`), besides the race and the
+ * past races and numbers that tune it: their real rides of the 90 days the FTP estimate reads, in CrankHog (never a
+ * simulated one) and synced from intervals.icu, outdoors or on another app's trainer (how many, the newest, their power
+ * and the latest eFTP); the whole FTP history; the weight and heart rates now, and the first weight; the bike and drag;
+ * the race-day heat; and the UTC day, so what time changes (power leaving the 90 days, the race coming closer) is
+ * worked out once a day. All of it syncs, so every device of the rider's makes the same one from the same data. Only
+ * the hash goes up, with a move of the line.
+ */
+export async function lineFeed(race: CrewRace, now = Date.now()): Promise<string> {
+  const d = db()
+  const from = now - 91 * DAY
+  const [rides, others, ftps, profile, first] = await Promise.all([
+    d.rides.where('startedAt').between(from, now, true, true).filter((r) => !r.simulated).toArray(),
+    d.activities.where('startedAt').between(from, now, true, true).filter((a) => activityGroup(a) === 'ride').toArray(),
+    ftpHistory(),
+    currentProfile(now),
+    d.profile.orderBy('from').first(),
+  ])
+  const newest = (xs: readonly { startedAt: number }[]) => xs.reduce((m, x) => Math.max(m, x.startedAt), -Infinity)
+  const eftp = others.filter((a) => a.eftpW).sort((x, y) => y.startedAt - x.startedAt)[0]?.eftpW ?? null
+  // the profile's numbers in a fixed order (a copy synced from another device can hold its keys in another), never
+  // its id or when it was set, which differ by device and by edit
+  const weighed = profile ? Object.entries(profile).filter(([k]) => k !== 'id' && k !== 'from').sort(([a], [b]) => a.localeCompare(b)) : null
+  const { bikeKg, cda } = settingsStore.getState().trainer
+  return fnv1a32(
+    JSON.stringify([
+      new Date(now).toISOString().slice(0, 10),
+      rides.length,
+      newest(rides),
+      others.length,
+      newest(others),
+      others.reduce((t, a) => t + Math.round(a.npW ?? a.avgW ?? 0), 0),
+      eftp,
+      ftps.map((f) => [f.date, f.ftpW]),
+      weighed,
+      first?.weightKg ?? null,
+      bikeKg,
+      cda,
+      race.info.weather?.highC ?? null,
+    ]),
+  )
+}
+
+/**
+ * What each race's line was last worked out from on this device without moving (a change of less than 10 s, or no
+ * prediction): the card keeps its old `fed` then, so a crew-mate never sees something changed with no move, and this
+ * keeps the next sync from working it out again for nothing.
+ */
+const workedOut = new Map<string, string>()
+
+/**
+ * Works out this rider's card for one race and puts it up when it changed. The line is set afresh on Mondays (with the
  * coach's take, when they have AI; a device without AI keeps the last take, and one with AI can still give this week's
- * later in the week) or when the race changes. Nothing goes up once the race has started: the field is set and bets
- * stand on it.
+ * later in the week) and when the race changes, and follows the model whenever what it's worked out from changes (a
+ * ride, the FTP, the weight: `lineFeed`, `followDue`), with the week's take and no new one. Nothing goes up once the
+ * race has started: the field is set and bets stand on it.
  */
 export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard | null> {
   if (now >= race.startsAt) return mine.card
@@ -779,15 +835,34 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
   // at past race pace, the model's weeks scaled as its line is
   let scale = 1
   const filled = (c: RaceCard) => fillEarlierWeeks(race, c, tuning, today, scale)
+  // anything the line is worked out from changed (a ride, the FTP, the weight): the line follows it
+  const fed = await lineFeed(race, now)
+  const due = !mine.card?.line || retake || retune || lineDue(mine.card, now, basis)
+  // whatever `due` says: a retake whose coach doesn't answer (no AI after all, a take that failed and waits a day)
+  // isn't one, and the change still moves the line
+  const follow = followDue(mine.card, fed, now) && workedOut.get(race.id) !== fed
   let card: RaceCard
-  if (mine.card?.line && !retake && !retune && !lineDue(mine.card, now, basis)) {
-    card = await filled({ ...mine.card, at: now, status })
+  if (!due && !follow) {
+    card = await filled({ ...mine.card!, at: now, status })
   } else {
+    workedOut.delete(race.id)
     const model = await myPrediction(race, now, tuning)
     if (model?.pace.chosen && model.pace.result) scale = model.prediction.seconds / model.pace.modelSeconds
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
-    const coach = model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
-    const at: Parameters<typeof nextRaceCard>[4] = { today, now, basis, retake, last: mine.lastLine, tuned, noShift: !inputs.coachMoves, ...(paces?.count ? { paces: paces.count, tunedBase: base } : {}) }
+    // the coach looks when the line is set afresh, never for a ride's move: that keeps the week's take
+    const coach = due && model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
+    const at: Parameters<typeof nextRaceCard>[4] = {
+      today,
+      now,
+      basis,
+      retake,
+      last: mine.lastLine,
+      tuned,
+      noShift: !inputs.coachMoves,
+      follow,
+      fed,
+      ...(paces?.count ? { paces: paces.count, tunedBase: base } : {}),
+    }
     if (retune && seconds) {
       // the weeks before it recalculated as well, so the chart shows the training, not the correction
       const history = await rebuiltHistory(race, mine.card?.weeks ?? [], tuning, true, scale)
@@ -801,6 +876,8 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
       }
     }
     card = await filled(nextRaceCard(mine.card, seconds, status, coach, at))
+    // worked out with no move: the card keeps what it was set from, and this device remembers it did the sum
+    if (follow && card.fed !== fed) workedOut.set(race.id, fed)
     if (changed(mine.card, card)) {
       try {
         await community.saveRaceCard(race.id, card, mine.shares)

@@ -112,7 +112,7 @@ export function JoinRace({ race, me, onJoined, askedAt = 0, onAsked }: { race: C
         <span>
           Share my predicted bike split with the crew.
           <span className="block text-xs text-ink-dim">
-            They see the prediction, how it moves each week, a word on how training’s going and, if you have AI, a weekly note from your coach with no numbers in it. Never your rides, power, FTP or weight. Everyone in the race also sees the hours you ride each week, the last twelve weeks too.
+            They see the prediction, how it moves as you train, a word on how training’s going and, if you have AI, a weekly note from your coach with no numbers in it. Never your rides, power, FTP or weight. Everyone in the race also sees the hours you ride each week, the last twelve weeks too.
           </span>
         </span>
       </label>
@@ -585,7 +585,7 @@ export function RaceTab({
 
       {!raced && (
         <Card>
-          <CardHeader title="The projected line" subtitle="Everyone’s predicted bike split. Lines move on Mondays: the change is the last move." />
+          <CardHeader title="The projected line" subtitle="Everyone’s predicted bike split. Lines move with every ride, FTP and weight change; the change is this week’s." />
           <CardBody className="space-y-4">
             {race.bikeCourse ? <ProjectedLine entries={entries} me={me} /> : <p className="text-sm text-ink-dim">Predictions come once the race has a bike course.</p>}
             <PredictionList entries={entries} me={me} />

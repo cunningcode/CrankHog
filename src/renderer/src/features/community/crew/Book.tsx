@@ -62,7 +62,7 @@ function OddsButton({ leg, label, said, slip, onToggle, blocked, was = null, hot
       <span className="flex flex-col items-end leading-tight">
         <span className="font-display tabular-nums">{formatOdds(leg.odds)}</span>
         {moved && (
-          <span className={cn('text-[9px] tabular-nums', on ? 'text-night/60' : 'text-board/55')} title="The price before Monday’s move">
+          <span className={cn('text-[9px] tabular-nums', on ? 'text-night/60' : 'text-board/55')} title="The price at last week’s line">
             was {formatOdds(was)}
           </span>
         )}
@@ -284,7 +284,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
           <div className="space-y-3 rounded-2xl border border-line-strong bg-night p-4 text-board" data-testid="book-board">
             <div className="flex items-baseline justify-between gap-3">
               <span className="eyebrow text-board/70">The board</span>
-              <span className="text-xs text-board/60">Lines move on Mondays</span>
+              <span className="text-xs text-board/60">Lines move as riders train</span>
             </div>
             {lines.map((l) => {
               const menu = lineMenu(l)
@@ -310,7 +310,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                     <span className="font-semibold">{name(l.userId)}</span>
                     <span className="text-sm text-board/60">predicted {formatSplit(l.centerS, true)}</span>
                     {move !== null && (
-                      <span className={cn('font-display text-[11px] tabular-nums', changeTone(move).replace('text-ink-faint', 'text-board/50'))} title="How far the line moved on Monday">
+                      <span className={cn('font-display text-[11px] tabular-nums', changeTone(move).replace('text-ink-faint', 'text-board/50'))} title="How far the line has moved this week">
                         {signedTime(move)}
                       </span>
                     )}

@@ -1,7 +1,7 @@
 // Who's going fastest. Before the race, the line-up: every rider who shares
 // their prediction stands on the road to the finish in their kit, alive, in
 // order of their predicted bike split (the fastest under the arch), with how
-// far their line moved on Monday. After it, the podium: the three fastest
+// far their line has moved this week. After it, the podium: the three fastest
 // bike splits standing on their blocks, then everyone's result against what
 // was predicted.
 import { useCallback } from 'react'
@@ -17,12 +17,12 @@ import { paintArt } from './figure-loop'
 import { changeTone, coachSays, signedTime } from './format'
 import { LiveFigure } from './LiveFigure'
 
-/** Moved this much slower on Monday, a rider looks it. */
+/** Moved this much slower this week, a rider looks it. */
 const SLOWER_S = 30
 
 /**
  * The line-up: everyone on the road to the finish in their kit, in order of their predicted bike split, the fastest
- * under the arch on the right cheering now and then, each with their time and how far their line moved on Monday.
+ * under the arch on the right cheering now and then, each with their time and how far their line has moved this week.
  */
 export function ProjectedLine({ entries, me }: { entries: readonly RaceEntry[]; me: string | null }) {
   const now = useNow(60_000)
@@ -74,7 +74,7 @@ export function ProjectedLine({ entries, me }: { entries: readonly RaceEntry[]; 
                 </div>
                 <div className="font-display text-[11px] tabular-nums">{formatSplit(e.card!.line!.centerS, true)}</div>
                 {move !== null && (
-                  <div className={cn('font-display text-[10px] tabular-nums', changeTone(move).replace('text-ink-faint', 'text-board/60'))} title="How far the line moved on Monday">
+                  <div className={cn('font-display text-[10px] tabular-nums', changeTone(move).replace('text-ink-faint', 'text-board/60'))} title="How far the line has moved this week">
                     {signedTime(move)}
                   </div>
                 )}
@@ -114,7 +114,7 @@ export function PredictionList({ entries, me }: { entries: readonly RaceEntry[];
             </div>
             {e.card?.status && <span className="rounded-full border border-line px-2 py-0.5 text-xs text-ink-dim">{STATUS_LABEL[e.card.status]}</span>}
             {ch !== null && (
-              <span className={cn('w-20 text-right font-display text-[11px] tabular-nums', changeTone(ch))} title="How far the line moved on Monday">
+              <span className={cn('w-20 text-right font-display text-[11px] tabular-nums', changeTone(ch))} title="How far the line has moved this week">
                 {signedTime(ch)}
               </span>
             )}
