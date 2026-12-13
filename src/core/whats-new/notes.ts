@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.26',
+    title: 'Body Battery on waking, and more of each day from Garmin Connect.',
+    points: [
+      'The card on Home shows your Body Battery when you woke, and Fitness charts it beside fitness age, time at rest and intensity minutes.',
+      'Until Garmin has sent three nights, the card shows last night’s numbers and how many nights it has learned from, rather than a verdict.',
+      'Your coach gets the new numbers only with Let my coach see Garmin data on.',
+      'They’re kept from now on, so the new charts fill in over the coming weeks.',
+    ],
+  },
+  {
     version: '2.2.25',
     title: 'Your heart rate from Garmin Connect, if you want it.',
     points: [
