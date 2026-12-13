@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.24',
+    title: 'Garmin readings from the evening you connect now count, wherever you live.',
+    points: [
+      'A weigh-in or health reading from later on the day you connected Garmin is no longer dropped in time zones west of UTC.',
+      'Signed out, CrankHog no longer asks the server whether Garmin is connected.',
+    ],
+  },
+  {
     version: '2.2.23',
     title: 'Strava in the web and iPhone apps, and Settings that fit any window.',
     points: [
