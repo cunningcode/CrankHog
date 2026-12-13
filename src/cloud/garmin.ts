@@ -33,7 +33,13 @@ export class GarminApi {
     private readonly check: <T>(p: PromiseLike<{ data: T; error: unknown }>) => Promise<T>,
   ) {}
 
+  /**
+   * Whether the rider is connected now. Signed out, nobody is, and the database isn't asked: Home, Fitness and the
+   * weight switch ask on every look, and garmin_status is only for a signed-in rider (anyone else is refused).
+   */
   async status(): Promise<GarminStatus> {
+    const { data: auth } = await this.client.auth.getSession()
+    if (!auth.session) return { connected: false, permissions: [], connectedAt: null }
     const rows = (await this.check(this.client.rpc('garmin_status'))) as { connected: boolean; permissions: string[] | null; connected_at: string | null }[] | null
     const r = rows?.[0]
     return r ? { connected: r.connected === true, permissions: r.permissions ?? [], connectedAt: r.connected_at ? Date.parse(r.connected_at) : null } : { connected: false, permissions: [], connectedAt: null }

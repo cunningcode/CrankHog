@@ -588,14 +588,20 @@ async function webhook(req: Request, given: string, deps: Deps): Promise<Respons
 interface Link {
   userId: string
   permissions: string[]
+  /** When they connected (ms), the line nothing Garmin sends from before may cross (a push's look-up has it). */
+  connectedAt?: number | null
 }
 
 /** Every Garmin user named, in one look-up: who they are here, and what they allowed. */
 async function linksOf(garminUsers: readonly string[], db: Db): Promise<Map<string, Link>> {
   const out = new Map<string, Link>()
   if (garminUsers.length === 0) return out
-  const rows = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null }[]>('garmin_links_of', { p_garmin_users: [...garminUsers] })
-  for (const r of rows ?? []) if (r && typeof r.garmin_user_id === 'string') out.set(r.garmin_user_id, { userId: r.user_id, permissions: r.permissions ?? [] })
+  const rows = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null; connected_at?: string | null }[]>('garmin_links_of', { p_garmin_users: [...garminUsers] })
+  for (const r of rows ?? []) {
+    if (!r || typeof r.garmin_user_id !== 'string') continue
+    const at = r.connected_at ? Date.parse(r.connected_at) : NaN
+    out.set(r.garmin_user_id, { userId: r.user_id, permissions: r.permissions ?? [], connectedAt: Number.isFinite(at) ? at : null })
+  }
   return out
 }
 
@@ -643,7 +649,9 @@ export async function processPush(body: Record<string, unknown>, db: Db, deps: P
     for (const [u, fs] of files) tasks.push(() => keepRideFiles(u, links.get(u)!, fs, full))
   }
 
-  for (const [userId, rows] of healthRows(body)) if (links.has(userId)) tasks.push(() => db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeBy(rows, 'day') }))
+  // nothing from before the rider connected, placed as exactly as Garmin's times allow (healthRows `since`)
+  const since = new Map([...links].flatMap(([g, l]) => (l.connectedAt == null ? [] : [[g, l.connectedAt] as const])))
+  for (const [userId, rows] of healthRows(body, since)) if (links.has(userId)) tasks.push(() => db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeBy(rows, 'day') }))
 
   const results = await inTurn(tasks, PUSH_CONCURRENCY)
   const failed = results.filter((r) => r.status === 'rejected').length
@@ -903,13 +911,26 @@ const HEALTH_LISTS = ['dailies', 'sleeps', 'hrv', 'userMetrics', 'bodyComps', 'b
 /**
  * The few numbers a day CrankHog keeps of Garmin's health summaries (core/health/readiness.ts `HealthDay`), by
  * Garmin user: never the minute-by-minute data, the sleep stages' times or where anything was.
+ *
+ * `since` (Garmin user → when they connected, ms): nothing from before. A reading with a time of its own (a weigh-in, a
+ * blood pressure) counts from that moment; a day's summary with the device's time offset counts from the rider's own
+ * date when they connected, so a rider west of UTC who connects in the evening keeps the rest of that day; one with
+ * neither is left to garmin_put_health, which keeps a day's grace for the time zone it can't know.
  */
-export function healthRows(body: Record<string, unknown>): Map<string, Record<string, unknown>[]> {
+export function healthRows(body: Record<string, unknown>, since: ReadonlyMap<string, number> = new Map()): Map<string, Record<string, unknown>[]> {
   const out = new Map<string, Record<string, unknown>[]>()
+  const before = (s: Record<string, unknown>, day: string): boolean => {
+    const from = typeof s.userId === 'string' ? since.get(s.userId) : undefined
+    if (from === undefined) return false
+    const at = num(s.measurementTimeInSeconds)
+    if (at !== null) return at * 1000 < from
+    const offset = num(s.startTimeOffsetInSeconds) ?? num(s.measurementTimeOffsetInSeconds)
+    return offset !== null && day < new Date(from + offset * 1000).toISOString().slice(0, 10)
+  }
   const add = (s: Record<string, unknown>, fields: Record<string, unknown>) => {
     const day = typeof s.calendarDate === 'string' && DAY_RE.test(s.calendarDate) ? s.calendarDate : null
     const kept = present(fields)
-    if (typeof s.userId !== 'string' || !day || Object.keys(kept).length === 0) return
+    if (typeof s.userId !== 'string' || !day || Object.keys(kept).length === 0 || before(s, day)) return
     out.set(s.userId, [...(out.get(s.userId) ?? []), { day, ...kept }])
   }
   // one summary Garmin sent malformed (a bad time, a huge list) is left out, never the rest of the push with it

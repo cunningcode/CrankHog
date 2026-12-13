@@ -6,8 +6,8 @@ const SWEEP = 's'.repeat(40)
 const app = { clientId: 'client-1', clientSecret: 'the-secret', callbackUrl: 'https://fn.test/garmin-oauth/callback', doneUrl: 'https://crankhog.test/garmin/', webhookSecret: SECRET, sweepSecret: SWEEP }
 /** Who's connected here, as garmin_links_of answers: Garmin user → CrankHog user and what they allowed. */
 const ALL = ['ACTIVITY_EXPORT', 'WORKOUT_IMPORT', 'COURSE_IMPORT', 'HEALTH_EXPORT']
-const linksOf = (known: Record<string, { user: string; permissions?: string[] }>) => (args: Record<string, unknown>) =>
-  (args.p_garmin_users as string[]).filter((g) => known[g]).map((g) => ({ garmin_user_id: g, user_id: known[g]!.user, permissions: known[g]!.permissions ?? ALL, connected_at: '2026-12-01T00:00:00Z' }))
+const linksOf = (known: Record<string, { user: string; permissions?: string[]; connectedAt?: string }>) => (args: Record<string, unknown>) =>
+  (args.p_garmin_users as string[]).filter((g) => known[g]).map((g) => ({ garmin_user_id: g, user_id: known[g]!.user, permissions: known[g]!.permissions ?? ALL, connected_at: known[g]!.connectedAt ?? '2026-12-01T00:00:00Z' }))
 const hookUrl = (secret = SECRET) => `https://fn.test/garmin-oauth/webhook/${secret}`
 const urls: GarminUrls = {
   authorize: 'https://garmin.test/oauth2Confirm',
@@ -545,6 +545,19 @@ describe('health', () => {
     expect(calls.filter((c) => c.fn === 'garmin_put_health')).toEqual([{ fn: 'garmin_put_health', args: { p_garmin_user: 'g1', p_rows: [{ day: '2026-12-12', hrv: 44 }] } }])
   })
 
+  it('passes on a weigh-in typed the evening the rider connected, west of UTC, and not one from before', async () => {
+    const { db, calls } = fakeDb({ garmin_links_of: linksOf({ g1: { user: 'user-ray', connectedAt: '2026-12-13T05:25:45Z' } }) })
+    const at = (iso: string) => Date.parse(iso) / 1000
+    const body = {
+      bodyComps: [
+        { userId: 'g1', measurementTimeInSeconds: at('2026-12-12T15:32:18Z'), measurementTimeOffsetInSeconds: -28800, weightInGrams: 87452 },
+        { userId: 'g1', measurementTimeInSeconds: at('2026-12-13T05:36:48Z'), measurementTimeOffsetInSeconds: -28800, weightInGrams: 87497 },
+      ],
+    }
+    await handle(new Request(hookUrl(), { method: 'POST', body: JSON.stringify(body), headers: { 'garmin-client-id': 'client-1' } }), { app, db })
+    expect(calls.find((c) => c.fn === 'garmin_put_health')!.args.p_rows).toEqual([{ day: '2026-12-12', weightKg: 87.5 }])
+  })
+
   it('sends one row a day, so the database never sees a day twice in one go', async () => {
     const { db, calls } = fakeDb({ garmin_links_of: linksOf({ g1: { user: 'user-ray' } }) })
     const body = { hrv: [{ userId: 'g1', calendarDate: '2026-12-12', lastNightAvg: 44 }], sleeps: [{ userId: 'g1', calendarDate: '2026-12-12', durationInSeconds: 27000 }] }
@@ -728,6 +741,39 @@ describe('more health', () => {
   it('keeps a weight typed into Garmin Connect, which comes with the weight alone, as a scale’s is kept', () => {
     const rows = healthRows({ bodyComps: [{ userId: 'g1', measurementTimeInSeconds: 1797112800, measurementTimeOffsetInSeconds: -18000, weightInGrams: 76100 }] })
     expect(rows.get('g1')).toEqual([{ day: '2026-12-12', weightKg: 76.1 }])
+  })
+
+  // live: a rider at UTC−8 connected at 21:25 on the 12th (05:25 UTC on the 13th), and their weigh-ins typed that
+  // evening, dated the 12th, were thrown away as from before they connected
+  it('keeps what came after the rider connected, by the reading’s own time or their own date, and nothing before', () => {
+    const connected = Date.parse('2026-12-13T05:25:45Z')
+    const since = new Map([['g1', connected]])
+    const at = (iso: string) => Date.parse(iso) / 1000
+    const rows = healthRows(
+      {
+        bodyComps: [
+          // 21:36 on the 12th, their time: after they connected
+          { userId: 'g1', measurementTimeInSeconds: at('2026-12-13T05:36:48Z'), measurementTimeOffsetInSeconds: -28800, weightInGrams: 87497 },
+          // that afternoon, before they connected
+          { userId: 'g1', measurementTimeInSeconds: at('2026-12-12T15:32:18Z'), measurementTimeOffsetInSeconds: -28800, weightInGrams: 87452 },
+        ],
+        // the 12th's summary is the day they connected on, their time; the 11th's is before
+        dailies: [
+          { userId: 'g1', calendarDate: '2026-12-12', startTimeInSeconds: at('2026-12-12T08:00:00Z'), startTimeOffsetInSeconds: -28800, restingHeartRateInBeatsPerMinute: 52 },
+          { userId: 'g1', calendarDate: '2026-12-11', startTimeInSeconds: at('2026-12-11T08:00:00Z'), startTimeOffsetInSeconds: -28800, restingHeartRateInBeatsPerMinute: 50 },
+        ],
+        // no time or offset at all: left to garmin_put_health's day's grace
+        userMetrics: [{ userId: 'g1', calendarDate: '2026-12-11', vo2Max: 51 }],
+      },
+      since,
+    )
+    expect(rows.get('g1')).toEqual([
+      { day: '2026-12-12', restingHr: 52 },
+      { day: '2026-12-12', weightKg: 87.5 },
+      { day: '2026-12-11', vo2Max: 51 },
+    ])
+    // a Garmin user with no connection time given is read as before
+    expect(healthRows({ bodyComps: [{ userId: 'g2', measurementTimeInSeconds: at('2026-12-12T15:32:18Z'), measurementTimeOffsetInSeconds: -28800, weightInGrams: 70000 }] }, since).get('g2')).toEqual([{ day: '2026-12-12', weightKg: 70 }])
   })
 
   it('averages all of a day’s pulse ox chunks in a push, not just the last one', () => {
