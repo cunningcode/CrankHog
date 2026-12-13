@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookCapProblem, checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, gradeLegFor, HOG_NAMES_PARTY, hogProfit, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
+import { bookCapProblem, checkBet, describeBet, describeLeg, FASTEST_ALONE, FASTEST_BOOKIE, FASTEST_TAKER, formatSplit, gradeBet, gradeLeg, gradeLegFor, HOG_NAMES_PARTY, hogProfit, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
 import { parlayOdds } from './odds'
 import type { Bet, Leg, RaceResult } from './types'
 
@@ -73,6 +73,12 @@ describe('the book’s rules', () => {
     // a rider in the book backing someone else to be fastest would win by riding slowly
     expect(check({ legs: [fastest('jack')] })).toBe('You’re in the book yourself, so you can’t bet on who’s fastest.')
     expect(check({ bettor: 'fan', via: 'offer', legs: [fastest('jack')] })).toBeNull()
+    // nor whoever takes it, in dollars or Hogbucks: they'd settle it by how they rode
+    expect(check({ bettor: 'fan', legs: [fastest('jack')] })).toBe(FASTEST_BOOKIE)
+    expect(check({ bettor: 'fan', via: 'offer', counter: 'kim', legs: [fastest('jack')] })).toBe(FASTEST_TAKER)
+    expect(check({ bettor: 'fan', via: 'offer', counter: 'kim', currency: 'hog', legs: [fastest('jack')] })).toBe(FASTEST_TAKER)
+    expect(check({ bettor: 'fan', via: 'offer', counter: 'pal', legs: [fastest('jack')] })).toBeNull()
+    expect(check({ bettor: 'fan', bookie: 'pal', legs: [fastest('jack')] })).toBeNull()
     expect(check({ legs: [under('jack', H3, 5000), under('kim', H3, 5000), under('boss', H3, 5000)], via: 'offer' })).toBe('That pays more than the book takes. Take a leg off.')
   })
 
@@ -254,10 +260,12 @@ describe('a bet on yourself', () => {
   })
 
   it('grades only against the field written down at the start', () => {
-    // a leg naming a rider outside the field is void, and a fastest leg from a bettor inside it
+    // a leg naming a rider outside the field is void, and a fastest leg with either side inside it
     expect(gradeLegFor(under('stranger'), { bettor: 'ray', counter: 'jack' }, results(done('stranger', H3 - 60)), field, true)).toBe('void')
-    expect(gradeLegFor(fastest('jack'), { bettor: 'ray', counter: 'kim' }, results(...field.map((id) => done(id, H3))), field, true)).toBe('void')
-    expect(gradeLegFor(fastest('jack'), { bettor: 'fan', counter: 'kim' }, results(done('ray', H3 + 9), done('jack', H3), done('kim', H3 + 5), done('boss', H3 + 7)), field, true)).toBe('won')
+    expect(gradeLegFor(fastest('jack'), { bettor: 'ray', counter: 'fan' }, results(...field.map((id) => done(id, H3))), field, true)).toBe('void')
+    const jackFastest = results(done('ray', H3 + 9), done('jack', H3), done('kim', H3 + 5), done('boss', H3 + 7))
+    expect(gradeLegFor(fastest('jack'), { bettor: 'fan', counter: 'kim' }, jackFastest, field, true)).toBe('void')
+    expect(gradeLegFor(fastest('jack'), { bettor: 'fan', counter: 'pal' }, jackFastest, field, true)).toBe('won')
   })
 
   it('loses a party’s leg before it looks at the field, and voids a head-to-head both of them left', () => {

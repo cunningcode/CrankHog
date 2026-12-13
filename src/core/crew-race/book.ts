@@ -97,9 +97,9 @@ export const HOG_NAMES_PARTY = 'A Hogbucks bet can’t be on you or whoever take
 /** Why a fastest bike split can't go in a parlay: the legs aren't independent, so multiplying them pays too much. */
 export const FASTEST_ALONE = 'A fastest bike split bet goes on its own, not in a parlay.'
 
-/** A Hogbucks fastest bet's other side in the book (place_bet, take_bet): they'd win it by riding slowly. */
-export const HOG_FASTEST_BOOKIE = 'The bookie is in the book, so a Hogbucks bet on who’s fastest goes to the crew.'
-export const HOG_FASTEST_TAKER = 'You’re in the book yourself, so you can’t take a Hogbucks bet on who’s fastest.'
+/** A fastest bet's other side in the book (crew_check_bet), dollars or Hogbucks: they'd settle it by how they rode. */
+export const FASTEST_BOOKIE = 'The bookie is in the book, so a bet on who’s fastest goes to the crew.'
+export const FASTEST_TAKER = 'You’re in the book yourself, so you can’t take a bet on who’s fastest.'
 
 /** Null when the bet may stand, or why not in plain words. */
 export function checkBet(b: BetToCheck): string | null {
@@ -122,15 +122,15 @@ export function checkBet(b: BetToCheck): string | null {
   if (b.currency === 'hog') {
     // nobody is paid in Hogbucks by what they report about themselves (place_bet, take_bet)
     if (named.includes(b.bettor) || (other !== null && named.includes(other))) return HOG_NAMES_PARTY
-    // nor by riding slowly: whoever takes a fastest bet (the bookie, or a crew-mate) mustn't be in the book either
-    if (other !== null && b.legs.some((l) => l.market === 'fastest') && b.inBook.has(other)) return b.via === 'book' ? HOG_FASTEST_BOOKIE : HOG_FASTEST_TAKER
-    if (b.via === 'book' && !b.hogBook) return 'The bookie takes dollar bets only. Offer it to the crew in Hogbucks.'
   }
+  if (b.currency === 'hog' && b.via === 'book' && !b.hogBook) return 'The bookie takes dollar bets only. Offer it to the crew in Hogbucks.'
   if (other === null) return null
   if (other === b.bettor) return 'You can’t take your own bet.'
   if (slow.some((s) => s.counter.includes(other))) {
     return b.via === 'book' ? 'That bet names the bookie, so it has to go person to person.' : 'You can’t take a bet you’d win by riding slower.'
   }
+  // nor by how they ride: whoever takes a fastest bet (the bookie, or a crew-mate) mustn't be in the book either
+  if (b.legs.some((l) => l.market === 'fastest') && b.inBook.has(other)) return b.via === 'book' ? FASTEST_BOOKIE : FASTEST_TAKER
   return null
 }
 
@@ -194,7 +194,7 @@ export interface BetGrade {
  *   them: the bettor's leg is lost, the other side's is won (both out: void). Nobody gets out of a bet on themselves
  *   by not reporting;
  * - then, once the field is closed (written down at the start), a leg naming a rider outside it is void, and so is a
- *   fastest leg from a bettor inside it (they could win it by riding slowly).
+ *   fastest leg from either side inside it (they'd settle it by how they rode), as crew_grade_leg has it.
  */
 export function gradeLegFor(leg: Leg, bet: Pick<Bet, 'bettor' | 'counter'>, results: ReadonlyMap<string, RaceResult>, field: readonly string[], closed: boolean): Outcome {
   const named = legRiders(leg)
@@ -205,7 +205,7 @@ export function gradeLegFor(leg: Leg, bet: Pick<Bet, 'bettor' | 'counter'>, resu
   if (bettorOut) return 'lost'
   if (counterOut) return 'won'
   if (closed && !named.every((r) => field.includes(r))) return 'void'
-  if (leg.market === 'fastest' && closed && field.includes(bet.bettor)) return 'void'
+  if (leg.market === 'fastest' && closed && (field.includes(bet.bettor) || (!!bet.counter && field.includes(bet.counter)))) return 'void'
   return gradeLeg(leg, results, field)
 }
 
