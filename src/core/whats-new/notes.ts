@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.22',
+    title: 'Garmin Connect comes to CrankHog: your activities, sleep and recovery in, workouts out.',
+    points: [
+      'Settings → Connections (Integrations, renamed) connects Garmin Connect. What you record on a Garmin device lands on your calendar and counts in fitness.',
+      'With Health on, a readiness card on Home reads your sleep, HRV and resting heart rate, and one tap makes today’s hard session easier.',
+      'Send a planned ride, run, swim, gym session or a whole brick day to Garmin, or a route as a course. Send my week does the coming week by itself.',
+      'Your coach sees Garmin data only if you allow it in Settings → Coach. Profiles now live in Athlete & FTP.',
+    ],
+  },
+  {
     version: '2.2.21',
     title: 'Watching a ride live holds up better.',
     points: [
