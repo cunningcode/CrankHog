@@ -1,7 +1,7 @@
 // RideProbe: reads what the detector needs from a live ride, once per engine
 // tick. A handful of SensorHub lookups per tick; the session's live metrics
 // (NP, W′bal...) are recomputed at most once a second.
-import { scaledErgTarget, type TrainerController } from '../control/trainer-controller'
+import { overlaidWatts, scaledErgTarget, type TrainerController } from '../control/trainer-controller'
 import type { RideSession } from '../ride/session'
 import type { SensorHub } from '../sensors/hub'
 import type { DetectorMetrics, DetectorTick } from './detector'
@@ -35,7 +35,8 @@ export class RideProbe {
       state: s.currentState,
       plan,
       // the session records the same target: the plan's, or manual ERG watts in a free ride
-      targetW: plan.targetW ?? (desired.mode === 'erg' ? scaledErgTarget(desired.watts, settings) : null),
+      // a friend's dare (the controller's overlay, while it lasts) raises the ERG target the coach holds the rider to
+      targetW: desired.mode === 'erg' ? Math.round(overlaidWatts(plan.targetW ?? scaledErgTarget(desired.watts, settings), this.controller.snapshot.overlay, now)) : plan.targetW,
       power: hub.value('power', now),
       cadence: hub.value('cadence', now),
       power3s: hub.meanOver('power', now - AVG_MS, now),

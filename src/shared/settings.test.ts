@@ -216,4 +216,12 @@ describe('the wardrobe setting', () => {
     expect(mergeSettings(named, AppSettingsPatchSchema.parse({ wardrobe: { pet: 'pet.dragon' } })).wardrobe.petNames).toEqual({ 'pet.dragon': 'Smaug' })
     expect(AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...named.wardrobe, petNames: { 'pet.dragon': 'x'.repeat(99) } } })).wardrobe.petNames).toEqual({})
   })
+
+  it('keeps the pet’s hat as a field of its own, so an older version’s outfit patch never drops it', () => {
+    expect(DEFAULT_SETTINGS.wardrobe.petHat).toBe('none')
+    const hatted = mergeSettings(DEFAULT_SETTINGS, AppSettingsPatchSchema.parse({ wardrobe: { petHat: 'crown' } }))
+    expect(hatted.wardrobe.petHat).toBe('crown')
+    expect(mergeSettings(hatted, AppSettingsPatchSchema.parse({ wardrobe: { pet: 'pet.dragon', outfit: { ...hatted.wardrobe.outfit } } })).wardrobe.petHat).toBe('crown')
+    expect(AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...hatted.wardrobe, petHat: 7 } })).wardrobe.petHat).toBe('none')
+  })
 })

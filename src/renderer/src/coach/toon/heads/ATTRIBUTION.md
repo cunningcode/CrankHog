@@ -84,7 +84,7 @@ Every photo head comes from Wikimedia Commons, and every one is listed here. Mos
 
 | Files here | Source | Photographer / provider | Licence |
 |---|---|---|---|
-| `clav-nyfw-2026-head.webp`, `-jaw.webp` | [Peters, Braden Eric (2 out of 2) (3x4 cropped and red eyes removed).jpg](https://commons.wikimedia.org/wiki/File:Peters,_Braden_Eric_(2_out_of_2)_(3x4_cropped_and_red_eyes_removed).jpg), New York Fashion Week, February 2026. | Taryn Segal | [Free Art License 1.3](https://artlibre.org/licence/lal/en/); these cut-outs are under the same licence. The brainrot mode's bouncing head (`rot/art.ts`) uses the same two files. |
+| `clav-nyfw-2026-head.webp`, `-jaw.webp` | [Peters, Braden Eric (2 out of 2) (3x4 cropped and red eyes removed).jpg](https://commons.wikimedia.org/wiki/File:Peters,_Braden_Eric_(2_out_of_2)_(3x4_cropped_and_red_eyes_removed).jpg), New York Fashion Week, February 2026. | Taryn Segal | [Free Art License 1.3](https://artlibre.org/licence/lal/en/); these cut-outs are under the same licence. The brainrot mode's bouncing head (`rot/art.ts`) uses the same two files, and so does the Hogbucks shop's secret rider: in 3D (`features/journeys/rider/wardrobe/extras-3d/riders.ts`), and in 2D, where the photo itself, jaw shut, is drawn sharp over the pixel body on the Pixel Road, the avatar and the crew page (`renderer/src/wardrobe/photo-head.ts`, placed by `src/core/pixel-road/clav-head.ts`), Taryn Segal, Free Art License 1.3. The pixel heads there (the same two files scaled down to pixels and held to the road's palette, under the same licence) are only its fallback, until the photo has loaded (and where a picture is too small for it: the crew poster's little racers draw no head at all). |
 
 ## What was changed
 

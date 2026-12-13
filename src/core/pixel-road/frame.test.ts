@@ -6,9 +6,10 @@ import { GHOST_ALPHA, renderFrame, type SceneInput } from './frame'
 import { ART_H, castBox, castScreenX, GHOST_IN_SHOT_M, intersects, pixelLayout, ROAD_BASE, LANE } from './layout'
 import { BRAND } from './palettes'
 import { Raster } from './raster'
-import { ROAD_HEIGHT_MAX } from './road'
+import { FLAT_ROAD, ROAD_HEIGHT_MAX } from './road'
 import { CAST_KINDS, PART, PEDAL_FRAMES, SPOKE_FRAMES, SpriteCache, TILT_MAX, rasterSprite, solveKnee, standingNext, tiltStep, type Sprite } from './sprites'
 import { CLEAR } from './weather'
+import { DEFAULT_OUTFIT, resolveLook } from '../wardrobe'
 
 const NIGHT = hex(BRAND.night)
 
@@ -236,6 +237,34 @@ describe('a frame', () => {
     expect(changed).toBeGreaterThan(100)
     expect(GHOST_ALPHA).toBeGreaterThan(0.3)
     expect(GHOST_ALPHA).toBeLessThan(0.8)
+  })
+
+  it('says where the secret rider’s photo head goes, keeps it in the rider’s box for clicks, and leaves the pixel head off only when asked', () => {
+    const clav = resolveLook({ ...DEFAULT_OUTFIT, jersey: 'jersey.clav' }, BRAND.stayer)
+    const cast = (photoHead: boolean): SceneInput['cast'] => [scene().cast[0]!, { ...scene().cast[1]!, look: clav, photoHead }]
+    const run = (s: SceneInput) => {
+      const r = new Raster(s.artW, ART_H)
+      return { r, shown: renderFrame(r, s, { sprites: new SpriteCache(), sky: new Map() }) }
+    }
+    // on a flat road, so the sprite below is the one the frame drew
+    const withPhoto = run(scene({ cast: cast(true), road: FLAT_ROAD }))
+    const pixel = run(scene({ cast: cast(false), road: FLAT_ROAD }))
+    expect(run(scene()).shown.photos).toBeUndefined()
+    // where the photo goes doesn't depend on whether the pixel head is drawn under it
+    expect(withPhoto.shown.photos).toHaveLength(1)
+    expect(pixel.shown.photos).toEqual(withPhoto.shown.photos)
+    const p = withPhoto.shown.photos![0]!
+    const sprite = rasterSprite({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look: clav })
+    expect(p.w).toBeCloseTo(sprite.photo!.w)
+    expect(p.x).toBeCloseTo(123 + sprite.photo!.x)
+    // the rider's box takes in the whole photo, so a click on the face is never a click on a board behind
+    const box = withPhoto.shown.cast[1]!
+    expect(box.y).toBeLessThanOrEqual(Math.floor(p.y))
+    expect(box.x).toBeLessThanOrEqual(Math.floor(p.x))
+    expect(box.x + box.w).toBeGreaterThanOrEqual(Math.ceil(p.x + p.w))
+    expect(withPhoto.r.px).not.toEqual(pixel.r.px)
+    // a friend's ghost is faceless grey: never a photo
+    expect(run(scene({ cast: [{ kind: 'ghost', x: 200, crankRad: 0, wheelM: 2000, standing: false, look: clav, photoHead: true }] })).shown.photos).toBeUndefined()
   })
 
   it('draws every biome and weather at any width without leaving the frame', () => {

@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CATALOG, DEFAULT_OUTFIT, itemById, resolveBody, resolveLook, SLOTS, unlockLabel, type Look, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
+import { CATALOG, DEFAULT_OUTFIT, itemById, petHatOf, resolveBody, resolveLook, SLOTS, unlockLabel, withPetHat, type Look, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
 import type { Emote } from '@core/avatar/animate'
+import { PET_ACT_S, type PetActKind } from '@core/pixel-road/extras'
 import '../../../styles.css'
 import { FAR_CROP, NEAR_CROP } from '../../wardrobe/crops'
 import { PixelScene, PixelSprite } from '../../wardrobe/pixel'
@@ -12,9 +13,11 @@ import type { AvatarScene } from '../../avatar/avatar-3d'
 // The wardrobe lab (wardrobe-lab.html, dev only): every item in the wardrobe
 // on the default rider, on the Pixel Road by day and by night and as its
 // sprite blown up, and in 3D from three sides, with its draft unlock rule.
-// `?only=<slot>` shows one section; `?sex=female&skin=<id>&hair=<id>` dresses
+// `?only=<slot>` shows one section, `?with=<outfit JSON>` adds to each item's outfit; `?sex=female&skin=<id>&hair=<id>` dresses
 // another body (core/wardrobe/body.ts ids). `?avatar` shows the profile's 3D
-// avatar instead, standing and riding, with its emotes (`window.avatarLab`).
+// avatar instead, standing and riding, with its emotes (`window.avatarLab`). `?petHat=<id>` puts a pet hat from the
+// Hogbucks shop on every pet (core/wardrobe/pet-hats.ts), and with `?avatar`, `?trick=<flip|fetch|howl|treat>` has it
+// do that trick over and over.
 
 const params = new URLSearchParams(location.search)
 const BODY = resolveBody({ sex: params.get('sex') === 'female' ? 'female' : 'male', skin: params.get('skin') ?? undefined, hair: params.get('hair') ?? undefined })
@@ -23,7 +26,7 @@ const looks = new Map<string, ReturnType<typeof resolveLook>>()
 /** One look object per outfit, so the pixel views draw once. */
 const lookOf = (o: Partial<Outfit>) => {
   const key = JSON.stringify(o)
-  if (!looks.has(key)) looks.set(key, resolveLook(o, WARDROBE_ACCENT, BODY))
+  if (!looks.has(key)) looks.set(key, withPetHat(resolveLook(o, WARDROBE_ACCENT, BODY), petHatOf(params.get('petHat'))))
   return looks.get(key)!
 }
 
@@ -111,7 +114,15 @@ const OUTFITS: { title: string; outfit: Outfit }[] = [
   { title: 'The Roman set', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot', eyewear: 'eyewear.none' } },
 ]
 
-const itemOutfit = (i: WardrobeItem): Outfit => ({ ...DEFAULT_OUTFIT, [i.slot]: i.id })
+/** `?with=<outfit JSON>` wears each item with those (a pet riding a shop bike, a hat on a recumbent's rider). */
+const WITH: Partial<Outfit> = (() => {
+  try {
+    return JSON.parse(params.get('with') ?? '{}') as Partial<Outfit>
+  } catch {
+    return {}
+  }
+})()
+const itemOutfit = (i: WardrobeItem): Outfit => ({ ...DEFAULT_OUTFIT, ...WITH, [i.slot]: i.id })
 
 /** Every outfit the page shows, for the 3D stills. */
 function allOutfits(only: string | null): Outfit[] {
@@ -142,7 +153,10 @@ function AvatarLab() {
       for (const [i, o] of outfits.entries()) {
         const c = canvases.current[i]
         if (!c || !live) continue
-        const s = await createAvatar3D(c, lookOf(o.outfit), { reduceMotion: params.has('still') })
+        // `trick=<flip|fetch|howl|treat>` has the pet do it over and over (Hogbucks, hogbucks/pets.ts)
+        const trick = params.get('trick') as PetActKind | null
+        const petAct = trick && trick in PET_ACT_S ? (now: number) => ({ kind: trick, s: (now / 1000) % (PET_ACT_S[trick] + 0.6) }) : undefined
+        const s = await createAvatar3D(c, lookOf(o.outfit), { reduceMotion: params.has('still'), ...(petAct ? { petAct } : {}) })
         s.setRiding(o.riding)
         s.setMood(Number(params.get('mood') ?? 0.6))
         scenes.push(s)

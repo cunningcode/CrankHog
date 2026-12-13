@@ -73,6 +73,11 @@ export interface ProfileCard {
   /** The rider's best time up each journey climb: the Hog of the hill board. */
   hills: HillTime[]
   /**
+   * Friends may see the rider's Hogbucks meter (hogbucks_card checks it): only while the rider shares heart rate, since
+   * the meter beside the minutes above would give their effort away. Missing on cards before Hogbucks.
+   */
+  meter?: boolean
+  /**
    * "Includes data from Garmin Forerunner 965.": the card's totals, year, form or awards counted activities from Garmin
    * Connect (Garmin's brand rules: credit Garmin and the device wherever its data shows). Missing when none.
    */
@@ -108,6 +113,8 @@ export interface CardInput {
   wrappedOwn?: WrappedSummary | null
   /** Settings → Community: the whole ride (the power curve goes with it). */
   shareCurve: boolean
+  /** Settings → Community: heart rate, which the Hogbucks meter would give away (`meter`). */
+  shareHeartRate?: boolean
   /** The credit line when anything on the card came from Garmin Connect (core/sport/garmin-activity.ts `garminDataLine`). */
   garmin?: string
 }
@@ -204,6 +211,7 @@ export function buildProfileCard(i: CardInput): ProfileCard {
     wrapped: i.wrapped ? cleanWrapped(i.wrapped) : null,
     ...(i.wrapped && i.wrappedOwn ? { wrappedOwn: cleanWrapped(i.wrappedOwn) } : {}),
     hills: [...hills.values()].slice(0, 200),
+    ...(i.shareHeartRate ? { meter: true } : {}),
     ...(i.garmin ? { garmin: cleanText(i.garmin.slice(0, 120)) } : {}),
   }
   return fitCard(card)

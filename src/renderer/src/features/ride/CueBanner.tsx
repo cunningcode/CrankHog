@@ -6,12 +6,13 @@ import { CoachToon } from '../../coach/toon/CoachToon'
 import { toonFor } from '../../coach/toon/heads'
 import { LEAVE_MS } from '../../coach/toon/motion'
 import { liveStore } from '../../stores/live'
-import { useRide } from '../../stores/ride'
+import { CUE_SHOW_MS, useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 import { usePanelView } from './use-panel-view'
+import { useWatchBannerShown } from '../../community/watch-host'
+import { WatchBanner } from '../watch/WatchBanner'
 
-const SHOW_MS = 10_000
 const riderCadence = () => liveStore.getState().cadence
 
 /**
@@ -53,13 +54,17 @@ export function CueBanner({
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [])
-  const showCue = cue !== null && now - cue.at < SHOW_MS
+  const showCue = cue !== null && now - cue.at < CUE_SHOW_MS
+  // friends who've just come to watch (Hogbucks): after a workout cue, before the coach's lines; a safety prompt beats it
+  const arrival = useWatchBannerShown()
+  const safety = coach !== null && talk?.text === coach && talk.priority >= PRIORITY.safety
   const inBubble = alongside && !showCue && coach !== null && talk?.text === coach && talk.personaId !== null && talk.priority < PRIORITY.safety && !toonFor(talk.personaId)
   const held = holdLines && !showCue && coach !== null && talk?.text === coach && talk.personaId !== null && talk.priority < PRIORITY.safety
   const text = showCue ? cue.text : inBubble || held ? null : coach
   // safety prompts stay plain, whoever's pack they came from
   const toonLine = !showCue && !inBubble && !held && coach !== null && talk?.text === coach && talk.priority < PRIORITY.safety && toonFor(talk.personaId) ? talk : null
   const stage = useToonStage(toonLine, text !== null)
+  if (arrival && !showCue && !safety) return <WatchBanner solid={solid} compact={compact} />
   if (stage.line) return <ToonBanner line={stage.line} leaving={stage.leaving} solid={solid} compact={compact} aside={aside} />
   if (!text) return null
   return (

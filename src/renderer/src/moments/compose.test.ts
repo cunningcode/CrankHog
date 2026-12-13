@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paintOver, snapSelector, visibleSections } from './compose'
+import { overlayRects, paintOver, snapSelector, visibleSections } from './compose'
 
 // What a ride moment is cut from: the ride screen's marked sections, or the full window's own while it's up.
 
@@ -93,5 +93,24 @@ describe('a ride moment’s sections', () => {
   it('are none in a full window that marks none, the map’s and 3D’s', () => {
     document.body.innerHTML = '<section data-snap data-name="panel"></section><div data-testid="ride-expanded"><div data-testid="tiles"></div></div>'
     expect(picked()).toEqual([])
+  })
+})
+
+describe('a ride moment without the road packs', () => {
+  it('leaves alone whatever is drawn over the road: boxes, words, pictures, but not see-through wrappers', () => {
+    document.body.innerHTML =
+      '<section data-snap data-box="0 0 800 300">' +
+      '<div data-box="0 0 800 300"><canvas data-testid="pixel-road" data-box="0 0 800 300"></canvas></div>' +
+      // a transparent layer over the whole picture, holding a box of numbers, a label of words and a watcher's cloud
+      '<div data-name="layer" data-box="0 0 800 300">' +
+      '<div data-name="hud" style="background-color: rgb(24, 39, 64)" data-box="10 10 120 46"></div>' +
+      '<span data-name="label" data-box="600 270 80 16">Meadow</span>' +
+      '<img data-name="cloud" data-box="300 20 60 40">' +
+      '<div data-name="clear" style="background-color: rgba(0, 0, 0, 0)" data-box="0 0 400 150"></div>' +
+      '</div></section>'
+    boxes()
+    const canvas = document.querySelector('canvas')!
+    const found = overlayRects(document.querySelector('section')!, canvas).map((r) => `${r.left} ${r.top}`)
+    expect(found.sort()).toEqual(['10 10', '300 20', '600 270'])
   })
 })

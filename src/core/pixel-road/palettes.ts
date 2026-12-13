@@ -169,6 +169,49 @@ export function paletteFor(b: BiomeId, night: number, overcast: number): Palette
   return base
 }
 
+/** Golden hour (Your road's forever sunset): a low sun, the sky gone amber to gold, everything warmed. */
+const GOLDEN_SKY = ['#3d4f94', '#d27a4a', '#f2a24c', '#ffd27e'] as const
+const GOLDEN_WARM = hex('#ff9440')
+const GOLDEN_OVER: Partial<Record<Role, string>> = { sun: '#fff0b8', sunRing: '#ffb050', lit: '#ffd47a', light: '#e04848' }
+
+/** A biome by golden hour, `overcast` thirds under cloud (0..3), as paletteFor greys it. */
+export function goldenPalette(b: BiomeId, overcast: number): Palette {
+  const oc = Math.max(0, Math.min(3, Math.round(overcast)))
+  const key = `golden|${b}|${oc}`
+  const hit = cache.get(key)
+  if (hit) return hit
+  const warm = (c: Pixel) => {
+    const m = mix(c, GOLDEN_WARM, 0.22)
+    return pack(red(m) * 0.93, green(m) * 0.9, blue(m) * 0.86)
+  }
+  let p = mapPalette(dayPalette(b), (c, role) => (role === 'sky' ? c : role in GOLDEN_OVER ? hex(GOLDEN_OVER[role as Role]!) : warm(c)))
+  p = { ...p, sky: [hex(GOLDEN_SKY[0]), hex(GOLDEN_SKY[1]), hex(GOLDEN_SKY[2]), hex(GOLDEN_SKY[3])] }
+  if (oc > 0) {
+    const a = oc * 0.15
+    p = mapPalette(p, (c, role) => (role === 'sky' ? mix(c, GREY_DAY, Math.min(0.7, a * 1.6)) : role in GOLDEN_OVER ? c : mix(c, GREY_DAY, a)))
+  }
+  cache.set(key, p)
+  return p
+}
+
+/** The moon (Your road's moon surface): grey dust and rock under a black sky, the same everywhere. */
+const MOON: HexPalette = {
+  sky: ['#030409', '#06070f', '#0a0c18', '#121624'], sun: '#fffef4', sunRing: '#d8dae0', cloud: '#c8cad0', cloudShade: '#9a9ca2',
+  far: '#6b6d74', farHi: '#9c9ea6', farShade: '#4b4d55', snow: '#d4d6dc', snowShade: '#a4a6ac',
+  mid: '#85878d', midHi: '#b2b4ba', midShade: '#5c5e64', field: '#7a7c82',
+  obj: '#8c8e94', objHi: '#bcbec4', objShade: '#5a5c62', trunk: '#6a6c72', trunkShade: '#4a4c52',
+  accent: '#d8dade', accentShade: '#9a9ca2', accent2: '#f2f2ee', flower1: '#c8cad0', flower2: '#a8aab0',
+  grass: '#7c7e84', grassShade: '#66686e', dirt: '#98999f', dirtShade: '#727379', dirtHi: '#b6b7bc',
+  road: '#56585f', roadShade: '#44464c', roadLine: '#c8c8c0', curb: '#a2a4aa',
+  water: '#6a6c72', waterHi: '#a2a4aa', waterShade: '#55575c', rock: '#8a8c92', rockShade: '#5e6066',
+  lit: '#ffd47a', dark: '#2a2c32', light: '#e04848',
+}
+
+let moonCache: Palette | null = null
+export function moonPalette(): Palette {
+  return (moonCache ??= toPixels(MOON))
+}
+
 /** CrankHog's brand colours, as the cast wears them (copied from src/shared/brand.ts; a test keeps them equal). */
 export const BRAND = {
   night: '#111d36',

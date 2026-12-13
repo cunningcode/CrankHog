@@ -5,10 +5,12 @@ export { DEFAULT_BODY, DEFAULT_BODY_CHOICE, HAIR_COLOURS, resolveBody, SKIN_TONE
 export { EARLY_COLOURS } from './colours'
 export {
   ACCENT,
+  COACH_COSTUMES,
   COSTUME_PATTERNS,
   EXTRA_SLOTS,
   GLOVES,
   NO_EXTRAS,
+  SHOP_COSTUMES,
   SKIN,
   SLOTS,
   type AuraKind,
@@ -19,6 +21,7 @@ export {
   type BitsKind,
   type BitsLook,
   type BodyLook,
+  type CoachCostume,
   type CostumePattern,
   type ExtraLook,
   type ExtraSlot,
@@ -33,17 +36,49 @@ export {
   type LookOf,
   type PantsLook,
   type PetKind,
+  type PetHatKind,
   type PetLook,
+  type ShopCostume,
+  RIDER_PATTERNS,
+  type RiderPattern,
+  type ShopFrame,
   type Slot,
   type TrailKind,
   type TrailLook,
   type WheelsKind,
   type WheelsLook,
 } from './look'
+export {
+  BLUR_RPM,
+  canStand,
+  carriesBaguette,
+  carriesPet,
+  carriesSirLoin,
+  crestU,
+  FIRE_ONLY,
+  fireFree,
+  directDrive,
+  flameAt,
+  gallops,
+  hasWheels,
+  HOP,
+  hopAt,
+  isShopFrame,
+  petRides,
+  previewHop,
+  previewSpin,
+  RIDING_PETS,
+  SHOP_FRAMES,
+  SPIN,
+  spinAt,
+} from './bike-kinds'
 export { DEFAULT_OUTFIT, grownBy, resolveLook, type Outfit } from './outfit'
 export { MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'
 export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'
 export { darken } from './tint'
+export { carriesBikeKit, COACH_INK, COSTUME_INK, COSTUME_PANTS, costumeCoversLegs, costumeHat, isShopCostume, LONG_SLEEVES, shopCostume } from './costumes'
+export { BELLY, BONE, CLAV_HAIR, CLAV_SKIN, DEEP, HIDE, HIDE_DARK, HOOF, isRider, riderOf, riderOver, SNOUT, SNOUT_DISC, SUIT, TUSK } from './riders'
+export { PET_HATS, petHatOf, withPetHat } from './pet-hats'
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'

@@ -402,3 +402,62 @@ describe('lifecycle', () => {
     expect(e.consider(at(1, 'idle_banter', { cadence: 90 }))?.lineId).toBe('a')
   })
 })
+
+describe('the hype man (the Hogbucks shop’s, core/hogbucks/coach-shop.ts)', () => {
+  const chatty = pack([line('a', 'One.', ['idle_banter']), line('b', 'Two.', ['idle_banter']), line('c', 'Three.', ['idle_banter']), line('d', 'Four.', ['idle_banter'])])
+  /** How many banter lines in ten minutes, offered every five seconds as the detector does. */
+  const spoken = (pace: number) => {
+    const e = engine(chatty, { memorySize: 0 })
+    e.setPace(pace)
+    let n = 0
+    for (let t = 0; t <= 10 * MIN; t += 5 * S) if (e.consider(at(t, 'idle_banter', EASY))) n++
+    return n
+  }
+
+  it('about doubles what the coach says at half the pace, and keeps within a quarter of the usual gaps', () => {
+    const usual = spoken(1)
+    expect(spoken(0.5)).toBeGreaterThanOrEqual(usual * 2 - 1)
+    expect(spoken(0)).toBe(spoken(0.25))
+    expect(spoken(Number.NaN)).toBe(usual)
+  })
+})
+
+describe('a line of the app’s own (a roast a friend paid for)', () => {
+  const p = pack([line('a', 'One.', ['idle_banter']), line('d', 'Ease off.', ['distress'])])
+
+  it('waits a coaching line’s gap after the coach’s last line, and the coach waits after it', () => {
+    const e = engine(p, { memorySize: 0 })
+    expect(e.consider(at(0, 'idle_banter', EASY))).not.toBeNull()
+    expect(e.roomForLine(20 * S)).toBe(false)
+    expect(e.roomForLine(ENGINE_TIMING.coachingGapMs)).toBe(true)
+    e.noteLine(61 * S)
+    expect(e.roomForLine(62 * S)).toBe(false)
+    // banter waits its whole cooldown after it
+    expect(e.consider(at(100 * S, 'idle_banter', EASY))).toBeNull()
+  })
+
+  it('never goes in the supportive window after distress, nor muted', () => {
+    const e = engine(p)
+    e.consider(at(0, 'distress', EASY))
+    expect(e.roomForLine(4 * MIN)).toBe(false)
+    expect(e.roomForLine(ENGINE_TIMING.distressSupportMs + 1)).toBe(true)
+    e.mute(10 * MIN, ENGINE_TIMING.distressSupportMs + 1)
+    expect(e.roomForLine(ENGINE_TIMING.distressSupportMs + 2 * S)).toBe(false)
+  })
+
+  it('never goes in a hard step', () => {
+    const e = engine(p)
+    e.consider(at(0, 'segment_start', { segmentKind: 'on', hard: true, durationS: 240, remainingS: 240, targetW: 300 }))
+    expect(e.roomForLine(2 * MIN)).toBe(false)
+    expect(e.roomForLine(5 * MIN)).toBe(true)
+  })
+
+  it('keeps the one-line-a-minute limit in a hard effort under the hype man too', () => {
+    const e = engine(p, { memorySize: 0 })
+    e.setPace(0.5)
+    e.consider(at(0, 'segment_start', { segmentKind: 'on', hard: true, durationS: 600, remainingS: 600, targetW: 300 }))
+    let n = 0
+    for (let t = 5 * S; t < 5 * MIN; t += 5 * S) if (e.consider(at(t, 'idle_banter', { ...EASY, hard: true }))) n++
+    expect(n).toBeLessThanOrEqual(5)
+  })
+})

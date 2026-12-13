@@ -3,14 +3,16 @@ import { bigClimb, bigDistance, bigHours, groupThousands, MONTH_NAMES, type Wrap
 import { useSettings } from '../../stores/settings'
 import { formatDurationShort } from '../../ui/format'
 import { Segmented } from '../../ui/Segmented'
+import { WrappedHogbucksRow } from '../hogbucks/WrappedHogbucks'
 import { useWrappedRides, WRAPPED_RIDES_OPTIONS } from './wrapped-rides'
 
 /**
  * A rider's year in review, for their profile (`mine`: your own, "Your 2026"): the headline numbers, in your units.
  * `own` is the same year counting only rides ridden in CrankHog; given, a switch flips between it and every ride
- * (imported files and rides synced from intervals.icu, outdoors or in another app).
+ * (imported files and rides synced from intervals.icu, outdoors or in another app). Given the rider's `userId`, it
+ * carries their Hogbucks for the year too (a friend's only while they show their meter).
  */
-export function WrappedCard({ summary, own = null, name, mine = false }: { summary: WrappedSummary; own?: WrappedSummary | null; name: string; mine?: boolean }) {
+export function WrappedCard({ summary, own = null, name, mine = false, userId }: { summary: WrappedSummary; own?: WrappedSummary | null; name: string; mine?: boolean; userId?: string }) {
   const units = useSettings((s) => s.units)
   const [which, setWhich] = useWrappedRides()
   const shown = own && which === 'crankhog' ? own : summary
@@ -71,6 +73,7 @@ export function WrappedCard({ summary, own = null, name, mine = false }: { summa
           </Fact>
         )}
       </dl>
+      {userId && <WrappedHogbucksRow userId={userId} year={year} mine={mine} />}
     </section>
   )
 }

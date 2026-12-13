@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
 import type { CoachFace } from '@core/avatar/coaches'
-import type { Look } from '@core/wardrobe'
+import { isShopFrame, type Look } from '@core/wardrobe'
 import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
-import { Extras3D, extraIds, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { placePet3d } from './pet-3d'
+import type { PetAct } from '@core/pixel-road/extras'
 import { bareHeadFor, dressCoach } from './coach-3d'
 
 export type { Emote }
@@ -55,6 +56,12 @@ const RIDE_AZIMUTH = deg(-48)
 /** How much of the picture's height the ground and the top of the helmet leave, as shares from the bottom and top. */
 const STAND_FRAME = { ground: 0.1, top: 0.08, height: 1.86, width: 1.95 }
 const RIDE_FRAME = { ground: 0.14, top: 0.12, height: 1.62, width: 2.0 }
+/** A riding frame round a shop bike and its rider, as they sit on it (`up`, m, for a hop over the top). */
+function shopRideFrame(rig: RiderRig, up: number): typeof RIDE_FRAME {
+  const box = new THREE.Box3().setFromObject(rig.root)
+  const size = box.getSize(new THREE.Vector3())
+  return { ...RIDE_FRAME, height: Math.max(RIDE_FRAME.height, box.max.y + up + 0.06), width: Math.max(RIDE_FRAME.width, size.z * 1.12) }
+}
 /** The pedalling on show: a steady 85 rpm at an easy pace, wheels turning, going nowhere. */
 const RIDING = { cadence: 85, speedMps: 8.3, standing: false, grip: 'hoods' as const, effort: 0.65 }
 /** The time between frames drawn, ms (a little under 1/30 s, so a 60 Hz screen draws every other one). */
@@ -107,7 +114,17 @@ export const ARM_POSES: Record<Exclude<ArmPose, 'rest'>, ArmTarget> = {
   roll1: { hand: [-0.08, -0.12, 0.3], elbow: [0.6, -1, 0], fingers: [-0.5, 0.3, 0.6] },
   roll2: { hand: [-0.1, -0.24, 0.28], elbow: [0.6, -1, 0], fingers: [-0.5, -0.3, 0.6] },
   fold: { hand: [-0.17, -0.2, 0.17], elbow: [0.8, -1, 0.2], fingers: [-1, 0.05, 0] },
+  // the Hogbucks shop's wave styles (core/hogbucks/flair.ts): a dab's arm up and out, its arm bent across the face, a salute
+  dabUp: { hand: [0.36, 0.33, 0.08], elbow: [0.4, -1, -0.2], fingers: [0.6, 0.8, 0] },
+  dabFace: { hand: [-0.27, 0.2, 0.24], elbow: [1, 0.5, 0.2], fingers: [-1, 0.2, 0.1] },
+  salute: { hand: [-0.06, 0.3, 0.15], elbow: [1, -0.3, 0], fingers: [-0.8, 0.5, 0.2] },
+  gun: { hand: [0.22, -0.02, 0.32], elbow: [0.5, -1, 0], fingers: [0.5, 0, 1] },
+  gunUp: { hand: [0.22, 0.1, 0.3], elbow: [0.5, -1, 0], fingers: [0.5, 0.5, 0.8] },
 }
+
+/** How far a moonwalk glides, m, and how far round it turns them on the way, radians. */
+const MOONWALK_M = 0.22
+const MOONWALK_TURN = 0.9
 
 /** The male body's arm, shoulder to wrist, m: what ARM_POSES were laid out for. */
 const ARM_M = 0.4945
@@ -436,7 +453,7 @@ export class Figure {
   /** Where the saddle's top is, for a hand resting on it, in the rig's space. */
   restOnSaddle(bike: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
     bike.updateMatrixWorld(true)
-    out.copy(this.rig.saddle).add(new THREE.Vector3(0, 0.07, 0.03))
+    out.copy(this.rig.handRest)
     bike.localToWorld(out)
     return this.rig.root.worldToLocal(out)
   }
@@ -529,9 +546,12 @@ export class StandMotion {
     const rolling = ru >= 0 && ru < 1
     s.shrug = rolling ? Math.max(0, Math.sin(ru * TAU - 1)) * 0.9 : m?.kind === 'cheer' ? 0.4 : 0
     s.roll = rolling ? Math.sin(ru * TAU) * Math.sin(ru * Math.PI) : 0
+    // a moonwalk (a wave style from the shop): turned side on, gliding back, then facing out again to finish
+    const moon = m?.kind === 'moonwalk' && !still ? (u < 0.8 ? u / 0.8 : 1 - (u - 0.8) / 0.2) : 0
+    const glide = Math.sin((moon * Math.PI) / 2)
     rig.posed(() => f.stand(s, rest, r))
-    rig.root.position.set(place?.x ?? 0, s.lift, place?.z ?? 0)
-    rig.root.rotation.y = (place?.yaw ?? 0) + s.turn
+    rig.root.position.set((place?.x ?? 0) + glide * MOONWALK_M, s.lift, place?.z ?? 0)
+    rig.root.rotation.y = (place?.yaw ?? 0) + s.turn - glide * MOONWALK_TURN
     rig.root.updateMatrixWorld(true)
     rig.animateExtras(still ? 0 : dt, 0, (p.swing + s.sway) * 0.3)
   }
@@ -540,7 +560,7 @@ export class StandMotion {
 export const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour })
 
 /** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent background. */
-export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean; face?: CoachFace } = {}): Promise<AvatarScene> {
+export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean; face?: CoachFace; petAct?: (now: number) => PetAct | null } = {}): Promise<AvatarScene> {
   const still = opts.reduceMotion === true
   /** A coach standing, bare-headed in their own hat and face (coach-3d.ts), rather than a rider in a helmet. */
   const coach = opts.face
@@ -590,6 +610,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   let ride = 0
   const motion = new StandMotion(last)
 
+  /** The riding picture's frame: RIDE_FRAME, or one round a shop bike's rider. */
+  let rideFrame = RIDE_FRAME
   /** The parked bike's middle, worked out as it's parked. */
   const bikeMiddle = new THREE.Vector3(-0.6, 0.55, 0)
   /** Where the parked bike stands: behind the rider's right hand, side on to the camera, its front wheel off to the left. */
@@ -601,8 +623,9 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     b.quaternion.identity()
     scene.attach(b)
     b.quaternion.setFromAxisAngle(Y, STAND_AZIMUTH - Math.PI / 2)
-    // the saddle where the right hand hangs, a little behind the rider so the back wheel passes behind their legs
-    const saddle = rig.saddle.clone().applyQuaternion(b.quaternion)
+    // the saddle (or where a shop bike's hand rest is) where the right hand hangs, a little behind the rider so the
+    // back wheel passes behind their legs
+    const saddle = rig.handRest.clone().add(new THREE.Vector3(0, -0.07, -0.03)).applyQuaternion(b.quaternion)
     b.position.set(-0.27 - saddle.x, 0, -0.27 - saddle.z)
     b.updateMatrixWorld(true)
     const mid = new THREE.Vector3(0, 0, (rig.contacts[0] + rig.contacts[1]) / 2)
@@ -714,7 +737,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       a.pos.lerp(close.pos, z)
       a.at.lerp(close.at, z)
     }
-    const b = view(RIDE_AZIMUTH, RIDE_FRAME, 0, 0.08)
+    const b = view(RIDE_AZIMUTH, rideFrame, 0, 0.08)
     camera.position.copy(a.pos.lerp(b.pos, k))
     camera.lookAt(a.at.lerp(b.at, k))
   }
@@ -740,7 +763,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       f.face.set(p.eyes, talking && !still && Math.floor(now / 160) % 2 === 1 ? 'open' : p.mouth, r)
       if (riding) {
         const playing = m
-        rig.update(still ? 0 : dt, still ? { ...RIDING, cadence: 0, speedMps: 0 } : RIDING)
+        rig.update(still ? 0 : dt, still ? { ...RIDING, cadence: 0, speedMps: 0, still: true } : { ...RIDING, preview: true })
         // an emote on the bike: a hand (or two) off the bars, eased in and out; a jump is a little hop of the whole bike
         const u = playing ? (now - playing.at) / EMOTE_MS[playing.kind] : 1
         const w = playing ? smooth(Math.min(1, u / 0.2, (1 - u) / 0.2)) : 0
@@ -759,6 +782,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     riderShadow.visible = !riding
     bikeShadow.visible = !riding
     if (extras) placePet3d(extras.group, petId, riding)
+    // the rider's own pet: a treat just given, or its trick loop (Hogbucks, hogbucks/pets.ts)
+    extras?.setPetAct(opts.petAct?.(now) ?? null)
     extras?.update(still ? 0 : dt, { speedMps: riding ? RIDING.speedMps : 0, effort: 0, gradePct: 0, moving: !still, still, preview: true, noFire: true }, false)
     setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
     renderer.render(scene, camera)
@@ -797,16 +822,20 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const ticket = ++wanted
     // a coach's specs are their own (coach-3d.ts), not the shades they ride in
     const wear: Look = coach ? { ...l, eyewear: { ...l.eyewear, shape: 'none' } } : l
-    const rig = await RiderRig.create(kitOf(wear), wear, { closeUp: true, bareHead: coach ? bareHeadFor(coach) : undefined })
+    // the pet stays beside the avatar, as in its pixel picture, never in a shop bike's basket or on its back seat
+    const rig = await RiderRig.create(kitOf(wear), wear, { closeUp: true, bareHead: coach ? bareHeadFor(coach) : undefined, petAside: true })
     if (disposed || ticket !== wanted) {
       rig.dispose()
       return
     }
+    // riding, the picture takes in a shop bike's rider wherever it seats them (high over a penny-farthing's wheel, a
+    // tandem's length, the BMX's hop); the wardrobe's own bikes keep the frame as it was
+    rideFrame = isShopFrame(wear.bike.frame) && wear.bike.frame !== 'gold' ? shopRideFrame(rig, wear.bike.frame === 'bmx' ? 0.2 : 0) : RIDE_FRAME
     if (coach) dressCoach(rig, coach, wear)
     const next = new Figure(rig, wear, coach)
     // the pet stands beside them (pet-3d.ts); trails and auras stay on the road
     const worn: Look = { ...wear, trail: { kind: 'none' }, aura: { kind: 'none' } }
-    const nextExtras = !coach && extraIds(worn).length > 0 ? new Extras3D(rig) : null
+    const nextExtras = !coach && needsExtras(worn) ? new Extras3D(rig) : null
     nextExtras?.wear(worn)
     if (figure) {
       const old = figure.rig

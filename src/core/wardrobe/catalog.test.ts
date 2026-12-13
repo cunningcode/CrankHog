@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CATALOG, itemById, itemsFor } from './catalog'
 import { EXTRA_SLOTS, SLOTS, type Look } from './look'
 
-const hexes = (look: Look[keyof Look]): string[] =>
+const hexes = (look: Look[Exclude<keyof Look, 'mustache'>]): string[] =>
   Object.values(look).flatMap((v) => (Array.isArray(v) ? v : [v])).filter((v): v is string => typeof v === 'string' && v.startsWith('#'))
 
 /** Hue (degrees), saturation and lightness (0..1) of a #rrggbb colour. */

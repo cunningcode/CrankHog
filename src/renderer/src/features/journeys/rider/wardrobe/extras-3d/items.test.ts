@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { CATALOG, EXTRA_SLOTS, resolveLook } from '@core/wardrobe'
+import { CATALOG, carriesBikeKit, EXTRA_SLOTS, resolveLook, SHOP_COSTUMES, type BikeLook } from '@core/wardrobe'
 import { extraIds, freeBuilt, type Kx, type Ride3D } from './frame'
+import { COSTUME_ITEMS } from './costumes'
 import { ITEMS } from './items'
 import { crPoint, retaper, taper } from './kit'
+import { jawDropped, RIDERS } from './riders'
 
 // A 2D context that takes any drawing (happy-dom has none), for the items painted on canvases.
 const anything: ProxyHandler<object> = {
@@ -30,16 +32,21 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     head: new THREE.Group(),
     back: new THREE.Group(),
     pelvis: new THREE.Group(),
+    hand: new THREE.Group(),
+    handL: new THREE.Group(),
     bike,
     eyes: v(0.033, 0.03, 0.08),
     helmTop: 0.105,
     helmet,
+    bikeFrame: 'road',
     backZ: -0.12,
     saddle: v(0, 0.9, -0.2),
     bar: v(0, 0.98, 0.42),
     rear: wheels[0]!.position.clone(),
     front: wheels[1]!.position.clone(),
     wheels,
+    wheelSpots: wheels.map((obj) => ({ at: obj.position.clone(), r: 0.336, obj })),
+    trailShift: 0,
     ride: { speedMps: 8, effort: 0.7, gradePct: 0, moving: true, still: false, ...ride },
     toRider: (obj, p) => scene.worldToLocal(obj.localToWorld(p)),
     onRoad: (p) => p,
@@ -94,6 +101,68 @@ describe('the extras in 3D', () => {
     expect(fireOf('pet.dragon', { effort: 0.8 })).toBe(false)
     expect(fireOf('pet.elder', { gradePct: 4 })).toBe(true)
     expect(fireOf('pet.elder', { gradePct: 1 })).toBe(false)
+  })
+})
+
+describe("the shop's costumes in 3D", () => {
+  it('wears each costume’s props, and its headgear only with no hat from the hat slot', () => {
+    for (const c of SHOP_COSTUMES) {
+      expect(COSTUME_ITEMS[`jersey.${c}`], c).toBeDefined()
+      expect(extraIds(resolveLook({ jersey: `jersey.${c}` }, '#1e59cd')), c).toContain(`jersey.${c}`)
+      expect(extraIds(resolveLook({ jersey: `jersey.${c}`, hat: 'hat.crown' }, '#1e59cd')).filter((id) => id.endsWith('.hat')), c).toEqual([])
+    }
+    expect(extraIds(resolveLook({ jersey: 'jersey.jester' }, '#1e59cd'))).toEqual(['jersey.jester', 'jersey.jester.hat'])
+    expect(extraIds(resolveLook({ jersey: 'jersey.jester', hat: 'hat.crown' }, '#1e59cd'))).toEqual(['hat.crown', 'jersey.jester'])
+  })
+
+  it('builds every costume’s props onto the rider, and moves them on in any ride without breaking', () => {
+    for (const id of Object.keys(COSTUME_ITEMS)) {
+      const k = kx()
+      const built = COSTUME_ITEMS[id]!.build(k)
+      expect(built.objs.length, id).toBeGreaterThan(0)
+      for (const o of built.objs) expect(o.parent, id).not.toBeNull()
+      // never on the group that follows the rider: the avatar moves it to stand the pet beside them
+      for (const o of built.objs) expect(o.parent, id).not.toBe(k.scene)
+      for (const ride of [{}, { effort: 1.3, overFtp: true }, { moving: false, speedMps: 0, effort: 0 }, { preview: true }, { still: true }]) {
+        Object.assign(k.ride, ride)
+        for (const t of [0, 0.4, 2.7]) built.update?.(t, 1 / 30)
+      }
+      for (const o of built.objs)
+        o.traverse((x) => {
+          const m = x as THREE.Mesh
+          const pos = m.geometry?.getAttribute('position')
+          if (pos) for (let i = 0; i < pos.count * pos.itemSize; i++) expect(Number.isFinite(pos.array[i]), `${id} ${x.name || x.type}`).toBe(true)
+        })
+    }
+  })
+
+  it('carries the briefcase and the whisk only on a bike built for them, on its frame', () => {
+    const bb = v(0, 0.27, 0)
+    for (const b of CATALOG.filter((i) => i.slot === 'bike')) {
+      const frame = (b.look as BikeLook).frame
+      for (const id of ['jersey.suit', 'jersey.chef']) {
+        const k = { ...kx(), bikeFrame: frame }
+        const onBike = COSTUME_ITEMS[id]!.build(k).objs.filter((o) => o.parent === k.bike)
+        expect(onBike.length > 0, `${id} on ${frame}`).toBe(carriesBikeKit(frame))
+        if (!onBike.length) continue
+        const box = new THREE.Box3()
+        for (const o of onBike) box.expandByObject(o)
+        // the rack stands on the back axle; the cage sits on the down tube, from the bottom bracket up to the head tube
+        if (id === 'jersey.suit') expect(Math.abs(box.min.y - k.rear.y), frame).toBeLessThan(0.02)
+        else expect(box.distanceToPoint(bb.clone().lerp(k.bar.clone().add(v(0, -0.18, -0.05)), 0.45)), frame).toBeLessThan(0.07)
+      }
+    }
+  })
+
+  it('drips the hot dog’s mustard over FTP only', () => {
+    const drops = (ride: Partial<Ride3D>) => {
+      const k = kx({ preview: false, ...ride })
+      const built = COSTUME_ITEMS['jersey.hotdog']!.build(k)
+      built.update?.(0.5, 1 / 30)
+      return built.objs.filter((o) => o.visible && (o as THREE.Mesh).geometry instanceof THREE.SphereGeometry).length
+    }
+    // the three drops show over FTP (the bun, a sphere too, always shows)
+    expect(drops({ effort: 1.1, overFtp: true }) - drops({ effort: 0.8, overFtp: false })).toBe(3)
   })
 })
 
@@ -183,6 +252,88 @@ describe('the trails', () => {
       for (const o of built.objs) if (!(o instanceof THREE.Light)) box.expandByObject(o, true)
       // (the afterimages are the rider drawn again, Extras3D.drawPasses, with nothing of their own)
       if (id !== 'trail.afterimage') expect(box.min.y, id).toBeGreaterThan(99)
+    }
+  })
+})
+
+describe("the shop's riders in 3D", () => {
+  it('wears a rider’s pieces with its jersey, and no other jersey has any', () => {
+    expect(extraIds(resolveLook({ jersey: 'jersey.skeleton', hat: 'hat.duck' }, '#1e59cd'))).toEqual(['hat.duck', 'jersey.skeleton'])
+    expect(Object.keys(RIDERS).sort()).toEqual(['jersey.clav', 'jersey.hog-rider', 'jersey.skeleton'])
+    for (const id of Object.keys(RIDERS)) expect(CATALOG.find((i) => i.id === id)?.slot, id).toBe('jersey')
+  })
+
+  it('builds every rider’s pieces onto the head, and moves them on in any ride without breaking', () => {
+    for (const id of Object.keys(RIDERS)) {
+      const k = kx()
+      const built = RIDERS[id]!.build(k)
+      expect(built.objs.length, id).toBeGreaterThan(0)
+      for (const o of built.objs) expect(o.parent, id).not.toBeNull()
+      built.show?.()
+      for (const ride of [{}, { moving: false, speedMps: 0 }, { preview: true }, { still: true }]) {
+        Object.assign(k.ride, ride)
+        for (const t of [0, 0.4, 2.7]) built.update?.(t, 1 / 30)
+      }
+      built.hide?.()
+      freeBuilt(built)
+    }
+  })
+
+  it('gives the hog trotters on both hands, a head on the head frame, a round body and a tail', () => {
+    const k = kx()
+    const built = RIDERS['jersey.hog-rider']!.build(k)
+    for (const f of [k.hand, k.handL, k.head, k.back, k.pelvis]) expect(f.children.length).toBeGreaterThan(0)
+    freeBuilt(built)
+    for (const f of [k.hand, k.handL, k.head, k.back, k.pelvis]) expect(f.children.length).toBe(0)
+  })
+
+  it('takes the helmet off under the secret rider’s photo head, and puts it back when it comes off', () => {
+    const k = kx()
+    const built = RIDERS['jersey.clav']!.build(k)
+    built.show?.()
+    expect(k.helmet!.visible).toBe(false)
+    built.hide?.()
+    expect(k.helmet!.visible).toBe(true)
+  })
+
+  it('rattles the skeleton’s jaw now and then while riding, on a loop off the bike, never held still', () => {
+    const times = Array.from({ length: 400 }, (_, i) => i / 20)
+    const dropped = (ride: Parameters<typeof jawDropped>[1]) => times.filter((t) => jawDropped(t, ride)).length
+    const riding = dropped({ still: false, moving: true })
+    expect(riding).toBeGreaterThan(0)
+    expect(riding).toBeLessThan(times.length / 4)
+    expect(dropped({ still: false, moving: false, preview: true })).toBeGreaterThan(riding)
+    expect(dropped({ still: true, moving: true })).toBe(0)
+    expect(dropped({ still: false, moving: false })).toBe(0)
+  })
+})
+
+describe('the foam finger', () => {
+  /** A rig that only says where the right shoulder is and writes down where the arm is sent. */
+  function fakeRig() {
+    const reached: { side: string; target: THREE.Vector3; tip: THREE.Vector3 }[] = []
+    const rig = {
+      posed: (fn: () => void) => fn(),
+      bone: () => ({ getWorldPosition: (out: THREE.Vector3) => out.set(-0.2, 1.3, 0) }),
+      reach: (_limb: string, side: string, target: THREE.Vector3, _hint: THREE.Vector3, tip: THREE.Vector3) => reached.push({ side, target: target.clone(), tip: tip.clone() }),
+    }
+    return { rig: rig as unknown as Kx['rig'], reached }
+  }
+
+  it('holds the right arm up off the bars every frame, waving it now and then, and still under Reduce Motion', () => {
+    for (const still of [false, true]) {
+      const { rig, reached } = fakeRig()
+      const k = { ...kx({ still }), rig }
+      const built = ITEMS['bits.foam-finger']!.build(k)
+      for (let t = 0; t < 10; t += 0.1) built.pose?.(t)
+      expect(reached.length).toBeGreaterThan(90)
+      for (const r of reached) {
+        expect(r.side).toBe('r')
+        expect(r.target.y).toBeGreaterThan(1.6)
+        expect(r.tip.y).toBeGreaterThan(r.target.y)
+      }
+      const across = new Set(reached.map((r) => r.target.x.toFixed(3)))
+      expect(across.size > 1, `still ${still}`).toBe(!still)
     }
   })
 })

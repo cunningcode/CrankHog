@@ -29,7 +29,7 @@ export function coachHead(body: Art, f: CoachFace, hx: number, hy: number, rx: n
       body.rect(s < 0 ? hx - rx - 4 : hx + rx + 2, hy - 10, 3, 3, skin)
     }
   // the hair on top, unless a hat sits there
-  if (f.hat === 'none' || f.hat === 'sweatband' || f.hat === 'crown') {
+  if (f.hat === 'none' || f.hat === 'sweatband' || f.hat === 'crown' || f.hat === 'laurel') {
     if (f.hair === 'buzz') body.ellipse(hx, hy - 4, rx, 8, hair, under(hy - 8))
     else if (f.hair === 'parting' || f.hair === 'tidy') body.ellipse(hx, hy - 5, rx + 0.5, 8, hair, under(hy - 6))
   }
@@ -109,7 +109,44 @@ export function coachHead(body: Art, f: CoachFace, hx: number, hy: number, rx: n
     case 'sweatband':
       body.rect(hx - rx, hy - 9, rx * 2 + 1, 3, hat)
       return
+    case 'santa': {
+      // a red cone flopping over to the side, its white fur band and bobble in coachDetails
+      const fur = hex(f.hatTrim ?? '#f4f4f0')
+      body.poly(
+        [
+          [hx - 10, hy - 8],
+          [hx - 7, hy - 15],
+          [hx - 1, hy - 19],
+          [hx + 6, hy - 19],
+          [hx + 12, hy - 15],
+          [hx + 13, hy - 11],
+          [hx + 9, hy - 13],
+          [hx + 8, hy - 8],
+        ],
+        hat,
+      )
+      body.rect(hx - 11, hy - 9, 23, 4, fur)
+      body.ellipse(hx + 13, hy - 10, 2.5, 2.5, fur)
+      return
+    }
+    case 'laurel':
+      // a wreath of leaves round the brow, over the hair: in coachDetails, after the outline, so the leaves stay crisp
+      return
   }
+}
+
+/** The toga's laurel wreath: leaves in pairs round the brow, meeting at the front (or the back, from behind). */
+function laurel(body: Art, hx: number, hy: number, rx: number, leaf: Pixel, dark: Pixel, back: boolean): void {
+  for (const s of [-1, 1] as const) {
+    for (let i = 0; i < 5; i++) {
+      const x = hx + s * (rx - i * 2)
+      const y = hy - 8 - Math.round(i * 0.6) + (back ? 1 : 0)
+      body.rect(s < 0 ? x : x - 1, y, 2, 1, leaf)
+      body.dot(x, y - 1, i % 2 === 0 ? dark : leaf)
+    }
+  }
+  // the gold tie at the front
+  if (!back) body.dot(hx, hy - 11, hex('#d9a82a'))
 }
 
 /** The face, and what's worn round it and under the chin: after the outline, so it stays crisp. */
@@ -127,6 +164,8 @@ export function coachDetails(body: Art, f: CoachFace, pose: Pose, hx: number, hy
   } else if (f.hat === 'safari') body.rect(hx - 8, hy - 9, 17, 2, trim)
   else if (f.hat === 'bucket') body.rect(hx - 8, hy - 8, 17, 1, trim)
   else if (f.hat === 'sweatband') body.rect(hx - rx, hy - 8, rx * 2 + 1, 1, trim)
+  else if (f.hat === 'santa') body.rect(hx - 10, hy - 6, 21, 1, shade(hex(f.hatTrim ?? '#f4f4f0'), 0.18))
+  else if (f.hat === 'laurel') laurel(body, hx, hy, rx, hat, trim, back)
   if (f.hair === 'parting' && f.hat === 'none') body.line(hx - 4, hy - 13, hx - 3, hy - 7, shade(hair, 0.45))
   if (f.hair === 'bald' && f.hat === 'none') body.rect(hx - 5, hy - 8, 2, 1, light(skin, 0.45))
   if (back) return

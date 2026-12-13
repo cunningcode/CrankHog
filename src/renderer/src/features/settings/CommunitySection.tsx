@@ -8,6 +8,7 @@ import { WORDS_REFUSED } from '@cloud/community'
 import type { AppSettings } from '@shared/settings'
 import type { SharePrefs } from '@core/community/share'
 import { TERMS_URL } from '@core/support/contact'
+import { DARE_MODE_LABELS, DARE_MODES, type DareMode } from '@core/hogbucks/tray'
 import { community } from '../../community/client'
 import { bookShown } from '../../community/crew-race'
 import { publishNow, refreshCommunity, useCommunity } from '../../community/runtime'
@@ -16,9 +17,12 @@ import { useCloud } from '../../cloud/runtime'
 import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Field, Input, Section, Switch } from '../../ui/form'
+import { Field, Input, Section, Select, Switch } from '../../ui/form'
 import { RacePredictions } from '../community/RacePredictions'
+import { YourCloudSection } from '../hogbucks/YourCloud'
 import { RiderFace } from '../community/shared'
+import { SafetyDialogs } from '../community/safety'
+import { BoardsOnMyRoad, NamesOnMyRoad } from '../hogbucks/Silly'
 import { ContactEmail } from '../support/ContactEmail'
 
 const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
@@ -89,6 +93,10 @@ function SafetySection() {
       <Field label="Blocked riders" hint="They can’t see your rides or comments, or find or add you. Unblocking doesn’t make you friends again.">
         {signedIn ? <BlockedRiders /> : <div className="pt-2 text-sm text-ink-dim">Sign in to see them.</div>}
       </Field>
+      {/* billboards friends bought for your road in the Hogbucks shop: report or take each down */}
+      {signedIn && <BoardsOnMyRoad />}
+      {signedIn && <NamesOnMyRoad />}
+      <SafetyDialogs />
       <Field label="Community terms" hint={agreed ? 'You agreed to these.' : 'You’ll be asked to agree when you open Community.'}>
         <button type="button" className="inline-flex items-center gap-1 pt-2 text-sm text-accent underline underline-offset-2" onClick={() => void bridge().invoke('files.openUrl', { url: TERMS_URL })}>
           Read the terms <ExternalLink className="size-3.5" />
@@ -223,7 +231,7 @@ function WatchingSection() {
   return (
     <Section
       title="Watching you ride"
-      description="While you ride, friends can watch live from your profile or their Friends list. They sit on clouds in your sky, on the Pixel Road, the map and in 3D, and can cheer you on. Point at a cloud to high five them or boot them off it; the eye in the corner of the full-window view closes a ride to anyone new. Only friends, and only while you ride."
+      description="While you ride, friends can watch live from your profile or their Friends list. They sit on clouds in your sky, on the Pixel Road, the map and in 3D, and can cheer you on and send gifts and pranks for Hogbucks. Wave to greet them. Point at a cloud to high five them or boot them off it; the eye in the corner of the full-window view closes a ride to anyone new. Only friends, and only while you ride."
     >
       <Field label="Let friends watch me ride" hint={prefs.shareRides ? 'Off: nobody can watch your rides, from any of your devices.' : 'Needs Share my rides with friends on.'}>
         <Switch checked={watch.on && prefs.shareRides} disabled={!prefs.shareRides} onChange={(v) => set({ on: v })} label={watch.on && prefs.shareRides ? 'On' : 'Off'} />
@@ -239,7 +247,65 @@ function WatchingSection() {
           </Field>
         )
       })}
+      <WatchersFields off={!watch.on || !prefs.shareRides} />
     </Section>
+  )
+}
+
+/** What each Dares mode means for now (the last two differ only for the dares to come). */
+const DARE_HINTS: Record<DareMode, string> = {
+  off: 'Friends can watch and cheer, but can’t send you gifts, pranks or dares.',
+  pranks: 'Friends watching can send gifts and pranks for Hogbucks: a water bottle, tips, confetti, a cowbell, fog, a mustache and more. No dares.',
+  wave: 'Gifts and pranks land as with Pranks and gifts only. Dares (a bolt, a headwind, a wall…) wait until your first wave of the ride. You both put up a stake.',
+  anytime: 'Gifts and pranks land as with Pranks and gifts only. Dares can come without a wave, after a friend’s first 20 seconds.',
+}
+
+/** Friends who come to watch (core/hogbucks): what they may send, waving back, and the coach saying who came. */
+function WatchersFields({ off }: { off: boolean }) {
+  const w = useSettings((s) => s.community.watchers)
+  const set = (patch: Partial<typeof w>) => void patchSettings({ community: { watchers: { ...w, ...patch } } })
+  return (
+    <>
+      <Field label="Dares" hint={DARE_HINTS[w.dares]}>
+        <Select value={w.dares} disabled={off} onChange={(e) => set({ dares: e.target.value as DareMode })} aria-label="Dares" data-testid="watchers-dares">
+          {DARE_MODES.map((m) => (
+            <option key={m} value={m}>
+              {DARE_MODE_LABELS[m]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Hands-free wave" hint="Spin up 15 rpm over your last ten seconds and hold it for two, and your rider waves at everyone who’s just come. W or the Wave button works too.">
+        <Switch checked={w.handsFreeWave} disabled={off} onChange={(v) => set({ handsFreeWave: v })} label={w.handsFreeWave ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Wave by coasting" hint="Stop pedalling for a second and a half to wave. Off by default: ERG sags your cadence, and Road mode coasts on its own.">
+        <Switch checked={w.coastWave} disabled={off} onChange={(v) => set({ coastWave: v })} label={w.coastWave ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Auto-wave" hint="Greets everyone who comes to watch for you, with no wave needed.">
+        <Switch checked={w.autoWave} disabled={off} onChange={(v) => set({ autoWave: v })} label={w.autoWave ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Coach announces arrivals" hint="Your coach says who’s come to watch. A soft chime plays either way, with the beeps.">
+        <Switch checked={w.announce} disabled={off} onChange={(v) => set({ announce: v })} label={w.announce ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Dare budget" hint="The most forced effort dares can give you in any ten minutes. One dare runs at a time, with up to three waiting.">
+        <Select value={String(w.dareBudgetS)} disabled={off || w.dares === 'off' || w.dares === 'pranks'} onChange={(e) => set({ dareBudgetS: Number(e.target.value) })} aria-label="Dare budget" data-testid="watchers-budget">
+          {[0, 30, 60, 90, 120, 150, 180].map((sec) => (
+            <option key={sec} value={sec}>
+              {sec === 0 ? 'None' : sec % 60 === 0 ? `${sec / 60} min` : `${Math.floor(sec / 60) ? `${Math.floor(sec / 60)} min ` : ''}${sec % 60} s`}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Shield length" hint="How long dares pause once you raise shields (the Shields button, or hold W). Pranks and gifts still land. Shields go up by themselves in FTP tests, the first five minutes, with your heart rate over 95 % of max, and in steps over 120 % of FTP.">
+        <Select value={String(w.shieldMin)} disabled={off || w.dares === 'off' || w.dares === 'pranks'} onChange={(e) => set({ shieldMin: Number(e.target.value) })} aria-label="Shield length" data-testid="watchers-shield">
+          {[1, 2, 3, 5, 10, 15, 20, 30].map((m) => (
+            <option key={m} value={m}>
+              {m} min
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </>
   )
 }
 
@@ -314,6 +380,7 @@ export function CommunitySection() {
         )}
       </Section>
       <WatchingSection />
+      {signedIn && <YourCloudSection />}
       <ProfileSection save={save} signedIn={signedIn} />
       {signedIn && <RacePredictions startOpen={predictions === 'open'} />}
       <SafetySection />

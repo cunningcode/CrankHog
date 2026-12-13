@@ -134,7 +134,7 @@ export function CoachChatPage() {
     try {
       // a long master prompt or notes leave less room, so the data drops detail (far days, laps) rather than overfill the message
       const room = MESSAGE_ROOM - coachVoiceNow().length - turn.content.length
-      data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)), { garmin: await garminConsent(GARMIN_COACH_KEY) })
+      data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)), { garmin: await garminConsent(GARMIN_COACH_KEY), hogbucks: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setMessages([...prior])

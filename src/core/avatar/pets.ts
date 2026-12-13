@@ -10,6 +10,7 @@ import type { PetLook } from '../wardrobe'
 import { alpha, blue, green, pack, red } from '../pixel-road/color'
 import { bez, layOver, Pen, type Vec } from '../pixel-road/extras/pen'
 import { ART, C, CROC, DRAGON, ELDER, SHARK, dragon, tinyText, wing } from '../pixel-road/extras/shared'
+import { beginAct, endAct, markDragon, markPhoenix, petArt, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
 import type { Art } from './art'
 
 type PetId = Exclude<PetLook['kind'], 'none'>
@@ -36,6 +37,14 @@ const PAL = {
   ufo: { c: C.azure, w: C.white, s: '#c9ccd1', d: '#8a94a8', y: C.gold },
 }
 const F2 = (t: number, n = 2) => Math.floor(t / n) % 2
+const UFO_GOLD = { ...PAL.ufo, y: C.gold }
+const UFO_PALE = { ...PAL.ufo, y: '#fff3b0' }
+
+/** A dragon, its head marked for a hat (pixel-road/extras/pet-acts.ts). */
+function dragonAt(g: Pen, x: number, y: number, s: number, P: Parameters<typeof dragon>[4], t: number, o: Parameters<typeof dragon>[6]): void {
+  dragon(g, x, y, s, P, t, o)
+  markDragon(x, y, s)
+}
 
 /** The phoenix, smaller and with a shorter trail than on the road. */
 function phoenix(g: Pen, cx: number, cy: number, s: number, t: number): void {
@@ -58,41 +67,43 @@ function phoenix(g: Pen, cx: number, cy: number, s: number, t: number): void {
   wing(g, S(1.6, -1.4), S(-2.6, -0.4), 16 * s, f, '#ffb347', C.red, 1, { scallops: 4, feather: true })
   g.use('fx')
   g.dot(...S(6, -3.4), C.ink)
+  markPhoenix(cx, cy, s)
 }
 
 /** Each pet at (x, y): a walker's feet, a flyer's middle. */
 const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts) => void> = {
-  pigeon: (g, x, y, t, o) => g.use('front').art(ART.pigeon[F2(t)]!, PAL.pigeon, x, y - [0, 1, 0, 0][t % 4]! * o.k, 4, 6, false, o.k),
-  dog: (g, x, y, t, o) => g.use('front').art(ART.dog[t % 2]!, PAL.dog, x, y, 8, 5, false, o.k),
-  crab: (g, x, y, t, o) => g.use('front').art(ART.crab[t % 2]!, PAL.crab, x + Math.round(Math.sin(t * 0.3) * 2), y, 4, 6, false, o.k),
+  pigeon: (g, x, y, t, o) => petArt(g.use('front'), ART.pigeon[F2(t)]!, PAL.pigeon, x, y - [0, 1, 0, 0][t % 4]! * o.k, 4, 6, o.k),
+  dog: (g, x, y, t, o) => petArt(g.use('front'), ART.dog[t % 2]!, PAL.dog, x, y, 8, 5, o.k),
+  crab: (g, x, y, t, o) => petArt(g.use('front'), ART.crab[t % 2]!, PAL.crab, x + Math.round(Math.sin(t * 0.3) * 2), y, 4, 6, o.k),
   goose(g, x, y, t, o) {
-    g.use('front').art(ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, false, o.k)
+    petArt(g.use('front'), ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, o.k)
     if (!o.quiet && t > 0 && t % 30 < 8) tinyText(g, 'HONK', x - 8, y - 11 * o.k - 8, C.white)
   },
   ducks(g, x, y, t, o) {
-    g.use('front').art(ART.duck[F2(t)]!, PAL.duck, x, y, 4, 6, false, o.k)
-    for (let i = 0; i < 2; i++) g.art(ART.duckling[(F2(t) + i) % 2]!, PAL.duckling, x - (8 + i * 6) * o.k, y, 2, 4, false, o.k)
+    petArt(g.use('front'), ART.duck[F2(t)]!, PAL.duck, x, y, 4, 6, o.k)
+    for (let i = 0; i < 2; i++) petArt(g, ART.duckling[(F2(t) + i) % 2]!, PAL.duckling, x - (8 + i * 6) * o.k, y, 2, 4, o.k, false)
   },
   drone(g, x, y, t, o) {
     const b = Math.round(Math.sin(t * 0.5) * 1.5)
-    g.use('front').art(ART.drone[t % 2]!, PAL.drone, x, y + b, 5, 3, false, o.k)
+    petArt(g.use('front'), ART.drone[t % 2]!, PAL.drone, x, y + b, 5, 3, o.k)
     if (t > 0 && t % 40 < 2) g.use('fx').glow(x, y + b, 8 * o.k, C.white, 0.9)
   },
   ghost(g, x, y, t, o) {
     const b = Math.round(Math.sin(t * 0.4) * 2)
-    g.use('front').art(ART.ghost[F2(t, 3)]!, PAL.ghost, x, y + b, 5, 7, false, o.k)
+    petArt(g.use('front'), ART.ghost[F2(t, 3)]!, PAL.ghost, x, y + b, 5, 7, o.k)
     g.use('backfx').glow(x, y - 4 * o.k + b, 8 * o.k, '#bfe9ff', 0.25)
   },
   hatchling(g, x, y, t, o) {
     const s = o.s ?? 0.6
     const hop = ([0, 1, 2, 2, 1, 0, 0, 0][t % 8]! * s) / 0.6
     dragon(g, x, y - 5.3 * s - hop, s, DRAGON, t, { walk: true, shell: true, wingK: 0.5, speed: 1.6 })
+    markDragon(x, y - 5.3 * s - hop, s)
   },
   ufo(g, x, y, t, o) {
     const b = Math.round(Math.sin(t * 0.4) * 1.5)
-    g.use('front').art(ART.ufo, { ...PAL.ufo, y: Math.floor(t / 13) % 2 ? C.gold : '#fff3b0' }, x, y + b, 6, 4, false, o.k)
+    petArt(g.use('front'), ART.ufo, Math.floor(t / 13) % 2 ? UFO_GOLD : UFO_PALE, x, y + b, 6, 4, o.k)
   },
-  drake: (g, x, y, t, o) => dragon(g, x, y + Math.round(Math.sin(t * 0.3) * 1.5), o.s ?? 0.5, DRAGON, t, { speed: 0.9 }),
+  drake: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.3) * 1.5), o.s ?? 0.5, DRAGON, t, { speed: 0.9 }),
   geese(g, x, y, t, o) {
     if (o.gang) {
       const far = o.gang
@@ -105,15 +116,16 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
       [
         [x - 9 * o.k, y - 3],
         [x + 8 * o.k, y - 2],
-      ].forEach(([gx, gy], i) => g.use('front').art(ART.goose[(F2(t) + i + 1) % 2]!, PAL.goose, gx!, gy!, 7, 10, false, o.k))
-    g.use('front').art(ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, false, o.k)
+      ].forEach(([gx, gy], i) => petArt(g.use('front'), ART.goose[(F2(t) + i + 1) % 2]!, PAL.goose, gx!, gy!, 7, 10, o.k, false))
+    // the lead goose wears the hat
+    petArt(g.use('front'), ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, o.k)
     if (!o.quiet && t > 0 && t % 24 < 7) tinyText(g, 'HONK', x - 8, y - 11 * o.k - 8, C.white)
   },
-  dragon: (g, x, y, t, o) => dragon(g, x, y + Math.round(Math.sin(t * 0.25) * 2), o.s ?? 0.75, DRAGON, t, { speed: 0.5 }),
-  elder: (g, x, y, t, o) => dragon(g, x, y + Math.round(Math.sin(t * 0.2) * 2), o.s ?? 1.05, ELDER, t, { speed: 0.35 }),
+  dragon: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.25) * 2), o.s ?? 0.75, DRAGON, t, { speed: 0.5 }),
+  elder: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.2) * 2), o.s ?? 1.05, ELDER, t, { speed: 0.35 }),
   phoenix: (g, x, y, t, o) => phoenix(g, x, y + Math.round(Math.sin(t * 0.3) * 2), o.s ?? 0.7, t),
-  shark: (g, x, y, t, o) => g.use('front').art(ART.shark[F2(t)]!, SHARK, x, y, 9, 11, false, o.k),
-  croc: (g, x, y, t, o) => g.use('front').art(ART.croc[t % 2]!, CROC, x, y + Math.round(Math.sin(t * 0.35) * 1.5), 14, 5, false, o.k),
+  shark: (g, x, y, t, o) => petArt(g.use('front'), ART.shark[F2(t)]!, SHARK, x, y, 9, 11, o.k),
+  croc: (g, x, y, t, o) => petArt(g.use('front'), ART.croc[t % 2]!, CROC, x, y + Math.round(Math.sin(t * 0.35) * 1.5), 14, 5, o.k),
 }
 
 /** [x, y, size, pixels per art pixel] in the avatar's 120 px picture (the feet on row 113, the rider at x 80, the bike to their left). */
@@ -182,15 +194,27 @@ export interface PetLayers {
   far: Pen | null
 }
 
-/** The pet drawn for a place in a picture `w` × `h`, at animation tick `t` (about nine a second); null for none. */
-export function petLayers(pet: PetLook, place: PetPlace, t: number, w: number, h: number): PetLayers | null {
+/** Where the rider's hand is in each place, for a stick or a treat tossed to the pet: beside the avatar, riding now. */
+const HAND: Record<'avatar' | 'riding', readonly [number, number]> = { avatar: [86, 76], riding: [38, 36] }
+const PROCEDURAL: ReadonlySet<string> = new Set(['hatchling', 'drake', 'dragon', 'elder', 'phoenix'])
+
+/**
+ * The pet drawn for a place in a picture `w` × `h`, at animation tick `t` (about nine a second); null for none. Its hat
+ * from the shop goes on wherever it's drawn; a trick or a treat (`act`, pixel-road/extras/pet-acts.ts) plays beside the
+ * avatar and riding now, never on a podium. `still`: Reduce Motion.
+ */
+export function petLayers(pet: PetLook, place: PetPlace, t: number, w: number, h: number, act: PetAct | null = null, still = false): PetLayers | null {
   if (pet.kind === 'none') return null
   const id = pet.kind
   const spot = place === 'avatar' ? BESIDE[id] : place === 'riding' ? (RIDING[id] ?? RIDING_GROUND) : (PODIUM[id] ?? PODIUM_FEET)
   const pen = penFor(`${place}:${w}x${h}`, w, h)
   const far = place === 'avatar' && id === 'geese' ? penFor(`${place}:${w}x${h}:far`, w, h) : null
   const [x, y, s, k] = spot
+  const playing = place === 'podium' ? null : act
+  const at: ActPlace = { k: k || 1, away: place === 'riding' || x < 80 ? -1 : 1, back: place === 'riding' ? 10 : 14, hand: HAND[place === 'riding' ? 'riding' : 'avatar'], still }
+  beginAct(pen, playing, id, at, PROCEDURAL.has(id))
   DRAW[id](pen, x, y, Math.max(0, Math.floor(t)), { s: s || undefined, k, quiet: place !== 'avatar', gang: far ? { pen: far, ...GANG } : undefined })
+  endAct(pen, playing, id, pet.hat, at)
   pen.outline()
   far?.outline()
   return { pen, far }

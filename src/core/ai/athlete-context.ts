@@ -119,6 +119,21 @@ export interface AthleteContextInput {
    * weeks' nights, only with Settings → Coach → Let my coach see Garmin data on, never for Claude over MCP.
    */
   recovery?: ContextRecovery | null
+  /**
+   * The rider's Hogbucks (core/hogbucks): the piggy bank, the lifetime meter, what's staked on dares, and today's dares
+   * (the bolts beaten, the walls lost), so the coach can roast or cheer. Only the coach chat gives it (the balance is
+   * private: never a crew race note friends read, never Claude for now). Never a friend's name.
+   */
+  hogbucks?: ContextHogbucks | null
+}
+
+export interface ContextHogbucks {
+  balance: number
+  earned: number
+  held: number
+  dares: readonly { at: number; as: 'rider' | 'sender'; dare: string; double: boolean; outcome: string; won: number }[]
+  /** Boars escaped and the chases a boar caught them in, all time (the database's count, hogbucks_boar_counts). */
+  boars?: { escaped: number; caught: number }
 }
 
 export interface ContextRecovery {
@@ -432,6 +447,18 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
       .slice(-d.activities)
       .map(activityFacts),
     trainingLevels: input.progression ? progressionFacts(input.progression) : undefined,
+    hogbucks: input.hogbucks
+      ? {
+          piggyBank: input.hogbucks.balance,
+          lifetimeEarnedTraining: input.hogbucks.earned,
+          heldOnDares: input.hogbucks.held || undefined,
+          // friends' dares today: what the rider rode (as rider) and sent (as sender), and what each won or lost them
+          todaysDares: input.hogbucks.dares.slice(0, 20).map((x) => ({ time: new Date(x.at).toISOString().slice(11, 16), as: x.as, dare: x.dare, double: x.double || undefined, outcome: x.outcome, hogbucks: x.won })),
+          // the tusk trophies: boars escaped, and the chases a boar caught them in (a coach may roast or cheer)
+          boarsEscaped: input.hogbucks.boars?.escaped,
+          boarsCaughtThem: input.hogbucks.boars?.caught,
+        }
+      : undefined,
     // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given
     recovery: input.recovery
       ? {

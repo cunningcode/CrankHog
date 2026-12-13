@@ -84,6 +84,134 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.riderProfile(op.userId)
     case 'riderAvatar':
       return api.riderAvatar(op.userId)
+    case 'hogbucksMe':
+      return api.hogbucks.me(op.feed ?? true)
+    case 'hogbucksLedger':
+      return api.hogbucks.ledger(op.before, op.limit)
+    case 'hogbucksPaidRefs':
+      return api.hogbucks.paidRefs(op.since)
+    case 'hogbucksEarn':
+      return api.hogbucks.earn(op.kind, op.key, op.zoneS, op.basis, op.lthr)
+    case 'hogbucksFtp':
+      return api.hogbucks.ftp(op.key)
+    case 'hogbucksCard':
+      return api.hogbucks.card(op.userId)
+    case 'hogbucksPrices':
+      return api.hogbucks.prices()
+    case 'hogbucksOwned':
+      return api.hogbucks.owned()
+    case 'hogbucksBuy':
+      return api.hogbucks.buy(op.item, op.key)
+    case 'hogbucksUse':
+      return api.hogbucks.use(op.item, op.key)
+    case 'hogbucksBurn':
+      return api.hogbucks.burn(op.amount, op.key)
+    case 'hogbucksSend':
+      return api.hogbucks.send(op.rider, op.item, op.amount, op.key)
+    case 'hogbucksWatchMode':
+      return api.hogbucks.watchMode(op.mode)
+    case 'hogbucksDare':
+      return api.hogbucks.dare(op.rider, op.item, op.double, op.stake, op.key)
+    case 'hogbucksStorm':
+      return api.hogbucks.storm(op.rider, op.amount, op.key)
+    case 'hogbucksDareGate':
+      return api.hogbucks.dareGate(op.open, op.shield, op.budget, op.offer)
+    case 'hogbucksDareStart':
+      return api.hogbucks.dareStart(op.id)
+    case 'hogbucksDareResult':
+      return api.hogbucks.dareResult(op.id, op.result)
+    case 'hogbucksDaresMine':
+      return api.hogbucks.daresMine(op.since)
+    case 'hogbucksDareWire':
+      return api.hogbucks.dareWire()
+    case 'hogbucksBoar':
+      return api.hogbucks.boar(op.rider, op.item, op.double, op.stake, op.key)
+    case 'hogbucksStampede':
+      return api.hogbucks.stampede(op.rider, op.amount, op.key)
+    case 'hogbucksBoarResult':
+      return api.hogbucks.boarResult(op.id, op.result)
+    case 'hogbucksBoarWire':
+      return api.hogbucks.boarWire()
+    case 'hogbucksBoarCounts':
+      return api.hogbucks.boarCounts(op.userId)
+    case 'hogbucksBoarsMine':
+      return api.hogbucks.boarsMine(op.since)
+    case 'hogbucksShaveBlocked':
+      return api.hogbucks.shaveBlocked()
+    case 'hogbucksBoards':
+      return api.hogbucksSocial.boards(op.period)
+    case 'hogbucksYear':
+      return api.hogbucksSocial.year(op.userId, op.year)
+    case 'hogbucksSocialCard':
+      return api.hogbucksSocial.card(op.userId)
+    case 'hogbucksMyFlair':
+      return api.hogbucks.myFlair()
+    case 'hogbucksWear':
+      return api.hogbucks.wear(op.slot, op.item)
+    case 'hogbucksBribe':
+      return api.hogbucks.bribe(op.what, op.coach, op.key)
+    case 'hogbucksRoast':
+      return api.hogbucks.roast(op.friend, op.coach, op.line, op.key)
+    case 'hogbucksRoastsWaiting':
+      return api.hogbucks.roastsWaiting()
+    case 'hogbucksRoastPlayed':
+      return api.hogbucks.roastPlayed(op.id)
+    case 'hogbucksRoastMode':
+      return api.hogbucks.roastMode(op.mode)
+    case 'hogbucksRoastsBack':
+      return api.hogbucks.roastsBack()
+    case 'hogbucksSillyRoad':
+      return api.hogbucks.sillyRoad()
+    case 'hogbucksShowcase':
+      return api.hogbucks.showcase(op.userId)
+    case 'hogbucksNameSet':
+      return api.hogbucks.nameSet(op.kind, op.name, op.course, op.climb)
+    case 'hogbucksStatueSet':
+      return api.hogbucks.statueSet(op.course, op.atM)
+    case 'hogbucksBoardBuy':
+      return api.hogbucks.boardBuy(op.friend, op.words, op.key)
+    case 'hogbucksBoardDown':
+      return api.hogbucks.boardDown(op.id)
+    case 'hogbucksBoardsMine':
+      return api.hogbucks.boardsMine()
+    case 'hogbucksMyBets':
+      return api.hogbucks.myBets()
+    case 'hogbucksChallenge':
+      return api.hogbucks.challenge(op.other, op.metric, op.stake, op.key)
+    case 'hogbucksAnswerChallenge':
+      return api.hogbucks.answerChallenge(op.bet, op.accept)
+    case 'hogbucksPostBounty':
+      return api.hogbucks.postBounty(op.crew, op.metric, op.stake, op.key)
+    case 'hogbucksEnterBounty':
+      return api.hogbucks.enterBounty(op.bet)
+    case 'hogbucksCallShot':
+      return api.hogbucks.callShot(op.metric, op.value, op.stake, op.crew, op.key)
+    case 'hogbucksCancelBet':
+      return api.hogbucks.cancelBet(op.bet)
+    case 'hogbucksSettle':
+      return api.hogbucks.settle(op.bet)
+    case 'hogbucksSetHouse':
+      return api.hogbucks.setHouse(op.on)
+    case 'hogbucksBigHog':
+      return api.hogbucks.bigHog()
+    case 'hogbucksBigHogUnlocks':
+      return api.hogbucks.bigHogUnlocks()
+    case 'hogbucksFeedBigHog':
+      return api.hogbucks.feedBigHog(op.amount, op.key)
+    case 'hogbucksCrew':
+      return api.hogbucks.crew(op.crew)
+    case 'hogbucksCrewDues':
+      return api.hogbucks.crewDues(op.crew, op.amount, op.key)
+    case 'hogbucksCrewBuy':
+      return api.hogbucks.crewBuy(op.crew, op.item, op.key)
+    case 'hogbucksRaceFinish':
+      return api.hogbucks.raceFinish(op.race)
+    case 'hogbucksHypeChip':
+      return api.hogbucks.hypeChip(op.rider, op.amount, op.lengthS, op.key)
+    case 'hogbucksHypeSettle':
+      return api.hogbucks.hypeSettle(op.hype)
+    case 'hogbucksMyHype':
+      return api.hogbucks.myHype()
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':
@@ -208,7 +336,13 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'bookieAsks':
       return api.race.bookieAsks()
     case 'placeBet':
-      return api.race.placeBet(op.race, op.via, op.legs, op.odds, op.stake)
+      return api.race.placeBet(op.race, op.via, op.legs, op.odds, op.stake, op.currency ?? 'usd', op.key ?? null)
+    case 'setBookHogbucks':
+      return api.race.setBookHogbucks(op.race, op.on)
+    case 'bookHogbucks':
+      return api.race.bookHogbucks(op.race)
+    case 'settleRaceBets':
+      return api.race.settleRaceBets(op.race)
     case 'takeBet':
       return api.race.takeBet(op.id)
     case 'cancelBet':

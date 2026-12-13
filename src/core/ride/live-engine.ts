@@ -4,7 +4,7 @@
 import type { LiveFrame } from '../../shared/live'
 import { PowerMatch, WINDOW_MS } from '../control/power-match'
 import { dfaAlpha1, rmssd } from '../metrics/hrv'
-import { scaledErgTarget, type TrainerController } from '../control/trainer-controller'
+import { overlaid, overlaidWatts, scaledErgTarget, type TrainerController } from '../control/trainer-controller'
 import type { SensorHub } from '../sensors/hub'
 import type { Clock, Cancel } from '../time/clock'
 
@@ -87,7 +87,7 @@ export class LiveEngine {
     }
     this.powerMatchOn = true
     const snap = controller.snapshot
-    const target = snap.desired.mode === 'erg' ? snap.desired.watts : null
+    const target = snap.desired.mode === 'erg' ? overlaidWatts(snap.desired.watts, snap.overlay, now) : null
     const changed = target !== this.lastErgTarget
     this.lastErgTarget = target
     const factor = this.powerMatch.update({
@@ -107,7 +107,8 @@ export class LiveEngine {
     const hr = hub.value('hr', now)
 
     this.applyPowerMatch(now)
-    controller.tick({ now, cadence, power, hr, paused: this.paused })
+    // (the speed, for where a dare's hand-off from ERG to Slope starts its grade)
+    controller.tick({ now, cadence, power, hr, paused: this.paused, speedMps: hub.value('speed', now) })
     for (const fn of this.extraTick) fn(now)
 
     if (now - this.lastPrune > 30_000) {
@@ -117,7 +118,9 @@ export class LiveEngine {
 
     const snap = controller.snapshot
     const eff = snap.effective
-    const desired = snap.desired
+    // what the trainer is asked for, a dare's overlay included (the target, and the raw grade; on a journey's Road the
+    // grade box shows the road's own grade, shownGrade, and the overlay only reaches the trainer)
+    const desired = overlaid(snap.desired, snap.overlay, now)
     const speed = hub.value('speed', now)
     this.deps.onFrame({
       t: now,
@@ -135,7 +138,7 @@ export class LiveEngine {
       trainer: {
         mode: desired.mode,
         // the rider's target: PowerMatch and the soft-start ramp only change what the trainer is told
-        targetW: eff.kind === 'erg' ? (desired.mode === 'erg' ? scaledErgTarget(desired.watts, controller.currentSettings) : eff.watts) : null,
+        targetW: eff.kind === 'erg' ? (desired.mode === 'erg' ? Math.round(overlaidWatts(scaledErgTarget(desired.watts, controller.currentSettings), snap.overlay, now)) : eff.watts) : null,
         gradePct: eff.kind === 'sim' ? eff.gradePct : null,
         rawGradePct: desired.mode === 'sim' ? desired.gradePct : null,
         resistancePct: eff.kind === 'resistance' ? eff.pct : null,

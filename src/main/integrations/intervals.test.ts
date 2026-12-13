@@ -93,9 +93,23 @@ describe('intervals.icu activities', () => {
           icu_weighted_avg_watts: null,
           icu_rolling_ftp: null,
           trainer: false,
+          icu_hr_zone_times: null,
+          icu_hr_zones: null,
+          lthr: null,
+          athlete_max_hr: null,
         },
       ],
     })
+  })
+
+  it('keeps the time in each heart-rate zone, the zones and the LTHR and max heart rate (Hogbucks pay by them)', async () => {
+    const run = { ...garminRun, id: 'i104', icu_hr_zone_times: [600, 1200.4, 0], icu_hr_zones: [140, 160, 190], lthr: 170, athlete_max_hr: 192 }
+    const odd = { ...garminRun, id: 'i105', icu_hr_zone_times: 'lots', icu_hr_zones: [140, -1], lthr: 900 }
+    const { client } = await fakeIntervals([run, odd])
+    client.configure({ apiKey: 'secret-key-123', athleteId: 'i42' })
+    const res = await client.activities('2026-11-04', '2026-11-18')
+    expect(res.activities[0]).toMatchObject({ icu_hr_zone_times: [600, 1200, 0], icu_hr_zones: [140, 160, 190], lthr: 170, athlete_max_hr: 192 })
+    expect(res.activities[1]).toMatchObject({ icu_hr_zone_times: null, icu_hr_zones: null, lthr: null })
   })
 
   it('keeps an outdoor ride’s climbing, power and eFTP, and whether it was on a trainer', async () => {

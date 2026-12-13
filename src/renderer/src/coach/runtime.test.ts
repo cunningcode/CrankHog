@@ -10,7 +10,7 @@ import { FTP_TEST_20MIN } from '@core/workout/ftp-tests'
 import type { Workout } from '@core/workout/model'
 import { DEFAULT_SETTINGS, type AppSettings, type CoachPrefs } from '@shared/settings'
 import type { QuipRequest } from './quips'
-import { CoachRuntime, MUTED_TEXT, UNMUTED_TEXT, type FtpOutcome } from './runtime'
+import { CoachRuntime, MUTED_TEXT, SAFETY_HOLD_MS, UNMUTED_TEXT, type FtpOutcome } from './runtime'
 import type { Voice } from './speech-queue'
 
 const journal: JournalSink = { begin: async () => undefined, append: async (_id, seq) => seq, close: async () => undefined }
@@ -95,12 +95,13 @@ function harness(opts: { coach?: Partial<CoachPrefs>; quips?: (req: QuipRequest)
     for (const l of starts) l(session)
     return session
   }
-  const ride = (seconds: number) => {
+  const ride = (seconds: number, hr: number | null = null) => {
     for (let i = 0; i < seconds * 4; i++) {
       clock.advance(250)
       const now = clock.now()
       hub.ingest({ metric: 'power', value: 200, tMono: now, sourceId: 'test' })
       hub.ingest({ metric: 'cadence', value: 90, tMono: now, sourceId: 'test' })
+      if (hr !== null) hub.ingest({ metric: 'hr', value: hr, tMono: now, sourceId: 'test' })
       for (const fn of [...ticks]) fn(now)
     }
   }
@@ -248,5 +249,87 @@ describe('CoachRuntime', () => {
     h.startRide()
     h.ride(60)
     expect(h.shown).toEqual([])
+  })
+})
+
+describe('a line of the app’s own (a roast a friend paid for, hogbucks/roasts.ts)', () => {
+  const ROAST = 'Dana paid good Hogbucks for this, so here goes.'
+  const EASY = BUILTIN_WORKOUTS.find((w) => w.id === 'builtin:endurance-60')!
+  const offer = (h: ReturnType<typeof harness>) => {
+    const said = { n: 0 }
+    const took = h.runtime.offerLine(ROAST, 'roast-comic', () => said.n++)
+    return { took, said }
+  }
+
+  it('is said on an easy ride as a coaching line would be, once, in the payer’s coach’s face, and the coach waits after it', () => {
+    const h = harness()
+    h.startRide(EASY)
+    h.ride(10)
+    const { took, said } = offer(h)
+    expect(took).toBe(true)
+    // one at a time
+    expect(h.runtime.offerLine('another', null, () => undefined)).toBe(false)
+    h.ride(90)
+    expect(said.n).toBe(1)
+    const i = h.shown.indexOf(ROAST)
+    expect(i).toBeGreaterThanOrEqual(0)
+    expect(h.sources[i]).toBe('roast-comic')
+    expect(h.spoken).toContain(ROAST)
+    // nothing from the coach straight over it: a coaching line's wait after it
+    const after = h.shown.length
+    h.ride(25)
+    expect(h.shown.length).toBe(after)
+  })
+
+  it('never replaces a safety line, and never plays in the supportive window after distress', () => {
+    const h = harness()
+    h.startRide(EASY)
+    h.ride(70)
+    // a heart rate far over anything normal for 20 s: the distress switch's line goes up
+    h.ride(20, 230)
+    const safety = h.shown.at(-1)!
+    const { took, said } = offer(h)
+    expect(took).toBe(true)
+    // the safety line stays, and the supportive window (five minutes) passes with no roast in it
+    h.ride(Math.ceil(SAFETY_HOLD_MS / 1000), 120)
+    expect(h.shown.at(-1)).toBe(safety)
+    h.ride(4 * 60, 120)
+    expect(said.n).toBe(0)
+    expect(h.shown).not.toContain(ROAST)
+    expect(h.spoken).not.toContain(ROAST)
+    // once it's over, there's room again
+    h.ride(3 * 60, 120)
+    expect(said.n).toBe(1)
+  })
+
+  it('waits out a hard step', () => {
+    const h = harness()
+    h.startRide(VO2)
+    const on = new WorkoutPlan(VO2, { ftpW: 250 }).timeline.steps.find((st) => st.kind === 'on')!
+    h.ride(on.startS + 30)
+    const { said } = offer(h)
+    h.ride(on.endS - on.startS - 40)
+    expect(said.n).toBe(0)
+    expect(h.shown).not.toContain(ROAST)
+  })
+
+  it('is never taken in an FTP test, never said muted or with the coach off, and goes with the ride unsaid', () => {
+    const test = harness()
+    test.startRide(FTP_TEST_20MIN)
+    test.ride(10)
+    expect(offer(test).took).toBe(false)
+    const muted = harness()
+    muted.startRide(EASY)
+    muted.ride(10)
+    muted.mute()
+    const m = offer(muted)
+    muted.ride(200)
+    expect(m.said.n).toBe(0)
+    const off = harness({ coach: { enabled: false } })
+    off.startRide(EASY)
+    const o = offer(off)
+    off.ride(200)
+    expect(o.said.n).toBe(0)
+    for (const h of [test, muted, off]) expect(h.shown).not.toContain(ROAST)
   })
 })

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { Look } from '@core/wardrobe/look'
 import { carriedM } from '@core/community/watch'
+import { FastCadence } from '@core/pixel-road/extras'
 import {
   ART_H,
   castScreenX,
@@ -25,14 +26,22 @@ import {
   type World,
   type WeatherTimeline,
 } from '@core/pixel-road'
+import { noteSeen } from '@core/pixel-road/moments'
 import { watchViewStore } from '../../community/watch-view'
 import { currentPace } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
+import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
+import { setSpot } from '../pixel-road/use-pixel-loop'
+import { waveStyleOf } from '../../hogbucks/flair'
+import { statueOn } from '../../hogbucks/big-hog-unlocks'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
 // carried along between the ticks that come every two seconds. Only them on
-// the road: the coach and Sir Loin are theirs to see.
+// the road: the coach and Sir Loin are theirs to see. What friends watching
+// send them (a wave back, gifts and pranks) plays on it as on their own
+// screen, and a mustache drawn on them shows while it lasts.
 
 const FRAME_MS = 1000 / 30
 
@@ -47,9 +56,25 @@ function clockNight(): number {
   return nightAmount(now, placeForZone(zone, new Date(now).getTimezoneOffset()))
 }
 
-export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: PixelLayout) => void }) {
+/** The rider's look with a friend's mustache on it while it lasts, made once per look (the sprites are cached by look). */
+const withMustache = new WeakMap<Look, Look>()
+function mustached(look: Look, on: boolean): Look {
+  if (!on || look.mustache) return look
+  let m = withMustache.get(look)
+  if (!m) {
+    m = { ...look, mustache: true }
+    withMustache.set(look, m)
+  }
+  return m
+}
+
+export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look; onLayout?: (l: PixelLayout) => void; spot?: SkySpot | null }) {
+  // where the rider is on screen, for the sky's flying props: given, or the page's
+  const shared = useContext(SkySpotContext)
+  const spot = given ?? shared
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const photo = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   const lookRef = useRef(look)
@@ -81,6 +106,9 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
     if (!el || !box || !layout) return
     const ctx = el.getContext('2d')
     if (!ctx) return
+    // their photo head, if they ride as the secret rider, sharp over the art (wardrobe/photo-head.ts)
+    const overlay = photo.current ? new PhotoHeadOverlay(photo.current) : null
+    const dpr = window.devicePixelRatio || 1
     const image = new ImageData(layout.artW, ART_H)
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
     const caches: FrameCaches = { sprites: new SpriteCache(), sky: new Map() }
@@ -96,6 +124,9 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
     let raf = 0
     let night = clockNight()
     let nightAt = performance.now()
+    // their cadence over 100 rpm, with some give (the Big Wheel's blur)
+    const spin = new FastCadence()
+    const seenAt = new Map<string, number>()
 
     const draw = (now: number) => {
       const s = watchViewStore.getState()
@@ -125,7 +156,11 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
       const road = tick.g !== null && !reduced ? reliefRoad(steadyRise(tick.g), cameraM) : hillsRoad(world!)
       const x = castScreenX(layout, 'rider', 0)
       standing = standingNext(standing, road.poseGradePct(cameraM + (x - layout.riderX) / PX_PER_M))
-      renderFrame(
+      const photoHead = !!overlay && wantsPhotoHead(lookRef.current)
+      const moments = s.moments
+      if (moments.length > 0 || seenAt.size > 0) noteSeen(seenAt, moments, cameraM)
+      const clock = Date.now()
+      const shown = renderFrame(
         raster,
         {
           world: world!,
@@ -143,17 +178,24 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
               wheelM: cameraM,
               standing,
               bob: standing && !reduced && Math.sin(crank * 2) > 0 ? 1 : 0,
-              look: lookRef.current,
-              ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced },
+              look: mustached(lookRef.current, s.mustacheUntil !== null && s.mustacheUntil > clock),
+              ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced, spinning: spin.update(tick.c, now / 1000) },
+              photoHead,
             },
           ],
           boards: null,
           road,
           billboards: { set: 'tame', onTheClock: false },
+          // their wave in their style from the shop, as the database has it for a friend (friends_now), never their app's word
+          moments: moments.length > 0 ? { list: moments, now: clock, still: reduced, seenAt, waveStyle: waveStyleOf(watchViewStore.getState().rider), cadence: tick.c } : null,
+          // everyone's road has the golden statue once the Big Hog is big enough
+          statue: statueOn(),
         },
         caches,
       )
       ctx.putImageData(image, 0, 0)
+      overlay?.show(photoHead ? shown.photos?.[0] : null, layout.cssPerArt * dpr, layout.offsetX, 0, dpr)
+      if (spot && shown.rider) setSpot(spot, el, layout, shown.rider)
       // the sky carries on above art too short for the box
       const top = raster.px[0]!
       box.style.background = `rgb(${top & 255}, ${(top >>> 8) & 255}, ${(top >>> 16) & 255})`
@@ -169,8 +211,9 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
       cancelAnimationFrame(raf)
       caches.sprites.clear()
       caches.sky.clear()
+      overlay?.hide()
     }
-  }, [layout, reduced])
+  }, [layout, reduced, spot])
 
   return (
     <div ref={wrap} className="absolute inset-0 overflow-hidden bg-panel-2" data-testid="watched-road">
@@ -185,6 +228,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
             role="img"
             aria-label="Your friend riding through a pixel-art world"
           />
+          <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden />
         </div>
       )}
     </div>

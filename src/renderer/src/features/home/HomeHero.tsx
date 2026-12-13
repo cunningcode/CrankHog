@@ -23,6 +23,7 @@ import type { ScheduledWorkout } from '@core/workout/schedule'
 import { PlannedWorkoutDialog } from '../plan/PlannedWorkoutDialog'
 import { Velodrome } from './Velodrome'
 import { CoachBubble } from './InfieldCoach'
+import { BribeButton } from '../hogbucks/BribeButton'
 import { useCoachBody, useCoachTalk } from './use-coach-talk'
 
 // Only fetched when someone cranks him all the way.
@@ -105,7 +106,14 @@ export function HomeHero({
             </Button>
           )}
         </div>
-        {today ? <p className="mt-2 max-w-md text-xs text-ink-faint">On your plan for today.</p> : suggested && reason && <p className="mt-2 max-w-md text-xs text-ink-faint">{reason}</p>}
+        {today ? (
+          <p className="mt-2 flex max-w-md flex-wrap items-baseline gap-x-3 text-xs text-ink-faint">
+            On your plan for today.
+            <BribeButton entry={today} onSaid={(line) => talk?.talk.say(line, performance.now())} />
+          </p>
+        ) : (
+          suggested && reason && <p className="mt-2 max-w-md text-xs text-ink-faint">{reason}</p>
+        )}
         {countdown && countdown.events.length > 0 && <RaceCountdown countdown={countdown} />}
         {today && planOpen && <PlannedWorkoutDialog entry={today} status="today" onClose={() => setPlanOpen(false)} />}
       </div>

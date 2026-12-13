@@ -491,3 +491,6 @@ export const daysOut = (today: DateKey, raceOn: DateKey): number => Math.round((
 
 /** When results are due: a week after the race. A rider with no result by then counts as not starting. */
 export const resultsDueAt = (raceOn: DateKey): number => dateKeyToMs(addDays(raceOn, 8))
+
+/** When the database calls a race's results final for Hogbucks (race day + 8, a UTC date, as SQL's `race_on + 8`). */
+export const resultsFinalUtcAt = (raceOn: DateKey): number => Date.parse(`${addDays(raceOn, 8)}T00:00:00Z`)

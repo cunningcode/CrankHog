@@ -232,6 +232,8 @@ export class CoachEngine {
   private lastDistressAt = -Infinity
   private segment: SegmentState | null = null
   private ftpTestUntil = -Infinity
+  /** The share of the usual gaps between lines the coach waits (the Hogbucks shop's hype man: 0.5, about twice the lines). */
+  private pace = 1
 
   constructor(opts: CoachEngineOptions) {
     this.personaIndex = opts.persona === PROFESSIONAL ? PROFESSIONAL_INDEX : indexPack(opts.persona)
@@ -285,6 +287,15 @@ export class CoachEngine {
     this.spice = clampSpice(spice)
   }
 
+  /**
+   * How much of the usual gaps between lines the coach waits: 1 as ever, 0.5 for the hype man (about twice as many
+   * lines). Cues keep their own timing, the one-line-a-minute limit in a hard effort stays, and nothing waits less than a
+   * quarter of the usual.
+   */
+  setPace(pace: number): void {
+    this.pace = Number.isFinite(pace) ? Math.min(1, Math.max(0.25, pace)) : 1
+  }
+
   setProfanity(level: ProfanitySetting): void {
     this.profanity = toProfanity(level)
   }
@@ -319,6 +330,25 @@ export class CoachEngine {
 
   isMuted(now: number): boolean {
     return now < this.mutedUntil || this.pendingMuteMs !== undefined
+  }
+
+  /**
+   * Whether a line of the app's own (a roast a friend paid for) may go now, as a coaching line would: not muted, not in
+   * the supportive window after distress, never in a hard effort (a hard step, or an FTP test's last minutes, where the
+   * coach keeps to a line a minute), and a coaching line's wait after any line.
+   */
+  roomForLine(now: number): boolean {
+    if (now < this.mutedUntil || this.pendingMuteMs !== undefined || this.isSupportive(now)) return false
+    const seg = this.segment
+    if (seg && seg.hard && (seg.endsAt === undefined || now < seg.endsAt)) return false
+    if (now < this.ftpTestUntil) return false
+    return now - this.lastSpokenAt >= ENGINE_TIMING.coachingGapMs
+  }
+
+  /** A line of the app's own went out at `now`: the coach's own lines wait their turn after it, as after one of theirs. */
+  noteLine(now: number): void {
+    this.lastSpokenAt = Math.max(this.lastSpokenAt, now)
+    this.lastNonCueAt = Math.max(this.lastNonCueAt, now)
   }
 
   /** True while the supportive Professional tone is forced after a distress event. */
@@ -384,7 +414,7 @@ export class CoachEngine {
     const override = this.triggerCooldowns[trigger]
     if (override !== undefined && (trigger !== 'segment_start' || priority === PRIORITY.cue)) return override
     if (priority === PRIORITY.banter) return 0 // the global cooldown paces banter
-    return this.perTriggerCooldownMs
+    return this.perTriggerCooldownMs * this.pace
   }
 
   private maySpeak(ctx: CoachContext, priority: CoachPriority, key: string): boolean {
@@ -394,7 +424,7 @@ export class CoachEngine {
     const last = this.lastByKey.get(key)
     if (last !== undefined && now - last < this.cooldownFor(ctx.trigger, priority)) return false
     if (priority >= PRIORITY.cue) return true
-    const gap = priority === PRIORITY.banter ? this.cooldownMs : ENGINE_TIMING.coachingGapMs
+    const gap = (priority === PRIORITY.banter ? this.cooldownMs : ENGINE_TIMING.coachingGapMs) * this.pace
     if (now - this.lastSpokenAt < gap) return false
     if (this.hardEffortNow(ctx) && now - this.lastNonCueAt < ENGINE_TIMING.hardEffortGapMs) return false
     return true

@@ -71,6 +71,18 @@ export class Pen {
   private attached = true
   /** The road's height a little behind or ahead, rider px up from the wheels' contact (positive is higher). */
   ground: (x: number) => number = () => 0
+  /**
+   * How far back what's drawn in the world starts, rider px (negative): a trail begins behind a bike longer than the
+   * road bike (the tandem, the rickshaw's cab), not under it. Set round the trails only; `reset` puts it back to 0.
+   */
+  shiftX = 0
+  /**
+   * Where a pet's trick has taken it (pet-acts.ts), rider px, and whether it's facing the other way: what's drawn in the
+   * world moves by `offX, offY`, and pixel art faces back. Set round the pet only; `reset` puts them back.
+   */
+  offX = 0
+  offY = 0
+  turned = false
   /** Every colour drawn, for the tests (null when nobody's asking). */
   inks: Set<number> | null = null
 
@@ -96,6 +108,10 @@ export class Pen {
     this.cs = Math.cos(tilt)
     this.sn = Math.sin(tilt)
     this.lift = bob
+    this.shiftX = 0
+    this.offX = 0
+    this.offY = 0
+    this.turned = false
     this.attach()
     this.use('front')
   }
@@ -122,7 +138,7 @@ export class Pen {
 
   /** Where a rider-space point lands in the layers (fractional). */
   at(x: number, y: number): Vec {
-    if (!this.attached) return [this.ox + x, this.oy + y]
+    if (!this.attached) return [this.ox + x + this.shiftX + this.offX, this.oy + y + this.offY]
     const X = x + this.dx
     const Y = y + this.dy
     return [this.ox + X * this.cs - Y * this.sn, this.oy + X * this.sn + Y * this.cs - this.lift]
@@ -132,7 +148,7 @@ export class Pen {
   private back(px: number, py: number): Vec {
     const x = px - this.ox
     const y = py - this.oy
-    if (!this.attached) return [x, y]
+    if (!this.attached) return [x - this.shiftX - this.offX, y - this.offY]
     const Y = y + this.lift
     return [x * this.cs + Y * this.sn - this.dx, -x * this.sn + Y * this.cs - this.dy]
   }
@@ -308,6 +324,8 @@ export class Pen {
     const [X, Y] = this.at(x, y)
     const x0 = Math.round(X)
     const y0 = Math.round(Y)
+    // a pet's trick turns its pixel art round in the world (never what's attached to the rider)
+    if (this.turned && !this.attached) flip = !flip
     for (let j = 0; j < rows.length; j++) {
       const row = rows[j]!
       for (let i = 0; i < row.length; i++) {

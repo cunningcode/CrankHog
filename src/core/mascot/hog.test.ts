@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PASS_S, HOG, IDLE_QUIPS, NEXT_PASS_S, TRACK_QUIPS, hogLine, startHogSchedule, stepHogSchedule } from './hog'
+import { DEFAULT_OUTFIT, resolveLook, SHOP_FRAMES } from '../wardrobe'
+import { FIRST_PASS_S, HOG, IDLE_QUIPS, NEXT_PASS_S, TRACK_QUIPS, hogLine, hogOnTheRoad, startHogSchedule, stepHogSchedule } from './hog'
 
 // What he does on a route, and the lines that go with it, live in ./stunts.
 const POOLS = { TRACK_QUIPS, IDLE_QUIPS }
@@ -101,5 +102,20 @@ describe('passing you on a route', () => {
         s = step.schedule
       }
     }
+  })
+})
+
+describe('one Sir Loin on screen', () => {
+  const on = (bike: string) => resolveLook({ ...DEFAULT_OUTFIT, bike }, '#336699')
+
+  it('keeps his racing and stunting self away while he rides in the rider’s rickshaw (Ray’s call)', () => {
+    expect(hogOnTheRoad(on('bike.rickshaw'))).toBe(false)
+  })
+
+  it('has him out on the road on every other bike, and before the wardrobe is known', () => {
+    expect(hogOnTheRoad(on(DEFAULT_OUTFIT.bike))).toBe(true)
+    for (const f of SHOP_FRAMES.filter((x) => x !== 'rickshaw')) expect(hogOnTheRoad(on(`bike.${f}`)), f).toBe(true)
+    expect(hogOnTheRoad(null)).toBe(true)
+    expect(hogOnTheRoad(undefined)).toBe(true)
   })
 })

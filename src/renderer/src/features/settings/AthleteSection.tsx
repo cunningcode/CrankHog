@@ -115,6 +115,21 @@ export function AthleteSection() {
         <Field label="Resting HR">
           <DraftNumber value={profile?.restHr ?? null} onCommit={(v) => void updateProfile({ restHr: v ?? undefined })} unit="bpm" min={30} max={100} aria-label="Resting HR" />
         </Field>
+        <Field label="Birthday" hint="Optional. Without heart-rate numbers, it sets your starting Hogbucks zones from your age. Friends never see it.">
+          <input
+            type="date"
+            value={profile?.birthDate ?? ''}
+            max={new Date().toISOString().slice(0, 10)}
+            onChange={(e) => {
+              const v = e.target.value
+              const y = Number(v.slice(0, 4))
+              void updateProfile(v && y > 1900 ? { birthDate: v, birthYear: y } : { birthDate: undefined, birthYear: undefined })
+            }}
+            className="rounded-lg border border-line bg-panel-2 px-3 py-1.5 text-sm"
+            aria-label="Birthday"
+            data-testid="athlete-birthday"
+          />
+        </Field>
         <GarminHeartRateSwitch />
         <Field label="Power standards" hint="Which Allen and Coggan rider standards the power skills chart on the Fitness page ranks you against. Not set uses the men's.">
           <Segmented ariaLabel="Power standards" value={profile?.sex ?? 'unset'} onChange={saveStandards} options={standardsOptions(true)} className="flex-wrap" />

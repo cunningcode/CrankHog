@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Volume2, VolumeX } from 'lucide-react'
 import { coachAvatar } from '@core/avatar/coaches'
+import { dressCoachLook } from '@core/avatar/coach-outfits'
 import { ART_H, pixelFillLayout, pixelLayout, sameLayout, SMOKE_HOLD_MS, type PixelLayout } from '@core/pixel-road'
 import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { avatarHue } from '../../coach/avatar'
@@ -20,6 +21,10 @@ import { ExpandButton } from '../ride/ExpandButton'
 import { GapTag, PlaceTag } from './FillTags'
 import { clearSmoke, smokeHogAt, usePixelLoop, type Place } from './use-pixel-loop'
 import { RoadHostSky, WatchDoor } from '../watch/HostSky'
+import { LiveChip } from '../hogbucks/LiveChip'
+import { useRideCoachId } from '../../hogbucks/coach-swap'
+import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
+import { useCoachDress } from '../../hogbucks/coach'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
@@ -34,7 +39,8 @@ const toggleMute = () => getRuntime().rides.command({ type: 'muteCoach' })
 export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode; onExpand?: () => void }) {
   const mode = useSettings((s) => s.coach.rideAlong)
   const coachOn = useSettings((s) => s.coach.enabled)
-  const personaId = useSettings((s) => s.coach.personaId)
+  // the coach riding now: a friend's coach swap puts another in for five minutes
+  const personaId = useRideCoachId()
   const muted = useCoachTalk((s) => s.muted)
   const riding = useRide((s) => s.active && !s.saving && s.snapshot?.state !== 'finished')
   const { ftpW } = useFtp()
@@ -50,6 +56,7 @@ export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode;
           <GapReadout name={meta.name} ftpW={ftpW} />
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
+          <LiveChip />
           <WatchDoor compact />
           {coachOn && riding && (
             <Button size="sm" variant="ghost" onClick={toggleMute} aria-pressed={muted} data-testid="pixel-road-mute" title={muted ? 'Muted for this ride. Press again, or C, to unmute.' : 'Mute the coach for this ride (C)'}>
@@ -83,7 +90,7 @@ export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode;
  */
 export function PixelRoadFill({ bubble = true }: { bubble?: boolean }) {
   const coachOn = useSettings((s) => s.coach.enabled)
-  const personaId = useSettings((s) => s.coach.personaId)
+  const personaId = useRideCoachId()
   const muted = useCoachTalk((s) => s.muted)
   const { ftpW } = useFtp()
   const meta = useCoachPack(personaId).meta
@@ -118,6 +125,7 @@ function Scene({
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const photo = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   const [place, setPlace] = useState<Place | null>(null)
@@ -149,9 +157,17 @@ function Scene({
 
   // the bubble rides over the coach's head, and a new one starts there
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
-  // a coach drawn as an avatar rides in their own kit; the others in a jersey of their colour
-  const coachLook = coachAvatar(personaId)?.look
-  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead })
+  // a coach drawn as an avatar rides in their own kit (the rider's own coach in the outfit the rider put them in from the
+  // shop, never a coach a friend swapped in); the others in a jersey of their colour
+  const { outfit } = useCoachDress()
+  const ownCoach = useSettings((s) => s.coach.personaId) === personaId
+  const coachLook = useMemo(() => {
+    const look = coachAvatar(personaId)?.look
+    return look ? dressCoachLook(look, ownCoach ? outfit : null) : undefined
+  }, [personaId, outfit, ownCoach])
+  // where the rider is on screen, for what friends watching throw from their clouds (the sky's props aim there)
+  const [spot] = useState(() => createSkySpot())
+  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot })
   const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (
@@ -180,12 +196,18 @@ function Scene({
             // quick clicks would select the page's text
             onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
           />
+          {/* the secret rider's photo head, over the art and under everything else on it (the loop moves it) */}
+          <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden data-testid="pixel-road-photo" />
           {!fill && <PixelHud layout={layout} place={place} />}
           {fill && place && <PlaceTag place={place} />}
           {bubble && <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />}
         </div>
       )}
-      {layout && <RoadHostSky layout={layout} fill={fill} />}
+      {layout && (
+        <SkySpotContext.Provider value={spot}>
+          <RoadHostSky layout={layout} fill={fill} />
+        </SkySpotContext.Provider>
+      )}
       {reveal}
     </div>
   )

@@ -8,6 +8,11 @@ import { Check, Flag, Gift as GiftIcon, HandCoins, ListPlus, Swords, Trophy, Use
 import type { Gift } from '@cloud/community'
 import { giftMinutes, workoutFromGift } from '@core/community/gift'
 import { METRIC_LABEL } from '@core/community/social'
+import { METRIC_WORDS, waitingOnMe } from '@core/hogbucks/bets'
+import { hogbucks } from '@core/hogbucks/ranks'
+import { bookShown } from '../../community/crew-race'
+import { hogbucksCloud } from '../../hogbucks/client'
+import { refreshBets, useBets } from '../../hogbucks/bets'
 import { dateKey } from '@core/workout/schedule'
 import { community } from '../../community/client'
 import { namesOf } from '../../community/riders'
@@ -99,6 +104,9 @@ export function WaitingForYou() {
   const now = useNow(60_000)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  // a friend's Hogbucks challenge, where bets are (never the iPhone)
+  const myBets = useBets((s) => s.mine)
+  const hogAsks = bookShown() && me ? waitingOnMe(myBets?.bets ?? [], me) : []
   const duels = state.duels.filter((d) => d.status === 'pending' && d.opponent === me && d.endsAt > now)
   const gifts = state.gifts.filter((g) => g.status === 'pending' && g.to === me)
   const crews = state.crews.filter((c) => c.myStatus === 'invited')
@@ -106,7 +114,7 @@ export function WaitingForYou() {
   const asks = state.bookieAsks
   const listAsks = state.listAsks
   const requests = state.friends.filter((f) => f.direction === 'incoming')
-  if (requests.length + duels.length + gifts.length + crews.length + challenges.length + asks.length + listAsks.length === 0) return null
+  if (requests.length + duels.length + hogAsks.length + gifts.length + crews.length + challenges.length + asks.length + listAsks.length === 0) return null
   const who = (id: string) => names.get(id) ?? { userId: id, name: 'A friend', photo: null, ftpW: null, weightKg: null }
   const answer = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -149,6 +157,21 @@ export function WaitingForYou() {
               <Check className="size-3.5" /> Take it on
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerDuel(d.id, false))} aria-label="Turn the duel down">
+              <X className="size-3.5" />
+            </Button>
+          </li>
+        ))}
+        {hogAsks.map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="hogbucks-challenge">
+            <Swords className="size-4 shrink-0 text-ink-faint" />
+            <span className="min-w-0 flex-1 basis-48">
+              <span className="font-semibold">{b.riders.find((r) => r.userId === b.owner)?.name ?? 'A friend'}</span> challenged you to a head to head: {METRIC_WORDS[b.metric].challenge.toLowerCase()}
+              {b.metric === 'ftp20' && b.target ? ` (${Math.round(b.target)} W)` : ''}, {hogbucks(b.stake)} each, to the end of the week.
+            </span>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => hogbucksCloud.answerChallenge(b.id, true).then(() => refreshBets()))}>
+              <Check className="size-3.5" /> Take it
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => hogbucksCloud.answerChallenge(b.id, false).then(() => refreshBets()))} aria-label="Turn the challenge down">
               <X className="size-3.5" />
             </Button>
           </li>

@@ -18,12 +18,14 @@ import {
 } from '@core/community/wrapped'
 import type { UnitSystem } from '@core/units'
 import { awardsEarnedIn, loadWrapped, wrappedYear } from '../../community/wrapped-data'
+import { useCommunity } from '../../community/runtime'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { formatDate, formatDurationShort } from '../../ui/format'
 import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
+import { WrappedHogbucks } from '../hogbucks/WrappedHogbucks'
 import { useWrappedRides, WRAPPED_RIDES_OPTIONS } from './wrapped-rides'
 
 const POWER_LABEL: Record<number, string> = { 5: '5 s', 60: '1 min', 300: '5 min', 1200: '20 min' }
@@ -79,6 +81,8 @@ function EmptyYear({ year }: { year: number }) {
 }
 
 function Cards({ w, units }: { w: WrappedSummary; units: UnitSystem }) {
+  // the year's Hogbucks, from the database (signed in, in a build with a cloud project)
+  const me = useCommunity((s) => s.profile?.userId ?? null)
   const dist = bigDistance(w.distanceM, units)
   const climb = bigClimb(w.climbM, units)
   const ftpDelta = w.ftp.from !== null && w.ftp.to !== null ? w.ftp.to - w.ftp.from : null
@@ -235,6 +239,8 @@ function Cards({ w, units }: { w: WrappedSummary; units: UnitSystem }) {
           <Line>Runs, swims and everything else you logged.</Line>
         </Fact>
       )}
+
+      <WrappedHogbucks userId={me} year={w.year} />
     </div>
   )
 }

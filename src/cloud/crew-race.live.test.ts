@@ -193,7 +193,8 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     await expect(api.b.community.race.takeBet(offer)).rejects.toThrow(/your own bet/)
     await expect(api.d.community.race.takeBet(offer)).rejects.toThrow()
     await api.a.community.race.takeBet(offer)
-    await expect(api.a.community.race.takeBet(offer)).rejects.toThrow(/took that bet already/)
+    // the same taker again is the same tap (a Hogbucks bet's stake is held once): nothing more happens
+    await expect(api.a.community.race.takeBet(offer)).resolves.toBeUndefined()
     const bets = await api.c.community.race.bets(race)
     expect(bets.find((x) => x.id === offer)).toEqual(expect.objectContaining({ bettor: uid.b, counter: uid.a, via: 'offer', stake: 10, odds: ou('c', 'under').odds }))
     const lines = (await api.c.community.race.posts(crew, null, 50)).map((p) => p.kind)
@@ -302,7 +303,10 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     await api.c.community.race.saveCard(race, card(LINE_S.c), true)
     // with a taken bet on her (Cat's, with the book), Ada can't stop sharing or put up a card with no line
     await expect(api.a.community.race.saveCard(race, card(LINE_S.a), false)).rejects.toThrow(/bets on you/)
-    await expect(api.a.community.race.saveCard(race, card(null), true)).rejects.toThrow(/bets on you/)
+    // a card with no line carries no line model, so it counts as an older app's: the database leaves hers as it is,
+    // line and all (crew_card_model), rather than refusing it
+    await api.a.community.race.saveCard(race, card(null), true)
+    expect(Number(sql(`select card #>> '{line,centerS}' from public.crew_race_entries where race_id = '${race}' and user_id = '${uid.a}'`))).toBe(LINE_S.a)
   })
 
   it('holds every line in the week to the anchor, so small moves never add up, and keeps the spread in its bands', async () => {

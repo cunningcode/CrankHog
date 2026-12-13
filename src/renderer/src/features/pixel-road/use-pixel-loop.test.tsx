@@ -1,13 +1,18 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorld, pixelLayout, renderFrame, roadHeight, seedFromId, type SceneInput } from '@core/pixel-road'
+import { DEFAULT_OUTFIT, resolveLook } from '@core/wardrobe'
 import type * as PixelRoadCore from '@core/pixel-road'
+import { NO_PACKS } from '@core/hogbucks/road'
 import type { CrankHogBridge, EventMap } from '@shared/ipc/contract'
 import { EMPTY_FRAME, type LiveRide } from '@shared/live'
 import { armFriendGhost, bindFriendGhost, friendGhostStore } from '../../community/ghost'
 import { liveStore } from '../../stores/live'
 import { rideStore } from '../../stores/ride'
 import { startWindowShown } from '../../stores/window-shown'
+import { roadPacksNow } from '../../hogbucks/road'
+import type * as RoadPacksNow from '../../hogbucks/road'
+import { WARDROBE_ACCENT, wardrobeStore } from '../../wardrobe/store'
 import { pixelCacheSizes, releasePixelCaches, usePixelLoop } from './use-pixel-loop'
 
 // the real renderer, watched, so a test can read the scene each frame was drawn from
@@ -16,6 +21,11 @@ vi.mock('@core/pixel-road', async (importOriginal) => {
   return { ...core, renderFrame: vi.fn(core.renderFrame) }
 })
 const lastScene = (): SceneInput => vi.mocked(renderFrame).mock.calls.at(-1)![1]
+// the rider's road packs, watched, so a test can turn them on
+vi.mock('../../hogbucks/road', async (importOriginal) => {
+  const road = await importOriginal<typeof RoadPacksNow>()
+  return { ...road, roadPacksNow: vi.fn(road.roadPacksNow) }
+})
 
 /** A bridge that only carries main's window.shown event, sent by the test. */
 function fakeBridge() {
@@ -66,7 +76,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
   rideStore.setState({ active: false, rideId: null, snapshot: null, plan: null })
   liveStore.setState(EMPTY_FRAME, true)
+  wardrobeStore.setState({ look: ROAD_LOOK })
+  vi.mocked(roadPacksNow).mockReset()
 })
+
+const ROAD_LOOK = wardrobeStore.getState().look
+/** The rider in the rickshaw, with Sir Loin waving from its cab, or back on their road bike. */
+const rickshaw = (on: boolean) => act(() => wardrobeStore.setState({ look: on ? resolveLook({ ...DEFAULT_OUTFIT, bike: 'bike.rickshaw' }, WARDROBE_ACCENT) : ROAD_LOOK }))
 
 /** The window in sight again (an earlier test may have left it hidden). */
 const inSight = () => {
@@ -232,5 +248,34 @@ describe('the Pixel Road loop', () => {
     friendGhostStore.setState({ ghost: null })
     vi.advanceTimersByTime(100)
     expect(kinds()).not.toContain('ghost')
+  })
+
+  it.each([
+    ['', NO_PACKS],
+    [' with every road pack on (the crowd, the band, fireworks, sunset, the moon)', { weather: null, sunset: true, crowd: true, mariachi: true, fireworks: true, moon: true }],
+  ])('never draws the racing Sir Loin while he rides in the rider’s rickshaw, and brings him straight back once it’s off%s', (_, packs) => {
+    vi.mocked(roadPacksNow).mockReturnValue(packs)
+    inSight()
+    // a ride with no power yet: the race stands level, so he's in shot beside the rider
+    riding('ride-rickshaw', 1000)
+    const canvas = fakeCanvas()
+    renderHook(() => usePixelLoop(canvas.ref, pixelLayout(600, 1), options))
+    vi.advanceTimersByTime(500)
+    const kinds = () => lastScene().cast.map((c) => c.kind)
+    expect(kinds()).toContain('hog')
+
+    rickshaw(true)
+    vi.advanceTimersByTime(500)
+    expect(kinds()).toContain('rider')
+    expect(kinds()).not.toContain('hog')
+    // (the one on screen is the one in the cab, on the rider's own sprite)
+    expect(lastScene().cast.find((c) => c.kind === 'rider')!.look?.bike.frame).toBe('rickshaw')
+
+    // (the packs drew, and none of them is him)
+    expect(!!lastScene().packs?.moon).toBe(packs.moon)
+
+    rickshaw(false)
+    vi.advanceTimersByTime(500)
+    expect(kinds()).toContain('hog')
   })
 })

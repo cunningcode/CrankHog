@@ -6,8 +6,8 @@
 // Everything comes from the time and a seed, so it's the same every run.
 import type { Slot } from '../wardrobe'
 
-export type Emote = 'wave' | 'jump' | 'flex' | 'cheer' | 'spin' | 'stretch' | 'yawn'
-export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin', 'stretch', 'yawn']
+export type Emote = 'wave' | 'jump' | 'flex' | 'cheer' | 'spin' | 'stretch' | 'yawn' | 'dab' | 'salute' | 'moonwalk' | 'finger-guns'
+export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin', 'stretch', 'yawn', 'dab', 'salute', 'moonwalk', 'finger-guns']
 
 /** Where the picture closes in, on the Wardrobe: the part being changed, or the whole fit. */
 export type AvatarFocus = 'all' | 'head' | 'eyes' | 'torso' | 'legs' | 'bike'
@@ -77,6 +77,12 @@ export type ArmPose =
   | 'roll1'
   | 'roll2'
   | 'fold'
+  // the Hogbucks shop's wave styles (core/hogbucks/flair.ts): a dab's arm up and out and its arm across the face, a salute
+  | 'dabUp'
+  | 'dabFace'
+  | 'salute'
+  | 'gun'
+  | 'gunUp'
 
 export interface Pose {
   /** The whole figure lifted off the ground, art px (a jump). */
@@ -103,9 +109,23 @@ export interface Pose {
   spin: number
   /** A foot up off the ground mid-step (a coach roaming the infield): the leg on that side of the screen. */
   step?: -1 | 0 | 1
+  /** The whole figure slid across, art px (a moonwalk), toward the right of the screen. */
+  slide?: number
 }
 
-export const EMOTE_MS: Record<Emote, number> = { wave: 2000, jump: 950, flex: 1700, cheer: 1700, spin: 1100, stretch: 2400, yawn: 2200 }
+export const EMOTE_MS: Record<Emote, number> = {
+  wave: 2000,
+  jump: 950,
+  flex: 1700,
+  cheer: 1700,
+  spin: 1100,
+  stretch: 2400,
+  yawn: 2200,
+  dab: 1700,
+  salute: 1700,
+  moonwalk: 2400,
+  'finger-guns': 1800,
+}
 
 type Fidget = 'watch' | 'chin' | 'look-bike' | 'hop' | 'yawn'
 const FIDGET_MS: Record<Fidget, number> = { watch: 2200, chin: 1300, 'look-bike': 1600, hop: 600, yawn: 2200 }
@@ -178,7 +198,7 @@ export class AvatarClock {
       const p = this.base(now, 0, 'open')
       // the ponytail hangs and the propeller rests, unless something asked for is playing
       if (!m) return { ...p, swing: 0, spin: 0 }
-      this.emotePose(p, m, now)
+      this.emotePose(p, m, now, true)
       return p
     }
     this.schedule(now)
@@ -270,7 +290,8 @@ export class AvatarClock {
     }
   }
 
-  private emotePose(p: Pose, m: Event<Emote>, now: number): void {
+  /** The emote's pose at `now`; `still` (Reduce Motion) holds a wave style's pose rather than moving through it. */
+  private emotePose(p: Pose, m: Event<Emote>, now: number, still = false): void {
     const t = now - m.at
     const u = t / (m.until - m.at)
     switch (m.kind) {
@@ -290,7 +311,8 @@ export class AvatarClock {
         return
       }
       case 'flex':
-        p.armL = p.armR = u < 0.12 || u > 0.92 ? 'hip' : 'flex'
+        // held, under Reduce Motion (a wave style's still)
+        p.armL = p.armR = !still && (u < 0.12 || u > 0.92) ? 'hip' : 'flex'
         p.mouth = 'grin'
         p.breath = 1
         return
@@ -313,6 +335,53 @@ export class AvatarClock {
       case 'yawn':
         yawn(p, u)
         return
+      // the shop's wave styles (core/hogbucks/flair.ts)
+      case 'dab': {
+        // down, then the dab held: one arm up and out, the other across the face, the head down into the elbow
+        const held = still || (u > 0.18 && u < 0.86)
+        p.armR = held ? 'dabUp' : 'down'
+        p.armL = held ? 'dabFace' : 'down'
+        p.lookDown = held
+        p.look = held ? -1 : 0
+        p.mouth = held ? 'flat' : 'grin'
+        return
+      }
+      case 'salute':
+        p.armR = still || (u > 0.12 && u < 0.84) ? 'salute' : 'down'
+        p.mouth = still || u < 0.84 ? 'flat' : 'grin'
+        p.breath = 1
+        p.look = 0
+        return
+      case 'moonwalk': {
+        if (still) {
+          // the finish, held: leaning, a hand up
+          p.sway = 1
+          p.look = -1
+          p.armR = 'up'
+          p.mouth = 'open'
+          return
+        }
+        // gliding back toward the left on alternate feet, leaning, then a hand up to finish
+        const glide = u < 0.8 ? u / 0.8 : 1 - (u - 0.8) / 0.2
+        p.slide = -Math.round(Math.sin((glide * Math.PI) / 2) * 6)
+        p.step = u < 0.8 ? (Math.floor(t / 275) % 2 === 0 ? -1 : 1) : 0
+        p.sway = 1
+        p.look = -1
+        p.armL = 'down'
+        p.armR = u < 0.8 ? 'hip' : 'up'
+        p.mouth = u < 0.8 ? 'smile' : 'open'
+        return
+      }
+      case 'finger-guns': {
+        // both hands out, pointing, each giving a little kick in turn
+        const kick = still ? 0 : Math.floor(t / 300) % 2
+        const out = still || (u >= 0.1 && u <= 0.9)
+        p.armL = !out ? 'down' : kick === 0 ? 'gunUp' : 'gun'
+        p.armR = !out ? 'down' : kick === 0 ? 'gun' : 'gunUp'
+        p.mouth = 'grin'
+        p.eyes = kick === 1 && out ? 'half' : p.eyes
+        return
+      }
     }
   }
 }

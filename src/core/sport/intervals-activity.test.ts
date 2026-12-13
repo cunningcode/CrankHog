@@ -28,10 +28,23 @@ describe('planIntervalsSync', () => {
   it('adds a Garmin run and a squash game, each in its sport group, with intervals.icu’s load', () => {
     const p = plan([icu('i1', t(15)), icu('i2', t(19), { type: 'Squash', name: '', distance: 0, icu_training_load: 70 })])
     expect(p.put).toEqual([
-      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null, avgW: null, npW: null, eftpW: null, indoor: false },
+      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null, avgW: null, npW: null, eftpW: null, indoor: false, icuZones: null, icuLthr: null, icuMaxHr: null },
       expect.objectContaining({ id: 'icu-i2', name: 'Squash', group: 'other', distanceM: null, icuLoad: 70 }),
     ])
     expect(p.counts).toMatchObject({ added: 2, updated: 0 })
+  })
+
+  it('keeps intervals.icu’s time in each heart-rate zone and its LTHR and max, which Hogbucks pay by', () => {
+    const run = icu('z', t(9), { icu_hr_zone_times: [600, 1500, 300], icu_hr_zones: [140, 155, 190], lthr: 168, athlete_max_hr: 191 })
+    const [row] = plan([run]).put
+    expect(row).toMatchObject({ icuZones: { s: [600, 1500, 300], bpm: [140, 155, 190] }, icuLthr: 168, icuMaxHr: 191 })
+    // zone times without their zones, or all zero, aren't kept
+    expect(plan([icu('n', t(9), { icu_hr_zone_times: [600], icu_hr_zones: null })]).put[0]!.icuZones).toBeNull()
+    expect(plan([icu('o', t(9), { icu_hr_zone_times: [0, 0], icu_hr_zones: [150, 190] })]).put[0]!.icuZones).toBeNull()
+    // a row synced before Hogbucks is written again once, to take them
+    const before = { ...row!, source: 'intervals' as const, icuZones: undefined, icuLthr: undefined, icuMaxHr: undefined }
+    expect(plan([run], [before]).counts).toMatchObject({ updated: 1 })
+    expect(plan([run], [{ ...before, ...row! }]).counts).toMatchObject({ unchanged: 1 })
   })
 
   it('leaves out CrankHog’s own uploads, anything on top of a ride in the history, and what the rider removed', () => {

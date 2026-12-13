@@ -4,6 +4,7 @@ import { Ban, Flag, MoreHorizontal } from 'lucide-react'
 import { REPORT_NOTE_MAX, REPORT_PROMISE, REPORT_REASONS, type ReportReason } from '@core/community/safety'
 import { community } from '../../community/client'
 import { refreshCommunity } from '../../community/runtime'
+import { refreshSilly } from '../../hogbucks/silly'
 import { openBlock, openReport, safetyStore, useSafety, type ReportTarget, type RiderRef } from '../../community/safety'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -26,6 +27,8 @@ function titleFor(t: ReportTarget): string {
   if (t.kind === 'crew_race') return 'Report this race’s name and facts'
   if (t.kind === 'crew_list_item') return 'Report this line'
   if (t.kind === 'watch_cheer') return 'Report this cheer'
+  if (t.kind === 'hog_name') return 'Report this name'
+  if (t.kind === 'hog_board') return 'Report this billboard'
   return `Report ${t.rider.name}`
 }
 
@@ -54,8 +57,10 @@ function ReportForm({ target, onClose, layered = false }: { target: ReportTarget
     try {
       await community.report(target.kind, target.id, reason, note.trim() || null)
       if (alsoBlock) await community.block(target.rider.userId)
-      // friends and names again: a reported rider shows as "Rider" now, a blocked one not at all
+      // friends and names again: a reported rider shows as "Rider" now, a blocked one not at all; and what the shop put
+      // on this rider's road (a reported name or board, a blocked friend's stars, statue and boards come off at once)
       await refreshCommunity()
+      void refreshSilly()
       // what was reported is hidden once the rider has read this and closed it (close)
       setSent({ blocked: alsoBlock })
       setDone(
@@ -150,6 +155,8 @@ function BlockQuestion({ rider, onClose, layered = false }: { rider: RiderRef & 
     try {
       await community.block(rider.userId)
       await refreshCommunity()
+      // a blocked friend's stars, statue and boards come off the road at once
+      void refreshSilly()
       // closed first: onDone can leave the page, and the next page's dialogs read the same store
       onClose()
       rider.onDone?.()

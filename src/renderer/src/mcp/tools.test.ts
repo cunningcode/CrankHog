@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { refOf } from '@core/coach-actions/refs'
 import { mcpTool, readInput, type McpToolName } from '@core/mcp/tools'
 import { addDays, dateKey } from '@core/workout/schedule'
 import { db } from '../db/db'
+import { hogbucksCloud } from '../hogbucks/client'
+import { EMPTY, hogbucksStore } from '../hogbucks/store'
 import { addMark } from '../plan/day-marks-repo'
 import { scheduleSession } from '../plan/schedule-repo'
 import { rideStore } from '../stores/ride'
@@ -71,6 +73,29 @@ describe('reading', () => {
     expect((cal.json.sessions as { status: string }[])[0]!.status).not.toBe('done')
     const training = await call('get_training', {})
     expect(training.text).not.toMatch(/Norfolk|Forerunner|garmin/i)
+  })
+
+  describe('the piggy bank', () => {
+    const me = { startedAt: Date.now() - 86_400_000 * 40, balance: 1_240, earned: 3_100, earnedYear: 2_000, lastWorkout: null, hungryFrom: null, hungryBase: 900, carryMilli: 12, owed: 0, rates: [1, 2, 3, 4, 5, 6, 7], ftpPerWatt: 10 }
+    afterEach(() => {
+      vi.restoreAllMocks()
+      hogbucksStore.setState({ ...EMPTY }, true)
+    })
+
+    it('gives Claude the piggy bank and the meter, read without feeding the hog, and nothing more', async () => {
+      const read = vi.spyOn(hogbucksCloud, 'me').mockResolvedValue(me)
+      const r = await call('get_training', {})
+      expect(read).toHaveBeenCalledWith(false)
+      expect(r.json.hogbucks).toEqual({ piggyBank: 1_240, lifetimeEarned: 3_100, earnedThisYear: 2_000 })
+      expect(r.json.today).toBeTruthy()
+    })
+
+    it("falls back to the page's last read when the cloud can't be reached, and says nothing signed out", async () => {
+      vi.spyOn(hogbucksCloud, 'me').mockRejectedValue(new Error('not signed in'))
+      expect((await call('get_training', {})).json.hogbucks).toBeUndefined()
+      hogbucksStore.setState({ me })
+      expect((await call('get_training', {})).json.hogbucks).toEqual({ piggyBank: 1_240, lifetimeEarned: 3_100, earnedThisYear: 2_000 })
+    })
   })
 
   it('answers nothing while the rider is riding', async () => {

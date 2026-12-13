@@ -22,6 +22,7 @@ import { cn } from '../../ui/cn'
 import { ReactionIcon } from './reaction-icons'
 import { ReportCommentButton, SafetyMenu } from './safety'
 import { Empty, FriendCoachAvatar, PowerSpark, RiderFace } from './shared'
+import { GoldName } from '../hogbucks/Flair'
 
 const unknown = (userId: string): Rider => ({ userId, name: 'A friend', photo: null, ftpW: null, weightKg: null })
 
@@ -130,7 +131,7 @@ function ActivityCard({
         </Link>
         <div className="min-w-0 flex-1">
           <Link to="/community/rider/$userId" params={{ userId: a.userId }} className="block truncate text-sm font-semibold hover:text-accent" data-testid="feed-rider">
-            {mine ? 'You' : rider.name}
+            {mine ? 'You' : <GoldName userId={a.userId}>{rider.name}</GoldName>}
           </Link>
           <div className="text-xs text-ink-faint">{timeAgo(a.startedAt, now)}</div>
         </div>

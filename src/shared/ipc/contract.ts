@@ -10,6 +10,8 @@
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
 import { CHEER_MAX, EMOTES, RiderSignalSchema, type WatchHeard } from '@core/community/watch'
+import { DARE_MODES, type DareMode } from '@core/hogbucks/tray'
+import { SKY_ENTRANCE_ID, SKY_RIDE_ID } from '@core/hogbucks/sky'
 import { CARD_DB_BYTES, jsonbBytes } from '@core/community/profile-card'
 import { RACE_CARD_DB_BYTES } from '@core/crew-race/card'
 import { COURSE_DB_BYTES } from '@core/crew-race/course'
@@ -276,6 +278,10 @@ const Json = (max: number) => z.record(z.string(), z.unknown()).refine((x) => JS
 const ChallengeId = z.string().regex(/^\d{4}-\d{2}:[a-z0-9-]{1,40}$/)
 // a crew race's book (core/crew-race/types.ts Leg): checked again by the database
 const RiderId = z.string().uuid()
+/** A Hogbucks stake: 1 to 1,000 a bet (the database's cap). */
+const Stake = z.number().int().min(1).max(1_000)
+/** A tap's key: the same key twice does one thing (the database's `p_key`). */
+const TapKey = z.string().regex(/^[A-Za-z0-9-]{8,64}$/)
 const OddsSchema = z.number().int().min(-100_000).max(100_000).refine((o) => Math.abs(o) >= 100, 'odds')
 const LegSchema = z.discriminatedUnion('market', [
   z.object({ market: z.literal('ou'), rider: RiderId, side: z.enum(['under', 'over']), lineS: z.number().int().min(60).max(172_800), odds: OddsSchema }),
@@ -389,7 +395,20 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('answerBookie'), race: Uuid, accept: z.boolean() }),
   z.object({ op: z.literal('dropBookie'), race: Uuid }),
   z.object({ op: z.literal('bookieAsks') }),
-  z.object({ op: z.literal('placeBet'), race: Uuid, via: z.enum(['book', 'offer']), legs: z.array(LegSchema).min(1).max(6), odds: OddsSchema, stake: z.number().int().min(1).max(100) }),
+  z.object({
+    op: z.literal('placeBet'),
+    race: Uuid,
+    via: z.enum(['book', 'offer']),
+    legs: z.array(LegSchema).min(1).max(6),
+    odds: OddsSchema,
+    stake: z.number().int().min(1).max(1_000),
+    // dollars (play money, $1 to $100, settled outside the app) or Hogbucks (1 to 1,000, held and paid by the database)
+    currency: z.enum(['usd', 'hog']).optional(),
+    key: TapKey.optional(),
+  }),
+  z.object({ op: z.literal('setBookHogbucks'), race: Uuid, on: z.boolean() }),
+  z.object({ op: z.literal('bookHogbucks'), race: Uuid }),
+  z.object({ op: z.literal('settleRaceBets'), race: Uuid }),
   z.object({ op: z.literal('takeBet'), id: Uuid }),
   z.object({ op: z.literal('cancelBet'), id: Uuid }),
   z.object({ op: z.literal('raceBets'), race: Uuid }),
@@ -454,7 +473,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   // reporting and blocking (core/community/safety.ts)
   z.object({
     op: z.literal('report'),
-    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item', 'watch_cheer']),
+    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item', 'watch_cheer', 'hog_name', 'hog_board']),
     targetId: Uuid,
     reason: z.enum(['offensive', 'harassment', 'sexual', 'spam', 'other']),
     note: z.string().trim().max(REPORT_NOTE_MAX).nullable(),
@@ -463,6 +482,97 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('unblock'), other: Uuid }),
   z.object({ op: z.literal('blocks') }),
   z.object({ op: z.literal('agreeToTerms'), version: z.string().min(1).max(20) }),
+  // Hogbucks (src/cloud/hogbucks.ts): the piggy bank, the meter, paying workouts once ever
+  z.object({ op: z.literal('hogbucksMe'), feed: z.boolean().optional() }),
+  z.object({ op: z.literal('hogbucksLedger'), before: z.number().int().positive().optional(), limit: z.number().int().min(1).max(200).optional() }),
+  z.object({ op: z.literal('hogbucksPaidRefs'), since: z.number() }),
+  z.object({
+    op: z.literal('hogbucksEarn'),
+    kind: z.enum(['db:rides', 'db:activities']),
+    key: z.string().min(1).max(200),
+    zoneS: z.array(z.number().int().min(0).max(7 * 86_400)).length(7),
+    basis: z.string().regex(/^[a-z][a-z0-9-]{0,23}$/),
+    lthr: z.number().int().min(80).max(240),
+  }),
+  z.object({ op: z.literal('hogbucksFtp'), key: z.string().min(1).max(200) }),
+  z.object({ op: z.literal('hogbucksCard'), userId: Uuid }),
+  z.object({ op: z.literal('hogbucksPrices') }),
+  z.object({ op: z.literal('hogbucksOwned') }),
+  z.object({ op: z.literal('hogbucksBuy'), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksUse'), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksBurn'), amount: z.number().int().min(1).max(10_000_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  // the watch tray (core/hogbucks/tray.ts): a gift or prank for a friend riding now; the database checks the rest
+  z.object({
+    op: z.literal('hogbucksSend'),
+    rider: Uuid,
+    item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/),
+    amount: z.number().int().min(0).max(1_000_000).nullable(),
+    key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+  }),
+  z.object({ op: z.literal('hogbucksWatchMode'), mode: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]) }),
+  z.object({ op: z.literal('hogbucksShaveBlocked') }),
+  // Hogbucks with friends (src/cloud/hogbucks-social.ts): the boards, the year in review, a profile's boars
+  z.object({ op: z.literal('hogbucksBoards'), period: z.enum(['all', 'year']) }),
+  z.object({ op: z.literal('hogbucksYear'), userId: Uuid, year: z.number().int().min(2026).max(2100) }),
+  z.object({ op: z.literal('hogbucksSocialCard'), userId: Uuid }),
+  // the shop's coach and profile shelves (*_hogbucks_shop_coach.sql): flair, the bribe, the roast
+  z.object({ op: z.literal('hogbucksMyFlair') }),
+  z.object({ op: z.literal('hogbucksWear'), slot: z.enum(['title', 'frame', 'wave']), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/).nullable() }),
+  z.object({ op: z.literal('hogbucksBribe'), what: z.string().regex(/^[a-z-]{1,20}$/), coach: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksRoast'), friend: Uuid, coach: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), line: z.number().int().min(0).max(999), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksRoastsWaiting') }),
+  z.object({ op: z.literal('hogbucksRoastPlayed'), id: Uuid }),
+  z.object({ op: z.literal('hogbucksRoastMode'), mode: z.enum(['off', 'pranks', 'wave', 'anytime']) }),
+  z.object({ op: z.literal('hogbucksRoastsBack') }),
+  // the shop's silly shelf (core/hogbucks/silly.ts): names, the statue, billboards on friends' roads, what friends see
+  z.object({ op: z.literal('hogbucksSillyRoad') }),
+  z.object({ op: z.literal('hogbucksShowcase'), userId: Uuid }),
+  z.object({
+    op: z.literal('hogbucksNameSet'),
+    kind: z.enum(['star', 'hill']),
+    name: z.string().min(1).max(60),
+    course: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(),
+    climb: z.string().regex(/^[a-z0-9-]{1,40}$/).nullable(),
+  }),
+  z.object({ op: z.literal('hogbucksStatueSet'), course: z.string().regex(/^[a-z0-9-]{1,60}$/), atM: z.number().int().min(0).max(10_000_000) }),
+  z.object({ op: z.literal('hogbucksBoardBuy'), friend: Uuid, words: z.string().min(1).max(80), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksBoardDown'), id: Uuid }),
+  z.object({ op: z.literal('hogbucksBoardsMine') }),
+  // dares (core/hogbucks/dares.ts): the watcher's dare and storm chip-in, the rider's gate, start and result
+  z.object({ op: z.literal('hogbucksDare'), rider: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), double: z.boolean(), stake: z.number().int().min(0).max(1_000_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksStorm'), rider: Uuid, amount: z.number().int().min(1).max(1_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksDareGate'), open: z.boolean(), shield: z.boolean(), budget: z.number().int().min(0).max(180), offer: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,39}$/)).max(20) }),
+  z.object({ op: z.literal('hogbucksDareStart'), id: Uuid }),
+  z.object({ op: z.literal('hogbucksDareResult'), id: Uuid, result: z.string().regex(/^(pass|fail|void|declined|[pf]{3})$/) }),
+  z.object({ op: z.literal('hogbucksDaresMine'), since: z.number().finite() }),
+  z.object({ op: z.literal('hogbucksDareWire') }),
+  // bets, the crew pot, the Big Hog and side earnings (core/hogbucks/bets.ts, crew-pot.ts, big-hog.ts, hype.ts)
+  z.object({ op: z.literal('hogbucksMyBets') }),
+  z.object({ op: z.literal('hogbucksChallenge'), other: Uuid, metric: z.enum(['zone', 'days', 'longest', 'ftp20']), stake: Stake, key: TapKey }),
+  z.object({ op: z.literal('hogbucksAnswerChallenge'), bet: Uuid, accept: z.boolean() }),
+  z.object({ op: z.literal('hogbucksPostBounty'), crew: Uuid, metric: z.enum(['zone', 'kj']), stake: Stake, key: TapKey }),
+  z.object({ op: z.literal('hogbucksEnterBounty'), bet: Uuid }),
+  z.object({ op: z.literal('hogbucksCallShot'), metric: z.enum(['zone', 'power']), value: z.number().min(0).max(100_000), stake: Stake, crew: Uuid.nullable(), key: TapKey }),
+  z.object({ op: z.literal('hogbucksCancelBet'), bet: Uuid }),
+  z.object({ op: z.literal('hogbucksSettle'), bet: Uuid }),
+  z.object({ op: z.literal('hogbucksSetHouse'), on: z.boolean() }),
+  z.object({ op: z.literal('hogbucksBigHog') }),
+  z.object({ op: z.literal('hogbucksBigHogUnlocks') }),
+  z.object({ op: z.literal('hogbucksFeedBigHog'), amount: z.number().int().min(1).max(10_000_000), key: TapKey }),
+  z.object({ op: z.literal('hogbucksCrew'), crew: Uuid }),
+  z.object({ op: z.literal('hogbucksCrewDues'), crew: Uuid, amount: z.number().int().min(1).max(1_000), key: TapKey }),
+  z.object({ op: z.literal('hogbucksCrewBuy'), crew: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: TapKey }),
+  z.object({ op: z.literal('hogbucksRaceFinish'), race: Uuid }),
+  z.object({ op: z.literal('hogbucksHypeChip'), rider: Uuid, amount: z.number().int().min(1).max(1_000), lengthS: z.number().int().min(0).max(86_400).nullable(), key: TapKey }),
+  z.object({ op: z.literal('hogbucksHypeSettle'), hype: Uuid }),
+  z.object({ op: z.literal('hogbucksMyHype') }),
+  // boar chases (core/hogbucks/boars.ts)
+  z.object({ op: z.literal('hogbucksBoar'), rider: Uuid, item: z.string().regex(/^boar-[a-z]{1,20}$/), double: z.boolean(), stake: z.number().int().min(0).max(1_000_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksStampede'), rider: Uuid, amount: z.number().int().min(1).max(1_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksBoarResult'), id: Uuid, result: z.enum(['pass', 'fail', 'void', 'declined']) }),
+  z.object({ op: z.literal('hogbucksBoarWire') }),
+  z.object({ op: z.literal('hogbucksBoarCounts'), userId: Uuid }),
+  z.object({ op: z.literal('hogbucksBoarsMine'), since: z.number().finite() }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 
@@ -473,7 +583,8 @@ export const WatchOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('leaveRoom') }),
   z.object({ op: z.literal('reset'), off: z.boolean() }),
   z.object({ op: z.literal('join'), rider: Uuid }),
-  z.object({ op: z.literal('here'), on: z.boolean() }),
+  // what the watcher rides and arrives by (Hogbucks' Your cloud): the database passes on only what they own
+  z.object({ op: z.literal('here'), on: z.boolean(), ride: z.string().regex(SKY_RIDE_ID).nullable().optional(), entrance: z.string().regex(SKY_ENTRANCE_ID).nullable().optional() }),
   z.object({
     op: z.literal('cheer'),
     body: z.string().trim().min(1).max(CHEER_MAX).refine((b) => !hasBlockedWords(b), 'Community doesn’t allow one of the words in that.').nullable(),
@@ -702,6 +813,10 @@ export const invoke = {
             icu_weighted_avg_watts: z.number().min(0).max(3000).nullable().optional(),
             icu_rolling_ftp: z.number().min(0).max(1000).nullable().optional(),
             trainer: z.boolean().optional(),
+            icu_hr_zone_times: z.array(z.number().min(0).max(7 * 86_400)).max(12).nullable().optional(),
+            icu_hr_zones: z.array(z.number().min(0).max(260)).max(12).nullable().optional(),
+            lthr: z.number().min(0).max(260).nullable().optional(),
+            athlete_max_hr: z.number().min(0).max(260).nullable().optional(),
           }),
         )
         .max(1000),

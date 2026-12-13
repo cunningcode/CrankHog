@@ -1,5 +1,7 @@
 import { EARLY_COLOURS } from './colours'
-import { ACCENT, type ExtraSlot, type LookOf, type Slot } from './look'
+import { COSTUME_INK } from './costumes'
+import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
+import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
 
 // Everything there is to wear. Free items first in each slot; the first free
@@ -24,6 +26,11 @@ export interface WardrobeItem<S extends Slot = Slot> {
   line?: { name: 'Sword' | 'Dragon'; step: number }
   /** It grows with the minutes trained after `from`: one step every `per`, up to `max` (the look's `grow`). */
   grows?: { from: number; per: number; max: number }
+  /**
+   * Bought, but opens (and is listed) only once this secret is found too: never on the iPhone, where it never is
+   * (WardrobeSync), so it's never worn there, nor drawn on a friend's card there (avatar/card.ts).
+   */
+  secret?: 'mog'
 }
 
 type AnyItem = { [S in Slot]: WardrobeItem<S> }[Slot]
@@ -271,8 +278,7 @@ const auras: WardrobeItem<'aura'>[] = [
 // comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
 // for most slots. Kept out of What's new and the README, like the Roman set.
 
-// violet where the app's brainrot mode has hot pink: Sir Loin is the only pink thing on the road
-const DEEP = { purple: '#2b0046', violet: '#a83bff', yellow: '#fffb00', cyan: '#00ffea' } as const
+// (DEEP, the deep-fried colours, are riders.ts's: violet where the app's brainrot mode has hot pink)
 const rot = <S extends Slot>(slot: S, name: string, label: string, look: LookOf<S>, blurb: string): WardrobeItem<S> => ({ ...item(slot, name, label, look, MOG), blurb })
 const rotExtra = <S extends ExtraSlot>(slot: S, kind: LookOf<S>['kind'], label: string, blurb: string): WardrobeItem<S> => rot(slot, kind, label, { kind } as LookOf<S>, blurb)
 
@@ -298,6 +304,77 @@ const swatches = <S extends 'jersey' | 'pants'>(slot: S): WardrobeItem<S>[] =>
     return { id, slot, name, look, unlock, swatch: true as const }
   })
 
+// The Hogbucks shop's shelf (core/hogbucks/shop.ts, Ray's picks): bought, never earned, and kept apart from the
+// minutes ladder, which is never sold. Each is opened by the shop item that names it (`wardrobe`), at its price.
+const bought = (price: number): Unlock => ({ kind: 'bought', price })
+const shopExtra = <S extends ExtraSlot>(slot: S, kind: LookOf<S>['kind'], label: string, price: number, blurb: string): WardrobeItem<S> => ({
+  ...item(slot, kind, label, { kind } as LookOf<S>, bought(price)),
+  blurb,
+})
+
+const shopBike = (name: ShopFrame, label: string, look: Omit<BikeLook, 'frame'>, price: number, blurb: string): WardrobeItem<'bike'> => ({
+  ...item('bike', name, label, { frame: name, ...look }, bought(price)),
+  blurb,
+})
+
+/** A shop costume: a jersey that paints itself and brings its props (costumes.ts), its colours named for the 3D kit. */
+const shopCostume = (name: ShopCostume, label: string, price: number, base: string, trim: readonly string[], blurb: string): WardrobeItem<'jersey'> => ({
+  ...item('jersey', name, label, { pattern: name, base, trim }, bought(price)),
+  blurb,
+})
+const K = COSTUME_INK
+const shopRider = (name: string, label: string, look: LookOf<'jersey'>, price: number, blurb: string): WardrobeItem<'jersey'> => ({ ...item('jersey', name, label, look, bought(price)), blurb })
+
+const shop: AnyItem[] = [
+  shopExtra('hat', 'googly', 'Googly eyes', 300, 'Stuck on the helmet. They roll around on every bump.'),
+  // purple and gold with a bolt on the back, cut in points: never the minutes ladder's red cape
+  shopExtra('back', 'hero-cape', 'Superhero cape', 900, 'Purple and gold, a bolt on the back. Billows harder the faster you go.'),
+  shopExtra('hat', 'duck', 'Rubber duck', 400, 'Sitting on top of the helmet. Wobbles on every bump.'),
+  // a beanie pulled over the helmet, never the minutes ladder's propeller cap (a helmet of its own)
+  shopExtra('hat', 'beanie', 'Propeller beanie', 500, 'Big, striped and pulled over the helmet. The propeller spins with your speed.'),
+  shopExtra('bits', 'foam-finger', 'Giant foam finger', 600, 'Held up off the bars, and waved at your watchers instead of a hand.'),
+  // the bikes (bike-kinds.ts says how each is ridden): black enamel and nickel, a long orange tandem, a teal BMX, a mint
+  // cruiser with cream whitewalls, a purple recumbent with its orange flag, a red unicycle, a chrome trolley with a red
+  // handle, a slate office chair on a chrome star, a red plastic trike in yellow and blue, a green mower with a yellow
+  // seat trim, a bay horse with a black mane on a teal saddle cloth, a yellow hoverboard glowing cyan, a red rocket bike with a white rocket, a
+  // white tub on gold claw feet, a green rickshaw under a charcoal hood, gold all over, and a brown war hog in steel
+  // with red banners (brown, never pink: only Sir Loin is pink)
+  shopBike('penny', 'Penny-farthing', { colour: '#1b1d22', trim: '#c9ccd1', wheels: 'spoked', spokes: '#c9ccd1' }, 6_000, 'A huge front wheel and a tiny back one. You sit up high.'),
+  shopBike('tandem', 'Tandem', { colour: '#ec7a1c', trim: '#1b1d22', wheels: 'spoked' }, 9_000, 'An empty back seat. Your pet rides it.'),
+  shopBike('bmx', 'BMX', { colour: '#1fa6b8', trim: '#f2c230', wheels: 'spoked', spokes: '#c9ccd1' }, 3_750, 'A tiny bike, knees up. Hops at the top of every climb.'),
+  shopBike('cruiser', 'Beach cruiser', { colour: '#8fd3c1', trim: '#f4ead2', wheels: 'spoked' }, 4_500, 'Swept-back bars and a basket carrying your pet or a baguette.'),
+  shopBike('recumbent', 'Recumbent', { colour: '#6b3fb3', trim: '#ec7a1c', wheels: 'spoked' }, 5_250, 'Lying back, feet first, a little flag on a pole.'),
+  shopBike('unicycle', 'Unicycle', { colour: '#d7263d', trim: '#1b1d22', wheels: 'spoked' }, 7_500, 'No handlebars, so the arms are out for balance.'),
+  shopBike('cart', 'Shopping cart', { colour: CHROME, trim: '#d7263d', wheels: 'spoked', spokes: '#1b1d22' }, 4_500, 'Sitting in the trolley, pedalling a bodged crank. One wheel squeaks.'),
+  shopBike('chair', 'Office chair', { colour: '#3b4a6b', trim: CHROME, wheels: 'spoked', spokes: '#1b1d22' }, 5_250, 'A rolling desk chair, pushed along in time with your cadence.'),
+  shopBike('bigwheel', 'Big Wheel', { colour: '#d7263d', trim: '#f2c230', wheels: 'spoked', spokes: '#2456c9' }, 3_750, 'A plastic trike, knees to chin.'),
+  shopBike('mower', 'Ride-on mower', { colour: '#3f8f3a', trim: '#f2c230', wheels: 'spoked', spokes: '#1b1d22' }, 9_000, 'Leaves a freshly cut stripe in the verge.'),
+  shopBike('horse', 'Horse', { colour: '#8b5a2b', trim: '#2a1d15', wheels: 'spoked', spokes: '#1f6f8b' }, 12_000, 'The gallop follows your cadence and the mane streams.'),
+  shopBike('hover', 'Hoverboard', { colour: '#ffd23f', trim: '#4fe3ff', wheels: 'spoked', spokes: '#2a2f3c' }, 13_500, 'Floats with a faint glow while your legs pump at thin air.'),
+  shopBike('rocket', 'Rocket bike', { colour: '#d7263d', trim: '#f4f4f0', wheels: 'deep' }, 24_000, 'The flame grows with your power and smokes over FTP.'),
+  shopBike('tub', 'Bathtub on wheels', { colour: '#f4f4f0', trim: '#f2c230', wheels: 'spoked', spokes: CHROME }, 10_500, 'Trails bubbles, with a rubber duck on the rim.'),
+  shopBike('rickshaw', 'Rickshaw with Sir Loin', { colour: '#2e8b57', trim: '#2a2f3c', wheels: 'spoked' }, 13_500, 'Sir Loin rides in the back, waving at the crowds.'),
+  shopBike('gold', 'Gold-plated bike', { colour: GOLD, trim: '#fff2b0', wheels: 'deep', spokes: GOLD }, 50_000, 'Does nothing. Shines.'),
+  shopBike('warhog', 'Ride the Hog', { colour: '#6e4b30', trim: '#a8212b', wheels: 'spoked', spokes: '#9aa3ad' }, 250_000, 'A giant war hog instead of a bike. The top flex.'),
+  // the costumes: jerseys that paint themselves and bring their props (costumes.ts), in the same words as the shop
+  shopCostume('tourist', 'Tourist', 3_750, K.tourist.shirt, [K.tourist.stripe, K.tourist.hat, K.tourist.bag], 'Bum bag, socks with sandals, a bucket hat and a camera.'),
+  shopCostume('farmer', 'Farmer', 3_750, K.farmer.denim, [K.farmer.shirt, K.farmer.straw, K.farmer.wood], 'Dungarees, a straw hat and a pitchfork on the back.'),
+  shopCostume('suit', 'Business casual', 3_750, K.suit.jacket, [K.suit.shirt, K.suit.tie, K.suit.case], 'A tie that flaps in the wind and a briefcase on the rack.'),
+  shopCostume('banana', 'Banana suit', 2_250, K.banana.peel, [K.banana.ridge, K.banana.tip, K.banana.stalk], 'Full peel, the stalk sticking out of the helmet.'),
+  shopCostume('hotdog', 'Hot dog suit', 2_250, K.hotdog.sausage, [K.hotdog.bun, K.hotdog.mustard], 'Bun and mustard. The mustard drips in the red line.'),
+  shopCostume('dino', 'Inflatable dinosaur', 4_500, K.dino.green, [K.dino.belly, K.dino.teeth], 'The tiny arms can’t reach the bars, so they flap.'),
+  shopCostume('astro', 'Astronaut', 6_000, K.astro.suit, [K.astro.visor, K.astro.panel, K.astro.seam], 'Visor, backpack, a tether trailing behind.'),
+  shopCostume('jester', 'Jester', 3_750, K.jester.red, [K.jester.gold, K.jester.green], 'Bells that bob in time with your cadence.'),
+  shopCostume('hogsuit', 'Hog costume', 4_500, K.hogsuit.brown, [K.hogsuit.belly, K.hogsuit.snout], 'Dress as a hog. Brown, because only Sir Loin is pink.'),
+  shopCostume('chef', 'Chef', 3_000, K.chef.white, [K.chef.button, K.chef.trousers], 'A tall hat, an apron and a whisk in the bottle cage.'),
+  shopCostume('lifeguard', 'Lifeguard', 2_700, K.lifeguard.top, [K.lifeguard.red, K.lifeguard.zinc], 'Whistle, red shorts, zinc on the nose.'),
+  // the riders (riders.ts): a whole other body each, in the jersey slot
+  shopRider('skeleton', 'Skeleton rider', { pattern: 'skeleton', base: SUIT, trim: [BONE] }, 7_500, 'All bones. The jaw rattles on bumps.'),
+  shopRider('hog-rider', 'Hog rider', { pattern: 'hog-rider', base: HIDE, trim: [HIDE_DARK, BELLY] }, 12_000, 'You become a hog on a bike. Brown, because only Sir Loin is pink.'),
+  // the brainrot set's: only for riders who found it, never on the iPhone (`secret`), in its kit with the approved head
+  { ...shopRider('clav', 'Clav', { pattern: 'clav', base: DEEP.purple, trim: [DEEP.violet] }, 6_767, 'The dumbest purchase in the app.'), secret: 'mog' },
+]
+
 export const CATALOG: readonly AnyItem[] = [
   ...helmets,
   ...jerseys,
@@ -316,6 +393,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...pets,
   ...auras,
   ...brainrot,
+  ...shop,
 ]
 
 export function itemsFor<S extends Slot>(slot: S): WardrobeItem<S>[] {

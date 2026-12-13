@@ -10,8 +10,15 @@
 // always painted over, in the colour just beside them, so a card that isn't
 // solid panel (the full window's glass cockpit) shows no patch. Needs the Mac
 // app's window capture; the web build gets null. While the full-window view is
-// up, only its own marked sections count (snapSelector).
+// up, only its own marked sections count (snapSelector). The rider's road packs
+// (the Hogbucks shop's Your road, and the friends' names on its fans' signs) are
+// for their own screen only: the Pixel Road holds still while the window is
+// taken, and the picture gets the same frame with no packs painted back over it
+// wherever the packs changed it and the road shows (scrubRoad). The map and 3D
+// views are never in a moment: they mark no sections.
+import { scrubMask } from '@core/pixel-road/scrub'
 import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
+import { holdRoadForMoment, roadCanvases, type RoadMomentFrames } from '../features/pixel-road/moment-frames'
 import { bridge } from '../platform/bridge'
 
 const PAD = 24
@@ -101,6 +108,74 @@ function besideColour(ctx: CanvasRenderingContext2D, x: number, y: number): stri
   return `rgb(${r ?? 0} ${g ?? 0} ${b ?? 0})`
 }
 
+const capture = () => bridge().invoke('ride.capture', {})
+
+/** Whether a computed colour shows at all (not transparent). */
+const shows = (colour: string) => colour !== '' && colour !== 'transparent' && !/rgba?\([^)]*,\s*0\s*\)$/.test(colour) && !/\/\s*0\s*\)$/.test(colour)
+
+/**
+ * Where something is drawn over the road's canvas, CSS px: every element in `root` that paints (a background, a
+ * border, a shadow, words of its own, a picture) and isn't the canvas or round it. Transparent wrappers laid over the
+ * whole picture don't count, so the road between the boxes still does.
+ */
+export function overlayRects(root: Element, canvas: HTMLCanvasElement): DOMRect[] {
+  const c = canvas.getBoundingClientRect()
+  const out: DOMRect[] = []
+  for (const el of root.querySelectorAll<HTMLElement | SVGElement>('*')) {
+    if (el === canvas || el.contains(canvas)) continue
+    const r = el.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0 || r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom) continue
+    const st = getComputedStyle(el)
+    if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') continue
+    const words = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== '')
+    const picture = /^(img|svg|canvas|video|picture)$/i.test(el.tagName)
+    const border = parseFloat(st.borderTopWidth || '0') + parseFloat(st.borderLeftWidth || '0') > 0 && shows(st.borderTopColor)
+    const shadow = st.boxShadow !== '' && st.boxShadow !== 'none'
+    if (words || picture || border || shadow || shows(st.backgroundColor) || (st.backgroundImage !== '' && st.backgroundImage !== 'none')) out.push(r)
+  }
+  return out
+}
+
+/**
+ * Paints the Pixel Road with no packs over a section of the moment's picture (drawn at `ox`, `oy`, canvas px, from a
+ * section `r` of the window, `keep` CSS px of it kept, `s` canvas px a CSS px), wherever the packs changed the road
+ * and the picture shows the road itself (scrubMask), so no pack, and no friend's name, is in it.
+ */
+export function scrubRoad(ctx: CanvasRenderingContext2D, road: RoadMomentFrames, r: DOMRect, keep: number, ox: number, oy: number, s: number): void {
+  const c = road.el.getBoundingClientRect()
+  if (c.width === 0 || c.right <= r.left || c.left >= r.right || c.bottom <= r.top || c.top >= r.top + keep) return
+  // what's drawn over the road (its boxes, the bubble, the full window's controls) is left as it is, whatever colour
+  const over = overlayRects(document.querySelector('[data-testid="ride-expanded"]') ?? road.el.closest('[data-snap]') ?? document.body, road.el)
+  const k = c.width / road.w
+  const aw = Math.max(1, Math.round(r.width * s))
+  const ah = Math.max(1, Math.round(keep * s))
+  const area = ctx.getImageData(ox, oy, aw, ah).data
+  const mask = scrubMask(road.shown, road.plain, (i) => {
+    const px = c.left + ((i % road.w) + 0.5) * k
+    const py = c.top + (Math.floor(i / road.w) + 0.5) * k
+    const x = px - r.left
+    const y = py - r.top
+    if (x < 0 || y < 0 || x >= r.width || y >= keep) return null
+    for (const o of over) if (px >= o.left && px < o.right && py >= o.top && py < o.bottom) return null
+    const j = (Math.floor(y * s) * aw + Math.floor(x * s)) * 4
+    return (255 << 24) | ((area[j + 2] ?? 0) << 16) | ((area[j + 1] ?? 0) << 8) | (area[j] ?? 0)
+  })
+  const art = new ImageData(road.w, road.h)
+  const px = new Uint32Array(art.data.buffer)
+  for (let i = 0; i < mask.length; i++) if (mask[i]) px[i] = road.plain[i]!
+  const off = document.createElement('canvas')
+  off.width = road.w
+  off.height = road.h
+  off.getContext('2d')?.putImageData(art, 0, 0)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(ox, oy, aw, ah)
+  ctx.clip()
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(off, ox + (c.left - r.left) * s, oy + (c.top - r.top) * s, road.w * k * s, road.h * k * s)
+  ctx.restore()
+}
+
 /** The moment's picture; `toonBanner` takes a caricature coach's banner with the rest. */
 export async function composeMoment(title: string, caption: string, o: { toonBanner?: boolean } = {}): Promise<Uint8Array | null> {
   if (document.hidden) return null
@@ -108,7 +183,16 @@ export async function composeMoment(title: string, caption: string, o: { toonBan
   const rects = visibleSections(selector)
   if (rects.length === 0) return null
   if (pulledPorkOnPage()) return null
-  const shot = await bridge().invoke('ride.capture', {})
+  // the road holds still for the capture, and hands over its frame with and without the packs
+  const roads = roadCanvases()
+    .map((c) => holdRoadForMoment(c))
+    .filter((r): r is RoadMomentFrames => r !== null)
+  let shot: Awaited<ReturnType<typeof capture>>
+  try {
+    shot = await capture()
+  } finally {
+    for (const r of roads) r.release()
+  }
   // and if it came up while the window was being taken, the picture is of it
   if (!shot.image || shot.width === 0 || pulledPorkOnPage()) return null
   // the page may have scrolled while the capture was taken: measure again, and give up if it moved
@@ -145,6 +229,7 @@ export async function composeMoment(title: string, caption: string, o: { toonBan
     ctx.drawImage(bmp, r.left * s, r.top * s, r.width * s, keep * s, PAD * s, y * s, r.width * s, keep * s)
     // the card's own bottom padding, border and rounded corners close it, trimmed or not
     ctx.drawImage(bmp, r.left * s, (r.bottom - EDGE) * s, r.width * s, EDGE * s, PAD * s, (y + keep) * s, r.width * s, EDGE * s)
+    for (const road of roads) scrubRoad(ctx, road, r, keep, PAD * s, y * s, s)
     for (const c of paintOver(section)) {
       ctx.fillStyle = c.beside ? besideColour(ctx, (PAD + c.x) * s, (y + c.y + c.h / 2) * s) : panel
       ctx.fillRect((PAD + c.x) * s, (y + c.y) * s, c.w * s, c.h * s)

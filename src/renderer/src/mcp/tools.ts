@@ -16,6 +16,8 @@ import { applyProposal, checkProposal, type CardItem } from '../ai/coach-actions
 import { coachContext, plannedFacts } from '../ai/client'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
+import { hogbucksCloud } from '../hogbucks/client'
+import { hogbucksStore } from '../hogbucks/store'
 import { prepareImport, saveImportUndoable, type PreparedImport } from '../plan/doc-import'
 import { rideStore } from '../stores/ride'
 import { loadLibrary, plannedStatsOf } from '../workouts/library'
@@ -44,7 +46,7 @@ export async function runTool(name: string, args: unknown, now = Date.now()): Pr
     switch (name as McpToolName) {
       case 'get_training':
         // never Garmin Connect's activities: Garmin hasn't approved Claude (its agreement §5.2(o))
-        return ok(await coachContext(now, undefined, undefined, { garmin: false }))
+        return ok(await withPiggyBank(await coachContext(now, undefined, undefined, { garmin: false })))
       case 'get_calendar':
         return await calendar(args as CalendarQuery, now)
       case 'list_workouts':
@@ -66,6 +68,23 @@ export async function runTool(name: string, args: unknown, now = Date.now()): Pr
     }
   } catch (e) {
     return no(e instanceof Error ? e.message : String(e))
+  }
+}
+
+/**
+ * get_training with the rider's Hogbucks: the piggy bank, the lifetime meter and this year's, read fresh without feeding
+ * the hungry hog (the page's last read when the cloud can't be reached). Nothing more: never the list in and out, what
+ * anyone sent, or anyone else's numbers. Left out signed out, or in a build with no cloud project.
+ */
+async function withPiggyBank(context: string): Promise<string> {
+  const me = await hogbucksCloud.me(false).catch(() => hogbucksStore.getState().me)
+  if (!me) return context
+  try {
+    const json = JSON.parse(context) as Record<string, unknown>
+    json.hogbucks = { piggyBank: me.balance, lifetimeEarned: me.earned, earnedThisYear: me.earnedYear }
+    return JSON.stringify(json)
+  } catch {
+    return context
   }
 }
 

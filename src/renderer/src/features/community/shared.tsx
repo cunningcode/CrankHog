@@ -5,7 +5,9 @@ import { friendCoach } from '../../community/friend-coach'
 import { useFreshPresence } from '../../community/fresh-presence'
 import { useCommunity } from '../../community/runtime'
 import { usePresence } from '../../community/use-presence'
+import { useFlair } from '../../hogbucks/flair'
 import { cn } from '../../ui/cn'
+import { FrameRing } from '../hogbucks/Flair'
 import { PresenceDot } from './Presence'
 
 /** "Ray Fitzgerald" → "RF". */
@@ -30,7 +32,9 @@ const DOT: Record<FaceSize, string> = { sm: 'size-2.5', md: 'size-3', lg: 'right
  * face). `presence={false}` leaves it off, for a page that shows it its own way.
  */
 export function RiderFace({ rider, size = 'md', presence = true }: { rider: Pick<Rider, 'name' | 'photo'> & { userId?: string }; size?: FaceSize; presence?: boolean }) {
-  const face = (
+  // a frame from the shop, round the face wherever friends see it (core/hogbucks/flair.ts)
+  const frame = useFlair(rider.userId).frame
+  const disc = (
     <span
       className={cn(
         'grid shrink-0 place-items-center overflow-hidden rounded-full border border-accent bg-panel-2 font-display font-bold text-ink',
@@ -40,6 +44,14 @@ export function RiderFace({ rider, size = 'md', presence = true }: { rider: Pick
     >
       {rider.photo ? <img src={rider.photo} alt="" className="size-full object-cover" /> : initials(rider.name)}
     </span>
+  )
+  const face = frame ? (
+    <span className="relative inline-flex shrink-0" data-testid="rider-frame">
+      {disc}
+      <FrameRing frame={frame} shape="round" />
+    </span>
+  ) : (
+    disc
   )
   return presence && rider.userId ? (
     <FriendDot userId={rider.userId} size={size}>

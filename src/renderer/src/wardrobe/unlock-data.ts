@@ -17,6 +17,8 @@ export interface UnlockData {
   secrets: readonly string[]
   /** Minutes of the other sports (runs, swims and the rest), for the minutes ladder when they count (MINUTES_FROM). */
   otherMinutes?: number
+  /** Wardrobe items bought with Hogbucks. */
+  bought?: ReadonlySet<string>
 }
 
 /** The ride that took a finished journey to its end: the first to reach it, or the one that ended when it finished. */
@@ -51,6 +53,7 @@ export function unlockInput(data: UnlockData, withoutRideId?: string): UnlockInp
     journeysFinished: data.journeysFinishedBy.filter(notIt).length,
     secrets: data.secrets,
     otherMinutes: data.otherMinutes ?? 0,
+    ...(data.bought ? { bought: data.bought } : {}),
   }
 }
 

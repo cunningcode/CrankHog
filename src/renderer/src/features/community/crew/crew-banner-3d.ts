@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import type { AvatarClock } from '@core/avatar/animate'
-import { BANNER_G, BANNER_H, BANNER_POSTS, BANNER_W, BEAM_BOX, POST_W } from '@core/crew-race/scenes'
+import { BANNER_G, BANNER_H, BANNER_POSTS, BANNER_W, BEAM_BOX, CROWN_COLOURS, POST_W } from '@core/crew-race/scenes'
 import type { Look } from '@core/wardrobe'
 import { blobTexture, Figure, kitOf, StandMotion } from '../../avatar/avatar-3d'
 import { currentPace } from '../../journeys/frame-pace'
 import { disposeTree } from '../../journeys/rider/dispose'
 import { RiderRig } from '../../journeys/rider/rider-rig'
-import { Extras3D, extraIds, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
+import { buildHogMesh, poseHog, type HogMesh } from '../../hogbucks/hog-mesh'
 
 // The crew's banner in 3D: everyone in their kit under a start arch, as the
 // pixel banner has them (scenes.ts), with the 3D avatar's bodies and faces
@@ -28,9 +29,20 @@ export interface BannerRider {
   at: number
 }
 
+/** The crew's Hogbucks on the banner (core/hogbucks/crew-pot.ts): who wears hog of the week's crown, what the pot bought. */
+export interface BannerHogbucks3D {
+  crowned: readonly string[]
+  /** 'crew-banner' (the bunting), 'crew-boar', 'crew-jersey' (the sashes). */
+  upgrades: readonly string[]
+  /** The crew's colour, for the bunting and the sashes (scenes.ts crewColour). */
+  colour: string
+}
+
 export interface CrewBanner3D {
   /** Who stands where: riders whose look changed are built again, the old one standing until the new one's ready. */
   setRiders(riders: readonly BannerRider[]): Promise<void>
+  /** The crown, the bunting, the boar and the sashes, as the crew has them now. */
+  setHogbucks(hog: BannerHogbucks3D): void
   /** 0 day, 0.5 dusk, 1 night (core/avatar/figure.ts nightAt). */
   setNight(night: number): void
   /** Draws again after a wave asked for, even under Reduce Motion. */
@@ -54,6 +66,8 @@ const HEAD_AT = 0.21
 const ARCH_Z = -0.9
 /** The back row, when the crew is big enough for two: half a step back, so a wave doesn't hit a neighbour. */
 const BACK_ROW_Z = -0.32
+/** Where the crew's boar stands, m: behind the back row, in front of the arch. */
+const BOAR_Z = -0.5
 /** The far and near hills, m away. */
 const FAR_HILLS_Z = -70
 const NEAR_HILLS_Z = -36
@@ -146,6 +160,108 @@ interface Standing {
   snap: boolean
   /** Whether they've been given a place yet: a newcomer snaps to it, everyone else eases. */
   placed: boolean
+  /** Hog of the week's crown on their helmet and the crew's sash, worn with the figure (shown as the crew has them). */
+  bits: BannerBits | null
+}
+
+/** What a rider on the banner can wear of the crew's Hogbucks: both on the rig's own bones, freed with it. */
+interface BannerBits {
+  crown: THREE.Object3D
+  sash: THREE.Mesh
+}
+
+/** The crown's points and its band, gold, with the pixel crown's two jewels. */
+function buildCrown(): THREE.Group {
+  const g = new THREE.Group()
+  const gold = new THREE.MeshStandardMaterial({ color: CROWN_COLOURS.o, roughness: 0.35, metalness: 0.25, emissive: CROWN_COLOURS.d, emissiveIntensity: 0.25 })
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.08, 0.045, 20, 1, true), gold)
+  band.material.side = THREE.DoubleSide
+  band.position.y = 0.0225
+  g.add(band)
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2
+    const point = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.05, 4), gold)
+    point.position.set(Math.sin(a) * 0.08, 0.068, Math.cos(a) * 0.08)
+    g.add(point)
+  }
+  const jewels = [new THREE.MeshStandardMaterial({ color: CROWN_COLOURS.g, roughness: 0.2 }), new THREE.MeshStandardMaterial({ color: CROWN_COLOURS.t, roughness: 0.2 })]
+  for (let i = 0; i < 3; i++) {
+    const a = ((i - 1) / 5) * Math.PI * 2
+    const j = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), jewels[i % 2]!)
+    j.position.set(Math.sin(a) * 0.086, 0.023, Math.cos(a) * 0.086)
+    g.add(j)
+  }
+  return g
+}
+
+/**
+ * Puts a crown on the rider's helmet and the crew's sash round their chest, both on the rig's bones (the head, the upper
+ * spine), measured while it stands as modelled and put back in the pose it was in, as the extras are (extras-3d).
+ * Hidden until the crew has them.
+ */
+function wearBannerBits(rig: RiderRig, colour: string): BannerBits {
+  const crown = buildCrown()
+  crown.visible = false
+  let skinned: THREE.SkinnedMesh | null = null
+  rig.root.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned ??= o as THREE.SkinnedMesh
+  })
+  const bones: THREE.Bone[] = []
+  rig.root.traverse((o) => {
+    if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone)
+  })
+  const pose = bones.map((b) => b.quaternion.clone())
+  const body = rig.model.position.clone()
+  let sash!: THREE.Mesh
+  rig.posed(() => {
+    rig.toRest()
+    // on top of the helmet (or the head, with none), a touch into it so it sits
+    const top = rig.helmetObject ? new THREE.Box3().setFromObject(rig.helmetObject).max.y : rig.headTop
+    crown.position.set(rig.headCentre.x, top - 0.008, rig.headCentre.z)
+    // the chest, from the body's own shape: how wide and deep it is round the upper spine
+    const spine = rig.bone('spine_03')
+    const chest = spine.getWorldPosition(new THREE.Vector3())
+    let minZ = chest.z - 0.11
+    let maxZ = chest.z + 0.11
+    let half = 0.17
+    if (skinned) {
+      const sk: THREE.SkinnedMesh = skinned
+      sk.updateMatrixWorld(true)
+      const pos = sk.geometry.getAttribute('position')
+      const p = new THREE.Vector3()
+      let lo = Infinity
+      let hi = -Infinity
+      let wide = 0
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(sk.matrixWorld)
+        // the torso only: near the chest's height and the middle, not the arms out in a T
+        if (Math.abs(p.y - chest.y) > 0.03 || Math.abs(p.x) > 0.26) continue
+        lo = Math.min(lo, p.z)
+        hi = Math.max(hi, p.z)
+        wide = Math.max(wide, Math.abs(p.x))
+      }
+      if (Number.isFinite(lo) && hi > lo) {
+        minZ = lo
+        maxZ = hi
+        half = Math.min(0.24, wide)
+      }
+    }
+    // a ring round the torso, a hair off it, tipped from one shoulder down to the other hip
+    const g = new THREE.TorusGeometry(1, 0.075, 6, 36)
+    g.rotateX(Math.PI / 2)
+    g.scale(half + 0.012, 0.5, (maxZ - minZ) / 2 + 0.012)
+    g.rotateZ(0.62)
+    sash = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7 }))
+    sash.position.set(chest.x, chest.y - 0.07, (minZ + maxZ) / 2)
+    sash.visible = false
+    rig.root.add(crown, sash)
+    rig.bone('Head').attach(crown)
+    spine.attach(sash)
+    bones.forEach((b, i) => b.quaternion.copy(pose[i]!))
+    rig.model.position.copy(body)
+    rig.root.updateMatrixWorld(true)
+  })
+  return { crown, sash }
 }
 
 /** What a rider standing on the banner wears of the extras: no bike, so nothing on it; pets, trails and auras stay on the road. */
@@ -206,6 +322,20 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
 
   // the stage: ground, hills, the arch. Its colours change with the light of day; its shapes with the picture's
   // shape (worked out from where the pixel banner has them), so it's built again on a resize
+  // the crew's Hogbucks: who wears the crown, what the pot bought, the crew's colour
+  let hog: BannerHogbucks3D = { crowned: [], upgrades: [], colour: '#f2c230' }
+  const has = (item: string) => hog.upgrades.includes(item)
+  // the bunting's three colours (the crew's, the trim's gold, the board's white), kept like the stage's own
+  const buntingMats = [
+    new THREE.MeshStandardMaterial({ color: hog.colour, roughness: 0.8, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.8, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: '#ebf1f7', roughness: 0.8, side: THREE.DoubleSide }),
+  ]
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#8d939c', roughness: 0.7 })
+  /** The bunting's pennants, each hung from its top edge, swinging a little (rebuilt with the stage). */
+  let pennants: THREE.Mesh[] = []
+  /** The crew's boar beside the arch, when the pot bought it. */
+  let boar: HogMesh | null = null
   const mats = {
     grass: new THREE.MeshBasicMaterial(),
     field: new THREE.MeshBasicMaterial(),
@@ -301,7 +431,71 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
       m.position.set((l.x + r.x) / 2, (top + bot) / 2, front + 0.005)
       s.add(m)
     }
+    // the bunting (the crew pot's banner upgrade): a rope sagging under the beam from post to post, pennants on it, behind
+    // the riders as the pixel bunting is
+    pennants = []
+    if (has('crew-banner')) {
+      const x0 = BANNER_POSTS[0] + POST_W
+      const x1 = BANNER_POSTS[1] - 1
+      const ropeTop = BEAM_BOX.y + BEAM_BOX.h + 2
+      const sagAt = (x: number) => ropeTop + 16 * ((x - x0) / (x1 - x0)) * (1 - (x - x0) / (x1 - x0))
+      const z = front + 0.02
+      const pts: THREE.Vector3[] = []
+      for (let x = x0; x <= x1; x += 8) pts.push(onPlane(camera, ndcX(x), ndcY(sagAt(x)), z))
+      s.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.008, 5), ropeMat))
+      let k = 0
+      for (let x = x0 + 4; x + 6 <= x1 - 2; x += 10, k++) {
+        const a = onPlane(camera, ndcX(x), ndcY(sagAt(x + 3) + 1), z)
+        const b = onPlane(camera, ndcX(x + 6), ndcY(sagAt(x + 3) + 1), z)
+        const depth = onPlane(camera, ndcX(x + 3), ndcY(sagAt(x + 3) + 6), z)
+        const w = b.x - a.x
+        const h = a.y - depth.y
+        const shape = new THREE.Shape()
+        shape.moveTo(-w / 2, 0)
+        shape.lineTo(w / 2, 0)
+        shape.lineTo(0, -h)
+        shape.closePath()
+        const m = new THREE.Mesh(new THREE.ShapeGeometry(shape), buntingMats[k % 3]!)
+        m.position.set((a.x + b.x) / 2, a.y, z)
+        s.add(m)
+        pennants.push(m)
+      }
+    }
     scene.add(s)
+  }
+
+  /**
+   * The boar beside the arch: by the left post's foot, behind the riders' row (a rider stepping across never has it in
+   * front of them) and in front of the arch, a big friendly boar facing into the banner.
+   */
+  const placeBoar = () => {
+    if (!boar) return
+    camera.updateMatrixWorld(true)
+    const p = onPlane(camera, ndcX(17), ndcY(BANNER_G - 11), BOAR_Z)
+    boar.root.position.set(p.x, 0, BOAR_Z)
+  }
+  const fitBoar = () => {
+    if (has('crew-boar') && !boar) {
+      boar = buildHogMesh({ hide: '#7a4e2d', ridge: true, tusks: true, puff: true })
+      // about the pixel boar's size beside a rider, a plain group scaled (never a bone); turned into the banner and a
+      // little to the camera
+      boar.root.scale.setScalar(0.62)
+      boar.root.rotation.y = Math.PI / 2 - 0.55
+      scene.add(boar.root)
+      placeBoar()
+    } else if (!has('crew-boar') && boar) {
+      scene.remove(boar.root)
+      disposeTree(boar.root)
+      boar = null
+    }
+  }
+
+  /** Each rider's crown and sash shown as the crew has them, the sashes in its colour. */
+  const dress = (r: Standing) => {
+    if (!r.bits) return
+    r.bits.crown.visible = hog.crowned.includes(r.id)
+    r.bits.sash.visible = has('crew-jersey')
+    ;(r.bits.sash.material as THREE.MeshStandardMaterial).color.set(hog.colour)
   }
 
   const riders = new Map<string, Standing>()
@@ -334,6 +528,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     camera.updateProjectionMatrix()
     buildStage()
     layout(true)
+    placeBoar()
   }
   size()
 
@@ -364,6 +559,9 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
       // extra passes (afterimages and auras), which only trails and auras ask for
       r.extras?.update(still ? 0 : dt, still ? STANDING_STILL : STANDING)
     }
+    // the bunting swings a little, slowly; the boar breathes and now and then snorts (all still under Reduce Motion)
+    for (let i = 0; i < pennants.length; i++) pennants[i]!.rotation.x = still ? 0 : Math.sin(now / 900 + i * 0.7) * 0.22
+    if (boar) poseHog(boar, now, { snorts: true, still })
     setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
     renderer.render(scene, camera)
   }
@@ -407,6 +605,8 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
 
   /** Takes a rider's figure and extras out of the scene and frees them. */
   const unmount = (r: Standing) => {
+    // the crown and the sash are on the rig's bones: freed with it
+    r.bits = null
     r.extras?.dispose()
     r.extras = null
     if (r.figure) scene.remove(r.figure.rig.root)
@@ -435,12 +635,21 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     if (rig.shadow) rig.shadow.visible = false
     const next = new Figure(rig, look)
     const worn = bannerWear(look)
-    const extras = extraIds(worn).length > 0 ? new Extras3D(rig) : null
+    const extras = needsExtras(worn) ? new Extras3D(rig) : null
     extras?.wear(worn)
     if (extras) dropItemLights(rig.root, extras.group)
+    // the crown and the sash are extras: a rig that can't take them (no skin to measure, say) still stands, without them
+    let bits: BannerBits | null = null
+    try {
+      bits = wearBannerBits(rig, hog.colour)
+    } catch (e) {
+      console.warn('[crew banner] no crown or sash for a rider', e)
+    }
     unmount(r)
     r.figure = next
     r.extras = extras
+    r.bits = bits
+    dress(r)
     if (extras) scene.add(extras.group)
     scene.add(rig.root)
     r.snap = true
@@ -458,7 +667,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
           const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat)
           shadow.rotation.x = -Math.PI / 2
           shadow.scale.set(0.62, 0.42, 1)
-          r = { id: want.id, key: '', clock: want.clock, at: want.at, place: { x: 0, z: 0, yaw: 0 }, figure: null, extras: null, motion: new StandMotion(performance.now()), shadow, ticket: 0, building: null, snap: true, placed: false }
+          r = { id: want.id, key: '', clock: want.clock, at: want.at, place: { x: 0, z: 0, yaw: 0 }, figure: null, extras: null, motion: new StandMotion(performance.now()), shadow, ticket: 0, building: null, snap: true, placed: false, bits: null }
           riders.set(want.id, r)
           scene.add(shadow)
         }
@@ -487,6 +696,17 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
       const here = list.flatMap((w) => riders.get(w.id) ?? [])
       if (!disposed && here.length > 0 && !here.some((r) => r.figure)) throw new Error('no rider on the banner could be built')
     },
+    setHogbucks(next) {
+      const bunting = has('crew-banner')
+      hog = next
+      buntingMats[0]!.color.set(hog.colour)
+      // the bunting is part of the stage, built for the picture's shape: built again when it comes or goes
+      if (has('crew-banner') !== bunting) buildStage()
+      fitBoar()
+      for (const r of riders.values()) dress(r)
+      busyUntil = Math.max(busyUntil, performance.now() + 100)
+      kick()
+    },
     setNight(n) {
       if (n === night) return
       night = n
@@ -514,6 +734,9 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
       for (const r of [...riders.values()]) drop(r)
       disposeTree(scene)
       for (const m of Object.values(mats)) m.dispose()
+      for (const m of buntingMats) m.dispose()
+      ropeMat.dispose()
+      boar = null
       shadowMat.dispose()
       blob.dispose()
       flags.dispose()

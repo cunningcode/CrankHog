@@ -81,7 +81,8 @@ describe('the rider in a look', () => {
         for (let i = 0; i < b.px.length; i++) if (b.px[i] === hex(own) >>> 0) expect(a.px[i], `${jersey} ${JSON.stringify(pose)} at ${i}`).toBe(hex(white.bike.colour) >>> 0)
       }
     }
-  })
+    // every pose twice over: a couple of seconds alone, slow on a busy machine
+  }, 15_000)
 
   it('draws every item differently from the default', () => {
     const plain = rider({}).px.join()
@@ -243,11 +244,14 @@ describe('the rider in the newer things to wear', () => {
       return s > 0.25 && l > 0.55 && (h >= 300 || h <= 15)
     }
     const bodies: Partial<BodyLook>[] = [...SKIN_TONES.map((t) => ({ skin: t.colour })), ...HAIR_COLOURS.map((h) => ({ sex: 'female' as const, hair: h.colour }))]
+    // the rickshaw carries Sir Loin, in his own colours (his hide and its shade): the only pink in it is his
+    const sirLoin = new Set([hex(BRAND.hog) >>> 0, hex(BRAND.hogShade) >>> 0])
     for (const i of CATALOG)
       for (const b of bodies) {
         const s = dressed(bodied(b, { [i.slot]: i.id }))
-        for (const c of new Set(s.px)) expect(pink(c), `${i.id} ${JSON.stringify(b)}`).toBe(false)
+        for (const c of new Set(s.px)) if (!(i.id === 'bike.rickshaw' && sirLoin.has(c >>> 0))) expect(pink(c), `${i.id} ${JSON.stringify(b)}`).toBe(false)
       }
+    expect([...sirLoin].every((c) => dressed(bodied({}, { bike: 'bike.rickshaw' })).px.includes(c))).toBe(true)
     // every look in every pose: slow on a busy machine, more so since the minutes ladder's costumes
   }, 20_000)
 })

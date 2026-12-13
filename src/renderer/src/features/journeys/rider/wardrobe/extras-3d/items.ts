@@ -5,9 +5,219 @@
 // 2026); the costumes are jersey paints (kit-paint.ts).
 import * as THREE from 'three'
 import type { Item3 } from './frame'
-import { back, bird, helmetUp, box, breath, C, canvasTex, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
+import { back, bird, helmetUp, box, breath, C, canvasTex, crPoint, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
 export const ITEMS: Record<string, Item3> = {
+  // ---- the Hogbucks shop (core/hogbucks/shop.ts) ----
+  'hat.googly': { build(k) {
+    // two googly eyes stuck on the helmet's front, over the brow; the pupils roll with the bumps and settle when still
+    const e = k.eyes
+    const g = new THREE.Group()
+    const white = mat('#f4f4f0', { rough: 0.35 })
+    const black = mat('#1b1d22', { rough: 0.6 })
+    const pupils: THREE.Mesh[] = []
+    for (const d of [-1, 1]) {
+      // out on the shell over the brow: the helmet stands well proud of the eyes there
+      const at: [number, number, number] = [d * 0.036, e.y + 0.06, e.z + 0.06]
+      const eye = sphere(0.024, white, at, [1, 1, 0.45], 16)
+      const pupil = mesh(new THREE.CircleGeometry(0.011, 16), black, [at[0], at[1], at[2] + 0.012])
+      pupils.push(pupil)
+      g.add(eye, pupil)
+    }
+    return {
+      objs: head(k, g),
+      update(t) {
+        const r = k.ride
+        const roll = r.still ? 0 : (r.moving || r.preview ? 0.009 : 0.003)
+        pupils.forEach((p, i) => {
+          const a = t * 6.5 + i * 1.3
+          p.position.x = (i === 0 ? -0.036 : 0.036) + Math.sin(a) * roll
+          p.position.y = e.y + 0.06 - Math.abs(Math.cos(a)) * roll * 0.6
+        })
+      },
+    }
+  } },
+  'hat.duck': { build(k) {
+    // a rubber duck sitting on the helmet's crown, looking down the road; it rocks on every bump and settles when still
+    const g = new THREE.Group()
+    const duck = new THREE.Group()
+    const yellow = mat('#ffd23f', { rough: 0.3 })
+    duck.add(sphere(0.062, yellow, [0, 0.045, -0.01], [0.9, 0.72, 1.18], 20))
+    duck.add(mesh(new THREE.ConeGeometry(0.02, 0.05, 10), yellow, [0, 0.085, -0.075], [-0.9, 0, 0]))
+    duck.add(sphere(0.04, yellow, [0, 0.112, 0.04], undefined, 18))
+    duck.add(sphere(0.022, mat('#ec7a1c', { rough: 0.4 }), [0, 0.102, 0.08], [1.1, 0.45, 1.25], 12))
+    for (const sx of [-1, 1]) {
+      duck.add(sphere(0.007, mat('#1b1d22', { rough: 0.3 }), [sx * 0.024, 0.124, 0.068], undefined, 8))
+      // the wings, a little proud of the body
+      duck.add(sphere(0.03, mat('#e0a81e', { rough: 0.4 }), [sx * 0.05, 0.05, -0.012], [0.35, 0.6, 1], 12))
+    }
+    // a big bath duck, so it reads from the chase camera
+    duck.scale.setScalar(1.5)
+    g.add(duck)
+    g.position.set(0, k.helmTop - 0.018, 0.005)
+    return {
+      objs: head(k, g),
+      update(t) {
+        const r = k.ride
+        const amp = r.still ? 0 : r.preview ? 1 : r.moving ? Math.min(1.3, 0.45 + r.speedMps / 12) : 0.2
+        duck.rotation.z = Math.sin(t * 6.5) * 0.2 * amp
+        duck.rotation.x = Math.sin(t * 4.7 + 1) * 0.12 * amp
+        duck.position.y = Math.max(0, Math.sin(t * 9.4)) * 0.008 * amp
+      },
+    }
+  } },
+  'hat.beanie': { build(k) {
+    // a striped beanie pulled over the helmet, on the helmet itself so it sits as the helmet does (worn up, or not), a
+    // button and a stalk on the crown and a propeller twice the minutes ladder's cap's, turning with the rider's speed
+    const stripes = canvasTex(16, 256, (g) => {
+      const cols = ['#e0383b', '#f2c230', '#2456c9', '#37b858']
+      for (let i = 0; i < 9; i++) {
+        g.fillStyle = cols[i % 4]!
+        g.fillRect(0, i * 25, 16, 25)
+      }
+      g.fillStyle = '#1b2a4a'
+      g.fillRect(0, 222, 16, 34)
+    })
+    const g = new THREE.Group()
+    const on = k.helmet ?? k.head
+    const base = k.helmet ? 0 : k.helmTop - 0.104
+    g.add(mesh(new THREE.SphereGeometry(0.128, 32, 16, 0, TAU, 0, Math.PI * 0.55), mat('#ffffff', { map: stripes, rough: 0.95 }), [0, base, -0.004], undefined, [1.02, 0.95, 1.22]))
+    g.add(sphere(0.016, mat('#f2c230', { rough: 0.5 }), [0, base + 0.122, 0], undefined, 12))
+    g.add(mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.045, 8), mat('#2a2f3c', { metal: 0.5, rough: 0.4 }), [0, base + 0.15, 0]))
+    const prop = new THREE.Group()
+    prop.position.set(0, base + 0.175, 0)
+    for (const [sx, c] of [[-1, '#e0383b'], [1, '#2456c9']] as const) {
+      const blade = box(0.17, 0.006, 0.042, mat(c, { rough: 0.45 }), [sx * 0.092, 0, 0], [sx * 0.25, 0, 0])
+      prop.add(blade)
+    }
+    prop.add(sphere(0.012, mat('#f2c230', { rough: 0.4 }), [0, 0.004, 0], undefined, 10))
+    g.add(prop)
+    on.add(g)
+    return {
+      objs: [g],
+      update(_t, dt) {
+        const r = k.ride
+        prop.rotation.y = (prop.rotation.y + (r.preview ? 9 : 1.6 + 2.6 * (r.moving ? r.speedMps : 0)) * dt) % TAU
+      },
+    }
+  } },
+  'back.hero-cape': { build(k) {
+    // the shop's superhero cape: purple cut in three points, a gold collar and hem, and on the back a gold diamond with
+    // the bolt across it; it streams out and billows harder the faster the rider goes
+    const W = 0.56
+    const H = 0.82
+    const tex = canvasTex(256, 384, (g) => {
+      g.fillStyle = '#5b2fa8'
+      g.beginPath()
+      g.moveTo(40, 0)
+      g.lineTo(216, 0)
+      g.lineTo(256, 330)
+      g.lineTo(214, 384)
+      g.lineTo(171, 330)
+      g.lineTo(128, 384)
+      g.lineTo(85, 330)
+      g.lineTo(42, 384)
+      g.lineTo(0, 330)
+      g.closePath()
+      g.fill()
+      g.strokeStyle = '#f2c230'
+      g.lineWidth = 10
+      g.stroke()
+      g.fillStyle = '#f2c230'
+      g.fillRect(36, 0, 184, 22)
+      g.beginPath()
+      g.moveTo(128, 92)
+      g.lineTo(186, 150)
+      g.lineTo(128, 208)
+      g.lineTo(70, 150)
+      g.closePath()
+      g.fill()
+      g.fillStyle = '#c8102e'
+      g.beginPath()
+      g.moveTo(140, 108)
+      g.lineTo(110, 156)
+      g.lineTo(130, 156)
+      g.lineTo(114, 194)
+      g.lineTo(150, 142)
+      g.lineTo(130, 142)
+      g.closePath()
+      g.fill()
+    })
+    const geo = new THREE.PlaneGeometry(W, H, 12, 20)
+    geo.translate(0, -H / 2, 0)
+    const base = (geo.getAttribute('position') as THREE.BufferAttribute).array.slice()
+    // the emblem faces back, the way the cape is seen: the plane turned round
+    const c = mesh(geo, mat('#ffffff', { map: tex, side: THREE.DoubleSide, rough: 0.8 }), [0, 0.18, k.backZ - 0.03], [0, Math.PI, 0])
+    ;(c.material as THREE.MeshStandardMaterial).alphaTest = 0.5
+    // the collar: a gold half ring round the back of the neck, standing up off the shoulders
+    const collar = mesh(new THREE.TorusGeometry(0.1, 0.014, 8, 24, Math.PI), mat(C.gold, { metal: 0.6, rough: 0.3 }), [0, 0.19, k.backZ + 0.08], [-Math.PI / 2 + 0.45, 0, 0], [1, 1, 0.85])
+    return {
+      objs: back(k, c, collar),
+      update(t) {
+        const r = k.ride
+        // how hard it billows and how far it streams out: hanging near still, flying at speed
+        const s = r.preview ? 1 : Math.max(0.12, Math.min(1.5, r.speedMps / 9))
+        const pos = geo.getAttribute('position') as THREE.BufferAttribute
+        for (let i = 0; i < pos.count; i++) {
+          const x = base[i * 3]!
+          const y = base[i * 3 + 1]!
+          const d = -y / H
+          const flap = Math.sin(t * (4 + 4 * s) - d * 7 + x * 5) * 0.06 * s * d
+          // down the back (the frame leans with the rider, so that's down and back), lifting off it at speed
+          pos.setXYZ(i, x * (1 + d * 0.5) + Math.sin(t * 5 - d * 6) * 0.025 * d * s, y * (1 - 0.08 * s * d) * (1 - 0.05 * Math.sin(t * 4 + x * 6) * d * s), 0.03 * d + 0.13 * s * d * d + flap - x * x * 1.2 * (1 - d * 0.5))
+        }
+        pos.needsUpdate = true
+        geo.computeVertexNormals()
+      },
+    }
+  } },
+  'bits.foam-finger': { build(k) {
+    // a giant foam finger on the right hand, held up off the bars, waved at whoever's watching now and then while
+    // riding and on a loop off the bike. Built in the hand's rest axes: the fingers down -X, the palm down (-Y)
+    const foam = mat('#ffd23f', { rough: 0.95 })
+    const shade = mat('#e0a81e', { rough: 0.95 })
+    const print = canvasTex(128, 128, (g) => {
+      g.fillStyle = '#ffd23f'
+      g.fillRect(0, 0, 128, 128)
+      g.fillStyle = '#1b2a4a'
+      g.font = '900 84px "Saira", "Arial Black", sans-serif'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillText('#1', 64, 70)
+    })
+    const g = new THREE.Group()
+    g.add(rod(v(0.12, 0, 0), v(-0.02, 0, 0), 0.048, foam, 0.05, 16))
+    g.add(mesh(new THREE.CapsuleGeometry(0.05, 0.08, 6, 14), foam, [-0.08, 0, 0], [0, 0, Math.PI / 2], [1, 1, 1.25]))
+    g.add(mesh(new THREE.CapsuleGeometry(0.03, 0.17, 6, 12), foam, [-0.24, 0, 0.032], [0, 0, Math.PI / 2]))
+    g.add(mesh(new THREE.CapsuleGeometry(0.022, 0.04, 4, 10), shade, [-0.07, 0, 0.075], [0.6, 0, Math.PI / 2]))
+    for (const sy of [-1, 1]) g.add(mesh(new THREE.PlaneGeometry(0.1, 0.1), mat('#ffffff', { map: print, rough: 0.95 }), [-0.08, sy * 0.052, -0.005], [sy * -Math.PI / 2, 0, sy > 0 ? Math.PI / 2 : -Math.PI / 2]))
+    // giant: half again a hand's size, from the wrist
+    g.scale.setScalar(1.3)
+    k.hand.add(g)
+    // every frame: scratch vectors, never new ones
+    const sh = v()
+    const target = v()
+    const hint = v(-1, -0.25, 0.1)
+    const tip = v()
+    return {
+      objs: [g],
+      pose(t) {
+        const r = k.ride
+        // waving now and then on the road, on a loop off it; held up still under Reduce Motion
+        const c = r.preview ? t % 3 : t % 7.5
+        const on = r.preview ? 2 : 1.6
+        const wave = r.still || c > on ? 0 : Math.sin((c / on) * Math.PI * 4)
+        const rig = k.rig
+        rig.posed(() => {
+          rig.bone('upperarm_r').getWorldPosition(sh)
+          // up off the bars, a little out and forward of the shoulder, the finger pointing at the sky
+          target.set(sh.x - 0.12 - wave * 0.1, sh.y + 0.36, sh.z + 0.2)
+          tip.set(target.x - wave * 0.12, target.y + 0.2, target.z + 0.05)
+          rig.reach('arm', 'r', target, hint, tip)
+        })
+      },
+    }
+  } },
   // ---- the brainrot set (a secret: core/rot/trigger.ts) ----
   'hat.cappuccino': { build(k) {
     const g = new THREE.Group()
@@ -87,7 +297,7 @@ export const ITEMS: Record<string, Item3> = {
       return l
     })
     g.position.set(0.1, 0, -1.8)
-    return { objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 20 + i * 2.1) * 0.7)); body.rotation.z = Math.sin(t * 10) * 0.06; g.position.y = Math.abs(Math.sin(t * 20)) * 0.02 } }
+    return { head: { obj: body, at: [0, 0.1, 0.18], size: 0.1 }, objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 20 + i * 2.1) * 0.7)); body.rotation.z = Math.sin(t * 10) * 0.06; g.position.y = Math.abs(Math.sin(t * 20)) * 0.02 } }
   } },
   'pet.croc': { build(k) {
     const g = new THREE.Group()
@@ -114,7 +324,7 @@ export const ITEMS: Record<string, Item3> = {
       g.add(p)
     }
     g.position.set(0.9, 1.6, -1.2)
-    return { objs: world(k, g), update(t) { props.forEach((p) => (p.rotation.z = t * 40)); g.position.y = 1.6 + Math.sin(t * 1.5) * 0.05; g.rotation.z = Math.sin(t * 0.8) * 0.08 } }
+    return { head: { obj: jaws, at: [0, 0.06, 0.05], size: 0.1 }, objs: world(k, g), update(t) { props.forEach((p) => (p.rotation.z = t * 40)); g.position.y = 1.6 + Math.sin(t * 1.5) * 0.05; g.rotation.z = Math.sin(t * 0.8) * 0.08 } }
   } },
   'aura.farming': { build(k) {
     const p = new Particles(50)
@@ -367,8 +577,10 @@ export const ITEMS: Record<string, Item3> = {
           p.set(i, w.x + (hash(i, 3) - 0.5) * 0.04, w.y + age * 0.28, w.z - age * 0.15, FIRE(age), 1 - age, 0.05 + (1 - age) * 0.05)
         }
         p.done()
-        // a slow glow under once a second, not a flicker over a big patch of road (nothing flashes)
-        light.intensity = 1 + Math.sin(t * 6) * 0.15
+        // a slow glow under once a second, not a flicker over a big patch of road (nothing flashes); out where nothing
+        // may burn (the light stays, at nothing: one coming and going rebuilds every lit material's shader)
+        p.obj.visible = !k.ride.noFire
+        light.intensity = k.ride.noFire ? 0 : 1 + Math.sin(t * 6) * 0.15
       },
     }
   } },
@@ -425,7 +637,12 @@ export const ITEMS: Record<string, Item3> = {
     return {
       objs: back(k, g, strapAcross(k)).concat(world(k, p.obj)),
       update(t) {
-        flames.forEach((f, i) => f.scale.set(1, 0.8 + 0.35 * Math.sin(t * 40 + i * 2), 1))
+        // its exhaust, out where nothing may burn
+        flames.forEach((f, i) => {
+          f.scale.set(1, 0.8 + 0.35 * Math.sin(t * 40 + i * 2), 1)
+          f.visible = !k.ride.noFire
+        })
+        p.obj.visible = !k.ride.noFire
         ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = t % 2 < 1 ? 2 : 0.2 // half a hertz, as on the Pixel Road
         for (let i = 0; i < 80; i++) { const age = (t * 2.2 + hash(i, 1)) % 1; const sx = i % 2 ? 1 : -1; w.set(sx * 0.075 + (hash(i, 2) - 0.5) * 0.05 * age, -0.42 - age * 0.5, (hash(i, 3) - 0.5) * 0.05 * age); k.toRider(g, w); p.set(i, w.x, w.y, w.z - age * 0.4, FIRE(age), 1 - age, 0.08 + age * 0.12) }
         p.done()
@@ -614,26 +831,28 @@ export const ITEMS: Record<string, Item3> = {
   'wheels.neon': { build(k) {
     const objs: THREE.Object3D[] = []
     const glows: THREE.Mesh[] = []
-    for (const a of [k.rear, k.front]) {
-      const ring = mesh(new THREE.TorusGeometry(0.31, 0.01, 8, 64), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
-      const glow = mesh(new THREE.TorusGeometry(0.31, 0.045, 8, 64), mat('#5ff2ff', { additive: true, opacity: 0.35 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
-      const pool = mesh(new THREE.CircleGeometry(0.5, 24), mat('#5ff2ff', { additive: true, opacity: 0.22, map: soft() }), [a.x, 0.01, a.z], [-Math.PI / 2, 0, 0], [0.8, 1.4, 1])
+    // on each of the bike's own wheels, sized to it (the road bike's are 0.336 m)
+    for (const { at: a, r } of k.wheelSpots) {
+      const s = r / 0.336
+      const ring = mesh(new THREE.TorusGeometry(0.31 * s, 0.01, 8, 64), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
+      const glow = mesh(new THREE.TorusGeometry(0.31 * s, 0.045, 8, 64), mat('#5ff2ff', { additive: true, opacity: 0.35 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
+      const pool = mesh(new THREE.CircleGeometry(0.5, 24), mat('#5ff2ff', { additive: true, opacity: 0.22, map: soft() }), [a.x, 0.01, a.z], [-Math.PI / 2, 0, 0], [0.8 * s, 1.4 * s, 1])
       glows.push(glow, pool)
       objs.push(ring, glow, pool)
     }
     return { objs: onBike(k, ...objs), update(t) { glows.forEach((g) => ((g.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.12 * Math.sin(t * 4))) } }
   } },
   'wheels.flames': { build(k) {
-    const p = new Particles(180)
+    const p = new Particles(Math.max(1, k.wheelSpots.length * 90))
     const w = v()
     return {
       objs: onBike(k, p.obj),
       update(t) {
         let i = 0
-        for (const a of [k.rear, k.front]) for (let j = 0; j < 90; j++, i++) {
+        for (const { at: a, r } of k.wheelSpots) for (let j = 0; j < 90; j++, i++) {
           const age = (t * 1.6 + hash(j, 7)) % 1
           const ang = hash(j, 3) * Math.PI * 1.1 - 0.05
-          w.set(a.x + (hash(j, 4) - 0.5) * 0.04, a.y + Math.sin(ang) * 0.34 + age * 0.25, a.z + Math.cos(ang) * 0.34 - age * 0.45)
+          w.set(a.x + (hash(j, 4) - 0.5) * 0.04, a.y + Math.sin(ang) * r + age * 0.25, a.z + Math.cos(ang) * r - age * 0.45)
           p.set(i, w.x, w.y, w.z, FIRE(age), 1 - age, 0.09 + (1 - age) * 0.06)
         }
         p.done()
@@ -643,21 +862,23 @@ export const ITEMS: Record<string, Item3> = {
   'wheels.hover': { build(k) {
     const objs: THREE.Object3D[] = []
     const glows: THREE.Mesh[] = []
-    for (const a of [k.rear, k.front]) {
+    // over each of the bike's own wheels, sized to it, and hiding only those
+    for (const { at: a, r: wr } of k.wheelSpots) {
+      const s = wr / 0.336
       const g = new THREE.Group()
       g.position.copy(a)
-      g.add(mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.06, 40), mat('#222833', { metal: 0.8, rough: 0.3 }), undefined, [0, 0, Math.PI / 2]))
-      for (const r of [0.3, 0.16]) g.add(mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [0.032, 0, 0], [0, Math.PI / 2, 0]), mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [-0.032, 0, 0], [0, Math.PI / 2, 0]))
-      const pool = mesh(new THREE.CircleGeometry(0.6, 24), mat('#5ff2ff', { additive: true, opacity: 0.4, map: soft() }), [0, -a.y + 0.012, 0], [-Math.PI / 2, 0, 0], [0.7, 1.2, 1])
-      const beam = mesh(new THREE.CylinderGeometry(0.22, 0.32, a.y - 0.02, 24, 1, true), mat('#5ff2ff', { additive: true, opacity: 0.12, side: THREE.DoubleSide }), [0, -(a.y - 0.02) / 2 - 0.0, 0])
+      g.add(mesh(new THREE.CylinderGeometry(0.33 * s, 0.33 * s, 0.06, 40), mat('#222833', { metal: 0.8, rough: 0.3 }), undefined, [0, 0, Math.PI / 2]))
+      for (const r of [0.3 * s, 0.16 * s]) g.add(mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [0.032, 0, 0], [0, Math.PI / 2, 0]), mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [-0.032, 0, 0], [0, Math.PI / 2, 0]))
+      const pool = mesh(new THREE.CircleGeometry(0.6, 24), mat('#5ff2ff', { additive: true, opacity: 0.4, map: soft() }), [0, -a.y + 0.012, 0], [-Math.PI / 2, 0, 0], [0.7 * s, 1.2 * s, 1])
+      const beam = mesh(new THREE.CylinderGeometry(0.22 * s, 0.32 * s, a.y - 0.02, 24, 1, true), mat('#5ff2ff', { additive: true, opacity: 0.12, side: THREE.DoubleSide }), [0, -(a.y - 0.02) / 2 - 0.0, 0])
       glows.push(pool, beam)
       g.add(pool, beam)
       objs.push(g)
     }
     return {
       objs: onBike(k, ...objs),
-      show() { k.wheels.forEach((w) => (w.visible = false)) },
-      hide() { k.wheels.forEach((w) => (w.visible = true)) },
+      show() { k.wheelSpots.forEach((w) => (w.obj.visible = false)) },
+      hide() { k.wheelSpots.forEach((w) => (w.obj.visible = true)) },
       update(t) { glows.forEach((g, i) => ((g.material as THREE.MeshBasicMaterial).opacity = (i % 2 ? 0.1 : 0.35) + 0.08 * Math.sin(t * 5 + i))) },
     }
   } },
@@ -759,7 +980,7 @@ export const ITEMS: Record<string, Item3> = {
   'pet.pigeon': { build(k) {
     const b = bird({ body: '#8a94a8', belly: '#a9b2c2', head: '#8a94a8', neck: '#3f8f86', beak: '#2a2f3c', legs: '#c0604a', size: 0.32 })
     b.g.position.set(0.1, 0, -1.7)
-    return { objs: world(k, b.g), update(t) { const hop = Math.abs(Math.sin(t * 7)); b.g.position.y = hop * 0.08; b.headG.position.z = 0.32 * 0.42 + Math.sin(t * 14) * 0.03; b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (t % 3 < 0.8 ? Math.sin(t * 30) * 0.6 : 0))) } }
+    return { head: { obj: b.headG, at: [0, 0.064, 0], size: 0.09 }, objs: world(k, b.g), update(t) { const hop = Math.abs(Math.sin(t * 7)); b.g.position.y = hop * 0.08; b.headG.position.z = 0.32 * 0.42 + Math.sin(t * 14) * 0.03; b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (t % 3 < 0.8 ? Math.sin(t * 30) * 0.6 : 0))) } }
   } },
   'pet.dog': { build(k) {
     const g = new THREE.Group()
@@ -778,7 +999,7 @@ export const ITEMS: Record<string, Item3> = {
     const tail = new THREE.Mesh(taper([v(0, 0.17, -0.25), v(0, 0.22, -0.33), v(0, 0.27, -0.36)], 0.015, 0.006, { radial: 6 }), fur)
     g.add(tail)
     g.position.set(0.1, 0, -1.8)
-    return { objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 24 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1.4 : 0)) * 0.9)); ears.forEach((e, i) => (e.rotation.z = (i ? -1 : 1) * (0.4 + Math.sin(t * 24) * 0.4))); tail.rotation.y = Math.sin(t * 16) * 0.5; g.position.y = Math.abs(Math.sin(t * 24)) * 0.02 } }
+    return { head: { obj: head, at: [0, 0.062, 0], size: 0.1 }, objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 24 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1.4 : 0)) * 0.9)); ears.forEach((e, i) => (e.rotation.z = (i ? -1 : 1) * (0.4 + Math.sin(t * 24) * 0.4))); tail.rotation.y = Math.sin(t * 16) * 0.5; g.position.y = Math.abs(Math.sin(t * 24)) * 0.02 } }
   } },
   'pet.crab': { build(k) {
     const g = new THREE.Group()
@@ -791,20 +1012,20 @@ export const ITEMS: Record<string, Item3> = {
       for (let i = 0; i < 3; i++) g.add(rod(v(sx * 0.12, 0.08, -0.05 + i * 0.05), v(sx * 0.24, 0.0, -0.08 + i * 0.06), 0.01, dred))
     }
     g.position.set(0.1, 0, -1.7)
-    return { objs: world(k, g), update(t) { g.position.x = 0.1 + Math.sin(t * 3) * 0.25; g.rotation.y = Math.PI / 2 * 0 + Math.sin(t * 3) * 0.05; g.position.y = Math.abs(Math.sin(t * 18)) * 0.015 } }
+    return { head: { obj: g, at: [0, 0.155, 0.02], size: 0.11 }, objs: world(k, g), update(t) { g.position.x = 0.1 + Math.sin(t * 3) * 0.25; g.rotation.y = Math.PI / 2 * 0 + Math.sin(t * 3) * 0.05; g.position.y = Math.abs(Math.sin(t * 18)) * 0.015 } }
   } },
   'pet.goose': { build(k) {
     const b = bird({ body: '#f4f4f0', belly: '#e2e4e8', head: '#f4f4f0', beak: C.orange, legs: C.orange, size: 0.6, longNeck: true })
     b.g.position.set(0.15, 0, -1.9)
     const honk = textSprite('HONK', '#ffffff', 0.22)
     honk.position.set(0.15, 1.25, -1.7)
-    return { objs: world(k, b.g, honk), update(t) { b.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 14 + i * Math.PI) * 0.6)); b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.35 + Math.sin(t * 10) * 0.25))); b.headG.rotation.x = Math.sin(t * 7) * 0.15; honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 2 < 0.9; b.g.position.y = Math.abs(Math.sin(t * 14)) * 0.03 } }
+    return { head: { obj: b.headG, at: [0, 0.12, 0], size: 0.14 }, objs: world(k, b.g, honk), update(t) { b.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 14 + i * Math.PI) * 0.6)); b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.35 + Math.sin(t * 10) * 0.25))); b.headG.rotation.x = Math.sin(t * 7) * 0.15; honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 2 < 0.9; b.g.position.y = Math.abs(Math.sin(t * 14)) * 0.03 } }
   } },
   'pet.ducks': { build(k) {
     const mum = bird({ body: '#8a6a4a', belly: '#a8875f', head: '#6b4f33', beak: C.orange, legs: C.orange, size: 0.4 })
     mum.g.position.set(0.1, 0, -1.7)
     const kids = [0, 1, 2, 3].map((i) => { const d = bird({ body: '#f5d33a', head: '#f5d33a', beak: C.orange, legs: C.orange, size: 0.17 }); d.g.position.set(0.1 + Math.sin(i) * 0.05, 0, -2.3 - i * 0.38); return d })
-    return { objs: world(k, mum.g, ...kids.map((d) => d.g)), update(t) { [mum, ...kids].forEach((d, i) => { d.g.rotation.z = Math.sin(t * 9 + i) * 0.12; d.g.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.02; d.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 9 + i + j * Math.PI) * 0.6)) }) } }
+    return { head: { obj: mum.headG, at: [0, 0.08, 0], size: 0.1 }, objs: world(k, mum.g, ...kids.map((d) => d.g)), update(t) { [mum, ...kids].forEach((d, i) => { d.g.rotation.z = Math.sin(t * 9 + i) * 0.12; d.g.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.02; d.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 9 + i + j * Math.PI) * 0.6)) }) } }
   } },
   'pet.drone': { build(k) {
     const g = new THREE.Group()
@@ -830,7 +1051,7 @@ export const ITEMS: Record<string, Item3> = {
     g.add(glow)
     g.scale.setScalar(1.8)
     return {
-      objs: world(k, g),
+      head: { obj: g, at: [0, 0.03, 0], size: 0.09 }, objs: world(k, g),
       update(t) {
         g.position.set(-0.5 + Math.sin(t * 0.5) * 0.1, 1.5 + Math.sin(t * 1.4) * 0.06, -1.3)
         g.lookAt(0, 1.2, 0.2)
@@ -858,7 +1079,7 @@ export const ITEMS: Record<string, Item3> = {
     const light = new THREE.PointLight('#bfe0ff', 0.8, 2)
     light.position.set(0, 0.2, 0)
     g.add(light)
-    return { objs: world(k, g), update(t) { g.position.set(0.25 + Math.sin(t * 0.8) * 0.12, 0.6 + Math.sin(t * 1.6) * 0.08, -1.7); g.rotation.z = Math.sin(t * 1.6) * 0.08 } }
+    return { head: { obj: g, at: [0, 0.46, 0], size: 0.2 }, objs: world(k, g), update(t) { g.position.set(0.25 + Math.sin(t * 0.8) * 0.12, 0.6 + Math.sin(t * 1.6) * 0.08, -1.7); g.rotation.z = Math.sin(t * 1.6) * 0.08 } }
   } },
   'pet.ufo': { build(k) {
     const pts = [new THREE.Vector2(0, -0.05), new THREE.Vector2(0.18, -0.06), new THREE.Vector2(0.45, -0.01), new THREE.Vector2(0.5, 0.02), new THREE.Vector2(0.3, 0.07), new THREE.Vector2(0, 0.08)]
@@ -871,7 +1092,7 @@ export const ITEMS: Record<string, Item3> = {
     const pool = mesh(new THREE.CircleGeometry(0.9, 32), mat('#b7f0ff', { additive: true, opacity: 0.25, map: soft() }), [0, 0.012, 0.1], [-Math.PI / 2, 0, 0])
     const p = new Particles(30)
     return {
-      objs: world(k, g, beam, pool, p.obj),
+      head: { obj: g, at: [0, 0.24, 0], size: 0.18 }, objs: world(k, g, beam, pool, p.obj),
       update(t) {
         const y = 3.0 + Math.sin(t * 1.2) * 0.06
         g.position.set(0, y, 0.1)
@@ -890,32 +1111,32 @@ export const ITEMS: Record<string, Item3> = {
     const flock = [0, 1, 2].map((i) => { const b = bird({ body: '#f4f4f0', belly: '#e2e4e8', head: '#f4f4f0', beak: C.orange, legs: C.orange, size: 0.6, longNeck: true }); b.g.position.set(-0.25 + i * 0.4, 0, -1.9 - i * 0.7); return b })
     const honk = textSprite('HONK', '#ffffff', 0.24)
     honk.position.set(0.15, 1.35, -2.3)
-    return { objs: world(k, ...flock.map((b) => b.g), honk), update(t) { flock.forEach((b, i) => { b.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 14 + j * Math.PI + i) * 0.6)); b.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 10 + i) * 0.3))); b.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.03 }); honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 1.4 < 0.7 } }
+    return { head: { obj: flock[0]!.headG, at: [0, 0.12, 0], size: 0.14 }, objs: world(k, ...flock.map((b) => b.g), honk), update(t) { flock.forEach((b, i) => { b.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 14 + j * Math.PI + i) * 0.6)); b.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 10 + i) * 0.3))); b.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.03 }); honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 1.4 < 0.7 } }
   } },
   'pet.hatchling': { build(k) {
     const d = dragon(DRAGON, 9, { walk: true, shell: true, wingK: 0.45 })
     d.g.scale.setScalar(0.3)
-    return { objs: world(k, d.g), update(t) { d.update(t); d.g.position.set(0.15, 0.11 + Math.abs(Math.sin(t * 4.5)) * 0.08, -1.6) } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g), update(t) { d.update(t); d.g.position.set(0.15, 0.11 + Math.abs(Math.sin(t * 4.5)) * 0.08, -1.6) } }
   } },
   'pet.drake': { build(k) {
     const d = dragon(DRAGON, 5)
     d.g.scale.setScalar(0.55)
     const smoke = new Particles(30, false)
-    return { objs: world(k, d.g, smoke.obj), update(t) { d.update(t); d.g.position.set(1.5, 1.2 + Math.sin(t * 1.5) * 0.08, -0.8); const m = k.toRider(d.mouth, v()); for (let i = 0; i < 30; i++) { const age = (t * 0.8 + hash(i, 1)) % 1; smoke.set(i, m.x + (hash(i, 2) - 0.5) * 0.2 * age, m.y + age * 0.5, m.z + age * 0.4, '#c9ccd1', ((k.ride.preview ? t % 6 < 2.5 : (k.ride.overFtp ?? k.ride.effort >= 1)) ? 0.7 : 0) * (1 - age), 0.08 + age * 0.25) } smoke.done() } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, smoke.obj), update(t) { d.update(t); d.g.position.set(1.5, 1.2 + Math.sin(t * 1.5) * 0.08, -0.8); const m = k.toRider(d.mouth, v()); for (let i = 0; i < 30; i++) { const age = (t * 0.8 + hash(i, 1)) % 1; smoke.set(i, m.x + (hash(i, 2) - 0.5) * 0.2 * age, m.y + age * 0.5, m.z + age * 0.4, '#c9ccd1', ((k.ride.preview ? t % 6 < 2.5 : (k.ride.overFtp ?? k.ride.effort >= 1)) ? 0.7 : 0) * (1 - age), 0.08 + age * 0.25) } smoke.done() } }
   } },
   'pet.dragon': { build(k) {
     const d = dragon(DRAGON, 3.2)
     d.g.scale.setScalar(1.05)
     const fire = breath(3.2)
     const light = new THREE.PointLight('#ff8a2a', 0, 8)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 2.6 + Math.sin(t * 1.0) * 0.15, -0.5); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1)); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 2.6 + Math.sin(t * 1.0) * 0.15, -0.5); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1)); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
   } },
   'pet.elder': { build(k) {
     const d = dragon(ELDER, 2.2)
     d.g.scale.setScalar(1.7)
     const fire = breath(7, 140)
     const light = new THREE.PointLight('#ff9a3a', 0, 14)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
   } },
   'pet.phoenix': { build(k) {
     const g = new THREE.Group()
@@ -945,13 +1166,15 @@ export const ITEMS: Record<string, Item3> = {
     g.add(halo)
     const w = v()
     return {
-      objs: world(k, g, p.obj),
+      head: { obj: hd, at: [0, 0.11, 0.02], size: 0.14 }, objs: world(k, g, p.obj),
       update(t) {
         g.position.set(2.0, 2.4 + Math.sin(t * 1.2) * 0.15, -0.6)
         const f = Math.sin(t * 3.4)
         wings[0]!.rotation.set(0, 0, -0.8 * f)
         wings[1]!.rotation.set(0, 0, 0.8 * f)
         tails.forEach((geo, i) => retaper(geo, [v(0, 0, -0.25), v((i - 1) * 0.1 + Math.sin(t * 3 + i) * 0.08, 0.05, -0.9), v((i - 1) * 0.22 + Math.sin(t * 3 + i + 1) * 0.15, -0.05 + Math.sin(t * 2 + i) * 0.1, -1.7)]))
+        // its embers, out where nothing may burn (the bird flies on)
+        p.obj.visible = !k.ride.noFire
         for (let i = 0; i < 120; i++) { const age = (t * 0.9 + hash(i, 1)) % 1; w.set((hash(i, 2) - 0.5) * 0.4, (hash(i, 3) - 0.5) * 0.3, -0.4 - age * 3.2); k.toRider(g, w); p.set(i, w.x, w.y - age * 0.4, w.z, FIRE(age), 1 - age, 0.14 * (1 - age) + 0.05) }
         p.done()
       },
@@ -995,3 +1218,54 @@ export const ITEMS: Record<string, Item3> = {
 }
 const DRAGON = { body: '#2f9e5a', belly: '#f2e27a', wing: '#58c27f', horn: '#f4f1e6', eye: '#f2c230' }
 const ELDER = { body: '#d4a72c', belly: '#fff3cf', wing: '#e8c374', horn: '#fff8e0', eye: '#e0383b' }
+
+/**
+ * A handlebar mustache drawn on in marker pen by a friend watching the ride (a Hogbucks prank: `look.mustache`), over
+ * whatever face piece is worn: fuller than the wardrobe's handlebar, curled up at the ends, in marker black, and a
+ * hair in front of the face so it sits over one. While the pen draws it (`reveal`, 0 to 1), it comes out from the
+ * middle one side at a time with a cartoon marker at the stroke's tip; otherwise it's all there.
+ */
+export const MARKER_MUSTACHE: Item3 = { build(k) {
+  const e = k.eyes, y = e.y - 0.06, z = e.z + 0.009
+  const g = new THREE.Group()
+  const ink = mat('#15110e', { rough: 0.95 })
+  const sides = [-1, 1].map((sx) => {
+    const pts = [v(0, y, z + 0.005), v(sx * 0.026, y - 0.006, z + 0.001), v(sx * 0.052, y - 0.004, z - 0.011), v(sx * 0.07, y + 0.016, z - 0.022), v(sx * 0.06, y + 0.034, z - 0.022), v(sx * 0.048, y + 0.026, z - 0.018)]
+    const m = new THREE.Mesh(taper(pts, 0.012, 0.0035, { radial: 7, segs: 30 }), ink)
+    g.add(m)
+    return { m, pts }
+  })
+  // the pen: white barrel, black cap and nib, nib down, tipped toward the face
+  const pen = new THREE.Group()
+  pen.add(mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.09, 12), mat('#f4f4f0', { rough: 0.5 }), [0, 0.058, 0]))
+  pen.add(mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 12), mat('#15110e', { rough: 0.5 }), [0, 0.115, 0]))
+  pen.add(mesh(new THREE.CylinderGeometry(0.0092, 0.0092, 0.012, 12), mat('#2f9d57', { rough: 0.5 }), [0, 0.04, 0]))
+  pen.add(mesh(new THREE.ConeGeometry(0.0075, 0.016, 10), mat('#15110e', { rough: 0.5 }), [0, 0.006, 0], [Math.PI, 0, 0]))
+  pen.visible = false
+  g.add(pen)
+  const tip = new THREE.Vector3()
+  const show = (part: THREE.Mesh, f: number) => {
+    const n = part.geometry.index?.count ?? 0
+    part.geometry.setDrawRange(0, Math.round((n / 42) * Math.max(0, Math.min(1, f))) * 42)
+  }
+  return {
+    objs: head(k, g),
+    reveal(r) {
+      if (r === null || r >= 1) {
+        for (const s of sides) show(s.m, 1)
+        pen.visible = false
+        return
+      }
+      // the rider's right side first, then their left; the pen at the end of the stroke as it goes
+      const first = Math.min(1, r * 2)
+      const second = Math.max(0, r * 2 - 1)
+      show(sides[0]!.m, first)
+      show(sides[1]!.m, second)
+      const s = r < 0.5 ? sides[0]! : sides[1]!
+      crPoint(s.pts, Math.max(0.001, r < 0.5 ? first : second), tip)
+      pen.visible = true
+      pen.position.set(tip.x, tip.y, tip.z + 0.012)
+      pen.rotation.set(0.5 + Math.sin(r * 60) * 0.12, 0, (r < 0.5 ? 1 : -1) * 0.45)
+    },
+  }
+} }

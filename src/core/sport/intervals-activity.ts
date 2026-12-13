@@ -42,6 +42,12 @@ export interface IcuActivity {
   icu_rolling_ftp?: number | null
   /** Ridden on a trainer. */
   trainer?: boolean
+  /** Seconds in each of intervals.icu's heart-rate zones, and each zone's top in bpm. */
+  icu_hr_zone_times?: number[] | null
+  icu_hr_zones?: number[] | null
+  /** The LTHR and max heart rate intervals.icu used for this activity's sport. */
+  lthr?: number | null
+  athlete_max_hr?: number | null
 }
 
 /** What the sync needs to know about an activity already stored. One it synced before carries its fields, so an unchanged one isn't written again. */
@@ -80,6 +86,11 @@ export interface SyncedActivity {
   eftpW: number | null
   /** Ridden on a trainer (a virtual ride elsewhere, say). */
   indoor: boolean
+  /** Its time in each of intervals.icu's heart-rate zones and their tops (what its Hogbucks pay by), when sent. */
+  icuZones: { s: number[]; bpm: number[] } | null
+  /** The LTHR and max heart rate intervals.icu used for it (a source of the rider's zones). */
+  icuLthr: number | null
+  icuMaxHr: number | null
 }
 
 export interface SyncInput {
@@ -119,10 +130,11 @@ export interface GarminEnrich {
   climbM: number | null
 }
 
-const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor'] as const
+const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'icuLthr', 'icuMaxHr'] as const
 
 /** Whether a stored row already says what intervals.icu says. */
-const unchanged = (stored: StoredActivityRef, next: SyncedActivity) => SYNCED_FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null))
+const unchanged = (stored: StoredActivityRef, next: SyncedActivity) =>
+  SYNCED_FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null)) && JSON.stringify(stored.icuZones ?? null) === JSON.stringify(next.icuZones ?? null)
 
 /** Climbing and time start to finish from intervals.icu, for a row that hasn't them (crew race tuning finds past races by them). */
 export interface ClimbFill {
@@ -240,7 +252,18 @@ export function syncedRow(a: IcuActivity, startedAt: number): SyncedActivity {
     npW: wattsOf(a.icu_weighted_avg_watts),
     eftpW: groupOfIntervalsType(a.type) === 'ride' ? wattsOf(a.icu_rolling_ftp) : null,
     indoor: a.trainer === true,
+    icuZones: zonesOf(a),
+    icuLthr: a.lthr && a.lthr > 0 ? Math.round(a.lthr) : null,
+    icuMaxHr: a.athlete_max_hr && a.athlete_max_hr > 0 ? Math.round(a.athlete_max_hr) : null,
   }
+}
+
+/** intervals.icu's time in each heart-rate zone with the zones' tops, when it sent both and they line up. */
+function zonesOf(a: IcuActivity): { s: number[]; bpm: number[] } | null {
+  const s = a.icu_hr_zone_times
+  const bpm = a.icu_hr_zones
+  if (!s || !bpm || s.length === 0 || bpm.length === 0 || s.length > bpm.length + 1 || !s.some((x) => x > 0)) return null
+  return { s: s.map((x) => Math.round(x)), bpm: bpm.map((x) => Math.round(x)) }
 }
 
 export function planIntervalsSync(input: SyncInput): SyncPlan {

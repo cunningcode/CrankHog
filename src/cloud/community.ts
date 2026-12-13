@@ -10,12 +10,15 @@ import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
+import { readFlair, type Flair } from '@core/hogbucks/flair'
 import { giftTexts } from '@core/community/gift'
 import { readAvatar, type AvatarCard } from '@core/avatar/card'
 import { readCard, type HillTime, type ProfileCard } from '@core/community/profile-card'
 import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { SharedRide } from '@core/community/share'
 import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@core/community/social'
+import { HogbucksApi } from './hogbucks'
+import { HogbucksSocialApi } from './hogbucks-social'
 import { CrewRaceApi } from './crew-race'
 
 export interface MyProfile {
@@ -52,6 +55,8 @@ export interface Wave {
   back: boolean
   /** When it was sent, by the database's clock, ms. */
   at: number
+  /** The sender's flair (core/hogbucks/flair.ts), as the database worked it out: their wave style, a gold name. */
+  flair?: Flair
 }
 
 /** A friend's profile page (rider_profile()). */
@@ -79,6 +84,8 @@ export interface FriendNow {
   seenAt: number | null
   /** Their ride can be watched now (core/community/watch.ts): they let friends watch and the door is open. */
   watchOpen: boolean
+  /** Their flair (core/hogbucks/flair.ts): a title, a frame, a wave style, a gold name; none from a database from before it. */
+  flair?: Flair
 }
 
 export interface KudosCounts {
@@ -383,6 +390,10 @@ const fromDuel = (r: DuelRow): Duel => ({ id: r.id, challenger: r.challenger, op
 export class CommunityApi {
   /** A crew's race, its book and its smack board (crew-race.ts). */
   readonly race: CrewRaceApi
+  /** Hogbucks: the piggy bank, the lifetime meter and paying workouts (hogbucks.ts). */
+  readonly hogbucks: HogbucksApi
+  /** Hogbucks with friends: the boards, the year in review, a profile's boars (hogbucks-social.ts). */
+  readonly hogbucksSocial: HogbucksSocialApi
 
   constructor(
     private readonly client: SupabaseClient,
@@ -390,6 +401,8 @@ export class CommunityApi {
     private readonly check: <T>(p: PromiseLike<{ data: T; error: unknown }>) => Promise<T>,
   ) {
     this.race = new CrewRaceApi(client, check)
+    this.hogbucks = new HogbucksApi(client, check)
+    this.hogbucksSocial = new HogbucksSocialApi(client, check)
   }
 
   /** This rider's own profile, or null before the app first made one. */
@@ -502,11 +515,27 @@ export class CommunityApi {
       back: boolean
       created_at: string
     }[]
-    return (rows ?? []).map((r) => ({ id: r.id, from: r.from_user, name: cleanText(r.display_name), avatar: readAvatar(r.avatar), back: r.back, at: Date.parse(r.created_at) }))
+    return (rows ?? []).map((r) => ({
+      id: r.id,
+      from: r.from_user,
+      name: cleanText(r.display_name),
+      avatar: readAvatar(r.avatar),
+      back: r.back,
+      at: Date.parse(r.created_at),
+      flair: readFlair(r.avatar && typeof r.avatar === 'object' ? (r.avatar as { flair?: unknown }).flair : null),
+    }))
   }
 
   async friendsNow(): Promise<FriendNow[]> {
-    const rows = (await this.check(this.client.rpc('friends_now'))) as { user_id: string; status: string | null; riding_at: string | null; hills: unknown; seen_at?: string | null; watch_open?: boolean | null }[]
+    const rows = (await this.check(this.client.rpc('friends_now'))) as {
+      user_id: string
+      status: string | null
+      riding_at: string | null
+      hills: unknown
+      seen_at?: string | null
+      watch_open?: boolean | null
+      flair?: unknown
+    }[]
     return (rows ?? []).map((r) => ({
       userId: r.user_id,
       status: r.status ? cleanText(r.status) : null,
@@ -514,6 +543,7 @@ export class CommunityApi {
       hills: Array.isArray(r.hills) ? (r.hills as HillTime[]) : [],
       seenAt: ms(r.seen_at),
       watchOpen: r.watch_open === true,
+      flair: readFlair(r.flair),
     }))
   }
 

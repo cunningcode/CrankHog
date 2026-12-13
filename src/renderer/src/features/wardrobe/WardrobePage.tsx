@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Lock } from 'lucide-react'
 import {
+  costumeCoversLegs,
   DEFAULT_OUTFIT,
   EXTRA_SLOTS,
   HAIR_COLOURS,
@@ -19,6 +20,7 @@ import {
   tidyPetName,
   unlockLabel,
   type ExtraSlot,
+  type JerseyLook,
   type Look,
   type Slot,
   type Swatch,
@@ -34,7 +36,9 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { SLOT_FOCUS } from '@core/avatar/animate'
+import { shopItemForWardrobe } from '@core/hogbucks/shop'
 import { AvatarStage } from '../avatar/AvatarStage'
+import { PetShopBits } from '../hogbucks/Silly'
 import { FAR_CROP, NEAR_CROP, type Crop } from './crops'
 import { PixelScene, PixelSprite } from './pixel'
 import { releaseStills, riderStills } from './rider-still'
@@ -46,6 +50,12 @@ import { releaseStills, riderStills } from './rider-still'
 // into the field a long press on the rider brings up (the iPhone has no keys).
 
 type Tab = Slot | 'you'
+
+const NO_SECRETS: readonly string[] = []
+
+// development builds list shop items not on sale yet, as the shop greys them
+const DEV = import.meta.env.DEV
+
 // You first: the body comes before what's worn on it, and it's where the page opens; then head to toe, the bike, and
 // what comes along for the ride
 const SLOTS: { value: Tab; label: string }[] = [
@@ -161,7 +171,7 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact, nickname }: 
       )}
     >
       {isExtra(item.slot) ? (
-        <PixelScene look={look} night={0} scale={wide(item) ? 1 : 2} crop={wide(item) ? FAR_CROP : TILE_NEAR} className={cn('w-full', dim)} />
+        <PixelScene look={look} night={0} scale={wide(item) ? 1 : 2} crop={wide(item) ? FAR_CROP : TILE_NEAR} fill className={cn(dim)} />
       ) : (
         <PixelSprite look={look} scale={compact ? 1 : 2} className={cn(dim)} />
       )}
@@ -193,6 +203,8 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   const look = useWardrobe((s) => s.look)
   const fresh = useWardrobe((s) => s.fresh)
   const loaded = useWardrobe((s) => s.data !== null)
+  // the secrets found, as the wardrobe counts them (never the brainrot one on the iPhone, WardrobeSync)
+  const found = useWardrobe((s) => s.data?.secrets ?? NO_SECRETS)
 
   // New unlocks stay marked "New" while the rider is here. Those in the tabs they looked at count as seen once they
   // leave, or put the app away (the badge clears then); a tab with new items they haven't looked at yet has a dot.
@@ -268,7 +280,15 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   // shades and the minutes ladder's slots came after the outfit and are kept on their own (settings.ts says why)
   const wear = (item: WardrobeItem) => void patchWardrobe((w) => (ownField(item.slot) ? { [item.slot]: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
 
-  const items = itemsFor(slot).filter((i) => i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id))
+  // a secret's items aren't listed until it's found; one bought behind a secret (the shop's secret rider) shows once
+  // it's found, bought or not. A shop item shows only once the shop sells it (`ready`), as the shop does: development
+  // builds list the rest too
+  const items = itemsFor(slot).filter(
+    (i) =>
+      (i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id)) &&
+      (!i.secret || unlocks.unlocked.has(i.id) || found.includes(i.secret)) &&
+      (i.unlock.kind !== 'bought' || DEV || unlocks.unlocked.has(i.id) || shopItemForWardrobe(i.id)?.ready === true),
+  )
   const designs = items.filter((i) => !i.swatch)
   const colours = items.filter((i) => i.swatch)
   const note = (i: WardrobeItem): string => {
@@ -292,6 +312,9 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   )
   const chose = ownField(slot) ? wardrobe[slot] : wardrobe.outfit[slot]
   const fallback = tab !== 'you' && chose !== worn[slot]
+  // a costume that covers the legs hides the pants: they're greyed while it's on, and kept for when it comes off
+  const wornJersey = itemById(worn.jersey)
+  const legsHidden = slot === 'pants' && wornJersey?.slot === 'jersey' && costumeCoversLegs(wornJersey.look as JerseyLook)
 
   return (
     <div className={embedded ? undefined : 'mx-auto max-w-7xl px-4 pb-12 md:px-8'} data-testid="wardrobe-page">
@@ -315,11 +338,11 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
             data-testid="wardrobe-preview"
           >
             {/* closes in on what the tab changes; below, the rider on the bike: on the Pixel Road, or in 3D when that's chosen */}
-            <AvatarStage look={look} label="You" focus={SLOT_FOCUS[tab]} />
+            <AvatarStage look={look} label="You" focus={SLOT_FOCUS[tab]} petActs />
             {view === '3d' ? (
               <RidingStill look={look} />
             ) : (
-              <PixelScene look={look} night={0} scale={cropFor(look) === FAR_CROP ? 2 : 3} crop={cropFor(look)} animate className="mt-3 w-full" />
+              <PixelScene look={look} night={0} scale={cropFor(look) === FAR_CROP ? 2 : 3} crop={cropFor(look)} animate fill className="mt-3" />
             )}
           </Card>
           {inscribing && (
@@ -350,10 +373,13 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
           <Segmented value={tab} onChange={setTab} options={tabs} ariaLabel="What to change" className="flex-wrap self-start" />
           {fallback && loaded && <p className="text-sm text-ink-dim">Your choice here isn't open on this device yet, so you're wearing the default until it is.</p>}
           {tab === 'pet' && worn.pet !== 'pet.none' && <PetNamer key={worn.pet} id={worn.pet} />}
+          {/* a treat to give and a hat to pick, from the Hogbucks shop */}
+          {tab === 'pet' && <PetShopBits />}
+          {legsHidden && <p className="text-sm text-ink-dim">Your costume covers your legs. What you pick here shows again when you take it off.</p>}
           {tab === 'you' ? (
             <BodyPicker />
           ) : (
-            <>
+            <div className={cn('flex flex-col gap-3', legsHidden && 'opacity-50 grayscale')}>
               <div className={cn('grid gap-3', ['pet', 'trail', 'aura'].includes(slot) ? 'grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]')}>
                 {designs.map((i) => tile(i))}
               </div>
@@ -363,7 +389,7 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">{colours.map((i) => tile(i, true))}</div>
                 </>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>

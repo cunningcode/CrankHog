@@ -3,6 +3,7 @@
 // A readout rather than a tile on purpose: the numbers grid is the product
 // (docs/BRAND.md), and a pig is not allowed to compete with a power figure.
 // The arrow has a word beside it, so the direction is never colour alone.
+// Not there while he rides in the rider's rickshaw: the race holds till he's out.
 
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronUp, Minus } from 'lucide-react'
@@ -10,7 +11,7 @@ import { hogGapLabel, hogMood } from '@core/mascot/race'
 import { useFtp } from '../../db/use-athlete'
 import { useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
-import { advanceHogRace } from './useHogRace'
+import { advanceHogRace, useHogIsOut } from './useHogRace'
 
 const MOOD = {
   'hog-ahead': { Icon: ChevronUp, tone: 'text-warn' },
@@ -29,6 +30,8 @@ export function HogRaceReadout({ className }: { className?: string }) {
     return () => clearInterval(id)
   }, [ftpW])
 
+  const out = useHogIsOut()
+  if (!out) return null
   const mood = hogMood(gapM)
   const { Icon, tone } = MOOD[mood]
   return (

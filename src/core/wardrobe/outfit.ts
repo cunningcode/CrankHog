@@ -1,6 +1,8 @@
 import { itemById, type WardrobeItem } from './catalog'
 import { DEFAULT_BODY } from './body'
+import { COSTUME_PANTS, shopCostume } from './costumes'
 import { ACCENT, SLOTS, type BodyLook, type Look, type Slot } from './look'
+import { riderOver } from './riders'
 
 /** What the rider has on: an item id per slot. */
 export type Outfit = Record<Slot, string>
@@ -42,7 +44,8 @@ export function grownBy(item: Pick<WardrobeItem, 'grows'>, minutes: number): num
 /**
  * The look for an outfit, with the theme accent filled in, on `body` (the default rider's unless given). A missing id,
  * one no longer in the catalogue, or one from another slot wears that slot's default. `minutes` trained grow the few
- * items that grow (left out, they're as they were when earned).
+ * items that grow (left out, they're as they were when earned). A rider from the shop in the jersey slot puts what it
+ * needs over the rest (riders.ts).
  */
 export function resolveLook(outfit: Partial<Outfit>, accent: string, body: BodyLook = DEFAULT_BODY, minutes = 0): Look {
   const pick = <S extends Slot>(slot: S): Look[S] => {
@@ -52,5 +55,10 @@ export function resolveLook(outfit: Partial<Outfit>, accent: string, body: BodyL
     const grow = grownBy(item, minutes)
     return grow > 0 ? { ...look, grow } : look
   }
-  return { ...(Object.fromEntries(SLOTS.map((s) => [s, pick(s)])) as unknown as Omit<Look, 'body'>), body: { ...body } }
+  // a rider from the shop puts its own body over the rest (riders.ts)
+  const look: Look = riderOver({ ...(Object.fromEntries(SLOTS.map((s) => [s, pick(s)])) as unknown as Omit<Look, 'body'>), body: { ...body } })
+  // a shop costume that covers the legs wears its own on them (costumes.ts), whatever pants are chosen
+  const costume = shopCostume(look.jersey)
+  const legs = costume ? COSTUME_PANTS[costume] : undefined
+  return legs ? { ...look, pants: { ...legs } } : look
 }

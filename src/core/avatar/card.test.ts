@@ -28,7 +28,27 @@ describe('the avatar friends get', () => {
     expect(readAvatar({ ...avatarCard(worn, body), petName: 'Smaug' })).toEqual(avatarCard(worn, body))
   })
 
+  it('carries the pet’s hat from the shop as an id, drawn on the pet, and drops one it doesn’t know', () => {
+    const worn = { ...DEFAULT_OUTFIT, pet: 'pet.dog' }
+    const body = { sex: 'male' as const, skin: 'peach', hair: 'auburn' }
+    const card = avatarCard(worn, body, null, 'crown')
+    expect(readAvatar(JSON.parse(JSON.stringify(card)))).toEqual(card)
+    expect(cardLook(card, '#1e59cd').pet).toEqual({ kind: 'dog', hat: 'crown' })
+    expect(avatarCard(worn, body)).not.toHaveProperty('petHat')
+    expect(readAvatar({ ...avatarCard(worn, body), petHat: 'sombrero' })).toEqual(avatarCard(worn, body))
+    // no pet, no hat
+    expect(cardLook(avatarCard(DEFAULT_OUTFIT, body, null, 'crown'), '#1e59cd').pet).toEqual({ kind: 'none' })
+  })
+
   it('draws the default rider for no avatar at all', () => {
     expect(cardLook(null, '#1e59cd')).toEqual(resolveLook({}, '#1e59cd'))
+  })
+
+  it('never draws the shop’s secret rider in the iPhone build, as the rider’s own never is there', () => {
+    const card = avatarCard({ ...DEFAULT_OUTFIT, jersey: 'jersey.clav', hat: 'hat.duck' }, { sex: 'male', skin: 'peach', hair: 'dark-brown' })
+    expect(cardLook(card, '#1e59cd').jersey.pattern).toBe('clav')
+    const phone = cardLook(card, '#1e59cd', { phone: true })
+    expect(phone.jersey).toEqual(resolveLook(DEFAULT_OUTFIT, '#1e59cd').jersey)
+    expect(phone.hat.kind).toBe('duck')
   })
 })

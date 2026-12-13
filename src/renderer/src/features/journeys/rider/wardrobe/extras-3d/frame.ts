@@ -5,12 +5,17 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { EXTRA_SLOTS, type Look } from '@core/wardrobe'
+import { costumeHat, EXTRA_SLOTS, FIRE_ONLY, fireFree, hasWheels, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
-import { ITEMS } from './items'
+import { BIKE_FX } from './bike-fx'
+import { COSTUME_ITEMS } from './costumes'
+import { ITEMS, MARKER_MUSTACHE } from './items'
 import { Particles } from './kit'
+import { RIDERS } from './riders'
 import { RoadBehind } from './road-behind'
+import { PetActs3D } from './pet-acts-3d'
+import type { PetAct } from '@core/pixel-road/extras'
 
 type V3 = THREE.Vector3
 
@@ -42,17 +47,30 @@ export interface Kx {
   /** Rest axes, origin at spine_03. */
   back: THREE.Group
   pelvis: THREE.Group
+  /** Rest axes, origin at the right hand's wrist (in the rest pose's T, the fingers point down -X, the palm down). */
+  hand: THREE.Group
+  /** The left hand's, its fingers down +X. */
+  handL: THREE.Group
   bike: THREE.Group
   /** The eyes in the head's frame, the helmet's top over the head's middle, the back's surface in the spine's frame. */
   eyes: V3
   helmTop: number
   helmet: THREE.Object3D | null
+  /** The bike's frame: a costume's briefcase and whisk ride only on one built like the road bike's. */
+  bikeFrame: BikeLook['frame']
   backZ: number
   saddle: V3
   bar: V3
   rear: V3
   front: V3
   wheels: THREE.Group[]
+  /**
+   * The wheels the wheels extras go on, each once, with its middle (bike frame) and radius: real wheels 0.12 m across
+   * or more, so none on castors (the shopping cart's, the office chair's) or the Big Wheel's little back wheels.
+   */
+  wheelSpots: { at: V3; r: number; obj: THREE.Group }[]
+  /** How far back the trails start, m (negative): behind a bike longer than the road bike, never under its tandem seat or cab. */
+  trailShift: number
   /** How the ride is going, as of this frame. */
   ride: Ride3D
   /** A point in `obj`'s frame, in the rider's own (`scene`): where world-space effects are worked out. */
@@ -62,6 +80,8 @@ export interface Kx {
    * behind as they really rode it, its dips, rises and bends (in place): what the trails stream along.
    */
   onRoad: (p: V3) => V3
+  /** The look being worn, as of the last `wear` (a shop bike's own effects take its colours). */
+  look?: Look
 }
 
 export interface Built {
@@ -75,6 +95,17 @@ export interface Built {
   aura?: boolean
   /** Frees what it keeps off `objs` (materials for parts it makes again, which may be on nothing when it goes). */
   dispose?: () => void
+  /**
+   * Poses the rig after its own pose, every frame, even when held still under Reduce Motion (the arm holding the foam
+   * finger up): rotations only, through the rig's `reach`, never a bone scaled. `t` is the animation clock.
+   */
+  pose?: (t: number) => void
+  /** Settles once what it shows has loaded (a photo), for a still taken at once (rider-still.ts). */
+  ready?: Promise<void>
+  /** Drawn on as it's drawn, 0 to 1 (the marker mustache), or all there (null). */
+  reveal?: (k: number | null) => void
+  /** A pet's head: where a hat from the shop sits on it (`at` in `obj`'s frame) and how big the hat is (pet-acts-3d.ts). */
+  head?: { obj: THREE.Object3D; at: [number, number, number]; size: number }
 }
 
 export interface Item3 {
@@ -93,11 +124,53 @@ export function freeBuilt(b: Built): void {
   b.dispose?.()
 }
 
-/** The ids of the extras a look wears (none of the Nones). */
+/**
+ * The ids of the extras a look wears (none of the Nones), then a shop costume's props (costumes.ts): `jersey.<costume>`,
+ * and its headgear, `jersey.<costume>.hat`, only with no hat from the hat slot; and the pieces a rider from the shop
+ * puts on the head (riders.ts: the skeleton's jaw, the hog's snout and ears, the secret rider's photo head), keyed by
+ * its jersey's id.
+ * Nothing goes on wheels a horse, a war hog or a hoverboard hasn't got, and last come its bike's own effects where it
+ * has them (bike-fx.ts: the rocket bike, the mower, the bathtub).
+ */
 export function extraIds(look: Look): string[] {
-  return EXTRA_SLOTS.map((s) => look[s].kind)
+  const ids = EXTRA_SLOTS.map((s) => look[s].kind)
     .map((kind, i) => `${EXTRA_SLOTS[i]}.${kind}`)
-    .filter((id) => !id.endsWith('.none') && id in ITEMS)
+    .filter((id) => !id.endsWith('.none') && id in ITEMS && (hasWheels(look.bike.frame) || !id.startsWith('wheels.')) && !(fireFree(look.bike.frame) && FIRE_ONLY.includes(id)))
+  const costume = shopCostume(look.jersey)
+  if (costume) {
+    const id = `jersey.${costume}`
+    if (id in COSTUME_ITEMS) ids.push(id)
+    if (costumeHat(look) && `${id}.hat` in COSTUME_ITEMS) ids.push(`${id}.hat`)
+  }
+  const rider = `jersey.${look.jersey.pattern}`
+  if (rider in RIDERS) ids.push(rider)
+  const fx = `bike.${look.bike.frame}`
+  if (fx in BIKE_FX) ids.push(fx)
+  return ids
+}
+
+/** The marker mustache's id among what's worn (not a wardrobe item: a prank's, `look.mustache`). */
+const MARKER = 'prank.mustache'
+
+/** An extra's model, a costume's props, a bike's effects, or the marker mustache. */
+const itemFor = (id: string): Item3 | undefined => (id === MARKER ? MARKER_MUSTACHE : (ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id] ?? BIKE_FX[id]))
+
+/** Whether a look needs any extras built: something in the extra slots, or a mustache drawn on. */
+export const needsExtras = (look: Look): boolean => !!look.mustache || extraIds(look).length > 0
+/** Where a bike ends behind, m along it from its origin (its frame's own, wherever it's been put). */
+function tailOf(bike: THREE.Object3D): number {
+  bike.updateWorldMatrix(true, true)
+  const inv = bike.matrixWorld.clone().invert()
+  const box = new THREE.Box3()
+  const part = new THREE.Box3()
+  const m = new THREE.Matrix4()
+  bike.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh || !mesh.geometry) return
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    box.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(m.multiplyMatrices(inv, mesh.matrixWorld)))
+  })
+  return box.isEmpty() ? 0 : box.min.z
 }
 
 /** Whether an item walks or streams: it moves only while the rider rolls. */
@@ -114,12 +187,16 @@ export class Extras3D {
   private readonly ghost: THREE.MeshBasicMaterial
   /** Where the rider has been, for the trails to follow (only while the group follows them). */
   private readonly road = new RoadBehind()
+  /** How far back `onRoad` lays a point while a trail is laid (the trail's shift), else 0. */
+  private trailNow = 0
 
   constructor(rig: RiderRig) {
     const follow = new THREE.Group()
     const headF = new THREE.Group()
     const backF = new THREE.Group()
     const pelF = new THREE.Group()
+    const handF = new THREE.Group()
+    const handLF = new THREE.Group()
     let skinned: THREE.SkinnedMesh | null = null
     rig.root.traverse((o) => {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned ??= o as THREE.SkinnedMesh
@@ -140,6 +217,8 @@ export class Extras3D {
       const spine = rig.bone('spine_03')
       spine.getWorldPosition(backF.position)
       rig.bone('pelvis').getWorldPosition(pelF.position)
+      rig.bone('hand_r').getWorldPosition(handF.position)
+      rig.bone('hand_l').getWorldPosition(handLF.position)
       const chest = backF.position.clone()
       // the back's surface at the chest, from the body's own shape
       if (skinned) {
@@ -157,34 +236,52 @@ export class Extras3D {
       const e = EYES[rig.sex]
       eyes = new THREE.Vector3(e.x, e.y, e.z).sub(rig.headCentre).setX(e.x)
       if (rig.helmetObject) helmTop = new THREE.Box3().setFromObject(rig.helmetObject).max.y - rig.headCentre.y
-      rig.root.add(headF, backF, pelF)
+      rig.root.add(headF, backF, pelF, handF, handLF)
       rig.bone('Head').attach(headF)
       spine.attach(backF)
       rig.bone('pelvis').attach(pelF)
+      rig.bone('hand_r').attach(handF)
+      rig.bone('hand_l').attach(handLF)
       bones.forEach((b, i) => b.quaternion.copy(pose[i]!))
       rig.model.position.copy(body)
       rig.root.updateMatrixWorld(true)
     })
     const wheels = rig.wheelGroups
+    const centres = rig.wheelCentres
+    const sizes = rig.wheelSizes
+    const wheelSpots: Kx['wheelSpots'] = []
+    wheels.forEach((obj, i) => {
+      if (sizes[i]! >= 0.12 && !wheelSpots.some((s) => s.obj === obj)) wheelSpots.push({ at: centres[i]!, r: sizes[i]!, obj })
+    })
+    // a trail starts behind the back wheel on a road bike; on a longer one, behind wherever the bike ends
+    const tail = tailOf(rig.bikeGroup)
     this.k = {
       rig,
       scene: follow,
       head: headF,
       back: backF,
       pelvis: pelF,
+      hand: handF,
+      handL: handLF,
       bike: rig.bikeGroup,
       eyes,
       helmTop,
       helmet: rig.helmetObject,
+      bikeFrame: rig.bikeFrame,
       backZ,
       saddle: rig.saddle.clone(),
       bar: rig.barPoint.clone(),
-      rear: wheels[0]?.position.clone() ?? new THREE.Vector3(0, 0.34, -0.5),
-      front: wheels[1]?.position.clone() ?? new THREE.Vector3(0, 0.34, 0.5),
+      rear: centres[0] ?? new THREE.Vector3(0, 0.34, -0.5),
+      front: centres[1] ?? new THREE.Vector3(0, 0.34, 0.5),
       wheels,
+      wheelSpots,
+      trailShift: tail < -0.8 ? tail + 0.45 : 0,
       ride: { ...STILL_RIDE },
       toRider: (obj, p) => follow.worldToLocal(obj.localToWorld(p)),
-      onRoad: (p) => this.road.bend(p),
+      onRoad: (p) => {
+        p.z += this.trailNow
+        return this.road.bend(p)
+      },
     }
     this.glow = new THREE.MeshBasicMaterial({ color: '#ffd34a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
     this.glow.onBeforeCompile = (s) => {
@@ -201,7 +298,8 @@ export class Extras3D {
 
   /** Wears what `look` has in the extra slots: anything else worn before comes off. */
   wear(look: Look): void {
-    const ids = extraIds(look)
+    this.k.look = look
+    const ids = look.mustache ? [...extraIds(look), MARKER] : extraIds(look)
     for (const id of this.worn)
       if (!ids.includes(id)) {
         const b = this.built.get(id)
@@ -212,13 +310,54 @@ export class Extras3D {
     for (const id of ids) {
       let b = this.built.get(id)
       if (!b) {
-        b = ITEMS[id]!.build(this.k)
+        b = itemFor(id)!.build(this.k)
         this.built.set(id, b)
+        // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) goes onto its seat, where it's
+        // held still; whatever follows it (the ducklings, the other two geese) walks on behind
+        const seat = this.k.rig.petSeat
+        if (seat && id.startsWith('pet.') && petRides({ bike: look.bike, pet: look.pet }) && b.objs[0]) {
+          const pet = b.objs[0]
+          seat.add(pet)
+          pet.position.set(0, 0, 0)
+          pet.rotation.set(0, 0, 0)
+          pet.scale.setScalar((seat.userData as { scale?: number }).scale ?? 1)
+          this.seated.add(pet)
+        }
       }
       for (const o of b.objs) o.visible = true
       b.show?.()
     }
     this.worn = ids
+    // the pet's hat from the shop, and the groups its tricks move it in (pet-acts-3d.ts)
+    const petId = ids.find((id) => id.startsWith('pet.')) ?? null
+    const pet = petId ? this.built.get(petId) : undefined
+    if (pet || this.petActs) {
+      this.petActs ??= new PetActs3D(this.k.scene)
+      const obj = pet?.objs[0] ?? null
+      this.petActs.wear(petId, obj, pet?.head ?? null, look.pet.hat, !!obj && this.seated.has(obj))
+    }
+  }
+
+  /** A pet's hat, tricks and treats, made the first time there's a pet to wear them. */
+  private petActs: PetActs3D | null = null
+  private petAct: PetAct | null = null
+
+  /** What the pet is doing now (a trick, a treat), or null: hogbucks/pets.ts, every frame. */
+  setPetAct(act: PetAct | null): void {
+    this.petAct = act
+  }
+
+  /** The pets riding on the bike, held where they sit whatever their walk would do. */
+  private readonly seated = new Set<THREE.Object3D>()
+
+  /** Settles once everything worn has loaded what it shows (a photo head), for a still taken at once. */
+  get ready(): Promise<void> {
+    return Promise.all(this.worn.map((id) => this.built.get(id)?.ready)).then(() => undefined)
+  }
+
+  /** The marker mustache being drawn on, 0 to 1, or all there (null): core/hogbucks/moments.ts mustacheDrawn. */
+  drawMustache(k: number | null): void {
+    if (this.worn.includes(MARKER)) this.built.get(MARKER)?.reveal?.(k)
   }
 
   /** Whether anything is worn. */
@@ -239,7 +378,8 @@ export class Extras3D {
     r.moving = ride.moving
     r.still = ride.still
     r.preview = ride.preview
-    r.noFire = ride.noFire
+    // nothing burns on the rickshaw, which carries Sir Loin (never cooked): a dragon's breath, embers, exhaust go out
+    r.noFire = ride.noFire || fireFree(this.k.bikeFrame)
     r.overFtp = ride.overFtp
     // (the avatar places the group itself: its pet stands beside it)
     if (follow) {
@@ -263,7 +403,13 @@ export class Extras3D {
     for (const id of this.worn) {
       const b = this.built.get(id)
       if (!b) continue
+      // a pose goes on every frame, after the rig's own: the rig poses itself afresh each frame
+      b.pose?.(this.clock)
+      // (a trail's points start behind a long bike: `onRoad` moves them back while it lays them)
+      this.trailNow = id.startsWith('trail.') ? this.k.trailShift : 0
       if (!frozen) b.update?.(rolls(id) ? this.rolled : this.clock, ride.still ? 0 : dt)
+      this.trailNow = 0
+      for (const o of b.objs) if (this.seated.has(o)) o.position.set(0, 0, 0)
       // a trail streams only while rolling, and never under Reduce Motion; its light stays in the scene at nothing, as
       // a light coming and going makes every lit material in the scene build its shader again
       if (id.startsWith('trail.')) {
@@ -275,6 +421,14 @@ export class Extras3D {
         }
       }
     }
+    this.applyPetAct(ride.still)
+  }
+
+  /** Where the pet's trick takes it this frame, after its own animation. */
+  private applyPetAct(still: boolean): void {
+    if (!this.petActs) return
+    const id = this.worn.find((x) => x.startsWith('pet.'))
+    this.petActs.apply(id ? this.petAct : null, still, (id && this.built.get(id)?.head) || null)
   }
 
   /**
@@ -383,9 +537,10 @@ export class Extras3D {
   /** Frees everything built, and takes it out of the rider and the scene. Their rig is its owner's to free. */
   dispose(): void {
     const k = this.k
+    this.petActs?.dispose()
     for (const b of this.built.values()) freeBuilt(b)
     this.built.clear()
-    for (const f of [k.head, k.back, k.pelvis]) f.removeFromParent()
+    for (const f of [k.head, k.back, k.pelvis, k.hand, k.handL]) f.removeFromParent()
     k.scene.removeFromParent()
     disposeTree(k.scene)
     this.glow.dispose()

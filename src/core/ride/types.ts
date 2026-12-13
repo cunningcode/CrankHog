@@ -6,6 +6,8 @@ export type RideKind = 'free' | 'workout' | 'route' | 'ftp-test'
 /** Athlete values snapshotted at ride start so history never gets rewritten. */
 export interface AthleteSnapshot {
   ftpW: number
+  /** The FTP is the app's stand-in (the rider has set none): nothing a friend sends is paced by it as if it were theirs. */
+  ftpDefault?: boolean
   weightKg: number
   lthr?: number
   maxHr?: number

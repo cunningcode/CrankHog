@@ -1,0 +1,178 @@
+// Hogbucks: the earn pass, after each cloud sync while signed in. It reads the
+// piggy bank (without feeding the hungry hog), pins the zones pay uses, works
+// out each unpaid workout's seconds in each zone (core/hogbucks/earn.ts) and
+// asks the database to pay it (it pays once ever, against the workout's
+// synced record, within what's physically possible), asks for the FTP
+// jackpot, then reads the piggy bank again (the hog eats now, after the new
+// workouts are in). Imports that paid (a run from intervals.icu, a FIT file)
+// get a toast; a ride recorded here already showed what it earned on its
+// saved card. What the pass remembers (paid, refused, twins, back-offs) stays
+// on this device and profile: each device asks for itself.
+import { earnedOfRide, earnedOfSummary, lthrForWorkout, readIcuZones, type Earned } from '@core/hogbucks/earn'
+import { pruneMemory, readMemory, remember, workoutRef, workoutsToPay, type PassMemory, type WorkoutKind } from '@core/hogbucks/plan'
+import { hogbucks } from '@core/hogbucks/ranks'
+import { ZONE_SHORT } from '@core/hogbucks/rates'
+import type { PayZones } from '@core/hogbucks/zones'
+import { activityGroup } from '@core/sport/group'
+import { dbKind, recordId } from '@core/cloud/records'
+import type { RideSummary } from '@core/ride/types'
+import { db, type OtherActivity } from '../db/db'
+import { profileKey } from '../platform/web-profiles'
+import { pushToast } from '../stores/ride'
+import { hogbucksCloud } from './client'
+import { hogbucksStore } from './store'
+import { payZonesNow, rememberSeen } from './zone-inputs'
+import { refreshShop } from './shop'
+
+const MEMORY_KEY = profileKey('crankhog.hogbucks.pass')
+
+function loadMemory(): PassMemory {
+  try {
+    return readMemory(JSON.parse(localStorage.getItem(MEMORY_KEY) ?? 'null'))
+  } catch {
+    return readMemory(null)
+  }
+}
+
+function saveMemory(m: PassMemory): void {
+  try {
+    localStorage.setItem(MEMORY_KEY, JSON.stringify(m))
+  } catch {
+    // a full or blocked localStorage only means asking again next time
+  }
+}
+
+/** Whether this device knows a workout was paid (by its base ref), for a ride older than the list's newest page. */
+export function knownPaid(ref: string): boolean {
+  return loadMemory().done.includes(ref)
+}
+
+/** What a workout earns, worked out on this device, and the LTHR it was worked out with. Null with nothing to go on. */
+export async function earnedFor(kind: WorkoutKind, key: string, zones: PayZones): Promise<{ earned: Earned; lthr: number; ride?: RideSummary; activity?: OtherActivity } | null> {
+  if (kind === 'db:rides') {
+    const ride = await db().rides.get(key)
+    if (!ride) return null
+    const streams = await db().rideStreams.get(key)
+    const ftpW = ride.athlete?.ftpW ?? null
+    if (!streams || streams.length === 0) {
+      // streams that never came (the pass waits a week for them): the summary has to do
+      return { earned: earnedOfSummary({ movingS: ride.movingS, group: 'ride', avgHr: ride.avgHr, watts: ride.np ?? ride.avgPower }, { lthr: zones.lthr, ftpW }), lthr: zones.lthr, ride }
+    }
+    return { earned: earnedOfRide(streams, { lthr: zones.lthr, ftpW }), lthr: zones.lthr, ride }
+  }
+  const a = await db().activities.get(key)
+  if (!a) return null
+  const group = activityGroup(a)
+  const lthr = lthrForWorkout({ group, icuLthr: a.icuLthr ?? null }, zones.lthr, zones.source)
+  return { earned: earnedOfSummary({ movingS: a.movingS, group, avgHr: a.avgHr, watts: a.npW ?? a.avgW ?? null, icuZones: readIcuZones(a.icuZones) }, { lthr, ftpW: null }), lthr, activity: a }
+}
+
+/** How long a workout was, for the toast: "52-min". */
+const minutes = (s: number) => `${Math.max(1, Math.round(s / 60))}-min`
+
+function toastFor(paid: number, found: NonNullable<Awaited<ReturnType<typeof earnedFor>>>): void {
+  const what = found.activity ? (found.activity.label ?? found.activity.name ?? 'workout') : (found.ride?.name ?? 'ride')
+  const from = found.activity?.source === 'intervals' ? ' from intervals.icu' : found.ride?.imported ? ' from its FIT file' : ''
+  const secs = found.activity?.movingS ?? found.ride?.movingS ?? 0
+  const top = found.earned.zoneS
+    .map((s, i) => ({ s, i }))
+    .filter((z) => z.s >= 60)
+    .map((z) => `${ZONE_SHORT[z.i]} ${Math.round(z.s / 60)} min`)
+    .join(' · ')
+  pushToast({ tone: 'hogbucks', title: `Your ${minutes(secs)} ${what.toLowerCase()}${from} paid ${hogbucks(paid)} Hogbucks`, ...(top ? { body: top } : {}) })
+}
+
+let running: Promise<void> | null = null
+
+/** One pass; a second asked for meanwhile joins it. `fresh` reads the piggy bank's list too (it's open). */
+export function runEarnPass(opts: { fresh?: boolean } = {}): Promise<void> {
+  running ??= pass(opts.fresh ?? false).finally(() => {
+    running = null
+  })
+  return running
+}
+
+async function pass(fresh: boolean): Promise<void> {
+  const before = await hogbucksCloud.me(false)
+  if (!before) return
+  const now = Date.now()
+  const { best, pay } = await payZonesNow(now)
+  hogbucksStore.setState({ me: before, payZones: pay, bestZones: best, loaded: true, error: null })
+
+  const [rides, activities, synced] = await Promise.all([
+    db().rides.where('startedAt').aboveOrEqual(before.startedAt).toArray(),
+    db().activities.where('startedAt').aboveOrEqual(before.startedAt).toArray(),
+    db().syncState.where('kind').anyOf(dbKind('rides'), dbKind('activities'), dbKind('ftpHistory')).toArray(),
+  ])
+  const inCloud = new Set(synced.filter((e) => !e.deleted && e.rev > 0).map((e) => e.id))
+  const existing = new Set([...rides.filter((r) => !r.simulated).map((r) => workoutRef('db:rides', r.id)), ...activities.map((a) => workoutRef('db:activities', a.id))])
+  const withStreams = new Set((await db().rideStreams.where('rideId').anyOf(rides.map((r) => r.id)).primaryKeys()) as string[])
+  let memory = pruneMemory(loadMemory(), existing, now)
+  const plan = (m: PassMemory) =>
+    workoutsToPay({ rides, activities, startedAt: before.startedAt, memory: m, synced: (kind, key) => inCloud.has(recordId(kind, key)), hasStreams: (id) => withStreams.has(id), now })
+
+  let paidAny = false
+  let toPay = plan(memory)
+  if (toPay.length > 0) {
+    // what another device (or an earlier pass) already got paid needn't be asked
+    const paid = await hogbucksCloud.paidRefs(Math.min(...toPay.map((c) => c.startedAt))).catch(() => [])
+    const known = paid.filter((p) => p.status === 'paid' && existing.has(p.ref)).map((p) => p.ref)
+    memory = { ...memory, done: [...new Set([...memory.done, ...known])] }
+    toPay = plan(memory)
+  }
+  for (const c of toPay) {
+    const ref = workoutRef(c.kind, c.key)
+    const found = await earnedFor(c.kind, c.key, pay)
+    if (!found) continue
+    const r = await hogbucksCloud.earn(c.kind, c.key, found.earned.zoneS, found.earned.basis, found.lthr).catch(() => null)
+    memory = remember(memory, ref, r, now)
+    if (!r || r.reason) continue
+    paidAny = true
+    if (found.ride) {
+      const streams = await db().rideStreams.get(c.key)
+      if (streams) await rememberSeen(c.key, found.ride.startedAt, streams.hr)
+    }
+    if (r.paid > 0 && (found.activity || found.ride?.imported)) toastFor(r.paid, found)
+  }
+
+  // the FTP jackpot: tests on or after the start, once each, after their rides are paid
+  const tests = await db().ftpHistory.where('date').aboveOrEqual(before.startedAt).filter((f) => f.source.startsWith('test-') && !!f.rideId).toArray()
+  const byLocal = new Map(synced.filter((e) => e.kind === dbKind('ftpHistory') && e.localId !== undefined && !e.deleted && e.rev > 0).map((e) => [e.localId, e.key]))
+  const asked = new Set(memory.ftp)
+  for (const t of tests) {
+    const key = t.id === undefined ? undefined : byLocal.get(t.id)
+    if (!key || asked.has(key)) continue
+    const r = await hogbucksCloud.ftp(key).catch(() => null)
+    // 'unpaid' waits for the test's ride to be paid; anything else is final
+    if (!r || r.reason === 'unpaid') continue
+    asked.add(key)
+    if (r.paid > 0) {
+      paidAny = true
+      pushToast({ tone: 'hogbucks', title: `Your FTP went up: ${hogbucks(r.paid)} Hogbucks`, ...(r.from && r.to ? { body: `${r.from} W to ${r.to} W, ${hogbucks(before.ftpPerWatt)} for every watt` } : {}) })
+    }
+  }
+  memory = { ...memory, ftp: [...asked].slice(-500) }
+  saveMemory(memory)
+
+  // now the hog has its meal, after any workout that just came in
+  const after = await hogbucksCloud.me(true)
+  if (after) hogbucksStore.setState({ me: after })
+  if (paidAny || fresh) await refreshLedger()
+  // what the rider owns, once a launch at least: the wardrobe opens what's been bought (the `bought` unlock)
+  if (paidAny || fresh || hogbucksStore.getState().prices === null) await refreshShop()
+}
+
+/** The newest page of the piggy bank's list. */
+export async function refreshLedger(): Promise<void> {
+  const rows = await hogbucksCloud.ledger(undefined, 50).catch(() => null)
+  if (rows) hogbucksStore.setState({ ledger: rows, more: rows.length === 50 })
+}
+
+/** The next page of the piggy bank's list. */
+export async function moreLedger(): Promise<void> {
+  const s = hogbucksStore.getState()
+  const last = s.ledger[s.ledger.length - 1]
+  if (!last) return
+  const rows = await hogbucksCloud.ledger(last.id, 50)
+  hogbucksStore.setState({ ledger: [...s.ledger, ...rows], more: rows.length === 50 })
+}

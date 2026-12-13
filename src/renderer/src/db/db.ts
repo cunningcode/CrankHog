@@ -60,6 +60,8 @@ export interface ProfileEntry {
   swimCssSPer100m?: number
   heightCm?: number
   birthYear?: number
+  /** YYYY-MM-DD, optional: only sets Hogbucks' starting heart-rate zones (core/hogbucks/zones.ts), with `birthYear` kept in step. */
+  birthDate?: string
   /** Which W/kg rider standards the power skills chart ranks against. */
   sex?: 'female' | 'male'
 }
@@ -126,6 +128,14 @@ export interface OtherActivity {
   npW?: number | null
   eftpW?: number | null
   indoor?: boolean
+  /**
+   * From intervals.icu, on rows synced since Hogbucks: its time in each of its heart-rate zones with each zone's top in
+   * bpm (`{ s, bpm }`, core/hogbucks/earn.ts readIcuZones), and the LTHR and max heart rate it used for this activity's
+   * sport. What the activity's Hogbucks are paid by, and where the rider's zones can come from.
+   */
+  icuZones?: { s: number[]; bpm: number[] } | null
+  icuLthr?: number | null
+  icuMaxHr?: number | null
 }
 
 export interface KvEntry {

@@ -24,6 +24,7 @@ import type {
   Wave,
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
+import type { Flair } from '@core/hogbucks/flair'
 import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, RaceField, Square } from '@cloud/crew-race'
 import type { CrewLine, ListName } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
@@ -122,7 +123,7 @@ export const community = {
   agreeToTerms: (version: string) => call<void>({ op: 'agreeToTerms', version }),
   // a crew's race, its book and its smack board
   crewRace: (crew: string) => call<CrewRace | null>({ op: 'crewRace', crew }),
-  crewAvatars: (crew: string) => call<{ userId: string; avatar: AvatarCard | null }[]>({ op: 'crewAvatars', crew }),
+  crewAvatars: (crew: string) => call<{ userId: string; avatar: AvatarCard | null; flair?: Flair }[]>({ op: 'crewAvatars', crew }),
   // the facts and courses are checked for size by CommunityOpSchema and read again before they go up
   setCrewRace: (crew: string, patch: CrewRacePatch) => call<string>({ op: 'setCrewRace', crew, patch: patch as unknown as Extract<CommunityOp, { op: 'setCrewRace' }>['patch'] }),
   clearCrewRace: (crew: string) => call<void>({ op: 'clearCrewRace', crew }),
@@ -138,7 +139,11 @@ export const community = {
   answerBookie: (race: string, accept: boolean) => call<void>({ op: 'answerBookie', race, accept }),
   dropBookie: (race: string) => call<void>({ op: 'dropBookie', race }),
   bookieAsks: () => call<BookieAsk[]>({ op: 'bookieAsks' }),
-  placeBet: (race: string, via: Bet['via'], legs: Leg[], odds: number, stake: number) => call<string>({ op: 'placeBet', race, via, legs, odds, stake }),
+  placeBet: (race: string, via: Bet['via'], legs: Leg[], odds: number, stake: number, currency: 'usd' | 'hog' = 'usd', key?: string) =>
+    call<string>({ op: 'placeBet', race, via, legs, odds, stake, currency, ...(key ? { key } : {}) }),
+  setBookHogbucks: (race: string, on: boolean) => call<void>({ op: 'setBookHogbucks', race, on }),
+  bookHogbucks: (race: string) => call<boolean>({ op: 'bookHogbucks', race }),
+  settleRaceBets: (race: string) => call<number>({ op: 'settleRaceBets', race }),
   takeBet: (id: string) => call<void>({ op: 'takeBet', id }),
   cancelBet: (id: string) => call<void>({ op: 'cancelBet', id }),
   raceBets: (race: string) => call<Bet[]>({ op: 'raceBets', race }),

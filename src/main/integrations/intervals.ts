@@ -54,6 +54,12 @@ export interface IntervalsActivity {
   icu_rolling_ftp: number | null
   /** Ridden on a trainer (a virtual ride, say). */
   trainer: boolean
+  /** Seconds in each of intervals.icu's heart-rate zones, and each zone's top in bpm (Hogbucks pays by them). */
+  icu_hr_zone_times?: number[] | null
+  icu_hr_zones?: number[] | null
+  /** The LTHR and max heart rate intervals.icu used for this activity's sport. */
+  lthr?: number | null
+  athlete_max_hr?: number | null
 }
 
 /** A planned workout CrankHog sends to intervals.icu. */
@@ -264,6 +270,9 @@ function toPlanned(raw: unknown): PlannedWorkoutEvent[] {
 }
 
 const num = (v: unknown, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null)
+/** A short list of numbers (zone times, zone tops), or null. */
+const nums = (v: unknown, max: number): number[] | null =>
+  Array.isArray(v) && v.length >= 1 && v.length <= 12 && v.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max) ? (v as number[]).map((x) => Math.round(x)) : null
 
 /** One activity from the API: its summary, 'strava' for one intervals.icu may not pass on, or nothing when malformed. */
 function toActivity(raw: unknown): IntervalsActivity | 'strava' | null {
@@ -296,5 +305,9 @@ function toActivity(raw: unknown): IntervalsActivity | 'strava' | null {
     icu_weighted_avg_watts: num(a.icu_weighted_avg_watts, 3000),
     icu_rolling_ftp: num(a.icu_rolling_ftp, 1000),
     trainer: a.trainer === true,
+    icu_hr_zone_times: nums(a.icu_hr_zone_times, 7 * 86_400),
+    icu_hr_zones: nums(a.icu_hr_zones, 260),
+    lthr: num(a.lthr, 260),
+    athlete_max_hr: num(a.athlete_max_hr, 260),
   }
 }

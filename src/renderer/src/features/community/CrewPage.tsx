@@ -29,6 +29,8 @@ import { SafetyDialogs, SafetyMenu } from './safety'
 import { AddPeople } from './crew/AddPeople'
 import { BookTab } from './crew/Book'
 import { CrewBanner } from './crew/CrewBanner'
+import { CrewHogbucksPanel } from './crew/CrewHogbucks'
+import { useCrewHogbucks } from './crew/use-crew-hogbucks'
 import { CrewTabs } from './crew/CrewTabs'
 import { crewPanelId, type CrewTab } from './crew/format'
 import { CrewWire } from './crew/CrewWire'
@@ -114,6 +116,8 @@ function CrewView() {
   // nothing to fetch for a crew this rider isn't in (crew === null, once it's known)
   const raceData = useCrewRace(crewId, crew !== null)
   const avatars = useCrewAvatars(crewId)
+  // its Hogbucks: hog of the week's crown and the pot's upgrades on the banner, the pot and the bounties on Home
+  const crewHog = useCrewHogbucks(crewId, crew !== null && crew !== undefined)
 
   const loadCrew = () =>
     community
@@ -204,7 +208,16 @@ function CrewView() {
     <>
       <div className="space-y-3 pt-4">
         <CrewWire crewId={crew.id} me={me} people={people} race={raceData.state} />
-        <CrewBanner name={crew.name} riders={riders} avatars={avatars} race={raceData.state?.race ?? null} me={me} />
+        <CrewBanner
+          name={crew.name}
+          riders={riders}
+          avatars={avatars}
+          race={raceData.state?.race ?? null}
+          me={me}
+          crowned={crewHog.data?.hogWeek?.winners ?? []}
+          upgrades={crewHog.data?.owned ?? []}
+          colourKey={crew.id}
+        />
         {/* not while the race failed to load: Home has no join box to take them to then */}
         {!raceData.error && asksToJoin(race, raceData.state?.entries ?? null, me, now) && (
           <JoinRaceNudge
@@ -337,6 +350,7 @@ function CrewView() {
       />
       <div className="mt-4" hidden={tab !== 'home'} role="tabpanel" id={crewPanelId('home')} aria-labelledby="crew-tab-home">
         {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} riders={board ? riders : null} joinAskedAt={joinAskedAt} onJoinAsked={() => setJoinAskedAt(0)} data={raceData} onTab={pickTab} />}
+        {tab === 'home' && <CrewHogbucksPanel crew={crew} me={me} people={people} avatars={avatars} data={crewHog} race={raceData.state} onPaid={() => void crewHog.reload()} />}
       </div>
       <div className="mt-4" hidden={tab !== 'book'} role="tabpanel" id={crewPanelId('book')} aria-labelledby="crew-tab-book">
         {tab === 'book' && <BookTab crew={crew} me={me} people={people} data={raceData} />}

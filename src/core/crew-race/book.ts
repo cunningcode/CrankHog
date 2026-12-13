@@ -3,6 +3,10 @@
 // stand to be paid for riding slowly (the slow-ride rule below). Once the
 // results are in, each leg is graded, a bet stands or falls on its legs, and
 // what each pair of riders won off each other is netted into one sum owed.
+// A bet in Hogbucks (never on the iPhone) is graded the same way by the
+// database itself, which holds both sides and pays them
+// (supabase/migrations/*_hogbucks_bets.sql hogbucks_settle_race), so it never
+// goes into the sums owed; and it never names either party.
 import { PARLAY_CAP, parlayOdds, profit } from './odds'
 import type { Bet, Leg, Outcome, Owed, RaceResult } from './types'
 
@@ -46,28 +50,56 @@ export interface BetToCheck {
   bookie: string | null
   /** Everyone in the book: the riders with a line. */
   inBook: ReadonlySet<string>
+  /** Dollars (the default) or Hogbucks. */
+  currency?: 'usd' | 'hog'
+  /** Hogbucks with the book: whether its bookie said it takes them. */
+  hogBook?: boolean
 }
 
 /** The most the book (the bookie, matched without asking) pays on a bet, and owes on any one rider: the database's caps. */
 export const BOOK_MAX_PAYOUT = 500
 export const BOOK_MAX_ON_RIDER = 1000
+/** The same in Hogbucks, where the bookie's side is held as each bet is placed. */
+export const BOOK_MAX_PAYOUT_HOG = 5_000
+export const BOOK_MAX_ON_RIDER_HOG = 10_000
+/** A bet's stake, at least and at most: dollars and Hogbucks. */
+export const STAKE_MAX_USD = 100
+export const STAKE_MAX_HOG = 1_000
+
+/** What a Hogbucks bet's other side holds, and what it wins: whole Hogbucks, rounded down (the database's own sum). */
+export function hogProfit(stake: number, odds: number): number {
+  if (!Number.isFinite(odds) || Math.abs(odds) < 100) return 0
+  // whole numbers divided: exact wherever the answer is whole, as the database's numeric sum is
+  return Math.floor(odds > 0 ? (stake * odds) / 100 : (stake * 100) / Math.abs(odds))
+}
 
 /**
  * Why the book won't take this bet for its size (place_bet's caps), or null. `bets` is the book's bets this rider can
- * see; the database counts every one, so this is the app saying so first, not the last word.
+ * see; the database counts every one, so this is the app saying so first, not the last word. Each currency has its
+ * own caps and counts only its own bets.
  */
-export function bookCapProblem(legs: readonly Leg[], odds: number, stake: number, bets: readonly Bet[]): string | null {
-  const wins = profit(stake, odds)
-  if (wins > BOOK_MAX_PAYOUT) return 'The book pays $500 at most on a bet. Stake less, or offer it to the crew.'
+export function bookCapProblem(legs: readonly Leg[], odds: number, stake: number, bets: readonly Bet[], currency: 'usd' | 'hog' = 'usd'): string | null {
+  const hog = currency === 'hog'
+  const wins = hog ? hogProfit(stake, odds) : profit(stake, odds)
+  if (wins > (hog ? BOOK_MAX_PAYOUT_HOG : BOOK_MAX_PAYOUT)) return hog ? 'The book pays 5,000 Hogbucks at most on a bet. Stake less, or offer it to the crew.' : 'The book pays $500 at most on a bet. Stake less, or offer it to the crew.'
   for (const rider of new Set(legs.flatMap(legRiders))) {
-    const owed = bets.filter((b) => b.via === 'book' && b.legs.some((l) => legRiders(l).includes(rider))).reduce((sum, b) => sum + profit(b.stake, b.odds), 0)
-    if (owed + wins > BOOK_MAX_ON_RIDER) return 'The book has taken all it will on one of those riders. Offer it to the crew.'
+    const owed = bets
+      .filter((b) => b.via === 'book' && (b.currency ?? 'usd') === currency && b.legs.some((l) => legRiders(l).includes(rider)))
+      .reduce((sum, b) => sum + profit(b.stake, b.odds), 0)
+    if (owed + wins > (hog ? BOOK_MAX_ON_RIDER_HOG : BOOK_MAX_ON_RIDER)) return 'The book has taken all it will on one of those riders. Offer it to the crew.'
   }
   return null
 }
 
+/** Why a Hogbucks bet can't name you or whoever takes it: a rider's own split is their own word. */
+export const HOG_NAMES_PARTY = 'A Hogbucks bet can’t be on you or whoever takes it: your own split is your own word.'
+
 /** Why a fastest bike split can't go in a parlay: the legs aren't independent, so multiplying them pays too much. */
 export const FASTEST_ALONE = 'A fastest bike split bet goes on its own, not in a parlay.'
+
+/** A Hogbucks fastest bet's other side in the book (place_bet, take_bet): they'd win it by riding slowly. */
+export const HOG_FASTEST_BOOKIE = 'The bookie is in the book, so a Hogbucks bet on who’s fastest goes to the crew.'
+export const HOG_FASTEST_TAKER = 'You’re in the book yourself, so you can’t take a Hogbucks bet on who’s fastest.'
 
 /** Null when the bet may stand, or why not in plain words. */
 export function checkBet(b: BetToCheck): string | null {
@@ -87,6 +119,13 @@ export function checkBet(b: BetToCheck): string | null {
   const slow = b.legs.map(paysIfSlow)
   if (slow.some((s) => s.bettor.includes(b.bettor))) return 'You can’t bet on yourself going slower.'
   const other = b.via === 'book' ? b.bookie : b.counter
+  if (b.currency === 'hog') {
+    // nobody is paid in Hogbucks by what they report about themselves (place_bet, take_bet)
+    if (named.includes(b.bettor) || (other !== null && named.includes(other))) return HOG_NAMES_PARTY
+    // nor by riding slowly: whoever takes a fastest bet (the bookie, or a crew-mate) mustn't be in the book either
+    if (other !== null && b.legs.some((l) => l.market === 'fastest') && b.inBook.has(other)) return b.via === 'book' ? HOG_FASTEST_BOOKIE : HOG_FASTEST_TAKER
+    if (b.via === 'book' && !b.hogBook) return 'The bookie takes dollar bets only. Offer it to the crew in Hogbucks.'
+  }
   if (other === null) return null
   if (other === b.bettor) return 'You can’t take your own bet.'
   if (slow.some((s) => s.counter.includes(other))) {
@@ -206,7 +245,8 @@ export function ledger(bets: readonly Bet[], grade: (b: Bet) => { outcome: Outco
     pairs.set(key, pair)
   }
   for (const bet of bets) {
-    if (bet.counter === null || bet.counter === bet.bettor) continue
+    // Hogbucks bets are paid by the database, never settled between riders
+    if (bet.counter === null || bet.counter === bet.bettor || bet.currency === 'hog') continue
     const g = grade(bet)
     if (g.outcome === 'won') owe(bet.counter, bet.bettor, g.profit)
     else if (g.outcome === 'lost') owe(bet.bettor, bet.counter, bet.stake)

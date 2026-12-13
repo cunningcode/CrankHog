@@ -15,6 +15,8 @@
 // Everything comes from the time and a seed, so it's the same every run.
 import { AvatarClock, type ArmPose, type Pose } from './animate'
 import { Art } from './art'
+import { drawRide, rideGlides, rideLift } from './coach-rides'
+import type { CoachRide } from '../hogbucks/coach-shop'
 import type { CoachFace } from './coaches'
 import { AVATAR_H, AVATAR_W, drawFigure, drawFigureLayers, drawShadow, FIGURE_CX, FIGURE_GROUND, SPRING_H, type Bobble } from './figure'
 import { hex } from '../pixel-road/color'
@@ -339,13 +341,17 @@ export const COACH_SCENE = { w: 76, h: 86, feet: 83 } as const
  * The coach standing on the infield in a moment: their shadow, the figure, and on a shout the lines coming off the
  * cupped hands or out of the megaphone.
  */
-export function drawCoachScene(look: Look, face: CoachFace, m: CoachMoment, now: number): Art {
-  const p = m.pose
+export function drawCoachScene(look: Look, face: CoachFace, m: CoachMoment, now: number, ride: CoachRide | null = null): Art {
+  const p = rideGlides(ride) && m.pose.step ? { ...m.pose, step: 0 as const } : m.pose
   const full = new Art(AVATAR_W, AVATAR_H)
   drawShadow(full, p.lift, FIGURE_GROUND)
-  full.paste(drawFigure(look, p, FIGURE_GROUND - p.lift, { face }))
+  // on a ride (the Hogbucks shop's, coach-rides.ts): up on the Segway's deck, down in the golf cart's seat
+  const g = FIGURE_GROUND - p.lift - rideLift(ride)
+  if (ride) full.paste(drawRide(ride, 'back', AVATAR_W, AVATAR_H, FIGURE_CX, FIGURE_GROUND, true))
+  full.paste(drawFigure(look, p, g, { face }))
+  if (ride) full.paste(drawRide(ride, 'front', AVATAR_W, AVATAR_H, FIGURE_CX, FIGURE_GROUND, true))
   if (m.shouting) {
-    const hy = FIGURE_GROUND - p.lift - 60 - p.breath + (p.slump ? 1 : 0)
+    const hy = g - 60 - p.breath + (p.slump ? 1 : 0)
     shoutLines(full, m, now, hy + 7, 9, 17)
   }
   return crop(full)
@@ -402,13 +408,15 @@ export interface BobbleScene {
 }
 
 /** A photo coach in a moment, in two layers with their photo head to go between. */
-export function drawBobbleScene(look: Look, bobble: Bobble, m: CoachMoment, now: number): BobbleScene {
-  const p = m.pose
+export function drawBobbleScene(look: Look, bobble: Bobble, m: CoachMoment, now: number, ride: CoachRide | null = null): BobbleScene {
+  const p = rideGlides(ride) && m.pose.step ? { ...m.pose, step: 0 as const } : m.pose
   const full = new Art(AVATAR_W, AVATAR_H)
   drawShadow(full, p.lift, FIGURE_GROUND)
-  const g = FIGURE_GROUND - p.lift
+  const g = FIGURE_GROUND - p.lift - rideLift(ride)
   const { body, arms } = drawFigureLayers(look, p, g, { bobble })
   full.paste(body)
+  // a ride's front goes over the body and under the photo head (no canopy: the head stands too tall for one)
+  if (ride) full.paste(drawRide(ride, 'front', AVATAR_W, AVATAR_H, FIGURE_CX, FIGURE_GROUND, false))
   // the shout goes over the head, with the arms
   if (m.shouting) shoutLines(arms, m, now, g - bobble.mouthO - p.breath, Math.round(BOBBLE_HEAD.size / 2) + 2, bobble.mouthHalf + 14)
   const W = COACH_SCENE.w

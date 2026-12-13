@@ -8,10 +8,43 @@ import type { BikeLook } from '@core/wardrobe'
 // here for the parts. Bike space: metres, Y up, facing +Z, wheels turning about X.
 
 /** How thick the frame's tubes are, against the road bike's. */
-export const TUBE_SCALE: Record<BikeLook['frame'], number> = { road: 1, steel: 0.7, aero: 1.45, track: 1.1, tt: 1.45, gravel: 1.1, chariot: 1.1, mtb: 1.35 }
+export const TUBE_SCALE: Record<BikeLook['frame'], number> = {
+  road: 1,
+  steel: 0.7,
+  aero: 1.45,
+  track: 1.1,
+  tt: 1.45,
+  gravel: 1.1,
+  chariot: 1.1,
+  mtb: 1.35,
+  // the Hogbucks shop's (shop-bikes.ts builds all but the gold-plated road bike, which is built as a road bike)
+  penny: 1,
+  tandem: 1,
+  bmx: 1.2,
+  cruiser: 1.1,
+  recumbent: 1,
+  unicycle: 1,
+  cart: 1,
+  chair: 1,
+  bigwheel: 1,
+  mower: 1,
+  horse: 1,
+  hover: 1,
+  rocket: 1,
+  tub: 1,
+  rickshaw: 1,
+  gold: 1,
+  warhog: 1,
+}
+
+/**
+ * Bikes with drop bars: not the track and TT bikes' bullhorns, the mountain bike's flat bar, or the shop's own bars,
+ * reins and steering wheels (the rocket and gold-plated bikes are road bikes, drops and all).
+ */
+const NO_DROPS: ReadonlySet<BikeLook['frame']> = new Set(['track', 'tt', 'mtb', 'penny', 'bmx', 'cruiser', 'recumbent', 'unicycle', 'cart', 'chair', 'bigwheel', 'mower', 'horse', 'hover', 'tub', 'rickshaw', 'warhog'])
 
 /** Whether the bars have drops: the track and TT bikes have bullhorns instead, the mountain bike a flat bar. */
-export const hasDrops = (frame: BikeLook['frame']): boolean => frame !== 'track' && frame !== 'tt' && frame !== 'mtb'
+export const hasDrops = (frame: BikeLook['frame']): boolean => !NO_DROPS.has(frame)
 
 /** A flat bar, held at its ends: no drops and no tops to move to. */
 export const isFlatBar = (frame: BikeLook['frame']): boolean => frame === 'mtb'

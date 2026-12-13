@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { BRAND_COLORS } from '@shared/brand'
 import { distance, hex } from '../pixel-road/color'
 import { hslOf, pinkJersey } from '../pixel-road/colour-rules'
-import { INKS, OUTLINE, SIR_LOIN, STICKERS, STICKER_ART, STICKER_H, STICKER_W, isSticker, stickerGrid, stickerLabel } from './stickers'
+import { readFileSync } from 'node:fs'
+import { INKS, OUTLINE, SIR_LOIN, STICKERS, STICKER_ART, STICKER_H, STICKER_PACKS, STICKER_W, isSticker, stickerGrid, stickerLabel, stickerPack } from './stickers'
 
 type Grid = (string | null)[]
 
@@ -16,7 +17,9 @@ function hogPink(c: number): boolean {
   return s >= 0.3 && l >= 0.6 && (h >= 325 || h <= 5)
 }
 
-const grids: [string, Grid][] = STICKERS.map((s) => [s.id, stickerGrid(s.id)!])
+/** Everyone's 22 and the Hogbucks shop's packs. */
+const ALL = [...STICKERS, ...STICKER_PACKS.flatMap((p) => p.stickers)]
+const grids: [string, Grid][] = ALL.map((s) => [s.id, stickerGrid(s.id)!])
 const at = (g: Grid, x: number, y: number) => (x < 0 || y < 0 || x >= STICKER_W || y >= STICKER_H ? null : (g[y * STICKER_W + x] ?? null))
 const besideBare = (g: Grid, x: number, y: number) => [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([a, b]) => at(g, a!, b!) === null)
 
@@ -30,13 +33,28 @@ describe('stickers', () => {
       expect(id).toMatch(/^[a-z]+(-[a-z]+)*$/)
       expect(id.length, id).toBeLessThanOrEqual(20)
     }
-    expect(Object.keys(STICKER_ART).sort()).toEqual([...ids].sort())
+    const all = ALL.map((s) => s.id)
+    expect(new Set(all).size).toBe(all.length)
+    for (const id of all) expect(id).toMatch(/^[a-z]+(-[a-z]+)*$/)
+    expect(Object.keys(STICKER_ART).sort()).toEqual([...all].sort())
     const drawings = new Set(Object.values(STICKER_ART).map((rows) => rows.join('\n')))
-    expect(drawings.size).toBe(ids.length)
+    expect(drawings.size).toBe(all.length)
+  })
+
+  it('knows which pack each of the shop’s stickers comes in, and the database lists the same', () => {
+    for (const s of STICKERS) expect(stickerPack(s.id), s.id).toBeNull()
+    const migration = readFileSync(new URL('../../../supabase/migrations/20261223060000_hogbucks_shop_coach.sql', import.meta.url), 'utf8')
+    const seeded = [...migration.matchAll(/\('([a-z-]+)', '(stickers-\d+)'\)/g)].map((m) => [m[1], m[2]])
+    const ours = STICKER_PACKS.flatMap((p) => p.stickers.map((s) => [s.id, p.item]))
+    expect(seeded.sort()).toEqual(ours.sort())
+    for (const [id, item] of ours) {
+      expect(isSticker(id!)).toBe(true)
+      expect(stickerPack(id!)).toBe(item)
+    }
   })
 
   it('knows its own ids, and nothing else', () => {
-    for (const s of STICKERS) {
+    for (const s of ALL) {
       expect(isSticker(s.id)).toBe(true)
       expect(stickerLabel(s.id)).toBe(s.label)
     }
@@ -134,7 +152,7 @@ describe('stickers', () => {
   })
 
   it('labels them plainly: sentence case, no exclamation marks or emoji, and never him as food', () => {
-    const labels = STICKERS.map((s) => s.label)
+    const labels = ALL.map((s) => s.label)
     expect(new Set(labels).size).toBe(labels.length)
     const proper = new Set(['Sir', 'Loin', 'IOU'])
     const food = /\b(bacon|ham|hams|pork|porky|sausages?|chops?|roast(ed|ing)?|dinner|crackling|ribs|lard|trotters?)\b/i

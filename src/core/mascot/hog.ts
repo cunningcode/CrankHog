@@ -10,6 +10,8 @@
 //
 // This module is who he is and when he turns up. What he does when he gets
 // there is in ./stunts, and the race you can have with him is in ./race.
+import { carriesSirLoin } from '../wardrobe/bike-kinds'
+import type { Look } from '../wardrobe/look'
 
 export const HOG = {
   id: 'sir-loin',
@@ -34,6 +36,15 @@ export const IDLE_QUIPS: readonly string[] = [
   'Sir Loin has seen worse.',
   'Sir Loin is already warm.',
 ]
+
+/**
+ * Whether his racing and stunting self turns up for a rider in `look` (on the Pixel Road, in the race readout, passing on
+ * a route): not while he rides in their rickshaw's cab (the Hogbucks shop's `bike.rickshaw`, Ray's call, December 2026),
+ * so there's only ever one Sir Loin on screen. The race holds while he's in the cab and he's back as it's taken off.
+ */
+export function hogOnTheRoad(look: Pick<Look, 'bike'> | null | undefined): boolean {
+  return !look || !carriesSirLoin(look.bike.frame)
+}
 
 /** One line from a pool. */
 export function hogLine(pool: readonly string[], rng: () => number = Math.random): string {

@@ -152,7 +152,8 @@ describe('the jersey shader', () => {
     const shade = shaderAsJs()
     const jerseys = CATALOG.filter((i) => i.slot === 'jersey').map((i) => i.look as JerseyLook)
     const patterns = new Map(jerseys.map((j) => [j.pattern, j]))
-    expect(patterns.size).toBe(18)
+    // the kit's patterns, the minutes ladder's five costumes, the shop's eleven and its three riders
+    expect(patterns.size).toBe(32)
     // a fixed scatter over the jersey: the torso, and out along both arms
     let seed = 7
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647

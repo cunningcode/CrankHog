@@ -22,10 +22,13 @@ import { useNow } from '../../../ui/useNow'
 import { ReactionIcon } from '../reaction-icons'
 import { SafetyMenu } from '../safety'
 import { Empty } from '../shared'
+import { readRaceFinish } from '@core/hogbucks/race-finish'
+import { RaceFinishCard } from '../../hogbucks/RaceFinishCard'
 import { BOOK_LINES, postLine } from './format'
 import { Sticker, StickerPicker } from './Sticker'
 import { LiveFigure } from './LiveFigure'
 import { bookShown, onScreen } from './use-crew-race'
+import { GoldName } from '../../hogbucks/Flair'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const POST_MAX = 280
@@ -247,6 +250,17 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
       {posts && shown.length === 0 && <Empty title="Nothing said yet">Start it off.</Empty>}
       <ul className="space-y-3">
         {shown.map((p) => {
+          if (p.kind === 'finish') {
+            // a crew race finish: its own look, with the bike split the rider gave (never the race-day ride's numbers)
+            const f = readRaceFinish(p.data)
+            if (f)
+              return (
+                <li key={p.id} className="mx-auto max-w-md" data-testid="smack-finish">
+                  <RaceFinishCard finish={f} who={p.author === me ? 'You' : p.name} />
+                  <div className="mt-1 text-center text-xs text-ink-faint">{timeAgo(p.at, now)}</div>
+                </li>
+              )
+          }
           if (p.kind !== 'post') {
             const t = lineText(p)
             if (!t) return null
@@ -267,7 +281,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
               <Head card={avatars.get(p.author) ?? null} seed={p.author} />
               <div className={cn('flex min-w-0 max-w-[80%] flex-col gap-1', mine && 'items-end')}>
                 <div className={cn('flex items-baseline gap-2 px-1 text-xs', mine && 'flex-row-reverse')}>
-                  <span className="font-semibold">{mine ? 'You' : p.name}</span>
+                  <span className="font-semibold">{mine ? 'You' : <GoldName userId={p.author}>{p.name}</GoldName>}</span>
                   <span className="text-ink-faint">{timeAgo(p.at, now)}</span>
                 </div>
                 <div className={cn('space-y-2 rounded-2xl px-3 py-2', mine ? 'rounded-br-md bg-accent/15' : 'rounded-bl-md border border-line bg-panel')}>

@@ -10,6 +10,7 @@ import type { CrewLine } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
 import type { Bet } from '@core/crew-race/types'
 import { community } from '../../../community/client'
+import { resultsFinalUtcAt } from '@core/crew-race/card'
 import { bookShown } from '../../../community/crew-race'
 import { windowShown } from '../../../stores/window-shown'
 
@@ -26,6 +27,8 @@ export interface CrewRaceState {
   betsTaken: boolean
   /** The book as the database prices it: before the start, everyone in it now; from the start, the field it grades against. Null without the book, or when it didn't load. */
   field: RaceField | null
+  /** The book takes Hogbucks bets (its bookie said so). */
+  hogBook: boolean
 }
 
 export { bookShown }
@@ -33,11 +36,15 @@ export { bookShown }
 /** Whether the page is worth refreshing: the window is in front of the rider (the Mac never reports it hidden). */
 export const onScreen = (): boolean => windowShown() && !(typeof document !== 'undefined' && document.hidden)
 
+/** When this page last asked the database to pay a race's Hogbucks bets, by race. */
+const askedToSettle = new Map<string, number>()
+const SETTLE_EVERY_MS = 10 * 60_000
+
 /** The race and everything on its tab, from the cloud; the hours are kept from `hadHours` when they're for the same race. */
 async function fetchRace(crewId: string, hadHours: { raceId: string; hours: WeekHours[] } | null): Promise<CrewRaceState> {
   const race = await community.crewRace(crewId)
-  if (!race) return { race: null, entries: [], bets: [], betsTaken: false, squares: [], hours: [], list: [], field: null }
-  const [entries, bets, squares, hours, list, field] = await Promise.all([
+  if (!race) return { race: null, entries: [], bets: [], betsTaken: false, squares: [], hours: [], list: [], field: null, hogBook: false }
+  const [entries, bets0, squares, hours, list, field, hogBook] = await Promise.all([
     community.raceEntries(race.id),
     // where the book is left out, the race itself says whether any bet was taken (betsTaken)
     bookShown() ? community.raceBets(race.id).catch(() => []) : Promise.resolve([]),
@@ -46,8 +53,17 @@ async function fetchRace(crewId: string, hadHours: { raceId: string; hours: Week
     community.raceList(race.id).catch(() => []),
     // the book's lines as the database prices them before the start, and the field from it
     bookShown() ? community.raceField(race.id).catch(() => null) : Promise.resolve(null),
+    bookShown() ? community.bookHogbucks(race.id).catch(() => false) : Promise.resolve(false),
   ])
-  return { race, entries, bets, betsTaken: race.betsTaken || bets.some((b) => b.counter !== null), squares, hours, list, field }
+  // Hogbucks bets the database can pay (once results are final, a week after race day): it grades them itself, and
+  // anyone in the crew may ask, so this page asks at most every ten minutes, never on every poll
+  let bets = bets0
+  if (bookShown() && Date.now() >= resultsFinalUtcAt(race.raceOn) && bets.some((b) => b.currency === 'hog' && !b.hogOutcome) && (askedToSettle.get(race.id) ?? 0) < Date.now() - SETTLE_EVERY_MS) {
+    askedToSettle.set(race.id, Date.now())
+    const paid = await community.settleRaceBets(race.id).catch(() => 0)
+    if (paid > 0) bets = await community.raceBets(race.id).catch(() => bets0)
+  }
+  return { race, entries, bets, betsTaken: race.betsTaken || bets.some((b) => b.counter !== null), squares, hours, list, field, hogBook }
 }
 
 /** The crew's race; `active` false (not this rider's crew) fetches nothing. */

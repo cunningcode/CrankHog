@@ -11,16 +11,20 @@ import {
   BIOMES,
   biomeAt,
   castScreenX,
+  CLEAR,
   commonColour,
   createWorld,
   describeWeather,
+  easeWeather,
   FLAT_ROAD,
   followCamera,
   GHOST_IN_SHOT_M,
   hillsRoad,
   HOG_IN_SHOT_M,
   nightAmount,
+  keptOf,
   onTheClock,
+  packWeather,
   placeForZone,
   Raster,
   reliefRoad,
@@ -43,17 +47,25 @@ import {
   type CastKind,
   type FrameShown,
   type PixelLayout,
+  type ScenePacks,
+  type SceneInput,
   type Smoker,
   type WeatherKind,
+  type WeatherNow,
   type World,
   type WeatherTimeline,
   type FrameCaches,
 } from '@core/pixel-road'
 import { ghostDistAt } from '@core/community/ghost'
 import { HATCH, hatchAtS, type Look } from '@core/wardrobe'
-import { HATCH_S, OverFtp } from '@core/pixel-road/extras'
+import { FastCadence, HATCH_S, OverFtp } from '@core/pixel-road/extras'
+import { anyPack } from '@core/hogbucks/road'
 import { getRuntime } from '../../runtime/composition'
-import { advanceHogRace } from '../../brand/hog/useHogRace'
+import { burstsNow, crowdNames, roadPacksNow } from '../../hogbucks/road'
+import { roadPetAct } from '../../hogbucks/pets'
+import { pixelSilly } from '../../hogbucks/silly'
+import { roadHeld, roadSource } from './moment-frames'
+import { advanceHogRace, hogIsOut } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
 import { isNative } from '../../platform/native'
 import { currentPace } from '../journeys/frame-pace'
@@ -63,8 +75,16 @@ import { rideStore, riderSpeedKmh } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
 import { wardrobeStore } from '../../wardrobe/store'
 import { rideRise } from './ride-relief'
+import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
+import { watchHostStore } from '../../community/watch-host'
+import type { SkySpot } from '../../hogbucks/sky-spot'
+import { hogbucksStore } from '../../hogbucks/store'
+import { noteSeen } from '@core/pixel-road/moments'
+import { statueOn } from '../../hogbucks/big-hog-unlocks'
 
 const FRAME_MS = 1000 / 30
+/** No friends' boards on the road. */
+const NO_FRIENDS: readonly string[] = []
 /** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
 const NIGHT_CHECK_MS = 5_000
 const COACH_RPM = 88
@@ -98,6 +118,11 @@ const view = {
   shown: null as (FrameShown & { billboards: BillboardContext }) | null,
   /** The boards it showed, by stretch, so a board never changes while it's on screen (`BillboardContext.keep`). */
   kept: new Map() as NonNullable<BillboardContext['keep']>,
+  /** The weather as last drawn, eased toward what it should be, so a road pack turned on or off fades in or out. */
+  weatherShown: null as WeatherNow | null,
+  weatherAt: 0,
+  /** Where each of friends' moments was first drawn (core/pixel-road/moments.ts `seenAt`): a peel stays where it fell. */
+  seenAt: new Map<string, number>(),
 }
 
 /**
@@ -145,6 +170,18 @@ function forRide(rideId: string, distanceM: number): void {
   view.animS = 0
   view.smoker = SMOKER_IDLE
   view.kept = new Map()
+  view.weatherShown = null
+  view.seenAt = new Map()
+}
+
+/** Where the frame drew the rider (art px), in the viewport, for the sky's flying props. */
+export function setSpot(spot: SkySpot, el: HTMLCanvasElement, layout: PixelLayout, r: NonNullable<FrameShown['rider']>): void {
+  const box = el.getBoundingClientRect()
+  if (box.width <= 0 || box.height <= 0) return
+  const sx = box.width / layout.artW
+  const sy = box.height / ART_H
+  const at = (p: readonly [number, number]) => ({ x: box.left + (p[0] + 0.5) * sx, y: box.top + (p[1] + 0.5) * sy })
+  spot.set({ hands: at(r.hands), head: at(r.head), ahead: at(r.ahead) })
 }
 
 /** The world the ride screen shows before recording starts. */
@@ -185,17 +222,36 @@ function simulatedRide(): boolean {
 export function usePixelLoop(
   canvas: RefObject<HTMLCanvasElement | null>,
   layout: PixelLayout | null,
-  o: { ftpW: number; coachHue: number; coachLook?: Look; reduced: boolean; onPlace: (p: Place) => void; onCoachHead?: (head: { x: number; y: number }) => void },
+  o: {
+    ftpW: number
+    coachHue: number
+    coachLook?: Look
+    reduced: boolean
+    onPlace: (p: Place) => void
+    onCoachHead?: (head: { x: number; y: number }) => void
+    /** A canvas over the art for the secret rider's photo head (wardrobe/photo-head.ts), sharp at the screen's resolution. */
+    photo?: RefObject<HTMLCanvasElement | null>
+    /** Where the rider is on screen, set every frame for the sky's flying props. */
+    spot?: SkySpot | null
+  },
 ): void {
-  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead } = o
+  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot } = o
   useEffect(() => {
     const el = canvas.current
     if (!el || !layout) return
     const ctx = el.getContext('2d')
     if (!ctx) return
+    // the photo head goes over the art at the screen's own resolution: device px per art px, as the layout scaled it
+    const overlay = photo?.current ? new PhotoHeadOverlay(photo.current) : null
+    const dpr = window.devicePixelRatio || 1
     // the raster draws straight into the image's pixels: no copy per frame
     const image = new ImageData(layout.artW, ART_H)
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
+    // for ride moments: the frame on the canvas, held still while one is taken, and drawn again with no road packs
+    const { source, forget } = roadSource(el, raster, view.caches)
+    // the road packs' part of the scene, one object filled in again each frame
+    const scenePacks: ScenePacks = {}
+    const eased: WeatherNow = { ...CLEAR }
     let night = clockNight()
     let billboards = billboardsNow()
     let lastNightCheck = performance.now()
@@ -205,10 +261,14 @@ export function usePixelLoop(
     let reading: { m: number | null; at: number } = { m: null, at: 0 }
     // over FTP with some give, so laser eyes and fire don't flicker at FTP in ERG
     const over = new OverFtp()
+    // and the cadence over 100 rpm with the same give, so the Big Wheel's blur doesn't flicker at 100
+    const spin = new FastCadence()
     // and its moving time, which a friend's ghost is placed by, the same way
     let clock: { s: number; at: number } = { s: 0, at: 0 }
 
     const draw = (now: number) => {
+      // a ride moment is being taken: the canvas stays on the frame the moment is made from
+      if (roadHeld(source, now)) return
       const ride = rideStore.getState()
       const live = liveStore.getState()
       forRide(ride.rideId ?? PREVIEW_RIDE, ride.snapshot?.distanceM ?? 0)
@@ -260,7 +320,26 @@ export function usePixelLoop(
         if (rolling && !reduced) view.crank.ghost += (GHOST_RPM / 60) * TAU * dt
       }
       const mix = biomeAt(world, view.cameraM)
-      const weather = weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
+      // the rider's own road packs (the shop's Your road): a weather pack over the ride's own weather, which the moon
+      // has none of. Scenery only: none of it reaches the trainer
+      const packs = roadPacksNow()
+      const natural = weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
+      const wanted = packs.moon ? CLEAR : packs.weather && packs.weather !== 'meteors' ? packWeather(packs.weather) : natural
+      const weather = view.weatherShown ? easeWeather(view.weatherShown, wanted, Math.min(2, (now - view.weatherAt) / 1000), eased) : wanted
+      view.weatherShown = weather
+      view.weatherAt = now
+      const on = anyPack(packs)
+      if (on) {
+        scenePacks.sunset = packs.sunset
+        scenePacks.moon = packs.moon
+        scenePacks.meteors = packs.weather === 'meteors'
+        scenePacks.snowLies = packs.weather === 'snow' && !packs.moon
+        scenePacks.storm = packs.weather === 'sandstorm' && !packs.moon
+        scenePacks.crowd = packs.crowd ? crowdNames() : null
+        scenePacks.mariachi = packs.mariachi
+        scenePacks.bursts = packs.fireworks ? burstsNow(now) : undefined
+        scenePacks.still = reduced
+      }
 
       // the rider's egg hatching on this ride: on the first real ride of 90 minutes or more once 30,000 are in (shown
       // done at once under Reduce Motion)
@@ -274,8 +353,14 @@ export function usePixelLoop(
 
       const effort = ftpW > 0 ? power / ftpW : null
       const overFtp = over.update(effort, now / 1000)
+      const spinning = spin.update(live.cadence, now / 1000)
 
       const cast: CastInput[] = []
+      const riderLook = wardrobeStore.getState().look
+      const petAct = roadPetAct(now)
+      // the secret rider's photo head, once it's in and there's a canvas to put it on: the frame leaves the pixel head
+      // off and says where the photo goes
+      const photoHead = !!overlay && wantsPhotoHead(riderLook)
       const add = (kind: CastKind, gapM: number) => {
         const x = castScreenX(layout, kind, gapM)
         const m = view.cameraM + (x - layout.riderX) / PX_PER_M
@@ -291,23 +376,30 @@ export function usePixelLoop(
           jerseyHue: kind === 'coach' ? coachHue : undefined,
           // the rider in their wardrobe, a drawn coach in theirs (the sprites are cached by look, so this costs nothing
           // per frame)
-          look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
+          look: kind === 'rider' ? riderLook : kind === 'coach' ? coachLook : undefined,
           // how the ride is going, for the wardrobe's extras that react to it (fire over FTP, a honk when you ease off)
-          ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp } : undefined,
+          ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp, spinning } : undefined,
           hatchS: kind === 'rider' ? hatchS : undefined,
+          photoHead: kind === 'rider' && photoHead,
+          // the pet's trick at the end of an interval, or the treat at the start of the ride (Hogbucks)
+          petAct: kind === 'rider' ? petAct : undefined,
         })
       }
       // the far lane first, so you ride in front of them
       add('coach', coachGap)
-      if (Math.abs(hogGap) <= HOG_IN_SHOT_M) add('hog', hogGap)
+      // (never while he rides in the rider's rickshaw: one Sir Loin on screen)
+      if (Math.abs(hogGap) <= HOG_IN_SHOT_M && hogIsOut()) add('hog', hogGap)
       if (ghostGap !== null && Math.abs(ghostGap) <= GHOST_IN_SHOT_M) add('ghost', ghostGap)
       add('rider', 0)
 
       const imperial = settingsStore.getState().units === 'imperial'
       const boards = view.rideId === PREVIEW_RIDE ? billboards.before : billboards.riding
-      const shown = renderFrame(
-        raster,
-        {
+      // the shop's silly shelf: named stars, friends' boards, and on a journey its statues and named climbs
+      const silly = pixelSilly(view.cameraM)
+      // what friends watching have set going on this road: a wave, gifts and pranks (watch-host.ts)
+      const moments = watchHostStore.getState().moments
+      if (moments.length > 0 || view.seenAt.size > 0) noteSeen(view.seenAt, moments, view.cameraM)
+      const scene: SceneInput = {
           world,
           artW: layout.artW,
           riderX: layout.riderX,
@@ -319,14 +411,23 @@ export function usePixelLoop(
           // a board stuck on a still screen would soon say the wrong distance
           boards: reduced ? null : imperial ? { unitM: 1609.344, label: 'mi' } : { unitM: 1000, label: 'km' },
           road,
-          billboards: { ...boards, keep: view.kept },
+          billboards: { ...boards, keep: view.kept, friends: silly?.boardIds ?? NO_FRIENDS },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
-        },
-        view.caches,
-      )
+          packs: on ? scenePacks : null,
+          // the rider's wave in their style from the shop, where they wear one (the database's word for it)
+          moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt, waveStyle: hogbucksStore.getState().flair.wave, cadence: live.cadence } : null,
+          silly,
+          // the golden hog statue, once the community has fed the Big Hog that far (read as the frame is made)
+          statue: statueOn(),
+        }
+      const shown = renderFrame(raster, scene, view.caches)
+      source.scene = scene
+      source.natural = natural
+      if (spot && shown.rider) setSpot(spot, el, layout, shown.rider)
       view.shown = { ...shown, billboards: boards }
-      view.kept = new Map(shown.boards.map((b) => [b.n, b.id]))
+      view.kept = new Map(shown.boards.map((b) => [b.n, keptOf(b)]))
       ctx.putImageData(image, 0, 0)
+      overlay?.show(photoHead ? shown.photos?.[0] : null, layout.cssPerArt * dpr, layout.offsetX, 0, dpr)
 
       // where the coach's head is on screen, in CSS px, for their speech bubble to ride over
       const coach = cast.find((c) => c.kind === 'coach')
@@ -338,10 +439,11 @@ export function usePixelLoop(
 
       const here = mix.t < 0.5 ? mix.a : mix.b
       const sky = toHex(commonColour(raster.px, 0, layout.artW))
-      const place = `${here}|${describeWeather(weather)}|${sky}`
+      const biome = packs.moon ? 'The Moon' : BIOMES[here].name
+      const place = `${biome}|${describeWeather(weather)}|${sky}`
       if (place !== lastPlace) {
         lastPlace = place
-        onPlace({ biome: BIOMES[here].name, weather: describeWeather(weather), sky })
+        onPlace({ biome, weather: describeWeather(weather), sky })
       }
     }
 
@@ -374,8 +476,10 @@ export function usePixelLoop(
       cancelAnimationFrame(raf)
       if (timer) clearInterval(timer)
       clearInterval(races)
+      overlay?.hide()
+      forget()
     }
-  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead])
+  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot])
 
   // the view closing lets its drawn sprites and skies go
   useEffect(() => releasePixelCaches, [])

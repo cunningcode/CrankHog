@@ -202,6 +202,7 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
     // only when it says something else: some of the year's rides came from files or intervals.icu
     wrappedOwn: wrapped && wrappedOwn && wrappedOwn.rides !== wrapped.rides ? wrappedOwn : null,
     shareCurve: prefs.share.details,
+    shareHeartRate: prefs.share.heartRate,
     ...(garminRows.length > 0 ? { garmin: garminDataLine(garminRows.sort((a, b) => b.startedAt - a.startedAt).map((a) => a.device ?? '')) } : {}),
   })
 }

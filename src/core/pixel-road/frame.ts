@@ -5,18 +5,27 @@
 // Pure: the same input always draws the same pixels.
 import { BOARD_H, BOARD_W, boardPicture, pipeExit, type BoardId } from './billboard-art'
 import { BOARD_LEGS, boardsInView, type BillboardContext, type BoardInView } from './billboards'
+import { drawStatues } from './statue'
 import { BIOMES, biomeAt, weightOf, type BiomeId, type BiomeMix, type World } from './biomes'
 import { hex, mix, type Pixel } from './color'
 import { drawText, textWidth } from './font'
 import { BAND, castBox, HORIZON, LANE, MID_BASE, OBJ_BASE, ROAD_BASE, type Rect } from './layout'
 import { bayer, clamp, fbm, hash, lerp, mod, smooth, vnoise } from './noise'
-import { BRAND, paletteFor, type Palette } from './palettes'
-import type { Raster } from './raster'
+import { BRAND, goldenPalette, moonPalette, paletteFor, type Palette } from './palettes'
+import type { PixelBlock, Raster } from './raster'
 import { hillsRoad, PX_PER_M, shapeSlope, type RoadShape } from './road'
 import { pedalFrame, spokeFrame, TILT_DEG, tiltStep, type CastKind, type SpriteCache } from './sprites'
 import type { WeatherNow } from './weather'
-import type { Look } from '../wardrobe'
-import { AFTERIMAGES, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment } from './extras'
+import { canStand, type Look } from '../wardrobe'
+import { AFTERIMAGES, bikeLift, bikePhase, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment, type PetAct } from './extras'
+import { extrasOffsets, SHOP_LAMPS, type Lamps } from './sprites-shop'
+import type { PhotoBox } from './clav-head'
+import { drawCrowd, drawFireworks, drawMariachi, drawMeteors, moonDust, moonFar, moonGround, moonMid, moonRoadside, moonSky, moonTreeLine, moonVerge, type ScenePacks } from './packs'
+import { drawCoachMoments, drawMomentsBeforeRider, drawMomentsOver, drawMomentsUnder, momentsFog, momentsGesture, momentsLight, momentsScribble, momentsStanding, momentsTilt, PEEL_AHEAD_PX, type MomentsStage, type RoadMoments } from './moments'
+import { hitchNow, stormNow, windNow } from '../hogbucks/moments'
+import { boarShake, shakeFrame } from './boar-moments'
+import { gestureHand, riderHead, type GestureFrame } from './sprites'
+import { bronzeOf, drawHillSign, drawNamedStars, drawStatue, friendBoardPicture, PLINTH_W, type SceneSilly } from './silly'
 
 export interface CastInput {
   kind: CastKind
@@ -38,6 +47,13 @@ export interface CastInput {
   ride?: CastRide
   /** Seconds since the rider's egg hatched on this ride (the hatchling follows from then on); left out when it hasn't. */
   hatchS?: number
+  /** The pet doing a trick or eating a treat (Hogbucks, extras/pet-acts.ts); left out when it isn't. */
+  petAct?: PetAct | null
+  /**
+   * The renderer has the secret rider's photo in and draws it over this rider where the frame says (`FrameShown.photos`):
+   * the pixel head is left off under it. Left out, a rider in the secret kit keeps the pixel head.
+   */
+  photoHead?: boolean
 }
 
 export interface CastRide {
@@ -50,6 +66,8 @@ export interface CastRide {
   still: boolean
   /** Over FTP, with some give (extras/latch.ts), for lasers, fire and smoke. */
   overFtp?: boolean
+  /** The cadence over 100 rpm, latched with some give (extras/latch.ts `FastCadence`): the Big Wheel's front wheel blurs. */
+  spinning?: boolean
 }
 
 export interface SceneInput {
@@ -74,13 +92,43 @@ export interface SceneInput {
   billboards?: BillboardContext | null
   /** A board being smoked (`smoker.ts`): its stretch (the start board's is START_SLOT), and how full of smoke it is, 0 to 1. */
   smoke?: { n: number; amount: number } | null
+  /**
+   * The shop's road packs the rider has on (packs.ts): golden hour, the moon, meteors, fans, a band, fireworks. Only
+   * ever the rider's own road; left out, the road is as it always was.
+   */
+  packs?: ScenePacks | null
+  /**
+   * What friends watching have set going on the rider's road (core/hogbucks/moments.ts, moments.ts here): gifts and
+   * pranks, and the rider's own wave. None when left out.
+   */
+  moments?: RoadMoments | null
+  /**
+   * The Hogbucks shop's silly shelf on this road (silly.ts): named stars, statues, named climbs, friends' boards; the
+   * rider's own and their friends', as the database allows. Only ever the rider's own screen; left out, none.
+   */
+  silly?: SceneSilly | null
+  /**
+   * The golden hog statue stands back in the tree line now and then (statue.ts): the community has fed the Big Hog to
+   * its first size (core/hogbucks/big-hog-unlocks.ts). Everyone's road, not a pack; none when left out.
+   */
+  statue?: boolean
 }
 
 /** What a frame drew that a click can land on: the billboards, and the riders in front of them. */
 export interface FrameShown {
   boards: BoardInView[]
-  /** The rectangles the riders' pixels cover, art px. */
+  /** The rectangles the riders' pixels cover, art px (a photo head included). */
   cast: Rect[]
+  /**
+   * Where the secret rider's photo head goes (clav-head.ts), art px, fractions allowed: drawn over the frame by the
+   * renderer, sharp at the screen's own resolution. Left out when nobody on the road has one.
+   */
+  photos?: PhotoBox[]
+  /**
+   * Where the rider's hands and head are, and the road just ahead of their front wheel, art px: what the sky's flying
+   * props aim at (a bottle into the hands, a peel onto the road). Left out with no rider in the cast.
+   */
+  rider?: { hands: readonly [number, number]; head: readonly [number, number]; ahead: readonly [number, number] }
 }
 
 export interface FrameCaches {
@@ -95,6 +143,9 @@ const EXTRAS_TICK_S = 0.11
 /** Metres a walking pet takes a step in. */
 const PET_STEP_M = 1.1
 
+/** A road bike's lamps: the front one on the bars, the back one under the saddle. */
+const ROAD_LAMPS: Lamps = { front: [12, -19], rear: [-9, -18] }
+
 const SKY_CACHE_MAX = 16
 const NIGHT_PX = hex(BRAND.night)
 const BOARD_PX = hex(BRAND.board)
@@ -104,6 +155,8 @@ const REAR_LIGHT = hex(BRAND.sprinter)
 /** How solid a friend's ghost is drawn: see-through, so it never reads as someone really there. */
 export const GHOST_ALPHA = 5 / 8
 const DUST_HAZE = hex('#e9b878')
+const SNOW_LYING = hex('#f2f5fa')
+const SNOW_NIGHT = hex('#6a7698')
 const MOON = [92, 40, 8] as const // x from the right
 
 const pick = (m: BiomeMix, x: number, y: number): BiomeId => (m.t > bayer(x, y) ? m.b : m.a)
@@ -161,14 +214,18 @@ function midHeight(b: BiomeId, L: number, seed: number): number {
 
 // ---------- props ----------
 
-function roundTree(r: Raster, x: number, y: number, s: number, p: Palette): void {
+/** A round tree; `lean` −1 to 1 bends its crown with a dare's wind (0 stands it straight). */
+function roundTree(r: Raster, x: number, y: number, s: number, p: Palette, lean = 0): void {
+  const dx = Math.round(lean * s * 0.6)
   r.rect(x - 1, y - s * 1.1, 2, s * 1.1, p.trunk)
-  r.disc(x + 1, y - s * 1.5 + 1, s, p.objShade)
-  r.disc(x, y - s * 1.5, s - 1, p.obj)
-  r.disc(x - s * 0.35, y - s * 1.85, Math.max(1, s * 0.35), p.objHi)
+  if (dx !== 0) r.rect(x - 1 + Math.sign(dx), y - s * 1.1, 2, s * 0.5, p.trunk)
+  r.disc(x + 1 + dx, y - s * 1.5 + 1, s, p.objShade)
+  r.disc(x + dx, y - s * 1.5, s - 1, p.obj)
+  r.disc(x - s * 0.35 + dx, y - s * 1.85, Math.max(1, s * 0.35), p.objHi)
 }
 
-function pine(r: Raster, x: number, y: number, H: number, p: Palette, snowy: boolean): void {
+/** A pine; `lean` bends it with a dare's wind, more toward the top. */
+function pine(r: Raster, x: number, y: number, H: number, p: Palette, snowy: boolean, lean = 0): void {
   const trunkH = Math.max(2, H * 0.12)
   r.rect(x - 1, y - trunkH, 2, trunkH, p.trunk)
   for (let t = 0; t < 3; t++) {
@@ -176,11 +233,13 @@ function pine(r: Raster, x: number, y: number, H: number, p: Palette, snowy: boo
     const hh = H * 0.42
     for (let row = 0; row < hh; row++) {
       const w = (row / hh) * (H * 0.22 + t * H * 0.05)
-      r.rect(x - w, top + row, w * 2 + 1, 1, p.obj)
-      r.rect(x - w, top + row, 1, 1, p.objHi)
-      r.rect(x + w - 1, top + row, 2, 1, p.objShade)
+      // the higher, the further it's blown
+      const bend = Math.round(lean * H * 0.28 * (1 - (top + row - (y - trunkH - H * 0.88)) / (H * 0.88)))
+      r.rect(x - w + bend, top + row, w * 2 + 1, 1, p.obj)
+      r.rect(x - w + bend, top + row, 1, 1, p.objHi)
+      r.rect(x + w - 1 + bend, top + row, 2, 1, p.objShade)
     }
-    if (snowy) r.rect(x - 1, top + 1, 2, 1, p.snow)
+    if (snowy) r.rect(x - 1 + Math.round(lean * H * 0.28 * (1 - (t * 0.24) / 0.88)), top + 1, 2, 1, p.snow)
   }
 }
 
@@ -256,7 +315,7 @@ const SMOKE = hex('#d6d9de')
 const SMOKE_SHADE = hex('#aeb3bb')
 
 /** A billboard on two legs and a catwalk, its picture lit by three steady lamps after dark. */
-function billboard(r: Raster, cx: number, ground: number, id: BoardId, frame: number, p: Palette, night: boolean): void {
+function billboard(r: Raster, cx: number, ground: number, picture: PixelBlock, p: Palette, night: boolean): void {
   const x = Math.round(cx - BOARD_W / 2)
   const y = ground - BOARD_LEGS - BOARD_H - 1
   for (const lx of [x + 18, x + BOARD_W - 20]) {
@@ -267,7 +326,7 @@ function billboard(r: Raster, cx: number, ground: number, id: BoardId, frame: nu
   r.rect(x - 3, y + BOARD_H + 3, BOARD_W + 6, 1, p.dark)
   r.rect(x - 2, y - 2, BOARD_W + 4, BOARD_H + 4, NIGHT_PX)
   r.rect(x - 1, y - 1, BOARD_W + 2, BOARD_H + 2, BOARD_TRIM)
-  r.blit(boardPicture(id, frame), x, y)
+  r.blit(picture, x, y)
   if (!night) return
   for (const lx of [x + 14, x + BOARD_W / 2, x + BOARD_W - 14]) {
     r.rect(lx, y - 5, 1, 3, BOARD_STEEL)
@@ -333,39 +392,67 @@ function skyRows(c: FrameCaches, key: string, w: number, p: Palette): Uint32Arra
 
 export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShown {
   const shown: FrameShown = { boards: [], cast: [] }
-  const { world, artW: AW, animS: t, weather: wv } = s
+  const { world, artW: AW, animS: t } = s
+  const mo = s.moments && s.moments.list.length > 0 ? s.moments : null
+  // a friend's fog over the rider's road thickens whatever weather there is, and the watchers' thunderstorm darkens the
+  // whole sky and rains on it
+  const prankFog = mo ? momentsFog(mo) : 0
+  const storm = mo ? (stormNow(mo.list, mo.now, mo.still)?.amount ?? 0) : 0
+  const wv =
+    prankFog > 0 || storm > 0
+      ? { ...s.weather, fog: Math.max(s.weather.fog, prankFog), overcast: Math.max(s.weather.overcast, prankFog * 0.45, storm), rain: Math.max(s.weather.rain, storm * 0.85) }
+      : s.weather
+  // a dare's wind bends the trees and the grass its way (−1 blown back by a headwind, +1 forward by a tailwind)
+  const wind = mo ? windNow(mo.list, mo.now, mo.still) : null
+  const lean = wind ? wind.push * wind.amount : 0
   const road = s.road ?? hillsRoad(world)
   const AH = r.h
   const seed = world.seed % 100000
-  const nt = Math.round(clamp(s.night, 0, 1) * 4)
-  const oc = Math.round(clamp(wv.overcast, 0, 1) * 3)
-  const P = (b: BiomeId) => paletteFor(b, nt, oc)
+  const packs = s.packs ?? null
+  // the moon has its own sky and light; golden hour holds the sun low whatever the clock says
+  const moon = !!packs?.moon
+  const golden = !moon && !!packs?.sunset
+  const night = moon || golden ? 0 : clamp(s.night, 0, 1)
+  const nt = Math.round(night * 4)
+  const oc = moon ? 0 : Math.round(clamp(wv.overcast, 0, 1) * 3)
+  const P = (b: BiomeId) => (moon ? moonPalette() : golden ? goldenPalette(b, oc) : paletteFor(b, nt, oc))
   const camPx = s.cameraM * PX_PER_M - s.riderX // world px at the screen's left edge
   const mAt = (x: number) => s.cameraM + (x - s.riderX) / PX_PER_M
   const mixAtLayer = (L: number, p: number) => biomeAt(world, L / p / PX_PER_M)
   const wc = biomeAt(world, mAt(AW / 2))
   const dom = wc.t < 0.5 ? wc.a : wc.b
   const fogCol = P(dom).sky[3]
-  const has = (b: BiomeId) => wc.a === b || wc.b === b
+  const has = (b: BiomeId) => !moon && (wc.a === b || wc.b === b)
+  const tone = moon ? 'moon' : golden ? 'golden' : 'day'
 
   // sky, dissolving from one biome's to the next
   {
-    const a = skyRows(c, `${wc.a}|${nt}|${oc}|${AW}`, AW, P(wc.a))
+    const a = skyRows(c, moon ? `moon|${AW}` : `${wc.a}|${nt}|${oc}|${tone}|${AW}`, AW, P(wc.a))
     r.px.set(a.subarray(0, AW * MID_BASE), 0)
-    if (wc.t > 0) {
-      const b = skyRows(c, `${wc.b}|${nt}|${oc}|${AW}`, AW, P(wc.b))
+    if (wc.t > 0 && !moon) {
+      const b = skyRows(c, `${wc.b}|${nt}|${oc}|${tone}|${AW}`, AW, P(wc.b))
       for (let y = 0; y < MID_BASE; y++) for (let x = 0; x < AW; x++) if (wc.t > bayer(x, y)) r.px[y * AW + x] = b[y * AW + x] ?? 0
     }
   }
 
-  // the sun, or the moon and stars
-  if (oc < 2) {
+  // the sun, or the moon and stars; on the moon, Earth; by golden hour, the sun low and big
+  if (moon) moonSky(r, P(dom))
+  else if (golden && oc < 2) {
+    const p = P(dom)
+    const X = AW - BIOMES[dom].sun[0]
+    const Y = 58
+    r.disc(X, Y, 16, p.sunRing)
+    r.disc(X, Y, 14, p.sun)
+    for (let k = 4; k < 14; k += 3) r.rect(X - 15, Y + k, 31, 1, p.sky[2])
+  } else if (oc < 2) {
     const p = P(dom)
     if (nt >= 2) {
       for (let i = 0; i < 46; i++) r.set(hash(i, 201) * AW, 24 + hash(i, 202) * (HORIZON - 40), hash(i, 203) > 0.75 ? p.sun : p.sunRing)
       const mx = AW - MOON[0]
       r.disc(mx, MOON[1], MOON[2], p.sun)
       r.disc(mx + MOON[2] * 0.45, MOON[1] - MOON[2] * 0.2, MOON[2] * 0.85, p.sky[1])
+      // the stars the rider and their friends named (Hogbucks)
+      if (s.silly && s.silly.stars.length > 0) drawNamedStars(r, s.silly.stars, 22, HORIZON - 34, [mx, MOON[1], MOON[2]])
     } else {
       const [sx, sy, sr] = BIOMES[dom].sun
       const X = AW - sx
@@ -375,8 +462,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     }
   }
 
-  // clouds, drifting
-  {
+  // clouds, drifting (none on the moon)
+  if (!moon) {
     const spacing = 96
     const L0 = camPx * 0.05 + t * 3
     for (let i = Math.floor((L0 - 80) / spacing); i <= Math.floor((L0 + AW + 80) / spacing); i++) {
@@ -419,8 +506,11 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     }
   }
 
+  if (packs?.meteors) drawMeteors(r, t, night)
+
   // far range: the whole layer dissolves into the next biome's over the blend
-  {
+  if (moon) moonFar(r, camPx, seed, P(dom))
+  else {
     const off = camPx * 0.12
     const base = Math.floor(off)
     let prevH: number | null = null
@@ -467,7 +557,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
   fog(r, DUST_HAZE, wv.dust * 0.45, 0, MID_BASE)
 
   // mid range: fixed in its layer, so it changes biome where the layer does
-  {
+  if (moon) moonMid(r, camPx, seed, P(dom))
+  else {
     const pL = 0.3
     const base = Math.floor(camPx * pL)
     let prev: number | null = null
@@ -538,14 +629,18 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         r.rect(x, y, 3 + hash(i, row) * 6, 1, P(biomeAt(world, mAt(x)).a).grassShade)
       }
     }
+    if (moon) moonVerge(r, camPx, P(dom))
+    // the snow pack's snow lies on the verge, as thick as it's falling
+    if (packs?.snowLies && wv.snow > 0.05) r.blendRect(0, MID_BASE, AW, AH - MID_BASE, mix(SNOW_LYING, SNOW_NIGHT, night), Math.round(wv.snow * 0.6 * 8) / 8)
   }
 
-  // tree line
+  // tree line (boulders on the moon)
   {
     const pL = 0.55
     const sp = 22
     const off = camPx * pL
-    for (let i = Math.floor((off - 40) / sp); i <= Math.floor((off + AW + 40) / sp); i++) {
+    if (moon) moonTreeLine(r, camPx, P(dom))
+    else for (let i = Math.floor((off - 40) / sp); i <= Math.floor((off + AW + 40) / sp); i++) {
       const Lw = i * sp + hash(i, 5) * 14
       const m = mixAtLayer(Lw, pL)
       const b = hash(i, 6) < m.t ? m.b : m.a
@@ -555,11 +650,11 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       const q = hash(i, 7)
       if (b === 'meadow') {
         if (mod(i, 9) === 0 && hash(i, 8) > 0.3) barn(r, x, y, p)
-        else if (q < 0.45) roundTree(r, x, y, 6 + hash(i, 9) * 4, p)
+        else if (q < 0.45) roundTree(r, x, y, 6 + hash(i, 9) * 4, p, lean)
         else if (q < 0.6) haybale(r, x, y, p)
       } else if (b === 'mountains') {
         if (mod(i, 11) === 0) cabin(r, x, y, p)
-        else if (q < 0.75) pine(r, x, y, 20 + hash(i, 9) * 16, p, true)
+        else if (q < 0.75) pine(r, x, y, 20 + hash(i, 9) * 16, p, true, lean)
       } else if (b === 'canyon') {
         if (q < 0.22) {
           const hh = 14 + hash(i, 9) * 14
@@ -588,14 +683,14 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
           r.disc(x, y - 3, 4, p.obj)
           r.disc(x - 1, y - 4, 2, p.objHi)
         }
-      } else if (q < 0.3) roundTree(r, x, y, 5 + hash(i, 9) * 3, p)
+      } else if (q < 0.3) roundTree(r, x, y, 5 + hash(i, 9) * 3, p, lean)
     }
 
     // the city's tram viaduct, and an empty tram along it
     const base = Math.floor(off)
     const deckY = OBJ_BASE - 30
     const pc = P('city')
-    for (let x = -1; x <= AW; x++) {
+    if (!moon) for (let x = -1; x <= AW; x++) {
       const L = base + x
       if (weightOf(mixAtLayer(L, pL), 'city') <= bayer(L, 3)) continue
       r.rect(x, deckY - 1, 1, 1, pc.accent2)
@@ -610,7 +705,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       }
     }
     const tx = mod(t * 34 - off + 900, 1800) - 300
-    if (weightOf(mixAtLayer(tx + off, pL), 'city') > 0.5) {
+    if (!moon && weightOf(mixAtLayer(tx + off, pL), 'city') > 0.5) {
       for (let car = 0; car < 3; car++) {
         const cx = tx + car * 24
         r.rect(cx, deckY - 10, 22, 9, pc.accent2)
@@ -622,21 +717,35 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       r.rect(tx + 27, deckY - 14, 7, 1, pc.dark)
     }
 
+    // the golden hog statue, on its plinth back among the trees (the Big Hog's first size, for everyone)
+    if (s.statue) drawStatues(r, AW, s.riderX, s.cameraM, night)
+
     // now and then a billboard, standing back among the trees
     if (s.billboards) {
       const frame = Math.floor(t * 4)
-      for (const b of boardsInView(world, AW, s.riderX, s.cameraM, s.night, s.billboards)) {
+      for (const b of boardsInView(world, AW, s.riderX, s.cameraM, night, s.billboards)) {
         shown.boards.push(b)
         const m = mixAtLayer(b.x + off, pL)
-        billboard(r, b.x, OBJ_BASE, b.id, frame, P(m.t < 0.5 ? m.a : m.b), nt >= 2)
+        // a friend's board (Hogbucks): their rider and their words
+        const fb = b.friend !== undefined ? s.silly?.boards[b.friend] : undefined
+        const picture = fb ? friendBoardPicture(fb.key, c.sprites.get({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look: fb.look }), fb.lines, fb.name) : boardPicture(b.id, frame)
+        billboard(r, b.x, OBJ_BASE, picture, P(m.t < 0.5 ? m.a : m.b), nt >= 2)
         if (s.smoke && s.smoke.n === b.n && s.smoke.amount > 0) smokeOver(r, b.x, OBJ_BASE, b.id, s.smoke.amount, t)
       }
     }
   }
   fog(r, fogCol, wv.fog * 0.3, OBJ_BASE - 60, OBJ_BASE)
+  // a sandstorm blows thick and near: its haze reaches down over the hills and the trees, the sky thicker still
+  if (packs?.storm) fog(r, DUST_HAZE, wv.dust * 0.4, 0, OBJ_BASE + 4)
 
-  // the road, and the ground or river under it
+  // fireworks over the road, in front of the hills and behind everything nearer
+  if (packs?.bursts && packs.bursts.length > 0) drawFireworks(r, packs.bursts, !!packs.still, s.riderX)
+
+  // the road, and the ground or river under it (the snow pack's snow on the ground and the kerb)
   {
+    const snowLies = !!packs?.snowLies && wv.snow > 0.05
+    const snowA = Math.round(wv.snow * 0.6 * 8) / 8
+    const snowC = mix(SNOW_LYING, SNOW_NIGHT, night)
     const base = Math.floor(camPx)
     for (let x = -1; x <= AW; x++) {
       const L = base + x
@@ -650,7 +759,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       r.rect(x, top + BAND - 1, 1, 1, p.roadShade)
       if (mod(L, 26) < 13) r.rect(x, top + 6, 1, 1, p.roadLine)
       const gt = top + BAND
-      if (b === 'city') {
+      if (b === 'city' && !moon) {
         if (road.bridge(m) > 0.5) {
           r.rect(x, gt, 1, AH - gt, p.water)
           r.rect(x, gt, 1, 3, p.dark)
@@ -667,13 +776,18 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       r.rect(x, gt, 1, 1, p.dirtHi)
       r.set(x, gt + 3 + Math.floor(hash(L, 81) * (AH - gt)), p.dirtShade)
       if (hash(L, 82) > 0.6) r.set(x, gt + 2 + Math.floor(hash(L, 83) * (AH - gt)), p.dirtHi)
+      if (snowLies) {
+        r.blendRect(x, gt, 1, AH - gt, snowC, snowA)
+        r.set(x, top, snowC)
+      }
     }
+    if (moon) moonGround(r, camPx, road, P(dom))
     // the bridge's far truss, behind the riders
     const pc = P('city')
     for (let x = -1; x <= AW; x++) {
       const L = base + x
       const m = L / PX_PER_M
-      if (road.bridge(m) < 0.98) continue
+      if (moon || road.bridge(m) < 0.98) continue
       const top = ROAD_BASE - road.height(m)
       const H = 30
       const k = mod(L, 24)
@@ -683,10 +797,11 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     }
   }
 
-  // the roadside, behind the riders
+  // the roadside, behind the riders (rocks on the moon)
   {
     const sp = 30
-    for (let i = Math.floor((camPx - 60) / sp); i <= Math.floor((camPx + AW + 60) / sp); i++) {
+    if (moon) moonRoadside(r, camPx, road, P(dom))
+    else for (let i = Math.floor((camPx - 60) / sp); i <= Math.floor((camPx + AW + 60) / sp); i++) {
       const wx = i * sp
       const m = wx / PX_PER_M
       const mx = biomeAt(world, m)
@@ -748,6 +863,20 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         r.rect(x + 7, y - 4, 5, 1, p.light)
       }
     }
+    // the shop's statues of riders, and the names friends gave the climbs, back on the verge (Hogbucks)
+    if (s.silly) {
+      for (const st of s.silly.statues) {
+        const x = s.riderX + (st.m - s.cameraM) * PX_PER_M
+        if (x < -PLINTH_W || x > AW + PLINTH_W) continue
+        const sprite = c.sprites.get({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look: st.look })
+        drawStatue(r, x, Math.round(ROAD_BASE - road.height(st.m)) - 3, bronzeOf(sprite), st.name)
+      }
+      for (const sg of s.silly.signs) {
+        const x = s.riderX + (sg.m - s.cameraM) * PX_PER_M
+        if (x < -120 || x > AW + 120) continue
+        drawHillSign(r, x, Math.round(ROAD_BASE - road.height(sg.m)), sg.name)
+      }
+    }
     // a board at every whole kilometre or mile of the real ride
     if (s.boards) {
       const u = s.boards.unitM
@@ -769,67 +898,145 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     for (let j = 0; j < 10; j++) r.set(x + Math.cos(ph * 40 + j) * 4, y - 4 + Math.sin(ph * 40 + j * 1.7) * 4, p.accent)
   }
 
-  // the riders
+  // the crowd on the steep bits and the band at the summits, behind the riders
+  const still = !!packs?.still
+  if (packs?.crowd && packs.crowd.length > 0) drawCrowd(r, packs.crowd, { camPx, road, night, t, still })
+  if (packs?.mariachi) drawMariachi(r, { camPx, road, night, t, still, cameraM: s.cameraM, riderX: s.riderX })
+  // what friends watching set going: the disco's lights, the cow, a peel in the lane (under the riders); the rider's
+  // gesture and fishtail; the rest over them, after
+  const roadTop = (x: number) => ROAD_BASE - road.height(mAt(x))
+  const riderCast = s.cast.find((k) => k.kind === 'rider') ?? null
+  const coachCast = s.cast.find((k) => k.kind === 'coach') ?? null
+  const gesture: GestureFrame | null = mo && riderCast ? momentsGesture(mo) : null
+  const wobble = mo && riderCast ? momentsTilt(mo) : 0
+  // up a friend's surprise wall the rider stands on the pedals (on a bike that lets them)
+  const wallStand = !!mo && !!riderCast && momentsStanding(mo) && (!riderCast.look || canStand(riderCast.look.bike.frame))
+  // Sir Loin hitching a ride on the rider's rack: his racing self stays away meanwhile, so there's one of him on screen
+  const hitched = !!mo && hitchNow(mo.list, mo.now) !== null
+  const stage = (): MomentsStage | null => {
+    if (!riderCast) return null
+    const m = mAt(riderCast.x)
+    const coachM = coachCast ? mAt(coachCast.x) : 0
+    return {
+      cameraM: s.cameraM,
+      riderX: s.riderX,
+      X: Math.round(riderCast.x),
+      Y: Math.round(ROAD_BASE - road.height(m) + LANE.rider),
+      standing: riderCast.standing || wallStand,
+      tilt: ((tiltStep(shapeSlope(road, m)) + wobble) * TILT_DEG * Math.PI) / 180,
+      bob: riderCast.bob ?? 0,
+      gesture,
+      crankRad: riderCast.crankRad,
+      coach: coachCast ? { x: Math.round(coachCast.x), y: Math.round(ROAD_BASE - road.height(coachM) + LANE.coach) } : null,
+      roadTop,
+      grass: (x) => P(biomeAt(world, mAt(x)).a).grassShade,
+    }
+  }
+  const st = mo ? stage() : null
+  if (mo && st) drawMomentsUnder(r, mo, st)
+
+  // the riders (the road's pose grade at a distance, for the BMX's hop and the office chair's spin at a crest)
+  const grade = (d: number): number => road.poseGradePct(d)
   for (const k of s.cast) {
+    if (hitched && k.kind === 'hog') continue
     const m = mAt(k.x)
+    const ride = k.ride
+    const isRider = k.kind === 'rider'
+    // what the rider holds out in front of them goes over the far lane and under their own arm
+    if (isRider && mo && st) drawMomentsBeforeRider(r, mo, st)
+    // a friend's marker pen drawing the mustache on, just now (Hogbucks)
+    const scribble = isRider && mo ? momentsScribble(mo) : null
+    // what's happening on the bike, for the wardrobe's extras and the shop bikes that react to it
+    const moment: Moment = {
+      t: Math.floor(s.animS / EXTRAS_TICK_S),
+      stroke: pedalFrame(k.crankRad),
+      step: Math.floor(k.wheelM / PET_STEP_M),
+      night,
+      moving: ride?.moving ?? true,
+      speedKmh: ride?.speedKmh ?? 0,
+      effort: ride?.effort ?? null,
+      gradePct: road.poseGradePct(m),
+      still: ride?.still ?? false,
+      preview: !ride,
+      hatchS: k.hatchS ?? null,
+      overFtp: ride?.overFtp,
+      spinning: ride?.spinning,
+      scribble,
+      petAct: k.petAct ?? null,
+    }
+    // a shop bike seats the rider its own way: some never stand, and some move with time (bike-kinds.ts, extras/bikes.ts):
+    // the BMX hops and the office chair spins at the top of a climb, the hoverboard bobs
+    const frame = k.look?.bike.frame
+    const standing = (k.standing || (isRider && wallStand)) && (!frame || canStand(frame))
+    const phase = frame ? bikePhase(frame, moment, m, grade) : 0
+    const bob = (standing ? (k.bob ?? 0) : 0) + (frame ? bikeLift(frame, moment, m, grade) : 0)
+    // the rider fishtailing on a friend's banana peel (Hogbucks)
+    const tilt = tiltStep(shapeSlope(road, m)) + (isRider ? wobble : 0)
     const sprite = c.sprites.get({
       kind: k.kind,
       frame: pedalFrame(k.crankRad),
       spoke: spokeFrame(k.wheelM),
-      tilt: tiltStep(shapeSlope(road, m)),
-      standing: k.standing,
+      tilt,
+      standing,
       jerseyHue: k.jerseyHue,
       look: k.look,
+      phase,
+      photoHead: k.photoHead,
+      ...(isRider && gesture ? { gesture } : {}),
     })
-    shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, k.bob ?? 0))
-    const bob = k.bob ?? 0
+    shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, bob))
     const X = Math.round(k.x)
     const Y = Math.round(ROAD_BASE - road.height(m) + LANE[k.kind])
+    // the secret rider's photo head, for the renderer to draw over the frame (a ghost is faceless grey, so never)
+    if (sprite.photo && k.kind !== 'ghost') (shown.photos ??= []).push({ ...sprite.photo, x: X + sprite.photo.x, y: Y - bob + sprite.photo.y })
     // a ghost casts no shadow, carries no lights and lets the road show through
     if (k.kind === 'ghost') {
       r.blendBlit(sprite, X - sprite.ox, Y - sprite.oy - bob, GHOST_ALPHA)
       continue
     }
     r.rect(X - 12, Y, 24, 1, P(biomeAt(world, m).a).roadShade)
-    const lights = s.night > 0.3 && k.kind !== 'hog'
-    if (lights) for (let q = 0; q < 46; q++) r.blendRect(X + 13 + q, Y - 18 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, Math.round(0.2 * s.night * 8) / 8)
+    // where the lamps are: on the bars and under the saddle, or where a shop bike has them (none on the unicycle's front)
+    const lamps = (frame && SHOP_LAMPS[frame]) || ROAD_LAMPS
+    const front = lamps.front
+    // the moon's dust hangs behind a rolling wheel, from just behind the saddle (none under Reduce Motion)
+    if (moon && !still && k.kind !== 'hog' && (k.ride ? k.ride.moving : k.kind === 'coach')) moonDust(r, X + lamps.rear[0] + 9, Y, t, k.ride?.speedKmh ?? 25)
+    // after dark, or (the rider's) in a friend's fog
+    const fogLight = isRider && mo !== null && momentsLight(mo)
+    const lights = (night > 0.3 && k.kind !== 'hog') || fogLight
+    const lamp = Math.round(Math.max(0.2 * night, fogLight ? 0.25 : 0) * 8) / 8
+    if (lights && front && lamp > 0) for (let q = 0; q < 46; q++) r.blendRect(X + front[0] + 1 + q, Y + front[1] + 1 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, lamp)
+    if (isRider) {
+      const cs = Math.cos((tilt * TILT_DEG * Math.PI) / 180)
+      const sn = Math.sin((tilt * TILT_DEG * Math.PI) / 180)
+      const on = (p: readonly [number, number]): readonly [number, number] => [X + p[0] * cs - p[1] * sn, Y + p[0] * sn + p[1] * cs - bob]
+      shown.rider = { hands: on(gestureHand(gesture, standing)), head: on(riderHead(standing)), ahead: [X + PEEL_AHEAD_PX, Y - 2] }
+    }
     // the wardrobe's extras (hats, swords, pets, trails), in layers behind and in front of the sprite
     const extras = k.look && wearsExtras(k.look, { hatchS: k.hatchS ?? null }) ? (c.extras ??= new Pen()) : null
     if (extras && k.look) {
-      const ride = k.ride
-      const moment: Moment = {
-        t: Math.floor(s.animS / EXTRAS_TICK_S),
-        stroke: pedalFrame(k.crankRad),
-        step: Math.floor(k.wheelM / PET_STEP_M),
-        night: s.night,
-        moving: ride?.moving ?? true,
-        speedKmh: ride?.speedKmh ?? 0,
-        effort: ride?.effort ?? null,
-        gradePct: road.poseGradePct(m),
-        still: ride?.still ?? false,
-        preview: !ride,
-        hatchS: k.hatchS ?? null,
-        overFtp: ride?.overFtp,
-      }
       extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
-      drawExtras(extras, k.look, { standing: k.standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob }, moment, sprite)
+      const at = extrasOffsets(k.look.bike.frame, standing, pedalFrame(k.crankRad), phase)
+      drawExtras(extras, k.look, { standing, tilt: (tilt * TILT_DEG * Math.PI) / 180, bob, ...at }, moment, sprite)
       // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
       extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)
       layBehind(r, extras, X, Y)
       if (k.look.trail.kind === 'afterimage' && trailShows(k.look, moment)) {
         for (const a of AFTERIMAGES) {
-          const ghost = c.sprites.get({ kind: k.kind, frame: (pedalFrame(k.crankRad) + a.frame) % 8, spoke: spokeFrame(k.wheelM), tilt: tiltStep(shapeSlope(road, m)), standing: k.standing, jerseyHue: k.jerseyHue, look: k.look })
+          const ghost = c.sprites.get({ kind: k.kind, frame: (pedalFrame(k.crankRad) + a.frame) % 8, spoke: spokeFrame(k.wheelM), tilt, standing, jerseyHue: k.jerseyHue, look: k.look, phase, ...(isRider && gesture ? { gesture } : {}) })
           r.blendBlit(ghost, X - a.dx - ghost.ox, Y - ghost.oy - bob, a.alpha)
         }
       }
     }
     r.blit(sprite, X - sprite.ox, Y - sprite.oy - bob)
     if (extras) layInFront(r, extras, X, Y)
+    if (k.kind === 'coach' && mo && st) drawCoachMoments(r, mo, st)
     if (lights) {
-      r.set(X + 12, Y - 19 - bob, FRONT_LIGHT)
-      r.set(X - 9, Y - 18 - bob, REAR_LIGHT)
+      if (front) r.set(X + front[0], Y + front[1] - bob, FRONT_LIGHT)
+      r.set(X + lamps.rear[0], Y + lamps.rear[1] - bob, REAR_LIGHT)
     }
   }
+
+  if (mo && st) drawMomentsOver(r, mo, st)
 
   // the foreground, nearer than the riders
   {
@@ -842,7 +1049,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       const b = biomeAt(world, mAt(x)).a
       const p = P(b)
       const y = AH - 1 - hash(i, 93) * 4
-      if (b === 'canyon') {
+      if (b === 'canyon' || moon) {
         r.disc(x, y, 2, p.rock)
         r.set(x - 1, y - 2, p.accent2)
       } else if (b === 'city') {
@@ -851,14 +1058,25 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       } else {
         const c1 = b === 'coast' ? p.obj : p.grassShade
         const c2 = b === 'coast' ? p.objHi : p.grass
-        for (let j = -3; j <= 3; j++) r.rect(x + j, y - (4 - Math.abs(j)) - (j % 2 ? 0 : 2), 1, 4 - Math.abs(j) + (j % 2 ? 0 : 2), j < 0 ? c1 : c2)
+        for (let j = -3; j <= 3; j++) {
+          const hh = 4 - Math.abs(j) + (j % 2 ? 0 : 2)
+          // in a dare's wind the blades' tips go over its way
+          const tip = Math.round(lean * 2)
+          if (tip === 0) r.rect(x + j, y - hh, 1, hh, j < 0 ? c1 : c2)
+          else {
+            r.rect(x + j, y - Math.ceil(hh / 2), 1, Math.ceil(hh / 2), j < 0 ? c1 : c2)
+            r.rect(x + j + tip, y - hh, 1, Math.floor(hh / 2), j < 0 ? c1 : c2)
+          }
+        }
         if (b === 'meadow' && hash(i, 94) > 0.5) r.set(x, y - 7, p.flower1)
         if (b === 'mountains' && hash(i, 94) > 0.5) r.set(x + 1, y - 6, p.flower1)
       }
     }
   }
 
-  drawWeather(r, s, road, mAt)
+  drawWeather(r, s, wv, road, mAt, night, shown.cast)
+  // the Hogfather's stride shakes the ground a pixel, now and then (never under Reduce Motion)
+  if (mo) shakeFrame(r, boarShake(mo))
   return shown
 }
 
@@ -868,12 +1086,11 @@ function fog(r: Raster, col: Pixel, amount: number, y0: number, y1: number): voi
   if (a > 0) r.blendRect(0, y0, r.w, y1 - y0, col, a)
 }
 
-function drawWeather(r: Raster, s: SceneInput, road: RoadShape, mAt: (x: number) => number): void {
-  const { animS: t, weather: wv } = s
+function drawWeather(r: Raster, s: SceneInput, wv: WeatherNow, road: RoadShape, mAt: (x: number) => number, night: number, cast: readonly Rect[]): void {
+  const t = s.animS
   const AW = r.w
   const AH = r.h
   const camPx = s.cameraM * PX_PER_M
-  const night = clamp(s.night, 0, 1)
   if (wv.rain > 0.02) {
     const c = mix(hex('#c4d2e8'), hex('#5a688a'), night)
     const n = Math.round((150 * wv.rain * AW) / 384)
@@ -909,14 +1126,18 @@ function drawWeather(r: Raster, s: SceneInput, road: RoadShape, mAt: (x: number)
   }
   if (wv.dust > 0.02) {
     const c = hex('#f2d3a0')
-    const n = Math.round((80 * wv.dust * AW) / 384)
+    // the sandstorm pack blows three times the sand, in longer streaks, over the whole sky
+    const storm = !!s.packs?.storm
+    const n = Math.round(((storm ? 240 : 80) * wv.dust * AW) / 384)
     for (let i = 0; i < n; i++) {
       const h1 = hash(i, 421)
       const h2 = hash(i, 422)
       const h3 = hash(i, 423)
       const x = mod(h1 * 1600 - t * (60 + h3 * 70) - camPx * (0.6 + h3), AW + 20) - 10
-      const y = 80 + h2 * 130 + Math.sin(t * 1.3 + i) * 3
-      r.rect(x, y, h3 > 0.5 ? 2 : 1, 1, c)
+      const y = (storm ? 10 + h2 * 200 : 80 + h2 * 130) + Math.sin(t * 1.3 + i) * 3
+      // the storm's thicker streaks blow past the riders, never across them
+      if (storm && cast.some((b) => x + 6 >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) continue
+      r.rect(x, y, storm ? 2 + Math.floor(h3 * 4) : h3 > 0.5 ? 2 : 1, 1, c)
     }
   }
 }

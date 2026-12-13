@@ -10,12 +10,16 @@
 //
 // With Reduce Motion on nothing animates — the line still arrives, as a status
 // message, because that's the part with the joke in it.
+//
+// While he rides in the rider's rickshaw (`useHogIsOut`) he doesn't come past:
+// a pass that comes due then is let go, and the next is at its usual time.
 
 import { useEffect, useRef, useState } from 'react'
 import { startHogSchedule, stepHogSchedule } from '@core/mascot/hog'
 import { STUNTS, pickStunt, stuntLine, type HogContext, type HogStunt } from '@core/mascot/stunts'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { HogRider } from './HogRider'
+import { useHogIsOut } from './useHogRace'
 
 // The strip keeps a band clear under the chart (pb-8) so he never lands on the
 // axis labels. The near lane is lower and larger; the far lane sits back.
@@ -33,6 +37,7 @@ interface Appearance {
 // Mount this with key={rideId}: every ride then starts him over, instead of
 // inheriting the last one's clock.
 export function HogFlyby({ elapsedS, moving, context }: { elapsedS: number; moving: boolean; context: HogContext }) {
+  const away = !useHogIsOut()
   const reduced = useReducedMotion()
   const schedule = useRef(startHogSchedule())
   // Read in the effect, never rendered from: the stunt is chosen on the tick
@@ -48,10 +53,10 @@ export function HogFlyby({ elapsedS, moving, context }: { elapsedS: number; movi
     if (!moving) return
     const next = stepHogSchedule(schedule.current, elapsedS)
     schedule.current = next.schedule
-    if (!next.pass) return
+    if (!next.pass || away) return
     const stunt = pickStunt(latest.current)
     setNow({ id: next.pass.id, stunt, line: stuntLine(stunt), lane: next.pass.lane })
-  }, [elapsedS, moving])
+  }, [elapsedS, moving, away])
 
   useEffect(() => {
     if (!now) return
@@ -59,7 +64,8 @@ export function HogFlyby({ elapsedS, moving, context }: { elapsedS: number; movi
     return () => clearTimeout(id)
   }, [now])
 
-  if (!now) return null
+  // a pass under way when he climbs into the cab is just not drawn; it times out as usual
+  if (!now || away) return null
   const spec = STUNTS[now.stunt]
   const passing = spec.kind === 'passing'
   const lane = passing ? LANES[now.lane] : LANES.far

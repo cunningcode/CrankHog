@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Volume2 } from 'lucide-react'
 import { coachAvatar } from '@core/avatar/coaches'
+import { dressCoachAvatar } from '@core/avatar/coach-outfits'
 import { instructionsProblem, isCustomCoachId, previewLine, type CustomCoach } from '@core/coach'
 import { PROFESSIONAL, type CoachLine, type CoachTrigger } from '@core/persona'
 import type { BeepPrefs, CoachPrefs, FuelingPrefs } from '@shared/settings'
@@ -24,6 +25,7 @@ import { CustomCoachDialog } from './CustomCoachDialog'
 import { Segmented, type SegmentedOption } from '../../ui/Segmented'
 import { NaturalVoiceSelect, VoiceEngineField } from './NaturalVoices'
 import { GARMIN_COACH_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
+import { useCoachDress } from '../../hogbucks/coach'
 
 const SPICE: readonly { label: string; hint: string }[] = [
   { label: 'Gentle', hint: 'Encouragement with a wink.' },
@@ -125,7 +127,12 @@ export function CoachSection() {
 
   const toon = toonFor(meta.id)
   // a coach drawn as an avatar stands here in pixels; a custom coach can be edited from here
-  const drawn = toon ? null : coachAvatar(meta.id)
+  // in the outfit the rider put them in from the shop (core/avatar/coach-outfits.ts)
+  const { outfit } = useCoachDress()
+  const drawn = useMemo(() => {
+    const a = toon ? null : coachAvatar(meta.id)
+    return a ? dressCoachAvatar(a, outfit) : null
+  }, [toon, meta.id, outfit])
   const custom = customs.find((cc) => cc.id === meta.id) ?? null
 
   const preview = () => {
@@ -163,7 +170,7 @@ export function CoachSection() {
                 label={`${meta.name}, riding a bike`}
               />
             ) : drawn ? (
-              <AvatarStage key={meta.id} look={drawn.look} face={drawn.face} talking={!!shown?.line && (talk?.speaking ?? false)} view={coachView} onViewChange={setCoachView} seed={avatarHue(meta.id)} label={meta.name} className="w-30 shrink-0" />
+              <AvatarStage key={`${meta.id}-${outfit ?? 'own'}`} look={drawn.look} face={drawn.face} talking={!!shown?.line && (talk?.speaking ?? false)} view={coachView} onViewChange={setCoachView} seed={avatarHue(meta.id)} label={meta.name} className="w-30 shrink-0" />
             ) : (
               <PersonaAvatar persona={meta} size="lg" />
             )}

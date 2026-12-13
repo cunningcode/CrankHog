@@ -20,8 +20,11 @@ import {
   type CoachMoment,
   type Gesture,
 } from '@core/avatar/coach-talk'
+import { BOBBLE_HAT, bobbleHat, dressBobble, dressCoachAvatar } from '@core/avatar/coach-outfits'
 import { COACH_AVATARS, type CoachAvatar } from '@core/avatar/coaches'
 import type { Bobble } from '@core/avatar/figure'
+import type { CoachOutfit, CoachRide } from '@core/hogbucks/coach-shop'
+import type { Look } from '@core/wardrobe'
 import { BRAND } from '@core/pixel-road/palettes'
 import { avatarColors, monogram } from '../../coach/avatar'
 import type { Toon } from '../../coach/toon/heads'
@@ -30,15 +33,26 @@ import type { Toon } from '../../coach/toon/heads'
 export type CoachHeadPic =
   { kind: 'toon'; head: string; jaw: string } | { kind: 'photo'; src: string } | { kind: 'monogram'; text: string; bg: string; fg: string }
 
-export type CoachBody = { kind: 'pixel'; avatar: CoachAvatar } | { kind: 'bobble'; head: CoachHeadPic; bobble: Bobble }
+/**
+ * How a coach is drawn on the infield, with what the rider put them in from the shop (core/hogbucks/coach-shop.ts): a
+ * pixel coach in their outfit, or a bobblehead whose suit is the outfit (`look`) with its hat over the photo (`hat`);
+ * and the ride they get about on, if any.
+ */
+export type CoachBody =
+  | { kind: 'pixel'; avatar: CoachAvatar; ride: CoachRide | null }
+  | { kind: 'bobble'; head: CoachHeadPic; bobble: Bobble; look: Look; hat: Art | null; ride: CoachRide | null }
 
 /** As the round heads pick (coach/heads.tsx CoachHead): a custom coach's photo first, then a caricature, then a pixel coach, then initials. */
-export function coachBody(personaId: string, o: { photo?: string | null; toon?: Toon | null; name: string }): CoachBody {
+export function coachBody(personaId: string, o: { photo?: string | null; toon?: Toon | null; name: string; outfit?: CoachOutfit | null; ride?: CoachRide | null }): CoachBody {
+  const outfit = o.outfit ?? null
+  const ride = o.ride ?? null
+  const suit = { look: dressBobble(BOBBLE_LOOK, outfit), hat: bobbleHat(outfit), ride }
   if (o.photo)
     return {
       kind: 'bobble',
       head: { kind: 'photo', src: o.photo },
       bobble: bobbleFor(),
+      ...suit,
     }
   const head = o.toon?.heads[0]
   if (o.toon && head) {
@@ -50,10 +64,11 @@ export function coachBody(personaId: string, o: { photo?: string | null; toon?: 
         colour: o.toon.tie.color,
         length: Math.min(1.2, o.toon.tie.length),
       }),
+      ...suit,
     }
   }
   const avatar = Object.hasOwn(COACH_AVATARS, personaId) ? COACH_AVATARS[personaId as keyof typeof COACH_AVATARS] : null
-  if (avatar) return { kind: 'pixel', avatar }
+  if (avatar) return { kind: 'pixel', avatar: dressCoachAvatar(avatar, outfit), ride }
   const { background, color } = avatarColors(personaId)
   return {
     kind: 'bobble',
@@ -64,6 +79,7 @@ export function coachBody(personaId: string, o: { photo?: string | null; toon?: 
       fg: color,
     },
     bobble: bobbleFor(),
+    ...suit,
   }
 }
 
@@ -152,6 +168,9 @@ export function headReady(body: CoachBody): boolean {
 }
 
 const BOBBLE_LOOK = bobbleLook()
+/** Where an outfit's hat sits on a bobblehead, as a share of the head up from the chin: a photo's hair, or a disc's top. */
+const HAT_ON_TOON = 0.8
+const HAT_ON_DISC = 0.78
 /** A disc head, as wide as a caricature's face. */
 const DISC = 0.86
 /** The jaw's drop at its widest, as a share of the head. */
@@ -217,6 +236,8 @@ export class CoachPainter {
   private readonly bodyLayer: HTMLCanvasElement
   private readonly armsLayer: HTMLCanvasElement
   private readonly img = new ImageData(COACH_SCENE.w, COACH_SCENE.h)
+  /** A bobblehead's hat from an outfit, painted once. */
+  private readonly hatLayer: HTMLCanvasElement | null = null
 
   constructor(
     private readonly body: CoachBody,
@@ -224,6 +245,16 @@ export class CoachPainter {
   ) {
     this.bodyLayer = layerCanvas()
     this.armsLayer = layerCanvas()
+    if (body.kind === 'bobble' && body.hat) {
+      const hat = body.hat
+      const c = document.createElement('canvas')
+      c.width = hat.w
+      c.height = hat.h
+      const img = new ImageData(hat.w, hat.h)
+      new Uint32Array(img.data.buffer).set(hat.px)
+      c.getContext('2d')?.putImageData(img, 0, 0)
+      this.hatLayer = c
+    }
     // the head starts loading now, ready for the first paint
     for (const src of headSources(body)) headImage(src)
   }
@@ -234,9 +265,9 @@ export class CoachPainter {
     if (key !== this.key) {
       this.key = key
       if (body.kind === 'pixel') {
-        this.put(this.bodyLayer, drawCoachScene(body.avatar.look, body.avatar.face, m, now))
+        this.put(this.bodyLayer, drawCoachScene(body.avatar.look, body.avatar.face, m, now, body.ride))
       } else {
-        const scene = drawBobbleScene(BOBBLE_LOOK, body.bobble, m, now)
+        const scene = drawBobbleScene(body.look, body.bobble, m, now, body.ride)
         this.put(this.bodyLayer, scene.body)
         this.put(this.armsLayer, scene.arms)
         this.chin = scene.chin
@@ -264,6 +295,12 @@ export class CoachPainter {
     ctx.translate(this.chin.x * PAINT_SCALE, (this.chin.y + HEADROOM + drop) * PAINT_SCALE)
     ctx.rotate((rot * Math.PI) / 180)
     drawHead(ctx, body.head, BOBBLE_HEAD.size * PAINT_SCALE, this.jaw, this.font)
+    // an outfit's hat over the photo (Santa's, the toga's wreath), turning with the head
+    if (this.hatLayer) {
+      ctx.imageSmoothingEnabled = false
+      const top = body.head.kind === 'toon' ? HAT_ON_TOON : HAT_ON_DISC
+      ctx.drawImage(this.hatLayer, (-BOBBLE_HAT.w / 2) * PAINT_SCALE, (-BOBBLE_HEAD.size * top - BOBBLE_HAT.h) * PAINT_SCALE, BOBBLE_HAT.w * PAINT_SCALE, BOBBLE_HAT.h * PAINT_SCALE)
+    }
     ctx.restore()
     this.lay(ctx, this.armsLayer)
   }

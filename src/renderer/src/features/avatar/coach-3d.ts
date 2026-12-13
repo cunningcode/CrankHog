@@ -202,6 +202,44 @@ export function dressCoach(rig: RiderRig, f: CoachFace, look: Look): void {
       head.add(crown, band, brim)
       break
     }
+    case 'santa': {
+      // the Hogbucks shop's Santa suit (core/avatar/coach-outfits.ts): a red cone flopping over to one side, a white fur
+      // brim and a bobble at the tip
+      const red = felt(hat)
+      const fur = matte(trim, 0.95)
+      const brim = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.018, 10, 36), fur)
+      brim.rotation.x = Math.PI / 2
+      brim.scale.set(1, 1.12, 1)
+      brim.position.set(0, top - 0.035, c.z)
+      const cone = new THREE.Group()
+      cone.position.set(0, top - 0.03, c.z)
+      cone.rotation.z = deg(-38)
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.2, 24), red)
+      body.position.y = 0.1
+      const bobble = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 10), fur)
+      bobble.position.y = 0.205
+      cone.add(body, bobble)
+      head.add(brim, cone)
+      break
+    }
+    case 'laurel': {
+      // the toga's laurel wreath: leaves round the brow in two sprays meeting at the front, a gold tie there
+      const leaf = matte(hat, 0.7)
+      const dark = matte(trim, 0.7)
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2 + Math.PI / 18
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), i % 2 ? dark : leaf)
+        m.scale.set(1, 0.45, 1.6)
+        m.position.set(Math.sin(a) * 0.088, eyes.y + 0.062 + Math.cos(a * 2) * 0.004, c.z + Math.cos(a) * 0.098)
+        m.rotation.y = a + Math.PI / 2
+        m.rotation.z = deg(i % 2 ? 25 : -25)
+        head.add(m)
+      }
+      const tie = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), shiny('#d9a82a'))
+      tie.position.set(0, eyes.y + 0.062, c.z + 0.1)
+      head.add(tie)
+      break
+    }
   }
 
   // ---- what sits on the face

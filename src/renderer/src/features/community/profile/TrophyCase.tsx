@@ -2,7 +2,7 @@
 // they've earned; your own also shows what's still to come (locked medals,
 // how far you are, the secret ones as question marks) and lets you pin three
 // to the front.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pin, PinOff } from 'lucide-react'
 import { FAMILIES, TIER_NAMES, awardDef, awardTitle, medalTier, type AwardDef } from '@core/awards/catalog'
 import type { AwardStatus, EarnedAward } from '@core/awards/evaluate'
@@ -106,6 +106,7 @@ export function TrophyCase({
   pinned,
   onPin,
   name,
+  shelf,
 }: {
   earned?: readonly EarnedAward[]
   statuses?: readonly AwardStatus[]
@@ -113,6 +114,8 @@ export function TrophyCase({
   /** Your own case only: pin or unpin an award. */
   onPin?: (id: string, on: boolean) => void
   name: string
+  /** What the Hogbucks shop put in the case (the golden toilet, a statue, a named star and hill), at the front. */
+  shelf?: ReactNode
 }) {
   const units = useSettings((s) => s.units)
   const mine = !!statuses
@@ -140,6 +143,7 @@ export function TrophyCase({
         }
       />
       <CardBody className="space-y-5">
+        {shelf}
         {front.length > 0 && (
           <div className="flex flex-wrap gap-6">
             {front.map((s) => (

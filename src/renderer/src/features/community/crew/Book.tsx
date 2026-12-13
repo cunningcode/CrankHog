@@ -1,5 +1,9 @@
 // The crew's book on the race's bike splits. Play money: CrankHog never holds
-// or moves any, and riders settle up between themselves. The odds come from
+// or moves any, and riders settle up between themselves. Or Hogbucks (Ray's
+// tweak: dollars stay, as the book had them): held as a bet is placed and
+// taken, and graded and paid by the database when the results are in, so they
+// never go into who owes whom; a Hogbucks bet never names either party, and
+// the bookie takes them only once they say so. The odds come from
 // each rider's line (their own device's prediction and their coach's take),
 // which moves on Mondays; the board shows what each price was before the
 // move, and where the most money is. A bet goes to the crew's bookie when
@@ -12,18 +16,27 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, HandCoins, Plus, X } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace } from '@cloud/crew-race'
-import { BOOK_MAX_ON_RIDER, BOOK_MAX_PAYOUT, bookCapProblem, checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, legRiders, withMissingAsDns } from '@core/crew-race/book'
+import { BOOK_MAX_ON_RIDER, BOOK_MAX_ON_RIDER_HOG, BOOK_MAX_PAYOUT, BOOK_MAX_PAYOUT_HOG, bookCapProblem, checkBet, describeBet, describeLeg, formatSplit, gradeBet, hogProfit, ledger, legRiders, STAKE_MAX_HOG, STAKE_MAX_USD, withMissingAsDns } from '@core/crew-race/book'
 import { lineMove, lineOf, previousLine, resultsDueAt } from '@core/crew-race/card'
 import { americanFromProb, fastestOdds, formatOdds, h2hOdds, lineMenu, parlayOdds, probUnder, profit, type Offer } from '@core/crew-race/odds'
 import type { Bet, Leg, Line, Outcome, RaceResult } from '@core/crew-race/types'
+import { HOG_CAP_LINE, stakeProblem, TAKER_MAX, WAGERABLE_LINE } from '@core/hogbucks/bets'
+import { hogbucks } from '@core/hogbucks/ranks'
+import { useCloud } from '../../../cloud/runtime'
 import { community } from '../../../community/client'
+import { refreshBets, useBets } from '../../../hogbucks/bets'
+import { refreshHogbucks } from '../../../hogbucks/runtime'
+import { tapKey } from '../../../hogbucks/shop'
+import { useHogbucks } from '../../../hogbucks/store'
+import { Switch } from '../../../ui/form'
+import { Segmented } from '../../../ui/Segmented'
 import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { cn } from '../../../ui/cn'
 import { Input, Select } from '../../../ui/form'
 import { useNow } from '../../../ui/useNow'
 import { LiveFigure } from './LiveFigure'
-import { changeTone, coachSays, money, signedTime } from './format'
+import { changeTone, coachSays, money, signedTime, stakeWords } from './format'
 import { Empty } from '../shared'
 import type { CrewRaceState, useCrewRace } from './use-crew-race'
 
@@ -73,10 +86,10 @@ function OddsButton({ leg, label, said, slip, onToggle, blocked, was = null, hot
 }
 
 /** A bet's outcome, stamped on it. */
-function Stamp({ outcome, profit: won, open }: { outcome: Outcome; profit: number; open: boolean }) {
+function Stamp({ outcome, profit: won, open, hog = false }: { outcome: Outcome; profit: number; open: boolean; hog?: boolean }) {
   const [text, tone] =
     outcome === 'won'
-      ? [`Won ${money(won)}`, 'border-good text-good']
+      ? [`Won ${hog ? hogbucks(won) : money(won)}`, 'border-good text-good']
       : outcome === 'lost'
         ? ['Lost', 'border-bad text-bad']
         : outcome === 'push'
@@ -108,6 +121,13 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   /** The bet just placed, and the odds the slip showed: the database stores its own price, which can be a step off. */
   const [placed, setPlaced] = useState<{ id: string; shown: number } | null>(null)
   const [askWho, setAskWho] = useState('')
+  // dollars (play money, settled outside the app) or Hogbucks (held, and paid by CrankHog), where there's a piggy bank
+  const hogOk = useCloud((s) => s.status.signedIn && s.status.available)
+  const [currency, setCurrency] = useState<'usd' | 'hog'>('usd')
+  const hog = hogOk && currency === 'hog'
+  const [key, setKey] = useState(tapKey)
+  const wallet = useHogbucks((s) => s.me)
+  const myBets = useBets((s) => s.mine)
 
   const entries = state.entries
   // the book's lines as the database prices them (crew_race_field): before the start, everyone in the book now with
@@ -134,7 +154,8 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const open = now < race.startsAt && !anyResult
   const bookie = race.bookieStatus === 'accepted' ? race.bookie : null
   const owner = crew.owner === me
-  const usingVia: Bet['via'] = via ?? (bookie && bookie !== me ? 'book' : 'offer')
+  // Hogbucks go to the book only once its bookie takes them
+  const usingVia: Bet['via'] = via ?? (bookie && bookie !== me && (!hog || state.hogBook) ? 'book' : 'offer')
 
   const bets = state.bets
   const closedField = !!state.field?.closed
@@ -152,13 +173,14 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   // where the money is: every stake on a line, single bets and parlay legs alike
   const hot = useMemo(() => {
     const sums = new Map<string, number>()
-    for (const b of bets) for (const l of b.legs) sums.set(legKey(l), (sums.get(legKey(l)) ?? 0) + b.stake)
+    // dollars only: Hogbucks are left out, as the wire leaves them out of its "Most money"
+    for (const b of bets) if (b.currency !== 'hog') for (const l of b.legs) sums.set(legKey(l), (sums.get(legKey(l)) ?? 0) + b.stake)
     let best: string | null = null
     for (const [k, v] of sums) if (v > 0 && (best === null || v > sums.get(best)!)) best = k
     return best
   }, [bets])
 
-  const blockedFor = (leg: Leg): string | null => (me ? checkBet({ legs: [leg], bettor: me, via: 'offer', counter: null, bookie, inBook }) : 'Sign in to bet.')
+  const blockedFor = (leg: Leg): string | null => (me ? checkBet({ legs: [leg], bettor: me, via: 'offer', counter: null, bookie, inBook, currency: hog ? 'hog' : 'usd', hogBook: state.hogBook }) : 'Sign in to bet.')
   const toggle = (leg: Leg) => {
     setMsg(null)
     setPlaced(null)
@@ -175,11 +197,19 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   }
 
   const stakeN = Math.round(Number(stake))
+  const stakeMax = hog ? STAKE_MAX_HOG : STAKE_MAX_USD
+  const stakeOk = stakeN >= 1 && stakeN <= stakeMax
   const odds = slip.length > 0 ? parlayOdds(slip.map((l) => l.odds)) : 0
-  const win = slip.length > 0 && stakeN >= 1 ? profit(stakeN, odds) : 0
+  const win = slip.length > 0 && stakeN >= 1 ? (hog ? hogProfit(stakeN, odds) : profit(stakeN, odds)) : 0
+  const cur = hog ? 'hog' : 'usd'
+  const amount = (x: number) => (hog ? hogbucks(x) : money(x))
   const slipProblem =
     me && slip.length > 0
-      ? (checkBet({ legs: slip, bettor: me, via: usingVia, counter: null, bookie, inBook }) ?? (usingVia === 'book' && stakeN >= 1 ? bookCapProblem(slip, odds, stakeN, state.bets) : null))
+      ? (checkBet({ legs: slip, bettor: me, via: usingVia, counter: null, bookie, inBook, currency: cur, hogBook: state.hogBook }) ??
+        (usingVia === 'book' && stakeN >= 1 ? bookCapProblem(slip, odds, stakeN, state.bets, cur) : null) ??
+        (hog && stakeN >= 1 ? (wallet && myBets ? stakeProblem(stakeN, { wagerable: myBets.wagerable, balance: wallet.balance, owed: wallet.owed, earned: wallet.earned }) : 'Finding your piggy bank…') : null) ??
+        (hog && stakeN >= 1 && win < 1 ? 'Stake more: at these odds, whoever takes it would risk nothing.' : null) ??
+        (hog && win > TAKER_MAX ? `A Hogbucks bet can win ${hogbucks(TAKER_MAX)} at most. Stake less.` : null))
       : null
 
   const act = async (fn: () => Promise<unknown>, after?: () => void) => {
@@ -197,11 +227,18 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   }
 
   const place = () => {
-    if (!(stakeN >= 1 && stakeN <= 100)) return setMsg('A bet is $1 to $100.')
+    if (!stakeOk) return setMsg(hog ? 'A bet is 1 to 1,000 Hogbucks.' : 'A bet is $1 to $100.')
     if (slipProblem) return setMsg(slipProblem)
     setPlaced(null)
     void act(
-      async () => setPlaced({ id: await community.placeBet(race.id, usingVia, slip, odds, stakeN), shown: odds }),
+      async () => {
+        setPlaced({ id: await community.placeBet(race.id, usingVia, slip, odds, stakeN, cur, hog ? key : undefined), shown: odds })
+        if (hog) {
+          setKey(tapKey())
+          await refreshBets()
+          await refreshHogbucks()
+        }
+      },
       () => setSlip([]),
     )
   }
@@ -209,10 +246,11 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const placedBet = placed ? (bets.find((b) => b.id === placed.id) ?? null) : null
   const offers = bets.filter((b) => b.via === 'offer' && b.counter === null && open)
   const matched = bets.filter((b) => b.counter !== null)
+  // dollar bets only: Hogbucks bets are paid by CrankHog (ledger leaves them out too)
   const owed = ledger(matched, grade)
   // settled only for the amount owed now: a result changed since makes it a new debt
   const squared = (from: string, to: string, amount: number) => state.squares.find((s) => s.payer === from && s.payee === to && Math.abs(s.amount - amount) < 0.005)
-  const allIn = matched.length > 0 && matched.every((b) => grade(b).outcome !== 'pending')
+  const allIn = matched.length > 0 && matched.filter((b) => b.currency !== 'hog').every((b) => grade(b).outcome !== 'pending')
   const crewIds = [...new Set([...entries.map((e) => e.userId), ...people.keys()])]
   const closed = now < race.startsAt ? 'Betting closed when the first result came in.' : 'Betting closed when the race started.'
 
@@ -233,7 +271,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
     <Card data-testid="race-book">
       <CardHeader
         title="The book"
-        subtitle="Play money on the bike splits. CrankHog never holds or moves money: settle up between yourselves."
+        subtitle="Dollars are play money: CrankHog never holds or moves money, so settle up between yourselves. Hogbucks bets are held, and paid by CrankHog when the results are in."
         actions={
           <span className="inline-flex items-center gap-1.5 text-sm text-ink-dim">
             <HandCoins className="size-4" />
@@ -252,6 +290,24 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => community.answerBookie(race.id, false))}>
               No thanks
             </Button>
+          </div>
+        )}
+        {bookie === me && open && hogOk && (
+          <div className="flex items-center gap-3 text-sm" data-testid="book-hogbucks">
+            <Switch
+              checked={state.hogBook}
+              onChange={(v) =>
+                void act(async () => {
+                  await community.setBookHogbucks(race.id, v)
+                  await refreshBets()
+                })
+              }
+              disabled={busy}
+              label="Take bets in Hogbucks"
+            />
+            <span>
+              Take bets in Hogbucks <span className="text-ink-faint">· what each could pay is held from your piggy bank as it’s placed, up to {hogbucks(BOOK_MAX_PAYOUT_HOG)} a bet and {hogbucks(BOOK_MAX_ON_RIDER_HOG)} on any one rider</span>
+            </span>
           </div>
         )}
         {owner && open && !bets.some((b) => b.via === 'book') && (
@@ -382,29 +438,54 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
               <span className="absolute -right-2.5 -top-2.5 size-5 rounded-full border border-line-strong bg-panel" />
             </div>
             <div className="space-y-3 p-4">
+              {hogOk && (
+                <Segmented<'usd' | 'hog'>
+                  ariaLabel="Dollars or Hogbucks"
+                  value={currency}
+                  onChange={(v) => {
+                    setCurrency(v)
+                    setVia(null)
+                    setStake(v === 'hog' ? '100' : '10')
+                  }}
+                  options={[
+                    { value: 'usd', label: 'Dollars' },
+                    { value: 'hog', label: 'Hogbucks' },
+                  ]}
+                />
+              )}
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>Stake $</span>
-                <Input className="w-20 tabular-nums" inputMode="numeric" value={stake} onChange={(e) => setStake(e.target.value.replace(/\D/g, '').slice(0, 3))} aria-label="Stake in dollars" data-testid="bet-stake" />
+                <span>Stake{hog ? '' : ' $'}</span>
+                <Input
+                  className="w-20 tabular-nums"
+                  inputMode="numeric"
+                  value={stake}
+                  onChange={(e) => setStake(e.target.value.replace(/\D/g, '').slice(0, hog ? 4 : 3))}
+                  aria-label={hog ? 'Stake in Hogbucks' : 'Stake in dollars'}
+                  data-testid="bet-stake"
+                />
                 {stakeN >= 1 && (
                   <span className="text-ink-dim">
-                    wins <span className="font-semibold text-ink">{money(win)}</span> · back <span className="font-semibold text-ink">{money(stakeN + win)}</span>
+                    wins <span className="font-semibold text-ink">{amount(win)}</span> · back <span className="font-semibold text-ink">{amount(stakeN + win)}</span>
                   </span>
                 )}
               </div>
+              <p className="text-xs text-ink-faint">
+                {hog ? `Held from your piggy bank now, and paid by CrankHog when the results are in. It can’t be on you or whoever takes it. ${WAGERABLE_LINE} ${HOG_CAP_LINE}` : 'Settled between you outside the app.'}
+              </p>
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                {bookie && bookie !== me && (
+                {bookie && bookie !== me && (!hog || state.hogBook) && (
                   <Select value={usingVia} onChange={(e) => setVia(e.target.value as Bet['via'])} aria-label="Who takes it" className="w-auto">
                     <option value="book">With the bookie ({name(bookie)})</option>
                     <option value="offer">Offer it to the crew</option>
                   </Select>
                 )}
-                <Button variant="primary" disabled={busy || !!slipProblem || !(stakeN >= 1 && stakeN <= 100)} onClick={place} data-testid="place-bet">
+                <Button variant="primary" disabled={busy || !!slipProblem || !stakeOk} onClick={place} data-testid="place-bet">
                   <Plus className="size-4" /> Place bet
                 </Button>
               </div>
               {usingVia === 'book' && !slipProblem && (
                 <p className="text-xs text-ink-faint">
-                  The book pays up to {money(BOOK_MAX_PAYOUT)} on a bet, and takes up to {money(BOOK_MAX_ON_RIDER)} on any one rider.
+                  The book pays up to {hog ? hogbucks(BOOK_MAX_PAYOUT_HOG) : money(BOOK_MAX_PAYOUT)} on a bet, and takes up to {hog ? hogbucks(BOOK_MAX_ON_RIDER_HOG) : money(BOOK_MAX_ON_RIDER)} on any one rider.
                 </p>
               )}
               {slipProblem && <p className="text-sm text-bad">{slipProblem}</p>}
@@ -425,22 +506,49 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
             <div className="eyebrow">Waiting for a taker</div>
             <ul className="divide-y divide-line">
               {offers.map((b) => {
-                const takeProblem = me && b.bettor !== me ? checkBet({ legs: b.legs, bettor: b.bettor, via: 'offer', counter: me, bookie, inBook }) : null
-                const risk = profit(b.stake, b.odds)
+                const bh = b.currency === 'hog'
+                const risk = bh ? hogProfit(b.stake, b.odds) : profit(b.stake, b.odds)
+                const takeProblem =
+                  me && b.bettor !== me
+                    ? (checkBet({ legs: b.legs, bettor: b.bettor, via: 'offer', counter: me, bookie, inBook, currency: b.currency ?? 'usd', hogBook: state.hogBook }) ??
+                      (bh && wallet && myBets ? stakeProblem(risk, { wagerable: myBets.wagerable, balance: wallet.balance, owed: wallet.owed, earned: wallet.earned }, TAKER_MAX) : null))
+                    : null
+                const sum = (x: number) => (bh ? hogbucks(x) : money(x))
                 return (
                   <li key={b.id} className="flex flex-wrap items-center gap-2 py-2 text-sm" data-testid="bet-offer">
                     <span className="flex-1">
-                      {name(b.bettor)} put {money(b.stake)} on {describeBet(b, inner)} ({formatOdds(b.odds)})
+                      {name(b.bettor)} put {stakeWords(b)} on {describeBet(b, inner)} ({formatOdds(b.odds)})
                     </span>
                     {b.bettor === me ? (
                       <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => community.cancelBet(b.id))}>
                         Withdraw
                       </Button>
                     ) : (
-                      <Button size="sm" disabled={busy || !!takeProblem} title={takeProblem ?? undefined} onClick={() => void act(() => community.takeBet(b.id))} data-testid="take-bet">
-                        Take it: risk {money(risk)} to win {money(b.stake)}
+                      <Button
+                        size="sm"
+                        disabled={busy || !!takeProblem}
+                        title={takeProblem ?? undefined}
+                        onClick={() =>
+                          void act(async () => {
+                            await community.takeBet(b.id)
+                            if (bh) {
+                              await refreshBets()
+                              await refreshHogbucks()
+                            }
+                          })
+                        }
+                        data-testid="take-bet"
+                      >
+                        Take it: risk {sum(risk)} to win {sum(b.stake)}
                       </Button>
                     )}
+                    {/* why not, and the day's cap, as text: a touch screen has no tooltip */}
+                    {b.bettor !== me && takeProblem && (
+                      <span className="w-full text-xs text-ink-faint" data-testid="take-bet-why">
+                        {takeProblem}
+                      </span>
+                    )}
+                    {b.bettor !== me && bh && !takeProblem && <span className="w-full text-xs text-ink-faint">{HOG_CAP_LINE}</span>}
                   </li>
                 )
               })}
@@ -456,12 +564,20 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                 .sort((a, b) => Number(b.bettor === me || b.counter === me) - Number(a.bettor === me || a.counter === me) || b.at - a.at)
                 .map((b) => {
                   const g = grade(b)
+                  const bh = b.currency === 'hog'
+                  // a Hogbucks bet shows how the database paid it; until then it waits
+                  const outcome = bh ? (b.hogOutcome ?? 'pending') : g.outcome
+                  // what the ledger paid the winner, and whether the day's cap cut it
+                  const winner = outcome === 'won' ? b.bettor : outcome === 'lost' ? b.counter : null
+                  const capped = bh && winner && b.hogPaid != null && b.hogWanted != null && b.hogPaid < b.hogWanted
                   return (
                     <li key={b.id} className="flex flex-wrap items-center gap-3 py-2 text-sm" data-testid="bet-matched">
                       <span className="flex-1">
-                        {name(b.bettor)} put {money(b.stake)} on {describeBet(b, inner)} ({formatOdds(b.odds)}) · {b.via === 'book' ? 'with the book' : `taken by ${inner(b.counter!)}`}
+                        {name(b.bettor)} put {stakeWords(b)} on {describeBet(b, inner)} ({formatOdds(b.odds)}) · {b.via === 'book' ? 'with the book' : `taken by ${inner(b.counter!)}`}
+                        {bh && !b.hogOutcome && !open ? ' · CrankHog pays it once the results are in' : ''}
+                        {capped ? ` · ${winner === me ? 'You' : inner(winner!)} won ${hogbucks(b.hogPaid!)} of ${hogbucks(b.hogWanted!)} today; the rest went back` : ''}
                       </span>
-                      <Stamp outcome={g.outcome} profit={g.profit} open={open} />
+                      <Stamp outcome={outcome} profit={bh ? (b.hogPaid ?? hogProfit(b.stake, g.odds)) : g.profit} open={open} hog={bh} />
                     </li>
                   )
                 })}

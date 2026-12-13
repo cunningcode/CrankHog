@@ -52,6 +52,22 @@ export interface DecodedFit {
   laps?: { start_time?: When }[]
   events?: { event?: string; event_type?: string; timestamp?: When }[]
   file_ids?: { manufacturer?: string; product?: number | string; product_name?: string; garmin_product?: string }[]
+  /** The watch's own heart-rate settings (FIT message 7), and per-session time in zones with the same (message 216). */
+  zones_target?: { max_heart_rate?: number; threshold_heart_rate?: number }
+  time_in_zone?: { max_heart_rate?: number; threshold_heart_rate?: number }[]
+}
+
+/**
+ * The threshold and max heart rate a Garmin's own FIT file carries (its zones_target, else its time in zone), for
+ * Hogbucks' zones (core/hogbucks/zones.ts); null from anything but a Garmin, or a file with neither.
+ */
+export function garminHrNumbers(fit: DecodedFit): { lthr: number | null; maxHr: number | null } | null {
+  if (fit.file_ids?.[0]?.manufacturer !== 'garmin') return null
+  const bpm = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null)
+  const from = [fit.zones_target, ...(fit.time_in_zone ?? [])].filter((x): x is { max_heart_rate?: number; threshold_heart_rate?: number } => !!x)
+  const lthr = from.map((z) => bpm(z.threshold_heart_rate, 90, 220)).find((x) => x !== null) ?? null
+  const maxHr = from.map((z) => bpm(z.max_heart_rate, 120, 230)).find((x) => x !== null) ?? null
+  return lthr === null && maxHr === null ? null : { lthr, maxHr }
 }
 
 /**

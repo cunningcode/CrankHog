@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CupSoda, Hand, Info, Trophy, X } from 'lucide-react'
-import { cardLook, readAvatar } from '@core/avatar/card'
+import { CupSoda, Hand, Info, PiggyBank, Trophy, X } from 'lucide-react'
+import { readAvatar } from '@core/avatar/card'
 import { sendWave } from '../community/waves'
 import { dismissToast, useRide, type Toast } from '../stores/ride'
 import { WavingAvatar } from '../features/avatar/AvatarStage'
-import { WARDROBE_ACCENT } from '../wardrobe/store'
+import { friendLook } from '../wardrobe/friend-look'
 import { cn } from '../ui/cn'
 
 const SHOW_MS = 8000
 /** A wave stays up a little longer: there's a wave back to give. */
 const WAVE_MS = 14_000
-const ICONS = { pr: Trophy, fuel: CupSoda, info: Info, wave: Hand } as const
+const ICONS = { pr: Trophy, fuel: CupSoda, info: Info, wave: Hand, hogbucks: PiggyBank } as const
 
 /** Bottom-right stack of toasts (PRs, fueling, friends' waves), over the full-window ride too. */
 export function ToastHost() {
@@ -31,10 +31,10 @@ function ToastCard({ toast }: { toast: Toast }) {
   const Icon = ICONS[toast.tone]
   return (
     <div
-      className={cn('pointer-events-auto flex items-start gap-3 rounded-xl border bg-panel-2 px-4 py-3 shadow-xl', toast.tone === 'pr' ? 'border-accent/60' : 'border-line-strong')}
+      className={cn('pointer-events-auto flex items-start gap-3 rounded-xl border bg-panel-2 px-4 py-3 shadow-xl', toast.tone === 'pr' || toast.tone === 'hogbucks' ? 'border-accent/60' : 'border-line-strong')}
       data-testid={`toast-${toast.tone}`}
     >
-      <Icon className={cn('mt-0.5 size-4 shrink-0', toast.tone === 'pr' ? 'text-accent' : 'text-ink-dim')} />
+      <Icon className={cn('mt-0.5 size-4 shrink-0', toast.tone === 'pr' || toast.tone === 'hogbucks' ? 'text-accent' : 'text-ink-dim')} />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">{toast.title}</div>
         {toast.body && <div className="mt-0.5 text-xs text-ink-dim">{toast.body}</div>}
@@ -49,7 +49,7 @@ function ToastCard({ toast }: { toast: Toast }) {
 /** A friend waving: their avatar waving too, and a wave back. */
 function WaveCard({ toast }: { toast: Toast }) {
   const wave = toast.wave!
-  const look = useMemo(() => cardLook(readAvatar(wave.avatar), WARDROBE_ACCENT), [wave.avatar])
+  const look = useMemo(() => friendLook(readAvatar(wave.avatar)), [wave.avatar])
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | string>('idle')
   useEffect(() => {
     const id = setTimeout(() => dismissToast(toast.id), WAVE_MS)
@@ -67,9 +67,18 @@ function WaveCard({ toast }: { toast: Toast }) {
   }
   return (
     <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-accent/60 bg-panel-2 py-2 pl-2 pr-3 shadow-xl" data-testid="toast-wave">
-      <WavingAvatar look={look} className="size-14 shrink-0" />
+      <WavingAvatar look={look} wave={wave.style ?? null} className="size-14 shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold">{toast.title}</div>
+        <div className="text-sm font-semibold">
+          {wave.name && wave.gold && toast.title.startsWith(wave.name) ? (
+            <>
+              <span className="gold-name">{wave.name}</span>
+              {toast.title.slice(wave.name.length)}
+            </>
+          ) : (
+            toast.title
+          )}
+        </div>
         {state !== 'idle' && state !== 'sending' && state !== 'sent' && <div className="mt-0.5 text-xs text-bad">{state}</div>}
         {!wave.back && (
           <button

@@ -170,11 +170,22 @@ export function castScreenX(l: PixelLayout, kind: CastKind, gapM: number): numbe
   return l.riderX + 56 + clamp(gapM / HOG_IN_SHOT_M, -1.2, 1.2) * l.artW * 0.46
 }
 
-/** The screen rectangle a rider's pixels cover, art px. `roadHeight` is the drawn road's height there; `bob` lifts a standing rider. */
-export function castBox(kind: CastKind, screenX: number, roadHeight: number, sprite: Pick<Sprite, 'box'>, bob = 0): Rect {
+/**
+ * The screen rectangle a rider's pixels cover, art px, and the secret rider's photo head over them (the whole pixels it
+ * touches). `roadHeight` is the drawn road's height there; `bob` lifts a standing rider.
+ */
+export function castBox(kind: CastKind, screenX: number, roadHeight: number, sprite: Pick<Sprite, 'box' | 'photo'>, bob = 0): Rect {
   const x = Math.round(screenX)
   const y = Math.round(ROAD_BASE - roadHeight + LANE[kind]) - bob
-  return { x: x + sprite.box.x0, y: y + sprite.box.y0, w: sprite.box.x1 - sprite.box.x0 + 1, h: sprite.box.y1 - sprite.box.y0 + 1 }
+  let { x0, y0, x1, y1 } = sprite.box
+  const p = sprite.photo
+  if (p) {
+    x0 = Math.min(x0, Math.floor(p.x))
+    y0 = Math.min(y0, Math.floor(p.y))
+    x1 = Math.max(x1, Math.ceil(p.x + p.w) - 1)
+    y1 = Math.max(y1, Math.ceil(p.y + p.h) - 1)
+  }
+  return { x: x + x0, y: y + y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }
 }
 
 export function intersects(a: Rect, b: Rect): boolean {

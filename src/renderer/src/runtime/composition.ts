@@ -93,7 +93,7 @@ export function initRuntime(info: AppInfo): Runtime {
       controller.bind(null)
       return
     }
-    controller.bind({ send: (cmd) => driver.send(cmd), powerRange: driver.caps.powerRange })
+    controller.bind({ send: (cmd) => driver.send(cmd), powerRange: driver.caps.powerRange, takesSim: driver.caps.sim })
     trainerOffControlLost = driver.onControlLost(() =>
       pushNotice('trainer', 'Another app (Zwift, the Wahoo app or a head unit) took control of your trainer. Close it to continue.'),
     )

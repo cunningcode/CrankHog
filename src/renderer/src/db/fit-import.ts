@@ -1,12 +1,13 @@
 // Imports FIT activities (Garmin, Wahoo, other apps, or CrankHog's own files)
 // into the local history, so fitness charts and bests include them.
-import { FitImportError, importFitActivity, importOtherActivity, splitMultisport, type DecodedFit } from '@core/fit/import'
+import { FitImportError, garminHrNumbers, importFitActivity, importOtherActivity, splitMultisport, type DecodedFit } from '@core/fit/import'
 import { activityName } from '@core/fit/sport'
 import { hrLoad, lthrFor } from '@core/metrics/hr-load'
 import { groupOfFitSport } from '@core/sport/group'
 import { finalizeRide } from '@core/ride/finalize'
 import { athleteSnapshot } from './athlete-repo'
 import { db } from './db'
+import { rememberGarminZones } from '../hogbucks/zone-inputs'
 
 export interface FitImportReport {
   imported: { name: string; rideId: string }[]
@@ -21,6 +22,13 @@ export function describeImport(r: Pick<FitImportReport, 'imported' | 'activities
   const others = `${r.activities.length} other activit${r.activities.length === 1 ? 'y' : 'ies'}`
   if (r.activities.length === 0) return rides
   return r.imported.length === 0 ? others : `${rides} and ${others}`
+}
+
+/** A FIT time (a Date, a string or ms) as epoch ms, or null. */
+const whenMs = (w: Date | string | number | undefined): number | null => {
+  if (w === undefined || w === null) return null
+  const ms = w instanceof Date ? w.getTime() : typeof w === 'number' ? w : Date.parse(w)
+  return Number.isFinite(ms) ? ms : null
 }
 
 /** Two rides that start within this long of each other are the same ride. */
@@ -41,6 +49,10 @@ export async function importFitFiles(files: { name: string; bytes: Uint8Array }[
       } catch {
         throw new FitImportError('no-records', 'Not a readable FIT file.')
       }
+      // a Garmin's own threshold and max heart rate: where Hogbucks' zones can come from
+      const watch = garminHrNumbers(decoded)
+      const fileAt = decoded.sessions?.[0]?.start_time
+      if (watch) await rememberGarminZones({ ...watch, at: whenMs(fileAt) ?? Date.now() }).catch(() => undefined)
       // a triathlon's swim, bike and run come in on their own
       for (const leg of splitMultisport(decoded)) {
         try {

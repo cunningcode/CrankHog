@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { pinkJersey, riderBlue } from '../pixel-road/colour-rules'
 import { resolveLook } from '../wardrobe'
 import { alpha, hex } from '../pixel-road/color'
-import { BANNER_H, BANNER_HEAD_TOP, BANNER_W, bannerSpots, CLOCK_HALF, drawCrewBanner, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
+import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, bannerPhotos, bannerSpots, BEAM_BOX, CLOCK_HALF, CREW_COLOURS, crewColour, CROWN_COLOURS, crownFoot, drawCrewBanner, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
 
 describe('the line-up', () => {
   it('pins the fastest under the arch and the slowest on the left, and spaces the rest by their times', () => {
@@ -40,6 +41,21 @@ describe('the banner', () => {
     expect(top).toBeGreaterThan(0)
     expect(BANNER_HEAD_TOP).toBeLessThanOrEqual(top)
     expect(top - BANNER_HEAD_TOP).toBeLessThanOrEqual(3)
+  })
+
+  it('says where a secret rider’s photo head goes, over where they stand, and nobody else’s', () => {
+    const plain = resolveLook({}, '#3d7fc4')
+    const clav = resolveLook({ jersey: 'jersey.clav' }, '#3d7fc4')
+    const spots = bannerSpots(3)
+    const photos = bannerPhotos([plain, clav, plain])
+    expect(photos).toHaveLength(1)
+    const p = photos[0]!
+    expect(Math.abs(p.x + p.w / 2 - spots[1]!)).toBeLessThan(6)
+    // the chin on the neck, under where a helmet's top goes; the hair may go up over the beam, under the name
+    expect(p.y + p.h).toBeGreaterThan(BANNER_HEAD_TOP + 20)
+    expect(p.y).toBeGreaterThan(0)
+    expect(drawCrewBanner([clav], 0, [], false, true).px.join()).not.toBe(drawCrewBanner([clav], 0).px.join())
+    expect(bannerPhotos([plain])).toEqual([])
   })
 })
 
@@ -86,5 +102,81 @@ describe('a triathlon’s day along the poster', () => {
     expect(count(t1 - 6, '#2f6fd6')).toBeGreaterThanOrEqual(22)
     expect(count(t2 - 6, '#2f6fd6')).toBeGreaterThanOrEqual(22)
     expect(count(SKYLINE_W - 16, '#e0383b')).toBeGreaterThanOrEqual(22)
+  })
+})
+
+describe('the crew’s Hogbucks on the banner', () => {
+  const look = resolveLook({}, '#3d7fc4')
+  const STILL = { still: true }
+  const diff = (a: { px: Uint32Array; w: number }, b: { px: Uint32Array }, box: { x0: number; x1: number; y0: number; y1: number }) => {
+    let n = 0
+    for (let y = box.y0; y <= box.y1; y++) for (let x = box.x0; x <= box.x1; x++) if (a.px[y * a.w + x] !== b.px[y * a.w + x]) n++
+    return n
+  }
+
+  it('sits hog of the week’s crown on the winner’s helmet, nobody else’s, clear of their face', () => {
+    const spots = bannerSpots(3)
+    const plain = drawCrewBanner([look, look, look], 0, [], false, false, STILL)
+    const crowned = drawCrewBanner([look, look, look], 0, [], false, false, { ...STILL, crowned: [false, true, false] })
+    const head = (x: number) => ({ x0: x - 8, x1: x + 8, y0: 0, y1: BANNER_HEAD_TOP + 1 })
+    expect(diff(plain, crowned, head(spots[1]!))).toBeGreaterThan(20)
+    expect(diff(plain, crowned, head(spots[0]!))).toBe(0)
+    expect(diff(plain, crowned, head(spots[2]!))).toBe(0)
+    // nothing changes from the helmet's brim down: the face, the kit, the legs
+    expect(diff(plain, crowned, { x0: 0, x1: BANNER_W - 1, y0: BANNER_HEAD_TOP + 3, y1: BANNER_H - 1 })).toBe(0)
+    // on the helmet, a pixel into it
+    const stand = { lift: 0, breath: 0, sway: 0, look: 0, lookDown: false, eyes: 'open', mouth: 'smile', armL: 'down', armR: 'down', turn: 1, slump: false, swing: 0, spin: 0 } as const
+    expect(crownFoot(stand)).toBe(BANNER_HEAD_TOP + 1)
+  })
+
+  it('hangs the bunting under the beam behind the riders, fluttering slowly, and still under Reduce Motion', () => {
+    const plain = drawCrewBanner([look], 0, [], false, false, STILL)
+    const strung = drawCrewBanner([look], 0, [], false, false, { ...STILL, upgrades: ['crew-banner'], colour: '#3d9b4f' })
+    const under = { x0: 20, x1: BANNER_W - 22, y0: BEAM_BOX.y + BEAM_BOX.h + 2, y1: BEAM_BOX.y + BEAM_BOX.h + 12 }
+    expect(diff(plain, strung, under)).toBeGreaterThan(100)
+    // never over the beam where the name goes
+    expect(diff(plain, strung, { x0: BEAM_BOX.x, x1: BEAM_BOX.x + BEAM_BOX.w - 1, y0: BEAM_BOX.y, y1: BEAM_BOX.y + BEAM_BOX.h - 1 })).toBe(0)
+    // behind the riders: the rider's own pixels are the same with it as without
+    const x = bannerSpots(1)[0]!
+    expect(diff(plain, strung, { x0: x - 6, x1: x + 6, y0: BANNER_HEAD_TOP + 3, y1: BANNER_G })).toBe(0)
+    const a = drawCrewBanner([look], 0, [], false, false, { upgrades: ['crew-banner'], t: 0.0001 })
+    const b = drawCrewBanner([look], 0, [], false, false, { upgrades: ['crew-banner'], t: 1400 })
+    expect(diff(a, b, under)).toBeGreaterThan(0)
+    const s1 = drawCrewBanner([look], 0, [], false, false, { upgrades: ['crew-banner'], t: 300, still: true })
+    const s2 = drawCrewBanner([look], 0, [], false, false, { upgrades: ['crew-banner'], t: 1700, still: true })
+    expect(diff(s1, s2, under)).toBe(0)
+  })
+
+  it('stands the crew’s boar by the left post, clear of the first rider, snorting now and then (never under Reduce Motion)', () => {
+    const spots = bannerSpots(12)
+    const looks = spots.map(() => look)
+    const plain = drawCrewBanner(looks, 0, [], false, false, STILL)
+    const boar = drawCrewBanner(looks, 0, [], false, false, { ...STILL, upgrades: ['crew-boar'] })
+    expect(diff(plain, boar, { x0: 0, x1: 34, y0: BANNER_G - 24, y1: BANNER_G })).toBeGreaterThan(150)
+    // nothing about the riders changes
+    expect(diff(plain, boar, { x0: 36, x1: BANNER_W - 1, y0: 0, y1: BANNER_H - 1 })).toBe(0)
+    const quiet = drawCrewBanner([look], 0, [], false, false, { upgrades: ['crew-boar'], t: 3000 })
+    const snort = drawCrewBanner([look], 0, [], false, false, { upgrades: ['crew-boar'], t: 7000 * 4 + 450 })
+    expect(diff(quiet, snort, { x0: 30, x1: 40, y0: BANNER_G - 14, y1: BANNER_G - 6 })).toBeGreaterThan(0)
+    const still = drawCrewBanner([look], 0, [], false, false, { upgrades: ['crew-boar'], t: 7000 * 4 + 450, still: true })
+    expect(diff(quiet, still, { x0: 0, x1: 40, y0: 0, y1: BANNER_H - 1 })).toBe(0)
+  })
+
+  it('puts the crew’s sash across everyone’s kit, never their face', () => {
+    const x = bannerSpots(1)[0]!
+    const plain = drawCrewBanner([look], 0, [], false, false, STILL)
+    const sash = drawCrewBanner([look], 0, [], false, false, { ...STILL, upgrades: ['crew-jersey'], colour: '#e8862a' })
+    expect(diff(plain, sash, { x0: x - 12, x1: x + 12, y0: BANNER_G - 46, y1: BANNER_G - 26 })).toBeGreaterThan(20)
+    expect(diff(plain, sash, { x0: 0, x1: BANNER_W - 1, y0: 0, y1: BANNER_G - 47 })).toBe(0)
+    expect([...sash.px].some((c) => c === hex('#e8862a') >>> 0)).toBe(true)
+  })
+
+  it('gives every crew a colour from its id, none pink and none the rider’s own blue, and keeps the crown gold', () => {
+    expect(crewColour('crew-1')).toBe(crewColour('crew-1'))
+    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map(crewColour)).size).toBeGreaterThan(2)
+    for (const c of [...CREW_COLOURS, ...Object.values(CROWN_COLOURS)]) {
+      expect(pinkJersey(hex(c)), c).toBe(false)
+      expect(riderBlue(hex(c)), c).toBe(false)
+    }
   })
 })

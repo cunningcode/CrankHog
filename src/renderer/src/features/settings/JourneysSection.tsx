@@ -11,6 +11,7 @@ import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { Field, Section, Select, Switch } from '../../ui/form'
 import { Segmented } from '../../ui/Segmented'
+import { YourRoadSection } from '../hogbucks/YourRoad'
 
 const setPrefs = (p: Partial<ReturnType<typeof settingsStore.getState>['journeys']>) => void patchSettings({ journeys: { ...settingsStore.getState().journeys, ...p } })
 
@@ -90,6 +91,8 @@ export function JourneysSection() {
           </Select>
         </Field>
       </Section>
+
+      <YourRoadSection />
 
       <Section title="Your journeys" description="Multi-day trips pick up where the last ride stopped. Simulated rides never move them.">
         <Field label="Start one">

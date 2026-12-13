@@ -6,6 +6,7 @@ import { coachTalkStore, markLine } from '../../coach/talk'
 import { LEAVE_MS, resetHeadCycles } from '../../coach/toon/motion'
 import { rideStore } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
+import { watchHostStore } from '../../community/watch-host'
 import { CueBanner } from './CueBanner'
 
 const INITIAL = rideStore.getState()
@@ -184,5 +185,86 @@ describe('CueBanner', () => {
     render(<CueBanner />)
     say('Weeks away.', 'bibi')
     expect(screen.getByTestId('coach-toon')).not.toBeNull()
+  })
+})
+
+describe('what friends watching sent, in the banner', () => {
+  afterEach(() => act(() => watchHostStore.setState({ note: null, banner: null })))
+
+  it('never replaces a workout cue or a safety line: a compliment waits, then shows', () => {
+    render(<CueBanner />)
+    act(() => {
+      rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() }, snapshot: { coachLine: null } as LiveRide })
+      watchHostStore.setState({ note: { text: 'Dana says you look strong out there.', at: Date.now() } })
+    })
+    expect(screen.getByTestId('cue').textContent).toContain('Stand up for 10 seconds')
+    expect(screen.queryByTestId('watch-note')).toBeNull()
+    // a safety line beats it too
+    act(() => rideStore.setState({ cue: null }))
+    say('Ease off. Your heart rate looks wrong.', 'drill-sergeant', PRIORITY.safety)
+    expect(screen.getByTestId('cue').textContent).toContain('Ease off')
+    expect(screen.queryByTestId('watch-note')).toBeNull()
+    // with neither, the compliment shows in the banner's place
+    clear()
+    expect(screen.getByTestId('watch-note').textContent).toContain('Dana says')
+    // and it never became a cue
+    expect(rideStore.getState().cue).toBeNull()
+  })
+
+  it('starts a note’s time only once it shows: a cue holding the banner never uses it up', () => {
+    render(<CueBanner />)
+    act(() => {
+      rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() }, snapshot: { coachLine: null } as LiveRide })
+      watchHostStore.setState({ note: { text: 'Dana says you look strong out there.', at: Date.now() - 20_000, shownAt: null } })
+    })
+    expect(watchHostStore.getState().note?.shownAt).toBeFalsy()
+    act(() => rideStore.setState({ cue: null }))
+    expect(screen.getByTestId('watch-note')).toBeTruthy()
+    expect(watchHostStore.getState().note?.shownAt).toBeGreaterThan(Date.now() - 1_000)
+  })
+
+  it('shows a dare playing before a note or an arrival, but never over a workout cue', () => {
+    const live = { entry: { id: 'd1', item: 'dare-bolt' as const, from: null, stake: 50, double: false, crowd: [], capped: false, heardAt: 0 }, phase: 'effort' as const, at: Date.now() - 4_000, effortAt: Date.now() - 1_000, endAt: Date.now() + 9_000, control: 'erg' as const, targetW: 280, words: '280 W', state: { u: 0.1, ok: false, avgW: 250, kept: 1 }, bolt: null, serverEnd: null, segment: null, mode: 'erg', showOnly: false, firstWarn: 0, momentId: 'd1', held: false, restarts: 0 }
+    render(<CueBanner />)
+    act(() => {
+      rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() }, snapshot: { coachLine: null } as LiveRide })
+      watchHostStore.setState({ banner: { ids: ['a'], names: ['Mia'] }, dares: { line: [], live, shield: null, open: true, pool: 0 } })
+    })
+    expect(screen.queryByTestId('dare-banner')).toBeNull()
+    act(() => rideStore.setState({ cue: null }))
+    expect(screen.getByTestId('dare-banner').textContent).toContain('280 W')
+    expect(screen.getByTestId('dare-banner').textContent).toContain('behind')
+    expect(screen.getByTestId('dare-end')).toBeTruthy()
+    act(() => watchHostStore.setState({ dares: { line: [], live: null, shield: null, open: true, pool: 0 } }))
+    expect(screen.getByTestId('watch-banner')).toBeTruthy()
+  })
+
+  it('names the way out that isn’t a fail on a dare’s warning: hold W, or tap Shields with no keyboard', () => {
+    const live = { entry: { id: 'd2', item: 'dare-bolt' as const, from: null, stake: 50, double: false, crowd: [], capped: false, heardAt: 0 }, phase: 'warn' as const, at: Date.now(), effortAt: Date.now() + 3_000, endAt: Date.now() + 13_000, control: 'erg' as const, targetW: 280, words: '280 W', state: null, bolt: null, serverEnd: null, segment: null, mode: 'erg', showOnly: false, firstWarn: Date.now(), momentId: 'd2', held: false, restarts: 0 }
+    act(() => {
+      rideStore.setState({ cue: null, snapshot: { coachLine: null } as LiveRide })
+      watchHostStore.setState({ dares: { line: [], live, shield: null, open: true, pool: 0 } })
+    })
+    const first = render(<CueBanner />)
+    expect(screen.getByTestId('dare-banner').textContent).toContain('in 3. Hold W for shields to skip it')
+    first.unmount()
+    const was = globalThis.matchMedia
+    globalThis.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia
+    try {
+      render(<CueBanner />)
+      expect(screen.getByTestId('dare-banner').textContent).toContain('Tap Shields to skip it')
+    } finally {
+      globalThis.matchMedia = was
+      act(() => watchHostStore.setState({ dares: { line: [], live: null, shield: null, open: true, pool: 0 } }))
+    }
+  })
+
+  it('puts an arrival before a note, and the coach’s own lines after both', () => {
+    render(<CueBanner />)
+    say('Hold it. Hold it.', 'drill-sergeant')
+    act(() => watchHostStore.setState({ note: { text: 'Your own coach is back.', at: Date.now() } }))
+    expect(screen.getByTestId('watch-note')).toBeTruthy()
+    act(() => watchHostStore.setState({ banner: { ids: ['a'], names: ['Mia'] } }))
+    expect(screen.getByTestId('watch-banner').textContent).toContain('Mia is watching')
   })
 })

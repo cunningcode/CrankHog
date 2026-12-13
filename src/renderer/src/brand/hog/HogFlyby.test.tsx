@@ -1,12 +1,21 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FIRST_PASS_S } from '@core/mascot/hog'
+import { FIRST_PASS_S, NEXT_PASS_S } from '@core/mascot/hog'
 import { STUNTS, stuntWeights, type HogContext } from '@core/mascot/stunts'
+import { DEFAULT_OUTFIT, resolveLook } from '@core/wardrobe'
+import { WARDROBE_ACCENT, wardrobeStore } from '../../wardrobe/store'
 import { HogFlyby } from './HogFlyby'
+import { HogRaceReadout } from './HogRaceReadout'
+
+const ROAD = wardrobeStore.getState().look
+/** The rider in the rickshaw, with Sir Loin waving from its cab, or back on their road bike. */
+const rickshaw = (on: boolean) =>
+  act(() => wardrobeStore.setState({ look: on ? resolveLook({ ...DEFAULT_OUTFIT, bike: 'bike.rickshaw' }, WARDROBE_ACCENT) : ROAD }))
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  wardrobeStore.setState({ look: ROAD })
 })
 
 /** A flat road, mid-route, riding steadily, wheel to wheel with him. */
@@ -72,3 +81,42 @@ describe('Sir Loin coming past on a route', () => {
   })
 })
 
+
+describe('one Sir Loin on screen: the rickshaw', () => {
+  it('lets a pass go by unseen while he rides in the rickshaw’s cab, and he comes past at the next one once it’s off', () => {
+    reduceMotion(false)
+    rickshaw(true)
+    const { rerender } = render(<HogFlyby elapsedS={0} moving context={road} />)
+    rerender(<HogFlyby elapsedS={FIRST_PASS_S.max} moving context={road} />)
+    expect(screen.queryByTestId('hog-flyby')).toBeNull()
+    expect(screen.queryByTestId('hog-flyby-line')).toBeNull()
+
+    // off again: not the pass he missed, but the next one, at its usual time
+    rickshaw(false)
+    rerender(<HogFlyby elapsedS={FIRST_PASS_S.max + 1} moving context={road} />)
+    expect(screen.queryByTestId('hog-flyby')).toBeNull()
+    rerender(<HogFlyby elapsedS={FIRST_PASS_S.max + NEXT_PASS_S.max} moving context={road} />)
+    expect(screen.getByTestId('hog-flyby')).not.toBeNull()
+    expect(screen.getByTestId('hog-flyby-line')).not.toBeNull()
+  })
+
+  it('takes him off the road mid-pass when the rickshaw goes on, the line too', () => {
+    reduceMotion(false)
+    const { rerender } = render(<HogFlyby elapsedS={0} moving context={road} />)
+    rerender(<HogFlyby elapsedS={FIRST_PASS_S.max} moving context={road} />)
+    expect(screen.getByTestId('hog-flyby')).not.toBeNull()
+    rickshaw(true)
+    expect(screen.queryByTestId('hog-flyby')).toBeNull()
+    expect(screen.queryByTestId('hog-flyby-line')).toBeNull()
+  })
+
+  it('drops the race readout while he’s in the cab, and puts it back as soon as it’s off', () => {
+    reduceMotion(false)
+    render(<HogRaceReadout />)
+    expect(screen.getByTestId('hog-race')).not.toBeNull()
+    rickshaw(true)
+    expect(screen.queryByTestId('hog-race')).toBeNull()
+    rickshaw(false)
+    expect(screen.getByTestId('hog-race')).not.toBeNull()
+  })
+})

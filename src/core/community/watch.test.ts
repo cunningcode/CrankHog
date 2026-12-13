@@ -3,6 +3,7 @@ import { isSticker } from '../crew-race/stickers'
 import { resolveLook } from '../wardrobe'
 import { AvatarClock } from '../avatar/animate'
 import {
+  RiderSignalSchema,
   carriedM,
   CARRY_S,
   cheerProblem,
@@ -22,7 +23,7 @@ import {
   type WatchHello,
   type WatchTick,
 } from './watch'
-import { CLOUD_H, CLOUD_W, drawWatcherCloud, figureTop } from './watch-cloud'
+import { CLOUD_H, CLOUD_W, drawWatcherCloud, figureTop, watcherCloud, watcherCloudScene } from './watch-cloud'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -69,6 +70,8 @@ describe('the wire', () => {
       { kind: 'door' as const, open: false },
       { kind: 'moved' as const },
       { kind: 'end' as const },
+      { kind: 'wave' as const, to: [A, B] },
+      { kind: 'wave' as const, to: [] },
     ]) {
       const { event, payload } = signalWire(s)
       expect(readSignal(event, JSON.parse(JSON.stringify(payload)))).toEqual(s)
@@ -76,10 +79,38 @@ describe('the wire', () => {
   })
 
   it('reads what the database sends for watchers', () => {
-    expect(readSignal('here', { from: A, on: true })).toEqual({ kind: 'here', from: A, on: true, first: false })
-    expect(readSignal('here', { from: A, on: true, first: true })).toEqual({ kind: 'here', from: A, on: true, first: true })
+    const none = { ride: null, entrance: null, sky: [] }
+    expect(readSignal('here', { from: A, on: true })).toEqual({ kind: 'here', from: A, on: true, first: false, ...none })
+    expect(readSignal('here', { from: A, on: true, first: true })).toEqual({ kind: 'here', from: A, on: true, first: true, ...none })
+    // Hogbucks' Your cloud: what they ride and arrive by, and on a first "here" what everyone else rides
+    expect(readSignal('here', { from: A, on: true, ride: 'cloud-blimp', entrance: 'entrance-rocket', sky: [{ from: B, ride: 'cloud-ufo' }] })).toEqual({
+      kind: 'here',
+      from: A,
+      on: true,
+      first: false,
+      ride: 'cloud-blimp',
+      entrance: 'entrance-rocket',
+      sky: [{ from: B, ride: 'cloud-ufo' }],
+    })
+    // a newer build's ride still reads; anything odd in it is left out, never the "here" (which would take them off the sky)
+    expect(readSignal('here', { from: A, on: true, ride: 'cloud-unicorn' })).toMatchObject({ ride: 'cloud-unicorn' })
+    expect(readSignal('here', { from: A, on: true, ride: 'kit-googly', entrance: 42, sky: 'everyone' })).toEqual({ kind: 'here', from: A, on: true, first: false, ...none })
     expect(readSignal('cheer', { id: B, from: A, body: 'Dig in' })).toEqual({ kind: 'cheer', id: B, from: A, body: 'Dig in', emote: null })
     expect(readSignal('cheer', { id: B, from: A, emote: 'fire' })).toEqual({ kind: 'cheer', id: B, from: A, body: null, emote: 'fire' })
+    // a gift or prank from the Hogbucks tray, as hogbucks_send passes it on
+    expect(readSignal('gift', { id: B, from: A, item: 'prank-cowbell', amount: 5 })).toEqual({ kind: 'gift', id: B, from: A, item: 'prank-cowbell', amount: 5 })
+    // an item from a newer version is still read (and left unplayed by the app)
+    expect(readSignal('gift', { id: B, from: A, item: 'prank-unicorn', amount: 99 })).toEqual({ kind: 'gift', id: B, from: A, item: 'prank-unicorn', amount: 99 })
+  })
+
+  it('refuses a gift that isn’t one: no sender, a made-up item, or a nonsense amount', () => {
+    expect(readSignal('gift', { id: B, item: 'gift-tip', amount: 5 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: 'me', item: 'gift-tip', amount: 5 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: A, item: 'DROP TABLE', amount: 5 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: A, item: 'gift-tip', amount: -1 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: A, item: 'gift-tip', amount: 2.5 })).toBeNull()
+    expect(readSignal('wave', { to: ['nope'] })).toBeNull()
+    expect(readSignal('wave', { to: Array.from({ length: 51 }, () => A) })).toBeNull()
   })
 
   it('throws away anything malformed, unknown or empty', () => {
@@ -262,5 +293,102 @@ describe('emotes and clouds', () => {
     expect(lounging.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32)).toEqual(
       cheering.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32),
     )
+  })
+
+  it('puts the secret rider’s photo head at the top of the cloud, whole across it, for the page to lay the cloud back over', () => {
+    const look = resolveLook({ jersey: 'jersey.clav' }, '#2456c9')
+    const pose = new AvatarClock(1, 0.5).pose(0, true)
+    const top = figureTop(look, pose, true)
+    for (const bob of [0, 1] as const) {
+      const { photo } = watcherCloudScene(look, pose, top, bob, true)
+      expect(photo).not.toBeNull()
+      expect(photo!.y).toBeGreaterThanOrEqual(0)
+      expect(photo!.y).toBeLessThan(2 + bob)
+      expect(photo!.x).toBeGreaterThanOrEqual(0)
+      expect(photo!.x + photo!.w).toBeLessThanOrEqual(CLOUD_W)
+      // the cloud alone is the scene's cloud: laid over the photo, it hides the chin as it hides a pixel head's
+      const art = watcherCloud(bob)
+      expect(art.px.slice(46 * CLOUD_W, 47 * CLOUD_W).filter((p) => p >>> 24 > 0).length).toBeGreaterThan(30)
+    }
+    // nobody else, and not without the photo
+    expect(watcherCloudScene(resolveLook({}, '#2456c9'), pose, top, 0, true).photo).toBeNull()
+    expect(watcherCloudScene(look, pose, figureTop(look, pose), 0).photo).toBeNull()
+  })
+})
+
+describe('dares on the wire', () => {
+  const U = '00000000-0000-4000-8000-000000000001'
+  const W = '00000000-0000-4000-8000-000000000002'
+  it('reads the database’s dare only off the stands, and the rider’s only off the room', () => {
+    const stands = { id: U, from: W, item: 'dare-bolt', stake: 50, double: false, counter: null, capped: false }
+    expect(readSignal('dare', stands, 'stands')).toMatchObject({ kind: 'dare', stake: 50, counter: null, crowd: [] })
+    expect(readSignal('dare', stands, 'room')).toBeNull()
+    const room = { id: U, item: 'dare-bolt', from: W, double: false, phase: 'pass', won: 50 }
+    expect(readSignal('dare', room, 'room')).toMatchObject({ kind: 'dare', phase: 'pass', won: 50 })
+    expect(readSignal('dare', room, 'stands')).toBeNull()
+    // the storm comes from nobody
+    expect(readSignal('dare', { ...stands, from: null, item: 'counter-storm', stake: 200, crowd: [W] }, 'stands')).toMatchObject({ from: null, crowd: [W] })
+  })
+  it('round-trips the rider’s dare signals', () => {
+    const sigs = [
+      { kind: 'dares' as const, dares: { open: true, shield: null, offer: ['dare-bolt'], line: [{ id: U, item: 'dare-bolt', from: W, double: false }], pool: 40 } },
+      { kind: 'dare' as const, id: U, item: 'dare-wall', from: W, double: true, phase: 'start' as const },
+      { kind: 'react' as const, what: 'flex' as const },
+    ]
+    for (const s of sigs) {
+      expect(RiderSignalSchema.safeParse(s).success).toBe(true)
+      const w = signalWire(s)
+      expect(readSignal(w.event, w.payload, 'room')).toEqual(s)
+    }
+    expect(readSignal('storm', { id: U, from: W, amount: 50, pooled: 120 }, 'stands')).toEqual({ kind: 'storm', id: U, from: W, amount: 50, pooled: 120 })
+    expect(readSignal('react', { what: 'dab' }, 'room')).toBeNull()
+  })
+})
+
+describe('boar chases on the wire', () => {
+  const U = '00000000-0000-4000-8000-000000000001'
+  const W = '00000000-0000-4000-8000-000000000002'
+  it('reads the boar the database picked, a decoy that met it and a stampede’s herd, and leaves anything odd out', () => {
+    const stands = { id: U, from: W, item: 'boar-wild', stake: 100, double: false, counter: null, capped: false, boar: { size: 'wild', name: 'Gary' } }
+    expect(readSignal('dare', stands, 'stands')).toMatchObject({ kind: 'dare', item: 'boar-wild', boar: { size: 'wild', name: 'Gary' }, herd: [] })
+    expect(readSignal('dare', { ...stands, counter: 'decoy' }, 'stands')).toMatchObject({ counter: 'decoy' })
+    const herd = [
+      { size: 'wild', name: 'Gary' },
+      { size: 'piglet', name: 'Kevin' },
+    ]
+    expect(readSignal('dare', { ...stands, from: null, item: 'boar-stampede', stake: 300, crowd: [W], boar: undefined, herd }, 'stands')).toMatchObject({ from: null, herd })
+    // a boar this version can't read is drawn nameless, never the whole dare lost
+    expect(readSignal('dare', { ...stands, boar: { size: 'pink', name: 'Gary' } }, 'stands')).toMatchObject({ kind: 'dare', boar: null })
+    expect(readSignal('dare', { ...stands, boar: { size: 'wild', name: '<script>' } }, 'stands')).toMatchObject({ kind: 'dare', boar: null })
+    expect(readSignal('stampede', { id: U, from: W, amount: 50, pooled: 120 }, 'stands')).toEqual({ kind: 'stampede', id: U, from: W, amount: 50, pooled: 120 })
+  })
+  it('round-trips the rider’s chase signals: the boar with its start, and the gap', () => {
+    const sigs = [
+      { kind: 'dare' as const, id: U, item: 'boar-razor', from: W, double: false, phase: 'start' as const, boar: { size: 'razorback' as const, name: 'Big Tusk Tony' } },
+      { kind: 'chase' as const, id: U, gap: 12.5 },
+      { kind: 'dares' as const, dares: { open: true, shield: null, offer: ['boar-wild', 'boar-stampede'], line: [], pool: 0, herd: 120 } },
+    ]
+    for (const s of sigs) {
+      expect(RiderSignalSchema.safeParse(s).success).toBe(true)
+      const w = signalWire(s)
+      expect(readSignal(w.event, w.payload, 'room')).toEqual(s)
+    }
+    expect(readSignal('chase', { id: U, gap: -3 }, 'room')).toBeNull()
+  })
+  it('carries only how a chase is going when the rider keeps their power to themselves, and the tray’s two reasons', () => {
+    const sigs = [
+      { kind: 'chase' as const, id: U, trend: 'closing' as const },
+      { kind: 'dares' as const, dares: { open: true, shield: null, offer: ['dare-headwind'], line: [], pool: 0, herd: 0, ftp: false, sim: false } },
+    ]
+    for (const s of sigs) {
+      expect(RiderSignalSchema.safeParse(s).success).toBe(true)
+      const w = signalWire(s)
+      expect(readSignal(w.event, w.payload, 'room')).toEqual(s)
+    }
+    // the wire never carries both, and never neither
+    expect(signalWire({ kind: 'chase', id: U, trend: 'away' }).payload).toEqual({ id: U, trend: 'away' })
+    expect(readSignal('chase', { id: U, gap: 4, trend: 'away' }, 'room')).toEqual({ kind: 'chase', id: U, gap: 4 })
+    expect(readSignal('chase', { id: U }, 'room')).toBeNull()
+    expect(readSignal('chase', { id: U, trend: 'sideways' }, 'room')).toBeNull()
   })
 })

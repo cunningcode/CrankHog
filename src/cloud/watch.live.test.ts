@@ -108,7 +108,7 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
     await sessions.ray.run({ op: 'here', on: true })
     await until(() => signals('jack', 'here').length > 0, 'here')
     // the first "here" since joining says so, for the rider's hello
-    expect(signals('jack', 'here')[0]!.signal).toEqual({ kind: 'here', from: uid.ray, on: true, first: true })
+    expect(signals('jack', 'here')[0]!.signal).toEqual({ kind: 'here', from: uid.ray, on: true, first: true, ride: null, entrance: null, sky: [] })
   })
 
   it('sends the ride to the friend watching, and nobody can send into the room but the rider', async () => {

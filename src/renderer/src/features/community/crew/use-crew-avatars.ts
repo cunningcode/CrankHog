@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { AvatarCard } from '@core/avatar/card'
 import { community } from '../../../community/client'
+import { noteFlair } from '../../../hogbucks/flair'
 
 export function useCrewAvatars(crewId: string): ReadonlyMap<string, AvatarCard | null> {
   const [avatars, setAvatars] = useState<{ crew: string; map: Map<string, AvatarCard | null> } | null>(null)
@@ -10,7 +11,10 @@ export function useCrewAvatars(crewId: string): ReadonlyMap<string, AvatarCard |
     let live = true
     community
       .crewAvatars(crewId)
-      .then((rows) => live && setAvatars({ crew: crewId, map: new Map(rows.map((r) => [r.userId, r.avatar])) }))
+      .then((rows) => {
+        noteFlair(rows)
+        if (live) setAvatars({ crew: crewId, map: new Map(rows.map((r) => [r.userId, r.avatar])) })
+      })
       .catch(() => undefined)
     return () => {
       live = false

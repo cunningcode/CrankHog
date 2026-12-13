@@ -9,7 +9,7 @@ import type { Levels } from '@core/progression/bands'
 import { OLDER_RIDE_KIND, type FeedActivity } from '@core/community/activity'
 import { hasBlockedWords } from '@core/community/filter'
 import { moodFromForm } from '@core/avatar/animate'
-import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { type AvatarCard } from '@core/avatar/card'
 import { petCalled } from '@core/wardrobe'
 import { CURVE_DURATIONS, formWord, type ProfileCard } from '@core/community/profile-card'
 import { METRIC_LABEL, coffeeOwed, currentDuel, duelOutcome, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
@@ -35,14 +35,21 @@ import { formatDurationShort } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { useRide } from '../../stores/ride'
-import { useWardrobe, WARDROBE_ACCENT } from '../../wardrobe/store'
+import { useWardrobe } from '../../wardrobe/store'
+import { friendLook } from '../../wardrobe/friend-look'
 import { AvatarStage } from '../avatar/AvatarStage'
+import { GoldName, RiderTitle } from '../hogbucks/Flair'
+import { RoastButton } from '../hogbucks/RoastButton'
+import { useFlair } from '../../hogbucks/flair'
 import { WaveButton } from './WaveButton'
 import { WatchButton } from '../watch/WatchButton'
 import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
+import { HogbucksMeter } from '../hogbucks/HogbucksMeter'
 import { CurveCompare, HeaderTotals, Passport, RecentRides, YearSquares } from './profile/sections'
 import { FrontMedals, TrophyCase } from './profile/TrophyCase'
 import { SafetyDialogs, SafetyMenu } from './safety'
+import { ShopShelf, ShopShelfCard } from '../hogbucks/Silly'
+import { useClimbName } from '../../hogbucks/silly'
 import { Empty, FriendCoachAvatar, RiderFace } from './shared'
 import { PresenceDot, PresenceWords } from './Presence'
 import { usePresence } from '../../community/use-presence'
@@ -109,6 +116,8 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
   // undefined while it comes; null when they haven't one up (an older app, or before the database has avatars)
   const [avatar, setAvatar] = useState<AvatarCard | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
+  // the look the shop's statue is cast in: yours as you wear it, a friend's from their avatar
+  const shopLook = useProfileLook(mine, avatar)
 
   // a friend's profile: their card, their recent rides and yours, and your power curve beside theirs
   useEffect(() => {
@@ -214,6 +223,7 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
         {!mine && !card && <Empty title={`${shown.name} keeps their awards and totals to themselves`}>Their rides still show in the feed.</Empty>}
         {!mine && <Versus me={p.userId} them={shown} rides={rides} duels={state.duels} scores={state.scores} kudos={kudos} units={units} now={now} />}
         {card?.year && <YearSquares year={card.year} />}
+        <HogbucksMeter userId={shown.userId} mine={mine} name={shown.name} />
         {/* Garmin's brand rules: a card that counted Garmin Connect's activities credits Garmin and the device */}
         {card?.garmin && (
           <p className="text-xs text-ink-dim" data-testid="card-garmin-credit">
@@ -234,10 +244,12 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
         </div>
         {card && card.passport.length > 0 && <Passport entries={card.passport} units={units} />}
         <HillsHeld userId={shown.userId} name={mine ? 'You' : shown.name} card={card} now={state.now} />
-        {card?.wrapped && <WrappedCard summary={card.wrapped} own={card.wrappedOwn ?? null} name={shown.name} mine={mine} />}
+        {card?.wrapped && <WrappedCard summary={card.wrapped} own={card.wrappedOwn ?? null} name={shown.name} mine={mine} userId={shown.userId} />}
         {!mine && <RecentRides rides={theirRides} />}
-        {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} />}
-        {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} />}
+        {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} shelf={<ShopShelf userId={shown.userId} mine name={shown.name} look={shopLook} />} />}
+        {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} shelf={<ShopShelf userId={shown.userId} mine={false} name={shown.name} look={shopLook} />} />}
+        {/* the shop's golden toilet, statue and named star and hill, where there's no trophy case to put them in */}
+        {((mine && !statuses) || (!mine && !card)) && <ShopShelfCard userId={shown.userId} mine={mine} name={shown.name} look={shopLook} />}
       </div>
     </Page>
   )
@@ -272,7 +284,7 @@ function Page({ back, children }: { back: React.ReactNode; children: React.React
 /** The look to draw for this profile: your own as you wear it now, a friend's from the avatar they put up. */
 function useProfileLook(mine: boolean, avatar: AvatarCard | null | undefined) {
   const myLook = useWardrobe((s) => s.look)
-  const theirs = useMemo(() => cardLook(avatar ?? null, WARDROBE_ACCENT), [avatar])
+  const theirs = useMemo(() => friendLook(avatar ?? null), [avatar])
   return mine ? myLook : theirs
 }
 
@@ -325,6 +337,8 @@ function Header({
   const wkg = shown.ftpW && shown.weightKg ? shown.ftpW / shown.weightKg : null
   const year = wrappedYear(now)
   const friendRef = { userId: shown.userId, name: shown.name }
+  // flair from the shop (core/hogbucks/flair.ts): the wave style the avatar says hello with, a frame round it
+  const flair = useFlair(shown.userId)
   const coach = card?.coach ? friendCoach(card.coach) : null
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -352,8 +366,11 @@ function Header({
             riding={riding}
             mood={moodFromForm(form?.tsb)}
             says={shown.status}
+            wave={flair.wave}
+            frame={flair.frame}
             label={mine ? 'You' : shown.name}
             seed={[...shown.userId].reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0}
+            petActs={mine}
           />
           <p className="mt-1.5 text-xs text-ink-faint">
             {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : canHover && !reduced ? 'Hover to say hi, or click for a trick.' : canHover ? 'Click for a trick.' : 'Tap for a trick.'}
@@ -368,7 +385,11 @@ function Header({
             {riding && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-good px-2 text-[10px] font-semibold uppercase leading-5 text-on-accent">Riding</span>}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-3xl font-bold">{mine ? `${shown.name} (you)` : shown.name}</h1>
+            <h1 className="font-display text-3xl font-bold">
+              <GoldName userId={shown.userId}>{shown.name}</GoldName>
+              {mine && ' (you)'}
+            </h1>
+            <RiderTitle userId={shown.userId} className="text-sm" />
             {mine ? <StatusEditor /> : shown.status && <p className="mt-0.5 text-ink-dim">{shown.status}</p>}
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-faint">
               {card?.since && <span>Riding with CrankHog since {new Date(card.since).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>}
@@ -445,6 +466,7 @@ function Header({
           <>
             {riding && <WatchButton userId={shown.userId} name={shown.name} variant="primary" />}
             {riding && <WaveButton userId={shown.userId} name={shown.name} variant="secondary" />}
+            <RoastButton userId={shown.userId} name={shown.name} />
             {thisWeek?.status === 'pending' && thisWeek.challenger !== meId ? (
               <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/community', search: { tab: 'inbox' } })}>
                 <Swords className="size-3.5" /> Answer their duel
@@ -638,6 +660,8 @@ function Versus({
 /** Journey climbs where this rider's time is the fastest among friends. */
 function HillsHeld({ userId, name, card, now }: { userId: string; name: string; card: ProfileCard | null; now: FriendNow[] }) {
   const profile = useCommunity((s) => s.profile)
+  // a climb a friend (or you) named with the Hogbucks shop goes by that name here
+  const climbName = useClimbName()
   const [rows, setRows] = useState<{ key: string; climb: string; course: string; seconds: number }[]>([])
   useEffect(() => {
     let live = true
@@ -648,14 +672,14 @@ function HillsHeld({ userId, name, card, now }: { userId: string; name: string; 
       const out: { key: string; climb: string; course: string; seconds: number }[] = []
       for (const r of held) {
         const info = await climbInfo(r.courseId, r.climbId)
-        if (info) out.push({ key: `${r.courseId}|${r.climbId}`, climb: info.climb.name, course: info.course, seconds: r.times[0]!.seconds })
+        if (info) out.push({ key: `${r.courseId}|${r.climbId}`, climb: climbName(r.courseId, r.climbId, info.climb.name), course: info.course, seconds: r.times[0]!.seconds })
       }
       if (live) setRows(out)
     })()
     return () => {
       live = false
     }
-  }, [userId, card, now, profile])
+  }, [userId, card, now, profile, climbName])
   if (rows.length === 0) return null
   return (
     <Card>

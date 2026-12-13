@@ -56,6 +56,7 @@ export async function athleteSnapshot(at = Date.now()): Promise<AthleteSnapshot>
   const [ftp, profile] = await Promise.all([currentFtp(at), currentProfile(at)])
   return {
     ftpW: ftp?.ftpW ?? DEFAULT_FTP_W,
+    ...(ftp ? {} : { ftpDefault: true }),
     weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG,
     lthr: profile?.lthr,
     maxHr: profile?.maxHr,

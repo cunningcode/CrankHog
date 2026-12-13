@@ -2,6 +2,7 @@
 // it), the colours, the little pixel-art pictures, and the drawings more than
 // one item uses (a sword, a wing, a dragon and its fire).
 import { bez, lerp, mhash, rad, type Pen, type Vec } from './pen'
+import type { PetAct } from './pet-acts'
 
 /** What's happening on the bike, for the extras that react to it. */
 export interface Moment {
@@ -28,6 +29,14 @@ export interface Moment {
   hatchS?: number | null
   /** Over FTP, with some give (latch.ts); left out, worked out from `effort` alone. */
   overFtp?: boolean
+  /** The cadence over 100 rpm, latched (latch.ts `FastCadence`): the Big Wheel's front wheel blurs. */
+  spinning?: boolean
+  /** Nothing burns: a dragon's breath, a phoenix's embers, a jetpack's exhaust, a burning blade go out (the rickshaw). */
+  noFire?: boolean
+  /** A friend's marker pen drawing the mustache on (a Hogbucks prank): how much of it is drawn so far, 0 to 1; left out or null, all of it. */
+  scribble?: number | null
+  /** The pet doing a trick or eating a treat (Hogbucks, pet-acts.ts), or null. */
+  petAct?: PetAct | null
 }
 
 /** Over FTP now: what lasers, fire and smoke switch on at (on the Wardrobe, always). */
@@ -59,6 +68,9 @@ export const BACK_U: Vec = [0.78, -0.625]
 export const backAt = (s: number, up: number): Vec => [HIP[0] + (SHOULDER[0] - HIP[0]) * s + BACK_N[0] * up, HIP[1] + (SHOULDER[1] - HIP[1]) * s + BACK_N[1] * up]
 export const REAR: Vec = [-11, -7]
 export const FRONT: Vec = [11, -7]
+/** The hips and shoulders of a rider standing on the road bike's pedals (sprites.ts). */
+export const STAND_HIP: Vec = [0, -26]
+export const STAND_SHOULDER: Vec = [8, -31]
 /** How far the head and the back move forward when the rider stands on the pedals. */
 export const STAND_HEAD: Vec = [3, 0]
 export const STAND_BACK: Vec = [3.5, -1]
@@ -149,7 +161,24 @@ export const ART = {
     ['.ff.........................', '.fff.................wk.....', '.ffoooooooooooooo...gggg....', 'fffooooooooooooooggggggggg..', '.ooooooooooooooogggggggggggg', '.oooooommmmmmmmoggwgwgwgwgw.', '..ooooommmmmmmmogrrrrrrrrr..', '......mmmmmmmm.ggwgwgwgwgg..', '.......pen......gggggggg....', '............................'],
   ],
   cup: ['....fff....', '..bfffffb..', '.hwwwwwwwd.', 'h.wwwwwwwd.', 'h.wwwwwwwd.', '.hwwwwwwd..', '...wwwwd...', '.sssssssss.', '..ddddddd..'],
+  // the Hogbucks shop's rubber duck, facing down the road (its head the first four rows, which rock furthest)
+  duckHat: ['.....yy...', '....yyyy..', '....ykyyoo', '.....yyy..', 'y..yyyyyy.', 'yyyyddyyy.', 'yyyyyyyyy.', '.ddddddd..'],
 } as const
+
+/** The rubber duck's yellow, its shade, the beak and the eye. */
+export const DUCK = { y: '#ffd23f', d: '#e0a81e', o: '#ec7a1c', k: '#1b1d22' } as const
+/** The propeller beanie: stripes from the crown down, the band round it, the button, the two blades. */
+export const BEANIE = { stripes: ['#e0383b', '#f2c230', '#2456c9', '#37b858'], band: '#1b2a4a', button: '#f2c230', blades: ['#e0383b', '#2456c9'] } as const
+/** The beanie's rows over the helmet, crown to band: its height and half-width, a pixel wider than the helmet all round. */
+export const BEANIE_ROWS: readonly (readonly [number, number])[] = [
+  [-42, 2],
+  [-41, 4],
+  [-40, 5],
+  [-39, 5],
+  [-38, 6],
+  [-37, 6],
+  [-36, 6],
+]
 
 /** The brainrot set's colours: the shark, the crocodile bomber, the cappuccino. */
 export const SHARK = { b: '#3f7fd9', l: '#dfe9f2', k: '#1b1d22', w: '#f4f4f0', g: '#2f5fa8', s: '#2456c9' } as const
@@ -364,13 +393,19 @@ const LETTERS: Readonly<Record<string, readonly string[]>> = {
   O: ['111', '1.1', '1.1', '1.1', '111'],
   N: ['1..1', '11.1', '1.11', '1..1', '1..1'],
   K: ['1.1', '11.', '1..', '11.', '1.1'],
+  // a pet's howl and its treat (pet-acts.ts)
+  A: ['.1.', '1.1', '111', '1.1', '1.1'],
+  W: ['1...1', '1...1', '1.1.1', '1.1.1', '.1.1.'],
+  Y: ['1.1', '1.1', '.1.', '.1.', '.1.'],
+  U: ['1.1', '1.1', '1.1', '1.1', '111'],
+  M: ['1...1', '11.11', '1.1.1', '1...1', '1...1'],
   '0': ['111', '1.1', '1.1', '1.1', '111'],
   '1': ['.1.', '11.', '.1.', '.1.', '111'],
   '6': ['111', '1..', '111', '1.1', '111'],
   '7': ['111', '..1', '..1', '.1.', '.1.'],
   '+': ['...', '.1.', '111', '.1.', '...'],
 }
-/** A word in tiny capitals (only what HONK, 67 and +1000 need). */
+/** A word in tiny capitals (only what HONK, AWOO, YUM, 67 and +1000 need). */
 export function tinyText(g: Pen, word: string, x: number, y: number, c: string): void {
   let cx = x
   for (const ch of word) {

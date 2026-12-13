@@ -6,11 +6,12 @@
 import type { AuraKind, PetKind, TrailKind } from '../../wardrobe'
 import { bez, fade, mhash, type Pen, type Vec } from './pen'
 import { ART, C, CROC, DRAGON, ELDER, HATCH_S, SHARK, dragon, overFtp, tinyText, wing, type Moment } from './shared'
+import { markDragon, markPhoenix, petArt } from './pet-acts'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
-/** The road's y (rider space) at x behind or ahead of the rider. */
-const floor = (g: Pen, x: number): number => -g.ground(x)
+/** The road's y (rider space) at x behind or ahead of the rider (where a trail drawn at x really is, shifted back). */
+const floor = (g: Pen, x: number): number => -g.ground(x + g.shiftX)
 /** A walker's step: its legs move as the rider rolls, and stop with them. */
 const pace = (m: Moment): number => (m.moving && !m.still ? m.step : 0)
 const easing = (m: Moment): boolean => m.preview || (m.effort !== null && m.effort < 0.5)
@@ -65,6 +66,7 @@ export const TRAILS: Readonly<Record<Exclude<TrailKind, 'none' | 'afterimage'>, 
     }
   },
   flames(g, m) {
+    if (m.noFire) return
     g.use('backfx')
     for (let x = -17; x > -84; x--) {
       const d = (-17 - x) / 67
@@ -162,62 +164,106 @@ export function hatching(g: Pen, s: number): void {
 
 const PIGEON = { g: '#8a94a8', w: '#c9d1dc', n: '#3f8f86', o: C.orange, b: C.dark, f: '#c0604a', d: '#5b616b' }
 const GOOSE = { w: C.white, s: C.shade, o: C.orange, k: C.ink }
+const DOG = { b: '#8b4a22', e: '#5e2f14', d: '#5e2f14', k: C.ink, t: C.red }
+const CRAB = { w: C.white, k: C.ink, r: C.red, d: C.redD }
+const DUCK = { b: '#8a6a4a', d: '#5a3a1e', k: C.ink, o: C.orange }
+const DUCKLING = { y: '#f5d33a', k: C.ink, o: C.orange }
+const DRONE = { g: '#8a94a8', k: C.dark, c: C.azure, r: C.red }
+const GHOST = { w: '#eef3fa', k: C.ink, o: '#5b616b' }
+const UFO_GOLD = { c: C.azure, w: C.white, s: '#c9ccd1', d: '#8a94a8', y: C.gold }
+const UFO_PALE = { ...UFO_GOLD, y: '#fff3b0' }
+
+/** A pet's picture standing still: its rows, their colours, and where its feet are (the art's anchor). */
+export interface PetPicture {
+  rows: readonly string[]
+  pal: Readonly<Record<string, string>>
+  ax: number
+  ay: number
+}
+
+/**
+ * The pets that ride along on a bike with a seat for them (wardrobe/bike-kinds.ts: the tandem's back seat, the
+ * cruiser's basket), standing still in the pictures they walk in. The ducks' and the geese's first rides.
+ */
+export const RIDING_PET_PICTURES: Readonly<Partial<Record<PetKind, PetPicture>>> = {
+  pigeon: { rows: ART.pigeon[0]!, pal: PIGEON, ax: 4, ay: 6 },
+  dog: { rows: ART.dog[0]!, pal: { b: '#8b4a22', e: '#5e2f14', d: '#5e2f14', k: C.ink, t: C.red }, ax: 8, ay: 5 },
+  crab: { rows: ART.crab[0]!, pal: { w: C.white, k: C.ink, r: C.red, d: C.redD }, ax: 4, ay: 6 },
+  goose: { rows: ART.goose[0]!, pal: GOOSE, ax: 7, ay: 10 },
+  geese: { rows: ART.goose[0]!, pal: GOOSE, ax: 7, ay: 10 },
+  ducks: { rows: ART.duck[0]!, pal: { b: '#8a6a4a', d: '#5a3a1e', k: C.ink, o: C.orange }, ax: 4, ay: 6 },
+  ghost: { rows: ART.ghost[0]!, pal: { w: '#eef3fa', k: C.ink, o: '#5b616b' }, ax: 5, ay: 7 },
+  shark: { rows: ART.shark[0]!, pal: SHARK, ax: 9, ay: 11 },
+}
+
+/** What still walks behind when the pet rides on the bike: the ducklings, and the other two geese. */
+export function followersOfRidingPet(g: Pen, m: Moment, kind: PetKind, grow: number): void {
+  const p = pace(m)
+  g.world()
+  g.use('front')
+  if (kind === 'ducks')
+    for (let i = 0; i < 4 + grow; i++) {
+      const x = -32 - i * 8
+      g.art(ART.duckling[(Math.floor(p / 2) + i) % 2]!, { y: '#f5d33a', k: C.ink, o: C.orange }, x, floor(g, x), 2, 4)
+    }
+  if (kind === 'geese') [-34, -52].forEach((x, i) => g.art(ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10))
+}
 
 export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
   shark(g, m) {
     const x = -34
     g.use('front')
-    g.art(ART.shark[Math.floor(pace(m) / 2) % 2]!, SHARK, x, floor(g, x), 9, 11)
+    petArt(g, ART.shark[Math.floor(pace(m) / 2) % 2]!, SHARK, x, floor(g, x), 9, 11)
   },
   croc(g, m) {
     // flies top cover, propellers turning
     const b = Math.round(Math.sin(m.t * 0.35) * 2)
     g.use('front')
-    g.art(ART.croc[m.still ? 0 : m.t % 2]!, CROC, -30, -60 + b, 14, 5)
+    petArt(g, ART.croc[m.still ? 0 : m.t % 2]!, CROC, -30, -60 + b, 14, 5)
   },
   pigeon(g, m) {
     const x = -32
     g.use('front')
     // it flaps up off the road when you sprint
     if (!m.preview && (m.effort ?? 0) >= 1.5 && !m.still) {
-      g.art(ART.pigeonFly[m.t % 2]!, PIGEON, x, floor(g, x) - 4, 4, 6)
+      petArt(g, ART.pigeonFly[m.t % 2]!, PIGEON, x, floor(g, x) - 4, 4, 6)
       return
     }
     const p = pace(m)
     const hop = m.moving && !m.still ? [0, 1, 0, 0][p % 4]! : 0
-    g.art(ART.pigeon[Math.floor(p / 2) % 2]!, PIGEON, x, floor(g, x) - hop, 4, 6)
+    petArt(g, ART.pigeon[Math.floor(p / 2) % 2]!, PIGEON, x, floor(g, x) - hop, 4, 6)
   },
   dog(g, m) {
     const x = -36
     g.use('front')
-    g.art(ART.dog[pace(m) % 2]!, { b: '#8b4a22', e: '#5e2f14', d: '#5e2f14', k: C.ink, t: C.red }, x, floor(g, x), 8, 5)
+    petArt(g, ART.dog[pace(m) % 2]!, DOG, x, floor(g, x), 8, 5)
   },
   crab(g, m) {
     const x = -32
     g.use('front')
-    g.art(ART.crab[pace(m) % 2]!, { w: C.white, k: C.ink, r: C.red, d: C.redD }, x, floor(g, x), 4, 6)
+    petArt(g, ART.crab[pace(m) % 2]!, CRAB, x, floor(g, x), 4, 6)
   },
   goose(g, m) {
     const x = -34
     g.use('front')
-    g.art(ART.goose[Math.floor(pace(m) / 2) % 2]!, GOOSE, x, floor(g, x), 7, 10)
+    petArt(g, ART.goose[Math.floor(pace(m) / 2) % 2]!, GOOSE, x, floor(g, x), 7, 10)
     // it honks when you ease off
     if (easing(m) && !m.still && m.t % 16 < 7) tinyText(g, 'HONK', -40, floor(g, x) - 24, C.white)
   },
   ducks(g, m, grow) {
     const p = pace(m)
     g.use('front')
-    g.art(ART.duck[Math.floor(p / 2) % 2]!, { b: '#8a6a4a', d: '#5a3a1e', k: C.ink, o: C.orange }, -30, floor(g, -30), 4, 6)
+    petArt(g, ART.duck[Math.floor(p / 2) % 2]!, DUCK, -30, floor(g, -30), 4, 6)
     // four ducklings when they come, one more for every 1,000 minutes after
     for (let i = 0; i < 4 + grow; i++) {
       const x = -40 - i * 8
-      g.art(ART.duckling[(Math.floor(p / 2) + i) % 2]!, { y: '#f5d33a', k: C.ink, o: C.orange }, x, floor(g, x), 2, 4)
+      petArt(g, ART.duckling[(Math.floor(p / 2) + i) % 2]!, DUCKLING, x, floor(g, x), 2, 4, 1, false)
     }
   },
   drone(g, m) {
     const b = Math.round(Math.sin(m.t * 0.5) * 1.5)
     g.use('front')
-    g.art(ART.drone[m.t % 2]!, { g: '#8a94a8', k: C.dark, c: C.azure, r: C.red }, -26, -50 + b, 5, 3)
+    petArt(g, ART.drone[m.t % 2]!, DRONE, -26, -50 + b, 5, 3)
     // a flash when you sprint (on the Wardrobe, now and then)
     // one flash every few seconds (nothing on the road blinks)
     const flash = m.preview ? m.t % 20 < 2 : (m.effort ?? 0) >= 1.5 && m.t % 27 < 2
@@ -229,7 +275,7 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
   ghost(g, m) {
     const b = Math.round(Math.sin(m.t * 0.4) * 2)
     g.use('front')
-    g.art(ART.ghost[Math.floor(m.t / 3) % 2]!, { w: '#eef3fa', k: C.ink, o: '#5b616b' }, -32, -18 + b, 5, 7)
+    petArt(g, ART.ghost[Math.floor(m.t / 3) % 2]!, GHOST, -32, -18 + b, 5, 7)
     // brighter at night
     g.use('backfx')
     g.glow(-32, -22 + b, 9 + 3 * m.night, '#bfe9ff', 0.25 + 0.35 * m.night)
@@ -239,6 +285,7 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     const p = pace(m)
     const hop = m.moving && !m.still ? [0, 1, 2, 2, 1, 0, 0, 0][p % 8]! : 0
     dragon(g, x, floor(g, x) - 3.2 - hop, 0.6, DRAGON, p, { walk: true, shell: true, wingK: 0.5, speed: 1.6, flap: m.still ? 0 : undefined })
+    markDragon(x, floor(g, x) - 3.2 - hop, 0.6)
   },
   ufo(g, m) {
     const b = Math.round(Math.sin(m.t * 0.4) * 1.5)
@@ -261,26 +308,33 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
       }
     }
     g.use('front')
-    g.art(ART.ufo, { c: C.azure, w: C.white, s: '#c9ccd1', d: '#8a94a8', y: Math.floor(m.t / 9) % 2 ? C.gold : '#fff3b0' }, 9, -71 + b, 6, 4)
+    petArt(g, ART.ufo, Math.floor(m.t / 9) % 2 ? UFO_GOLD : UFO_PALE, 9, -71 + b, 6, 4)
   },
   drake(g, m) {
     // puffs smoke when you nail an interval
     const smoke = m.preview ? m.t % 30 < 12 : overFtp(m)
-    dragon(g, -40, -17 + Math.round(Math.sin(m.t * 0.3) * 1.5), 0.82, DRAGON, m.t, { speed: 0.9, smoke, flap: beat(m, 0.9) })
+    const cy = -17 + Math.round(Math.sin(m.t * 0.3) * 1.5)
+    dragon(g, -40, cy, 0.82, DRAGON, m.t, { speed: 0.9, smoke, flap: beat(m, 0.9) })
+    markDragon(-40, cy, 0.82)
   },
   geese(g, m) {
     const p = pace(m)
     g.use('front')
-    ;[-34, -52, -70].forEach((x, i) => g.art(ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10))
+    // the lead goose wears the hat
+    ;[-34, -52, -70].forEach((x, i) => petArt(g, ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10, 1, i === 0))
     if (easing(m) && !m.still && m.t % 12 < 6) tinyText(g, 'HONK', -46, floor(g, -52) - 26, C.white)
   },
   dragon(g, m) {
     // fire over FTP
-    dragon(g, -58, -50 + Math.round(Math.sin(m.t * 0.25) * 2), 1.15, DRAGON, m.t, { flap: beat(m, 0.5), fire: overFtp(m) ? 34 : 0 })
+    const cy = -50 + Math.round(Math.sin(m.t * 0.25) * 2)
+    dragon(g, -58, cy, 1.15, DRAGON, m.t, { flap: beat(m, 0.5), fire: overFtp(m) && !m.noFire ? 34 : 0 })
+    markDragon(-58, cy, 1.15)
   },
   elder(g, m) {
     // fire on every climb
-    dragon(g, -92, -50 + Math.round(Math.sin(m.t * 0.2) * 2), 1.7, ELDER, m.t, { flap: beat(m, 0.35), fire: climbing(m, 3) ? 40 : 0 })
+    const cy = -50 + Math.round(Math.sin(m.t * 0.2) * 2)
+    dragon(g, -92, cy, 1.7, ELDER, m.t, { flap: beat(m, 0.35), fire: climbing(m, 3) && !m.noFire ? 40 : 0 })
+    markDragon(-92, cy, 1.7)
   },
   phoenix(g, m) {
     const cx = -52
@@ -289,8 +343,9 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     const f = Math.sin(m.t * 0.55)
     const S = (x: number, y: number): Vec => [cx + x * s, cy + y * s]
     g.use('backfx')
-    g.glow(cx, cy, 22, '#ff9a3a', 0.25)
-    for (let k = 0; k < 30; k++) {
+    // its glow and its embers (none where nothing may burn: the bird flies on)
+    if (!m.noFire) g.glow(cx, cy, 22, '#ff9a3a', 0.25)
+    for (let k = 0; k < (m.noFire ? 0 : 30); k++) {
       const age = (m.t * 1.2 + k * 1.7) % 26
       const x = cx - 6 * s - age * 2.3
       const y = cy + 1 + Math.sin(age * 0.5 + k) * (1 + age * 0.15)
@@ -309,6 +364,7 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     wing(g, S(1.6, -1.4), S(-2.6, -0.4), 16 * s, f, '#ffb347', C.red, 1, { scallops: 4, feather: true })
     g.use('fx')
     g.dot(...S(6, -3.4), C.ink)
+    markPhoenix(cx, cy, s)
   },
 }
 

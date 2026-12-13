@@ -4,7 +4,7 @@ import { Check, ChevronRight, Copy, Inbox, UserCircle, UserPlus, X } from 'lucid
 import { formatFriendCode } from '@core/community/boards'
 import type { AddFriendResult, FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
-import { refreshCommunity, useCommunity, waitingCount } from '../../community/runtime'
+import { refreshCommunity, useCommunity, useWaitingCount } from '../../community/runtime'
 import { useFreshPresence } from '../../community/fresh-presence'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -18,6 +18,7 @@ import { CrewmatesSection } from './CrewmateFriends'
 import { RiderSearch } from './RiderSearch'
 import { PresenceDot, PresenceWords } from './Presence'
 import { usePresence } from '../../community/use-presence'
+import { GoldName, RiderTitle } from '../hogbucks/Flair'
 
 const SAID: Record<AddFriendResult, string> = {
   requested: 'Request sent. They’ll see it in their Community Inbox.',
@@ -46,9 +47,10 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold">
-          {f.name}
+          <GoldName userId={friend ? f.userId : null}>{f.name}</GoldName>
           <PresenceWords p={friend ? p : null} className="ml-2 text-xs font-normal" />
         </div>
+        {friend && <RiderTitle userId={f.userId} className="truncate" />}
         {friend && live?.status ? <div className="truncate text-xs text-ink-dim">{live.status}</div> : null}
         {friend && f.ftpW && f.weightKg ? (
           <div className="text-xs text-ink-faint">
@@ -80,7 +82,7 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
 /** Your friend code, finding and adding friends, requests either way, and your friends; a way to the Inbox while anything waits there. */
 export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   const navigate = useNavigate()
-  const waiting = useCommunity(waitingCount)
+  const waiting = useWaitingCount()
   const profile = useCommunity((s) => s.profile)
   const friends = useCommunity((s) => s.friends)
   const share = useSettings((s) => s.community.shareRides)
@@ -123,7 +125,7 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
     <div className="space-y-6">
       {profile && (
         <Link to="/you" className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
-          <RiderFace rider={{ name: profile.displayName, photo: profile.photo }} />
+          <RiderFace rider={{ userId: profile.userId, name: profile.displayName, photo: profile.photo }} presence={false} />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Your profile</div>
             <div className="text-xs text-ink-dim">Your trophy case, totals and passport, as friends see them</div>

@@ -1,6 +1,6 @@
 // The Pixel Road: a 16-bit side-scrolling ride view. Pure, so the renderer
 // only reads the stores, calls renderFrame and copies the pixels to a canvas.
-export { boardsInView, onTheClock, type BillboardContext } from './billboards'
+export { boardsInView, keptOf, onTheClock, type BillboardContext, type KeptBoard } from './billboards'
 export { BIOMES, BIOME_IDS, biomeAt, createWorld, type BiomeId, type BiomeMix, type World } from './biomes'
 export { followCamera } from './camera'
 export { DUSK_S, nightAmount, placeForZone, sunTimes, type Place } from './daylight'
@@ -13,4 +13,6 @@ export { FLAT_ROAD, hillsRoad, PX_PER_M, reliefRoad, roadHeight, roadSlope, shap
 export { journeyRise, ProfileClimb, routeRise, steadyRise, type Rise } from './relief'
 export { asksForPulledPork, smokeClick, smokeOn, SMOKE_HOLD_MS, SMOKER_IDLE, type Smoker } from './smoker'
 export { SpriteCache, standingNext, type CastKind } from './sprites'
-export { CLEAR, describeWeather, weatherNow, weatherTimeline, type WeatherKind, type WeatherNow, type WeatherTimeline } from './weather'
+export { CLEAR, describeWeather, easeWeather, packWeather, weatherNow, weatherTimeline, type PackWeather, type WeatherKind, type WeatherNow, type WeatherTimeline } from './weather'
+export { BURST_S, BURST_STILL_S, summitsIn, type Burst, type ScenePacks } from './packs'
+export { MAX_STARS, type SceneSilly } from './silly'

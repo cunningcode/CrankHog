@@ -38,6 +38,8 @@ export interface InboxEvent {
   /** A bet's legs, worded with the rider as "you" (`describeBet`), and its stake. */
   bet?: string
   stake?: number
+  /** The stake is Hogbucks, not dollars. */
+  hog?: boolean
 }
 
 /** A line in Recent: one event, or several riders doing the same to one ride (kudos, reactions). */
@@ -113,7 +115,7 @@ export function namesLine(names: readonly string[]): string {
 }
 
 const ride = (e: InboxEvent) => (e.rideName ? `your ride ${e.rideName}` : 'your ride')
-const money = (stake: number | undefined) => (stake ? ` ($${stake})` : '')
+const money = (stake: number | undefined, hog?: boolean) => (stake ? (hog ? ` (${stake.toLocaleString('en-US')} Hogbucks)` : ` ($${stake})`) : '')
 
 /** What a line says after the names: 'gave kudos to your ride Morning Ride'. Quotes (a comment, a cheer) go under it. */
 export function inboxWhat(item: Pick<InboxItem, 'kind' | 'lead'>): string {
@@ -136,13 +138,13 @@ export function inboxWhat(item: Pick<InboxItem, 'kind' | 'lead'>): string {
     case 'gift':
       return e.accepted ? `sent you ${e.workoutName ?? 'a workout'}, now in your library under Custom` : `sent you ${e.workoutName ?? 'a workout'}`
     case 'bet-taken':
-      return `took your bet${money(e.stake)}: ${e.bet ?? ''}`
+      return `took your bet${money(e.stake, e.hog)}: ${e.bet ?? ''}`
     case 'bet-offered':
-      return `put up a bet${e.crewName ? ` in ${e.crewName}` : ''}${money(e.stake)}: ${e.bet ?? ''}`
+      return `put up a bet${e.crewName ? ` in ${e.crewName}` : ''}${money(e.stake, e.hog)}: ${e.bet ?? ''}`
     case 'bet-on-you':
-      return `bet on you${money(e.stake)}: ${e.bet ?? ''}`
+      return `bet on you${money(e.stake, e.hog)}: ${e.bet ?? ''}`
     case 'book-bet':
-      return `bet with your book${money(e.stake)}: ${e.bet ?? ''}`
+      return `bet with your book${money(e.stake, e.hog)}: ${e.bet ?? ''}`
   }
 }
 
@@ -162,14 +164,15 @@ export function betEvents(bets: readonly Bet[], me: string, race: BetRace, name:
   const out: InboxEvent[] = []
   const base = { crewId: race.crewId, crewName: race.crewName, raceName: race.raceName }
   for (const b of bets) {
+    const hog = b.currency === 'hog' ? { hog: true } : {}
     const names = b.legs.some((l) => l.rider === me || (l.market === 'h2h' && l.other === me))
     if (b.bettor === me) {
-      if (b.via === 'offer' && b.counter && b.counter !== me) out.push({ ...base, id: `bet-taken:${b.id}`, kind: 'bet-taken', from: b.counter, at: b.takenAt ?? b.at, bet: words(b), stake: b.stake })
+      if (b.via === 'offer' && b.counter && b.counter !== me) out.push({ ...base, id: `bet-taken:${b.id}`, kind: 'bet-taken', from: b.counter, at: b.takenAt ?? b.at, bet: words(b), stake: b.stake, ...hog })
       continue
     }
-    if (b.via === 'book' && b.counter === me) out.push({ ...base, id: `book-bet:${b.id}`, kind: 'book-bet', from: b.bettor, at: b.at, bet: words(b), stake: b.stake })
-    else if (names) out.push({ ...base, id: `bet-on-you:${b.id}`, kind: 'bet-on-you', from: b.bettor, at: b.at, bet: words(b), stake: b.stake })
-    else if (b.via === 'offer' && b.counter === null) out.push({ ...base, id: `bet-offered:${b.id}`, kind: 'bet-offered', from: b.bettor, at: b.at, bet: words(b), stake: b.stake })
+    if (b.via === 'book' && b.counter === me) out.push({ ...base, id: `book-bet:${b.id}`, kind: 'book-bet', from: b.bettor, at: b.at, bet: words(b), stake: b.stake, ...hog })
+    else if (names) out.push({ ...base, id: `bet-on-you:${b.id}`, kind: 'bet-on-you', from: b.bettor, at: b.at, bet: words(b), stake: b.stake, ...hog })
+    else if (b.via === 'offer' && b.counter === null) out.push({ ...base, id: `bet-offered:${b.id}`, kind: 'bet-offered', from: b.bettor, at: b.at, bet: words(b), stake: b.stake, ...hog })
   }
   return out
 }

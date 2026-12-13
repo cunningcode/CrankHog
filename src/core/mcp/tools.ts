@@ -76,7 +76,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     name: 'get_training',
     title: "Read the athlete's training",
     description:
-      "Everything CrankHog knows about the athlete, as JSON: profile and thresholds, FTP history, fitness, fatigue and form, recent rides (with laps) and other sports, training plans, the calendar from 4 weeks ago to 12 weeks ahead (planned, done and missed, with the next days' steps), events and days off, and their own workouts. Calendar entries, events, days off and plans carry a ref, which changes use to name them. Read it before you advise or change anything.",
+      "Everything CrankHog knows about the athlete, as JSON: profile and thresholds, FTP history, fitness, fatigue and form, recent rides (with laps) and other sports, training plans, the calendar from 4 weeks ago to 12 weeks ahead (planned, done and missed, with the next days' steps), events and days off, their own workouts, and their Hogbucks (the piggy bank they spend from, and the lifetime meter of Hogbucks earned by training, all time and this year). Calendar entries, events, days off and plans carry a ref, which changes use to name them. Read it before you advise or change anything.",
     schema: z.object({}),
     changes: false,
   },

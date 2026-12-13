@@ -11,6 +11,7 @@ import type { CrewLine, ListName } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
 import { RACE_KINDS, type Bet, type Leg, type RaceKind, type RaceResult } from '@core/crew-race/types'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
+import { readFlair, type Flair } from '@core/hogbucks/flair'
 import { legOddsOk } from '@core/crew-race/odds'
 import type { ReactionKind } from '@core/community/social'
 
@@ -67,7 +68,30 @@ export interface RaceEntry {
   lastLine: HeldLine | null
 }
 
-export type PostKind = 'post' | 'joined' | 'bet' | 'took' | 'result' | 'bookie' | 'square'
+export type PostKind =
+  | 'post'
+  | 'joined'
+  | 'bet'
+  | 'took'
+  | 'result'
+  | 'bookie'
+  | 'square'
+  // the coach took a bribe (*_hogbucks_shop_coach.sql)
+  | 'bribe'
+  // Hogbucks (*_hogbucks_bets.sql): a bet and a take in Hogbucks, a bounty, a called shot, hog of the week, a race
+  // finish with its numbers, dues to the pot and what the captain bought from it
+  | 'hogbet'
+  | 'hogtook'
+  | 'bounty'
+  | 'called'
+  | 'hogweek'
+  | 'finish'
+  | 'dues'
+  | 'upgrade'
+  // the dares' line (*_hogbucks_dares.sql)
+  | 'dares'
+  // a ride's boar chases (*_hogbucks_boars.sql)
+  | 'boars'
 
 export interface CrewPost {
   id: string
@@ -354,8 +378,27 @@ export class CrewRaceApi {
 
   // ---- bets -------------------------------------------------------------------------------
 
-  async placeBet(race: string, via: Bet['via'], legs: readonly Leg[], odds: number, stake: number): Promise<string> {
-    return this.rpc<string>('place_bet', { p_race: race, p_via: via, p_legs: legs, p_odds: Math.round(odds), p_stake: Math.round(stake) })
+  /**
+   * Places a bet in dollars (play money, settled outside the app) or Hogbucks (held now, paid by the database when the
+   * result is in; `key` makes the same tap place one bet).
+   */
+  async placeBet(race: string, via: Bet['via'], legs: readonly Leg[], odds: number, stake: number, currency: 'usd' | 'hog' = 'usd', key: string | null = null): Promise<string> {
+    return this.rpc<string>('place_bet', { p_race: race, p_via: via, p_legs: legs, p_odds: Math.round(odds), p_stake: Math.round(stake), p_currency: currency, p_key: key })
+  }
+
+  /** The bookie says the book takes Hogbucks bets (or stops: bets taken stand). */
+  async setBookHogbucks(race: string, on: boolean): Promise<void> {
+    await this.rpc('set_book_hogbucks', { p_race: race, p_on: on })
+  }
+
+  /** Whether the book takes Hogbucks bets now. */
+  async bookHogbucks(race: string): Promise<boolean> {
+    return (await this.rpc<boolean | null>('crew_book_hogbucks', { p_race: race })) === true
+  }
+
+  /** Asks the database to grade and pay the race's Hogbucks bets it can (it decides from the field and results). */
+  async settleRaceBets(race: string): Promise<number> {
+    return (await this.rpc<number>('hogbucks_settle_race', { p_race: race })) ?? 0
   }
 
   async takeBet(id: string): Promise<void> {
@@ -366,10 +409,45 @@ export class CrewRaceApi {
     await this.rpc('cancel_bet', { p_bet: id })
   }
 
+  /** The race's bets, dollars and Hogbucks (crew_book_bets; crew_race_bets, for older apps, has dollars only). */
   async bets(race: string): Promise<Bet[]> {
-    const rows = await this.rpc<{ id: string; bettor: string; counter: string | null; via: Bet['via']; legs: unknown; odds: number; stake: number; created_at: string; taken_at?: string | null }[]>('crew_race_bets', { p_race: race })
+    const rows = await this.rpc<
+      {
+        id: string
+        bettor: string
+        counter: string | null
+        via: Bet['via']
+        legs: unknown
+        odds: number
+        stake: number
+        created_at: string
+        taken_at?: string | null
+        currency?: string | null
+        held?: number | null
+        hog_outcome?: string | null
+        hog_paid?: number | null
+        hog_wanted?: number | null
+      }[]
+    >('crew_book_bets', { p_race: race })
     return (rows ?? [])
-      .map((r) => ({ id: r.id, bettor: r.bettor, counter: r.counter, via: r.via, legs: readLegs(r.legs), odds: r.odds, stake: r.stake, at: ms(r.created_at), takenAt: r.taken_at ? ms(r.taken_at) : null }))
+      .map(
+        (r): Bet => ({
+          id: r.id,
+          bettor: r.bettor,
+          counter: r.counter,
+          via: r.via,
+          legs: readLegs(r.legs),
+          odds: r.odds,
+          stake: r.stake,
+          currency: r.currency === 'hog' ? 'hog' : 'usd',
+          held: typeof r.held === 'number' ? r.held : null,
+          hogOutcome: r.hog_outcome === 'won' || r.hog_outcome === 'lost' || r.hog_outcome === 'push' || r.hog_outcome === 'void' ? r.hog_outcome : null,
+          hogPaid: typeof r.hog_paid === 'number' ? r.hog_paid : null,
+          hogWanted: typeof r.hog_wanted === 'number' ? r.hog_wanted : null,
+          at: ms(r.created_at),
+          takenAt: r.taken_at ? ms(r.taken_at) : null,
+        }),
+      )
       .filter((b) => b.legs.length > 0)
   }
 
@@ -427,10 +505,14 @@ export class CrewRaceApi {
     }))
   }
 
-  /** What each crew-mate wears, for the crew's banner and the smack board. */
-  async avatars(crew: string): Promise<{ userId: string; avatar: AvatarCard | null }[]> {
+  /** What each crew-mate wears, for the crew's banner and the smack board, and their flair (core/hogbucks/flair.ts). */
+  async avatars(crew: string): Promise<{ userId: string; avatar: AvatarCard | null; flair: Flair }[]> {
     const rows = await this.rpc<{ user_id: string; avatar: unknown }[]>('crew_avatars', { p_crew: crew })
-    return (rows ?? []).map((r) => ({ userId: r.user_id, avatar: readAvatar(r.avatar) }))
+    return (rows ?? []).map((r) => ({
+      userId: r.user_id,
+      avatar: readAvatar(r.avatar),
+      flair: readFlair(r.avatar && typeof r.avatar === 'object' ? (r.avatar as { flair?: unknown }).flair : null),
+    }))
   }
 
   // ---- the smack board --------------------------------------------------------------------

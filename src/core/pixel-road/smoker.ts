@@ -42,7 +42,8 @@ export function onARider(riders: readonly Rect[], x: number, y: number): boolean
 
 /** The hog rider's board a click at (x, y), in art px, lands on, if any. Only the hog riders have a hog to smoke. */
 export function hogBoardAt(boards: readonly BoardInView[], x: number, y: number): BoardInView | null {
-  return boards.find((b) => LIMELIGHT.includes(b.id) && x >= b.rect.x && x < b.rect.x + b.rect.w && y >= b.rect.y && y < b.rect.y + b.rect.h) ?? null
+  // a friend's board is never smoked
+  return boards.find((b) => b.friend === undefined && LIMELIGHT.includes(b.id) && x >= b.rect.x && x < b.rect.x + b.rect.w && y >= b.rect.y && y < b.rect.y + b.rect.h) ?? null
 }
 
 /**

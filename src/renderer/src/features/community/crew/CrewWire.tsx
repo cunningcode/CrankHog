@@ -49,7 +49,8 @@ function wireLines(state: CrewRaceState | null | undefined, posts: readonly Crew
   }
   if (bookShown() && state?.bets.length) {
     const on = new Map<string, number>()
-    for (const b of state.bets) for (const l of b.legs) on.set(l.rider, (on.get(l.rider) ?? 0) + b.stake)
+    // dollars only: Hogbucks are another unit, and not money
+    for (const b of state.bets) if (b.currency !== 'hog') for (const l of b.legs) on.set(l.rider, (on.get(l.rider) ?? 0) + b.stake)
     const most = [...on.entries()].sort((a, b) => b[1] - a[1])[0]
     if (most) out.push(`Most money: ${money(most[1])} on ${most[0] === me ? 'you' : name(most[0])}.`)
   }

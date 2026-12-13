@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { AvatarClock, pickTrick, type AvatarFocus, type Emote } from '@core/avatar/animate'
-import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, RIDING_H, RIDING_W } from '@core/avatar/figure'
+import type { FrameKind } from '@core/hogbucks/flair'
+import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, ridingPhoto, RIDING_H, RIDING_W, scenePhoto } from '@core/avatar/figure'
 import type { CoachFace } from '@core/avatar/coaches'
 import type { Look } from '@core/wardrobe'
 import { patchSettings, useSettings } from '../../stores/settings'
@@ -11,6 +12,10 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { currentPace } from '../journeys/frame-pace'
 import type { AvatarScene } from './avatar-3d'
 import { quietly } from '../../app/stale-build'
+import { paintArtWithPhotos, PhotoHeadOverlay, usePhotoHead } from '../../wardrobe/photo-head'
+import { FrameRing } from '../hogbucks/Flair'
+import { avatarTrick, type PetAct } from '@core/pixel-road/extras'
+import { avatarPetAct, ownsTricks } from '../../hogbucks/pets'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
 // (core/avatar). In pixels or in 3D, as this device last chose. The mouse
@@ -83,9 +88,23 @@ export interface AvatarStageProps {
    */
   view?: '2d' | '3d'
   onViewChange?: (view: '2d' | '3d') => void
+  /** How they wave hello when the mouse comes over them: the plain wave, or a wave style from the shop (core/hogbucks/flair.ts). */
+  wave?: Emote | null
+  /** A frame from the shop round the picture (core/hogbucks/flair.ts), square. */
+  frame?: FrameKind | null
+  /**
+   * The rider's own avatar (the Wardrobe, the You page): their pet eats a treat just given, and with the tricks bought
+   * shows them off on a loop (Hogbucks, hogbucks/pets.ts). Never on anyone else's.
+   */
+  petActs?: boolean
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange }: AvatarStageProps) {
+/** What the rider's own pet is doing at `now`: a treat just given, else (tricks owned, and motion allowed) its trick loop. */
+function ownPetAct(now: number, reduced: boolean): PetAct | null {
+  return avatarPetAct(now) ?? (!reduced && ownsTricks() ? avatarTrick(now) : null)
+}
+
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange, wave, frame, petActs = false }: AvatarStageProps) {
   const deviceView = useSettings((s) => s.avatar.view)
   const view = ownView ?? deviceView
   const closeUp = useSettings((s) => s.avatar.closeUp)
@@ -120,7 +139,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   // a hello when the mouse comes over them, unless they're in the middle of something (or the Mac asks for less motion)
   const hello = (e: React.PointerEvent) => {
     if (reduced || e.pointerType === 'touch' || clock.playing(performance.now())) return
-    play('wave')
+    play(wave ?? 'wave')
   }
 
   return (
@@ -142,9 +161,9 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           onContextMenu={(e) => e.preventDefault()}
         >
           {three ? (
-            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
+            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} petActs={petActs} />
           ) : (
-            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} />
+            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} petActs={petActs} />
           )}
           {says && !riding && (
             <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
@@ -167,6 +186,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
             {closeUp ? 'Whole fit' : 'Close up'}
           </button>
         )}
+        {frame && <FrameRing frame={frame} shape="square" />}
       </div>
       {switcher && (
         <div className="flex justify-end">
@@ -198,6 +218,7 @@ function Avatar2D({
   boxRef,
   face,
   talking = false,
+  petActs = false,
 }: {
   look: Look
   riding: boolean
@@ -207,10 +228,17 @@ function Avatar2D({
   boxRef: React.RefObject<HTMLDivElement | null>
   face?: CoachFace
   talking?: boolean
+  petActs?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const photo = useRef<HTMLCanvasElement>(null)
+  const overlay = useRef<PhotoHeadOverlay | null>(null)
   const last = useRef(-Infinity)
   const [night] = useState(() => nightAt(new Date()))
+  // the secret rider's photo head, sharp over the pixels once it's in (wardrobe/photo-head.ts)
+  const photoHead = usePhotoHead(face ? null : look)
+  // closing in is a zoom of the whole picture: pixel art stays sharp however big it's drawn, and the photo is drawn for it
+  const z = focusZoom(focus)
   const draw = useCallback(
     (now: number) => {
       const el = canvas.current
@@ -222,7 +250,13 @@ function Avatar2D({
       const pose = clock.pose(now, reduced)
       // talking: the mouth opens and shuts as the line is said (held still under Reduce Motion)
       if (talking && !reduced && Math.floor(now / 160) % 2 === 1) pose.mouth = 'open'
-      const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, pose, { night, face, t: reduced ? 0 : Math.floor(now / 110) })
+      const t = reduced ? 0 : now
+      // the pixel head comes off only with somewhere to put the photo
+      const head = photoHead && !!photo.current
+      // the rider's own pet: a treat just given, or its trick loop (Hogbucks)
+      const petAct = petActs && !face ? ownPetAct(now, reduced) : null
+      const scene = { night, face, t: reduced ? 0 : Math.floor(now / 110), photoHead: head, petAct, still: reduced }
+      const art = riding ? drawRidingScene(look, t, night, head, petAct, reduced) : drawAvatarScene(look, pose, scene)
       if (el.width !== art.w) {
         el.width = art.w
         el.height = art.h
@@ -230,8 +264,14 @@ function Avatar2D({
       const img = new ImageData(art.w, art.h)
       new Uint32Array(img.data.buffer).set(art.px)
       ctx.putImageData(img, 0, 0)
+      if (photo.current) {
+        overlay.current ??= new PhotoHeadOverlay(photo.current)
+        const box = !head ? null : riding ? ridingPhoto(look, t, true) : scenePhoto(look, pose, scene)
+        const dpr = window.devicePixelRatio || 1
+        overlay.current.show(box, (el.clientWidth / art.w) * dpr * z.scale, 0, 0, dpr, z.scale)
+      }
     },
-    [look, riding, reduced, night, clock, face, talking],
+    [look, riding, reduced, night, clock, face, talking, photoHead, z.scale, petActs],
   )
   // a first frame at once, and again whenever the look or the ride changes
   useEffect(() => {
@@ -239,18 +279,16 @@ function Avatar2D({
     draw(performance.now())
   }, [draw])
   useLiveLoop(boxRef, draw, true)
-  // closing in is a zoom of the whole picture: pixel art stays sharp however big it's drawn
-  const z = focusZoom(focus)
   return (
-    <canvas
-      ref={canvas}
-      width={riding ? RIDING_W : AVATAR_W}
-      height={riding ? RIDING_H : AVATAR_H}
-      className={cn('block size-full', !reduced && 'transition-transform duration-500 ease-out')}
-      style={{ imageRendering: 'pixelated', transform: `translate(${z.x * 100}%, ${z.y * 100}%) scale(${z.scale})` }}
+    <div
+      className={cn('relative size-full', !reduced && 'transition-transform duration-500 ease-out')}
+      style={{ transform: `translate(${z.x * 100}%, ${z.y * 100}%) scale(${z.scale})` }}
       data-focus={focus}
-      aria-hidden
-    />
+      data-testid="avatar-2d"
+    >
+      <canvas ref={canvas} width={riding ? RIDING_W : AVATAR_W} height={riding ? RIDING_H : AVATAR_H} className="block size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
+      <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden />
+    </div>
   )
 }
 
@@ -265,6 +303,7 @@ function Avatar3D({
   boxRef,
   face,
   talking = false,
+  petActs = false,
 }: {
   look: Look
   face?: CoachFace
@@ -276,6 +315,7 @@ function Avatar3D({
   onReady: (s: AvatarScene | null) => void
   onFail: () => void
   boxRef: React.RefObject<HTMLDivElement | null>
+  petActs?: boolean
 }) {
   const holder = useRef<HTMLDivElement>(null)
   const scene = useRef<AvatarScene | null>(null)
@@ -303,7 +343,7 @@ function Avatar3D({
     void quietly(() => import('./avatar-3d'))
       .then((m) => {
         const drawn = latest.current.look
-        return m.createAvatar3D(el, drawn, { reduceMotion: reduced, face }).then((s) => ({ s, drawn }))
+        return m.createAvatar3D(el, drawn, { reduceMotion: reduced, face, ...(petActs && !face ? { petAct: (now: number) => ownPetAct(now, reduced) } : {}) }).then((s) => ({ s, drawn }))
       })
       .then(({ s, drawn }) => {
         if (!live) return s.dispose()
@@ -327,7 +367,7 @@ function Avatar3D({
       told.current.onReady(null)
       el.remove()
     }
-  }, [reduced, face])
+  }, [reduced, face, petActs])
   useEffect(() => void scene.current?.setLook(look), [look])
   useEffect(() => scene.current?.setRiding(riding), [riding])
   useEffect(() => scene.current?.setMood(mood), [mood])
@@ -351,29 +391,35 @@ function Avatar3D({
   )
 }
 
-/** A friend's little avatar waving, for the wave toast. */
-export function WavingAvatar({ look, className }: { look: Look; className?: string }) {
+/**
+ * A friend's little avatar waving, for the wave toast: the plain wave, or their wave style from the shop
+ * (core/hogbucks/flair.ts), which under Reduce Motion is held still.
+ */
+export function WavingAvatar({ look, className, wave, held = false }: { look: Look; className?: string; wave?: Emote | null; held?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [clock] = useState(() => new AvatarClock(3, performance.now()))
   const [night] = useState(() => nightAt(new Date()))
   const last = useRef(-Infinity)
   const reduced = useReducedMotion()
+  const photoHead = usePhotoHead(look)
   useLiveLoop(
     box,
     (now) => {
       const el = canvas.current
-      const ctx = el?.getContext('2d')
-      if (!el || !ctx || now - last.current < FRAME_MS) return
+      if (!el || now - last.current < FRAME_MS) return
       last.current = now
-      if (!clock.playing(now) && !reduced) clock.play('wave', now)
-      const art = drawAvatarScene(look, clock.pose(now, reduced), { night, bike: false, pets: false })
-      // the head and shoulders
-      const crop = new ImageData(56, 56)
-      const src = new Uint32Array(art.px.buffer)
-      const dst = new Uint32Array(crop.data.buffer)
-      for (let y = 0; y < 56; y++) for (let x = 0; x < 56; x++) dst[y * 56 + x] = src[(y + 26) * AVATAR_W + x + 54]!
-      ctx.putImageData(crop, 0, 0)
+      if (!clock.playing(now) && (!reduced || wave)) clock.play(wave ?? 'wave', now)
+      // `held`: the style's pose held still (a shop card's picture), as under Reduce Motion
+      const pose = clock.pose(now, reduced || held)
+      const scene = { night, bike: false, pets: false, photoHead }
+      const art = drawAvatarScene(look, pose, scene)
+      // the head and shoulders (a little higher for the secret rider's photo head, which stands taller)
+      const top = photoHead ? 22 : 26
+      const crop = new Uint32Array(56 * 56)
+      for (let y = 0; y < 56; y++) for (let x = 0; x < 56; x++) crop[y * 56 + x] = art.px[(y + top) * AVATAR_W + x + 54]!
+      const photo = photoHead ? scenePhoto(look, pose, scene) : null
+      paintArtWithPhotos(el, crop, 56, 56, photo ? [{ ...photo, x: photo.x - 54, y: photo.y - top }] : [])
     },
     true,
   )

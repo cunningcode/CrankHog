@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookCapProblem, checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, gradeLegFor, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
+import { bookCapProblem, checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, gradeLegFor, HOG_NAMES_PARTY, hogProfit, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
 import { parlayOdds } from './odds'
 import type { Bet, Leg, RaceResult } from './types'
 
@@ -284,5 +284,50 @@ describe('the book’s caps', () => {
     expect(bookCapProblem([beats('kim', 'jack', 150)], 150, 100, taken)).toMatch(/taken all it will/)
     // bets offered to the crew aren't the book's
     expect(bookCapProblem([beats('kim', 'jack', 150)], 150, 100, taken.map((b) => ({ ...b, via: 'offer' as const })))).toBeNull()
+  })
+})
+
+describe('the book in Hogbucks', () => {
+  const base: BetToCheck = { legs: [under('jack')], bettor: 'ray', via: 'offer', counter: null, bookie: 'boss', inBook: new Set(field), currency: 'hog', hogBook: true }
+  const check = (b: Partial<BetToCheck>): string | null => checkBet({ ...base, ...b })
+  const bet = (over: Partial<Bet>): Bet => ({ id: 'h', bettor: 'ray', counter: 'kim', via: 'offer', legs: [under('jack')], odds: 135, stake: 100, at: 0, currency: 'hog', ...over })
+
+  it('never names the bettor or whoever takes it: their own split is their own word', () => {
+    expect(check({})).toBeNull()
+    // fine in dollars, refused in Hogbucks
+    expect(check({ legs: [beats('ray', 'jack')], currency: 'usd' })).toBeNull()
+    expect(check({ legs: [beats('ray', 'jack')] })).toBe(HOG_NAMES_PARTY)
+    expect(check({ legs: [over('kim')], counter: 'kim' })).toBe(HOG_NAMES_PARTY)
+    expect(check({ legs: [over('boss')], via: 'book' })).toBe(HOG_NAMES_PARTY)
+  })
+
+  it('goes to the book only once its bookie takes Hogbucks', () => {
+    expect(check({ via: 'book', hogBook: false })).toBe('The bookie takes dollar bets only. Offer it to the crew in Hogbucks.')
+    expect(check({ via: 'book' })).toBeNull()
+  })
+
+  it('has caps of its own, counting only Hogbucks bets', () => {
+    const taken: Bet[] = [bet({ via: 'book', counter: 'boss', legs: [under('jack', H3, 450)], odds: 450, stake: 1000 }), bet({ via: 'book', counter: 'boss', legs: [over('jack', H3, 450)], odds: 450, stake: 1000 })]
+    expect(bookCapProblem([under('jack', H3, 600)], 600, 1000, [], 'hog')).toMatch(/5,000 Hogbucks at most/)
+    // 9,000 on Jack in Hogbucks already: 1,000 more fits, 1,500 doesn't
+    expect(bookCapProblem([beats('kim', 'jack', 100)], 100, 1000, taken, 'hog')).toBeNull()
+    expect(bookCapProblem([beats('kim', 'jack', 150)], 150, 1000, taken, 'hog')).toMatch(/taken all it will/)
+    // and they don't count against the dollar book
+    expect(bookCapProblem([beats('kim', 'jack', 100)], 100, 100, taken, 'usd')).toBeNull()
+  })
+
+  it('pays whole Hogbucks, rounded down as the database does, in exact arithmetic', () => {
+    expect(hogProfit(20, 105)).toBe(21)
+    expect(hogProfit(10, 130)).toBe(13)
+    expect(hogProfit(3, -150)).toBe(2)
+    expect(hogProfit(7, -110)).toBe(6)
+    expect(hogProfit(100, 135)).toBe(135)
+    expect(hogProfit(1, -5000)).toBe(0)
+  })
+
+  it('never goes into who owes whom: CrankHog pays it', () => {
+    const won = () => ({ outcome: 'won' as const, profit: 135 })
+    expect(ledger([bet({})], won)).toEqual([])
+    expect(ledger([bet({ currency: 'usd' })], won)).toEqual([{ from: 'kim', to: 'ray', amount: 135 }])
   })
 })

@@ -129,3 +129,41 @@ export function describeWeather(w: WeatherNow): WeatherKind {
   if (best) return best
   return w.overcast > 0.4 ? 'cloudy' : 'clear'
 }
+
+/** A shop weather pack (Your road): the weather the rider bought, at full strength, in every biome. */
+export type PackWeather = 'snow' | 'rain' | 'fog' | 'sandstorm'
+
+const PACK_EFFECT: Readonly<Record<PackWeather, Partial<WeatherNow>>> = {
+  snow: EFFECT.snow,
+  rain: EFFECT.rain,
+  fog: EFFECT.fog,
+  sandstorm: { overcast: 0.3, dust: 1 },
+}
+
+const PACK_WEATHER: Readonly<Record<PackWeather, Readonly<WeatherNow>>> = {
+  snow: { ...CLEAR, ...PACK_EFFECT.snow },
+  rain: { ...CLEAR, ...PACK_EFFECT.rain },
+  fog: { ...CLEAR, ...PACK_EFFECT.fog },
+  sandstorm: { ...CLEAR, ...PACK_EFFECT.sandstorm },
+}
+
+/** The pack's weather: one object for each, never changed, as a frame loop asks every frame. */
+export function packWeather(kind: PackWeather): Readonly<WeatherNow> {
+  return PACK_WEATHER[kind]
+}
+
+const step = (a: number, b: number, k: number) => (Math.abs(b - a) <= k ? b : a + Math.sign(b - a) * k)
+
+/**
+ * `from` moved toward `to`, each part by at most 1/FADE_S a second, so turning a pack on or off fades rather than
+ * jumps; into `out` when given (it may be `from`), so a frame loop needn't make a new one each frame.
+ */
+export function easeWeather(from: WeatherNow, to: WeatherNow, dtS: number, out: WeatherNow = { ...CLEAR }): WeatherNow {
+  const k = Math.max(0, dtS) / FADE_S
+  out.overcast = step(from.overcast, to.overcast, k)
+  out.rain = step(from.rain, to.rain, k)
+  out.fog = step(from.fog, to.fog, k)
+  out.snow = step(from.snow, to.snow, k)
+  out.dust = step(from.dust, to.dust, k)
+  return out
+}

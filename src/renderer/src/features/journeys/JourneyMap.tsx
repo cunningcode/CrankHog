@@ -15,6 +15,8 @@ import { ExpandButton } from '../ride/ExpandButton'
 import { realMapAllowed } from '../ride/ride-views'
 import { FailsQuietly } from '../../ui/FailsQuietly'
 import { MapHostSky, WatchDoor } from '../watch/HostSky'
+import { LiveChip } from '../hogbucks/LiveChip'
+import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 
 const TileMap = lazy(() => import('./TileMap').then((m) => ({ default: m.TileMap })))
 
@@ -65,6 +67,8 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
   // a route ride shows its route here, not a journey: named so, and measured over all its laps (tick.lengthM)
   const route = tick.routeRide === true
   const dist = (m: number) => `${formatLongDistance(m, units)} ${distanceUnit(units)}`
+  // where the 3D view draws the rider, for what friends watching throw from their clouds to land on
+  const spot = useMemo(() => createSkySpot(), [])
   const fail = () => {
     tilesFailedAt = Date.now()
     setFailed(true)
@@ -83,6 +87,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
           </span>
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
+          <LiveChip />
           <WatchDoor compact />
           <Segmented
             ariaLabel="Map zoom"
@@ -100,14 +105,16 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
         {allowed && !failed ? (
           <FailsQuietly onFail={fail}>
             <Suspense fallback={<div className="w-full rounded-xl bg-panel-2" style={{ height: TILE_H }} />}>
-              <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} height={TILE_H} labels={!idle} onFail={fail} />
+              <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} height={TILE_H} labels={!idle} onFail={fail} spot={spot} />
             </Suspense>
           </FailsQuietly>
         ) : (
           <RoadSketch course={course} tick={tick} zoom={zoom} />
         )}
         {/* friends watching, on their clouds over the map (watch-host.ts) */}
-        <MapHostSky labels={false} layered={false} />
+        <SkySpotContext.Provider value={spot}>
+          <MapHostSky labels={false} layered={false} />
+        </SkySpotContext.Provider>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 text-xs text-ink-dim">
         <span className="flex items-center gap-1.5" data-testid="journey-next">

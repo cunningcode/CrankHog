@@ -2,6 +2,7 @@
 // drawn in, for HomeHero to hand to the bubble and the velodrome.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCustomCoach } from '../../coach/custom'
+import { useCoachDress } from '../../hogbucks/coach'
 import { toonFor } from '../../coach/toon/heads'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { coachBody, CoachTalk, freshLine, type CoachBody } from './infield-coach'
@@ -75,8 +76,12 @@ function seedOf(id: string): number {
   return h >>> 0
 }
 
-/** Which body a coach gets: their custom photo, their caricature, their pixel figure, or their initials. */
+/**
+ * Which body a coach gets: their custom photo, their caricature, their pixel figure, or their initials; in the outfit
+ * and on the ride the rider put them in from the shop.
+ */
 export function useCoachBody(personaId: string, name: string): CoachBody {
   const photo = useCustomCoach(personaId)?.photo ?? null
-  return useMemo(() => coachBody(personaId, { photo, toon: toonFor(personaId), name }), [personaId, photo, name])
+  const { outfit, ride } = useCoachDress()
+  return useMemo(() => coachBody(personaId, { photo, toon: toonFor(personaId), name, outfit, ride }), [personaId, photo, name, outfit, ride])
 }

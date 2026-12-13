@@ -13,7 +13,10 @@ import { formatDurationShort } from '../../ui/format'
 import { cn } from '../../ui/cn'
 import { HillBoard } from './HillBoard'
 import { GarminTotalsCredit } from '../garmin/GarminCredit'
+import { HogBoards } from '../hogbucks/HogBoards'
+import { HogsOfTheWeek } from '../hogbucks/HogsOfTheWeek'
 import { Empty, RiderFace } from './shared'
+import { GoldName } from '../hogbucks/Flair'
 
 /** This week's or month's totals, or FTP per kilo, for you and your friends. */
 export function BoardsTab() {
@@ -91,7 +94,8 @@ export function BoardsTab() {
               <span className="w-6 text-center font-display text-lg font-bold tabular-nums text-ink-dim">{r.rank || '·'}</span>
               <RiderFace rider={r.rider} size="sm" />
               <Link to="/community/rider/$userId" params={{ userId: r.rider.userId }} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-accent">
-                {r.rider.userId === me ? `${r.rider.name} (you)` : r.rider.name}
+                <GoldName userId={r.rider.userId}>{r.rider.name}</GoldName>
+                {r.rider.userId === me && ' (you)'}
               </Link>
               {metric !== 'wkg' && <span className="text-xs text-ink-faint">{r.rides === 1 ? '1 ride' : `${r.rides} rides`}</span>}
               <span className="w-28 text-right font-display text-lg font-bold tabular-nums">{show(r.value)}</span>
@@ -100,6 +104,8 @@ export function BoardsTab() {
         </ol>
       )}
       <HillBoard />
+      <HogsOfTheWeek />
+      <HogBoards />
       <GarminTotalsCredit />
     </div>
   )

@@ -4,13 +4,52 @@
 // standing on the pedals), each reacting to the ride where its card says so.
 import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
-import { ART, BACK_N, BACK_U, C, CUP, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
+import { ART, BACK_N, BACK_U, BEANIE, BEANIE_ROWS, C, CUP, DUCK, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
 const descending = (m: Moment): boolean => !m.preview && m.gradePct <= -2
 
 export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
+  // the Hogbucks shop's googly eyes, stuck on the helmet's front: the pupils roll with every bump and settle when still
+  googly(g, m) {
+    const roll = m.still ? 0 : Math.sin(m.t * 1.7) * (m.moving || m.preview ? 0.7 : 0.2)
+    g.use('front')
+    g.disc(10.4, -38.6, 1.5, C.white)
+    g.disc(13.2, -37.2, 1.7, C.white)
+    g.use('fx')
+    g.dot(Math.round(10.6 + roll), -38, C.ink)
+    g.dot(Math.round(13.6 + roll), Math.round(-36.8 + Math.abs(roll) * 0.6), C.ink)
+  },
+  // the shop's rubber duck, sitting on the helmet's crown facing down the road: it rocks on every bump, settling when still
+  duck(g, m) {
+    const wob = m.still ? 0 : Math.round(Math.sin(m.t * (m.moving || m.preview ? 0.9 : 0.3)) * (m.moving || m.preview ? 1.2 : 0.6))
+    const hop = !m.still && (m.moving || m.preview) && m.t % 18 < 3 ? -1 : 0
+    g.use('front')
+    // row by row, the head leaning further than the body, so it rocks rather than slides
+    ART.duckHat.forEach((row, j) => g.art([row], DUCK, 9 + (j < 4 ? wob : Math.round(wob / 2)), -46 + j + hop, 4, 0))
+  },
+  // the shop's propeller beanie, pulled over the helmet: stripes all the way up, a button, and a big propeller that spins
+  // faster the faster the rider goes (idling round when they stop)
+  beanie(g, m) {
+    g.use('front')
+    BEANIE_ROWS.forEach(([y, w], i) => g.rect(9 - w, y, 2 * w + 1, 1, i === BEANIE_ROWS.length - 1 ? BEANIE.band : BEANIE.stripes[i % BEANIE.stripes.length]!))
+    g.dot(9, -43, BEANIE.button)
+    g.rect(9, -45, 1, 2, C.dark)
+    const rate = m.preview ? 0.6 : m.moving ? Math.max(0.15, Math.min(1.2, m.speedKmh / 30)) * 0.7 : 0.08
+    const pose = m.still ? 0 : Math.floor(m.t * rate) % 4
+    const hub: Vec = [9, -46]
+    // two blades, red and blue, seen a little from above: flat across, turning, end on, turning back
+    const reach = [6, 4, 1, 4][pose]!
+    const tip = [0, 1, 0, -1][pose]!
+    g.line(hub[0] - reach, hub[1] - tip, hub[0] - 1, hub[1], BEANIE.blades[0], 1)
+    g.line(hub[0] + 1, hub[1], hub[0] + reach, hub[1] + tip, BEANIE.blades[1], 1)
+    if (reach > 3) {
+      g.dot(hub[0] - reach + 1, hub[1] - tip + (tip ? 0 : 1), BEANIE.blades[0])
+      g.dot(hub[0] + reach - 1, hub[1] + tip - (tip ? 0 : 1), BEANIE.blades[1])
+    }
+    g.dot(hub[0], hub[1], BEANIE.button)
+  },
   cappuccino(g, m) {
     g.use('front')
     g.art(ART.cup, CUP, 9, -37, 5, 8)
@@ -137,6 +176,32 @@ export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
   },
 }
 
+/**
+ * A friend's prank (core/hogbucks/tray.ts): a handlebar mustache in marker pen, bolder and blacker than the wardrobe's
+ * own, over whatever's worn on the face; in the order the pen draws it, so `drawn` (0 to 1) shows that much of it.
+ */
+export const MARKER_MUSTACHE: readonly Vec[] = [
+  [10, -34],
+  [10, -33],
+  [11, -32],
+  [12, -32],
+  [12, -31],
+  [13, -31],
+  [13, -32],
+  [14, -32],
+  [15, -32],
+  [15, -33],
+  [16, -33],
+  [16, -34],
+]
+export const MARKER = '#1b1410'
+
+export function markerMustache(g: Pen, drawn = 1): void {
+  g.use('fx')
+  const n = Math.round(MARKER_MUSTACHE.length * Math.max(0, Math.min(1, drawn)))
+  for (let i = 0; i < n; i++) g.dot(MARKER_MUSTACHE[i]![0], MARKER_MUSTACHE[i]![1], MARKER)
+}
+
 export const FACES: Readonly<Record<Exclude<FaceKind, 'none'>, Draw>> = {
   tape(g) {
     // a strip over the mouth, a little crooked
@@ -221,7 +286,76 @@ const CRACK: readonly Vec[] = [
   [3, 2],
 ]
 
+/** The shop's superhero cape: purple, its folds deeper, the gold of its collar and emblem, the emblem's bolt. */
+export const HERO_CAPE = { cloth: '#5b2fa8', fold: '#3d1d78', gold: '#f2c230', bolt: '#c8102e' } as const
+
+/**
+ * The shop's superhero cape, from a stand-up gold collar: longer than the minutes ladder's and cut in three points,
+ * with a gold emblem and its bolt half way down. Slow, it hangs toward the back wheel and barely stirs; the faster the
+ * rider goes the further it streams out level behind them and the harder it billows (on the Wardrobe, at full tilt).
+ */
+function heroCape(g: Pen, m: Moment): void {
+  const k = m.preview ? 1 : Math.max(0.15, Math.min(1.5, m.speedKmh / 32))
+  const len = 17 + 13 * Math.min(1.2, k)
+  const droop = (1 - Math.min(1, k)) * 10
+  const phase = m.t * (0.45 + 0.45 * Math.min(1.5, k))
+  const at = (u: number, across: number): Vec => {
+    const w = Math.sin(phase - u * 3.6) * 1.9 * k * u
+    return [3 - len * u, -33 + droop * u ** 1.5 + w + across * (7 + 5 * u)]
+  }
+  const top: Vec[] = [0, 0.25, 0.5, 0.75, 1].map((u) => at(u, 0))
+  // the trailing edge in three points, then the hem back to the small of the back
+  const tail: Vec[] = [0, 0.18, 0.34, 0.5, 0.66, 0.82, 1].map((q, i) => {
+    const p = at(1, q)
+    return [p[0] - (i % 2 ? 0 : 4), p[1]]
+  })
+  const hem: Vec[] = [0.75, 0.5, 0.25].map((u) => at(u, 1))
+  g.use('back')
+  g.poly([...top, ...tail, ...hem, [-1, -23], [2, -26]], (x, y) => {
+    // the far half of the cloth in its folds' shade, along the length
+    const u = Math.max(0, Math.min(1, (3 - x) / len))
+    const mid = at(u, 0.55)[1]
+    return y > mid ? HERO_CAPE.fold : HERO_CAPE.cloth
+  })
+  // two folds running back
+  for (const q of [0.3, 0.75]) g.path([0.15, 0.45, 0.8].map((u) => at(u, q)), HERO_CAPE.fold, 1)
+  // the emblem: a gold diamond with the bolt across it
+  const e = at(0.5, 0.42)
+  g.poly(
+    [
+      [e[0], e[1] - 3],
+      [e[0] + 3, e[1]],
+      [e[0], e[1] + 3],
+      [e[0] - 3, e[1]],
+    ],
+    HERO_CAPE.gold,
+  )
+  g.path(
+    [
+      [e[0] + 1, e[1] - 2],
+      [e[0] - 1, e[1]],
+      [e[0] + 1, e[1]],
+      [e[0] - 1, e[1] + 2],
+    ],
+    HERO_CAPE.bolt,
+    1,
+  )
+  // the stand-up collar behind the neck
+  g.poly(
+    [
+      [1, -33],
+      [5, -33],
+      [4, -36],
+      [1, -37],
+    ],
+    HERO_CAPE.gold,
+  )
+  g.use('fx')
+  g.dot(5, -31, HERO_CAPE.gold)
+}
+
 export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
+  'hero-cape': heroCape,
   bat(g) {
     // a wooden bat, the knob under the hip and the fat end over the shoulder
     const K = backAt(-0.45, 3)
@@ -312,7 +446,8 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     g.poly([P(-8, -2), P(-6, -2), P(-6, 2), P(-8, 2)], C.dark)
     g.use('fx')
     g.dot(...P(4, 2), m.t % 18 < 9 ? C.green : '#1d6b3f')
-    for (let k = 0; k < 14; k++) {
+    // the exhaust (out where nothing may burn)
+    for (let k = 0; k < (m.noFire ? 0 : 14); k++) {
       const age = (m.t * 1.5 + k * 2.3) % 12
       const base = P(-8.5, k % 2 ? 1 : -1)
       const x = base[0] - a[0] * age * 0.9 + (mhash(k, m.t) - 0.5) * 1.5
@@ -356,7 +491,7 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     // burns brighter the harder you push
     const heat = m.preview ? 1 : Math.max(0.35, Math.min(1.6, m.effort ?? 0.35))
     g.use('fx')
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < (m.noFire ? 0 : 14); k++) {
       const p = lerp(s.G, s.T, 0.1 + k / 15)
       const h = Math.round((2 + Math.floor(mhash(k, m.t) * 5)) * heat)
       for (let y = 0; y < h; y++) g.soft(p[0] + (mhash(k, y + m.t) - 0.5), p[1] - 2 - y, y < 2 ? C.yellow : y < 4 ? '#ff9a3a' : C.red, 1 - y / (h + 1))
@@ -422,7 +557,50 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
   },
 }
 
+/** The shop's giant foam finger: the foam, its shadow side, and the "1" on it. */
+export const FOAM = { foam: '#ffd23f', shade: '#e0a81e', print: '#1b2a4a' } as const
+/** Where the arm holding it up bends, seated (compose.ts draws the sleeve up to here from the shoulder). */
+export const FOAM_ELBOW: Vec = [15, -29]
+/** The forearm, from the elbow to the wrist, held up. */
+const FOAM_FOREARM: Vec = [2.5, -7]
+
+/**
+ * How far the foam finger is waved over, radians, now: held up and still, waved side to side for a couple of seconds
+ * now and then while riding (every 6 s or so), and on a loop on the Wardrobe; never under Reduce Motion.
+ */
+export function foamWave(m: Moment): number {
+  if (m.still) return 0
+  const cycle = m.preview ? 24 : 60
+  const on = m.preview ? 16 : 14
+  const c = m.t % cycle
+  return c < on ? Math.sin((c / on) * Math.PI * 4) * 0.5 : 0
+}
+
+/** The foam finger up off the bars: the foam sleeve over the forearm, the mitt, and the finger pointing at the sky. */
+function foamFinger(g: Pen, m: Moment): void {
+  const a = foamWave(m)
+  const [fx, fy] = FOAM_FOREARM
+  const len = Math.hypot(fx, fy)
+  const d: Vec = [(fx * Math.cos(a) - fy * Math.sin(a)) / len, (fx * Math.sin(a) + fy * Math.cos(a)) / len]
+  const n: Vec = [-d[1], d[0]]
+  const E = FOAM_ELBOW
+  const P = (u: number, v: number): Vec => [E[0] + d[0] * u + n[0] * v, E[1] + d[1] * u + n[1] * v]
+  g.use('front')
+  // the sleeve, the mitt round the fist, the finger, the thumb tucked in
+  g.taper([P(1, 0), P(len, 0)], FOAM.foam, 2.6, 3.4)
+  g.poly([P(len - 1, -2.6), P(len + 4.5, -2.6), P(len + 5.5, -1), P(len + 5.5, 2.6), P(len - 1, 2.6)], (x, y) => {
+    const v = (x - E[0]) * n[0] + (y - E[1]) * n[1]
+    return v < -1.2 ? FOAM.shade : FOAM.foam
+  })
+  g.taper([P(len + 4, 1), P(len + 11, 1.2)], FOAM.foam, 2.2, 2)
+  g.use('fx')
+  // a "1" printed up the mitt
+  g.line(...P(len + 0.5, 0), ...P(len + 3.5, 0), FOAM.print, 1)
+  g.dot(...P(len + 3, -1), FOAM.print)
+}
+
 export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
+  'foam-finger': foamFinger,
   plate67(g) {
     // a race plate zip-tied to the front of the bars
     g.use('front')
@@ -541,42 +719,58 @@ export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
   },
 }
 
-export const WHEELS: Readonly<Record<Exclude<WheelsKind, 'none'>, Draw>> = {
-  neon(g, m) {
+/** Where a wheel is, rider space, and its radius, px: what the wheels extras ring (the road bike's are 7 across). */
+export interface WheelSpot {
+  at: Vec
+  r: number
+}
+/** The road bike's wheels. */
+export const ROAD_WHEELS: readonly WheelSpot[] = [
+  { at: REAR, r: 7 },
+  { at: FRONT, r: 7 },
+]
+type WheelDraw = (g: Pen, m: Moment, wheels: readonly WheelSpot[]) => void
+
+/** The wheels extras, on whichever wheels a bike has (sprites-shop.ts `wheelSpots`), sized to each: the road bike's at 7 px. */
+export const WHEELS: Readonly<Record<Exclude<WheelsKind, 'none'>, WheelDraw>> = {
+  neon(g, m, wheels) {
     // brighter by night
     const p = (0.75 + 0.25 * Math.sin(m.t * 0.6)) * (1 + 0.35 * m.night)
-    for (const w of [REAR, FRONT]) {
+    for (const { at: w, r } of wheels) {
       g.use('fx')
-      g.ring(w[0], w[1], 6, 6, '#5ff2ff')
-      for (let r = 7.5; r <= 10; r += 1) g.ring(w[0], w[1], r, r, fade('#5ff2ff', p * (0.5 - (r - 7.5) * 0.17)), 0.06)
+      g.ring(w[0], w[1], r - 1, r - 1, '#5ff2ff')
+      for (let q = r + 0.5; q <= r + 3; q += 1) g.ring(w[0], w[1], q, q, fade('#5ff2ff', p * (0.5 - (q - r - 0.5) * 0.17)), 0.06)
       g.use('backfx')
-      for (let x = -9; x <= 9; x++) g.soft(w[0] + x, 1, '#5ff2ff', p * 0.6 * (1 - Math.abs(x) / 10))
+      const ground = w[1] + r + 1
+      for (let x = -(r + 2); x <= r + 2; x++) g.soft(w[0] + x, ground, '#5ff2ff', p * 0.6 * (1 - Math.abs(x) / (r + 3)))
     }
   },
-  flames(g, m) {
+  flames(g, m, wheels) {
+    if (m.noFire) return
     g.use('fx')
-    for (const w of [REAR, FRONT])
+    for (const { at: w, r } of wheels)
       for (let k = 0; k < 18; k++) {
         const ang = rad(-90 - 10 + k * 13)
-        const len = 2 + mhash(k + w[0], m.t) * 5 * (Math.sin(ang) < 0 ? 1.4 : 0.6)
+        const len = (2 + mhash(k + w[0], m.t) * 5 * (Math.sin(ang) < 0 ? 1.4 : 0.6)) * Math.min(1, r / 7)
         for (let s = 0; s < len; s++) {
-          const x = w[0] + Math.cos(ang) * (7.5 + s * 0.4) - s * 0.9
-          const y = w[1] + Math.sin(ang) * (7.5 + s * 0.4) - s * 0.3
+          const x = w[0] + Math.cos(ang) * (r + 0.5 + s * 0.4) - s * 0.9
+          const y = w[1] + Math.sin(ang) * (r + 0.5 + s * 0.4) - s * 0.3
           g.soft(x, y, s < 1.5 ? C.yellow : s < 3.5 ? '#ff9a3a' : C.red, 1 - s / (len + 1))
         }
       }
   },
-  hover(g, m) {
+  hover(g, m, wheels) {
     const p = 0.7 + 0.3 * Math.sin(m.t * 0.8)
-    for (const w of [REAR, FRONT]) {
+    for (const { at: w, r } of wheels) {
       g.use('front')
-      g.disc(w[0], w[1], 8, '#222833')
+      g.disc(w[0], w[1], r + 1, '#222833')
       g.use('fx')
-      g.ring(w[0], w[1], 6, 6, '#5ff2ff')
-      g.ring(w[0], w[1], 3, 3, fade('#5ff2ff', 0.7))
+      g.ring(w[0], w[1], r - 1, r - 1, '#5ff2ff')
+      g.ring(w[0], w[1], Math.max(1, Math.round((r * 3) / 7)), Math.max(1, Math.round((r * 3) / 7)), fade('#5ff2ff', 0.7))
       g.dot(w[0], w[1], C.white)
       g.use('backfx')
-      for (let x = -9; x <= 9; x++) for (let y = 0; y < 3; y++) g.soft(w[0] + x, y, '#5ff2ff', p * 0.55 * (1 - Math.abs(x) / 10) * (1 - y / 3))
+      const ground = w[1] + r
+      for (let x = -(r + 2); x <= r + 2; x++) for (let y = 0; y < 3; y++) g.soft(w[0] + x, ground + y, '#5ff2ff', p * 0.55 * (1 - Math.abs(x) / (r + 3)) * (1 - y / 3))
     }
   },
 }

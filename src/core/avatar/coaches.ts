@@ -10,7 +10,16 @@ import { NO_EXTRAS, type BikeLook, type BodyLook, type EyewearLook, type HelmetL
 // (pixel-road/colour-rules.ts): never the rider's Stayer Blue (the coach never
 // looks like you), and nothing pink or red that leans pink (that's Sir Loin's).
 
-export type CoachHat = 'none' | 'campaign' | 'crown' | 'sweatband' | 'safari' | 'bucket'
+export type CoachHat =
+  | 'none'
+  | 'campaign'
+  | 'crown'
+  | 'sweatband'
+  | 'safari'
+  | 'bucket'
+  // what the Hogbucks shop's coach outfits bring (coach-outfits.ts): Santa's hat, the toga's laurel wreath
+  | 'santa'
+  | 'laurel'
 
 /** What makes a coach's face theirs, drawn off the bike (core/avatar/figure.ts). */
 export interface CoachFace {

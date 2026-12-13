@@ -3,7 +3,7 @@ import { Tabs } from 'radix-ui'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Inbox, Medal, Newspaper, Shield, Trophy, Users } from 'lucide-react'
 import { useCloud } from '../../cloud/runtime'
-import { inboxCount, refreshCommunity, useCommunity } from '../../community/runtime'
+import { refreshCommunity, useCommunity, useInboxCount } from '../../community/runtime'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
 import { TierBadge } from '../account/AccountButton'
@@ -24,7 +24,7 @@ export function CommunityPage() {
   const { tab, ride } = useSearch({ from: '/community' })
   const navigate = useNavigate()
   const status = useCloud((s) => s.status)
-  const inbox = useCommunity(inboxCount)
+  const inbox = useInboxCount()
   const requests = useCommunity((s) => s.friends.filter((f) => f.direction === 'incoming').length)
   const current: Tab = (TABS as readonly string[]).includes(tab ?? '') ? (tab as Tab) : 'feed'
   const go = (t: Tab) => void navigate({ to: '/community', search: { tab: t } })

@@ -71,7 +71,7 @@ const coachRoute = createRoute({ getParentRoute: () => rootRoute, path: '/coach'
 const youRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/you',
-  validateSearch: (s: Record<string, unknown>): { tab?: YouTab } => (s.tab === 'profile' || s.tab === 'wardrobe' ? { tab: s.tab } : {}),
+  validateSearch: (s: Record<string, unknown>): { tab?: YouTab } => (s.tab === 'profile' || s.tab === 'wardrobe' || s.tab === 'hogbucks' || s.tab === 'shop' ? { tab: s.tab } : {}),
   component: YouPage,
 })
 // the Wardrobe lives on the You page now; old links (and muscle memory) still get there

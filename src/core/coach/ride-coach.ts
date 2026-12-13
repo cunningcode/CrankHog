@@ -24,6 +24,8 @@ export class RideCoach {
   private base: PersonaPack
   private extra: { personaId: string; lines: readonly CoachLineTemplate[] } | null = null
   private profanity: Profanity
+  /** What the detector found on the last tick or event, said or not (the engine's cooldowns drop a repeat distress line). */
+  private found: readonly CoachContext[] = []
 
   constructor(opts: RideCoachOptions) {
     this.detector = new TriggerDetector(opts)
@@ -36,6 +38,11 @@ export class RideCoach {
       profanity: opts.profanity,
       ...(opts.rng ? { rng: opts.rng } : {}),
     })
+  }
+
+  /** The moments the detector found on the last tick or event, whatever the engine made of them. */
+  get moments(): readonly CoachContext[] {
+    return this.found
   }
 
   /** The chosen persona (without any AI lines). */
@@ -70,6 +77,11 @@ export class RideCoach {
 
   setSpice(spice: number): void {
     this.engine.setSpice(clampSpice(spice))
+  }
+
+  /** How much of the usual gaps between lines the coach waits (the hype man's 0.5: about twice the lines). */
+  setPace(pace: number): void {
+    this.engine.setPace(pace)
   }
 
   setProfanity(level: ProfanitySetting): void {
@@ -109,12 +121,23 @@ export class RideCoach {
     return this.engine.isSupportive(now)
   }
 
+  /** Whether a line of the app's own (a roast) may go now (CoachEngine.roomForLine). */
+  roomForLine(now: number): boolean {
+    return this.engine.roomForLine(now)
+  }
+
+  /** A line of the app's own went out: the coach's own wait their turn after it. */
+  noteLine(now: number): void {
+    this.engine.noteLine(now)
+  }
+
   private applyPack(): void {
     const extra = this.extra
     this.engine.setPersona(extra ? { meta: this.base.meta, lines: [...this.base.lines, ...extra.lines] } : this.base)
   }
 
   private say(moments: readonly CoachContext[]): CoachLine[] {
+    this.found = moments
     const out: CoachLine[] = []
     for (const m of moments) {
       const line = this.engine.consider({ ...m, data: sanitizeFacts(m.data) })

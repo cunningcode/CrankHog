@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 're
 import { useShallow } from 'zustand/react/shallow'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Hand, Send } from 'lucide-react'
-import { cardLook } from '@core/avatar/card'
+import type { Look } from '@core/wardrobe'
 import { CHEER_MAX, EMOTES, type Emote } from '@core/community/watch'
 import { sampleAt } from '@core/routes/lookup'
 import type { JourneyCourse } from '@core/journeys/course'
@@ -14,7 +14,7 @@ import { blockedWatcher, sendCheer, sendEmote, startWatching, stopWatching, useW
 import { useCommunity } from '../../community/runtime'
 import { loadCourse } from '../../journeys/catalogue'
 import { useSettings } from '../../stores/settings'
-import { WARDROBE_ACCENT } from '../../wardrobe/store'
+import { friendLook } from '../../wardrobe/friend-look'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
 import { FailsQuietly } from '../../ui/FailsQuietly'
@@ -25,13 +25,17 @@ import { realMapAllowed } from '../ride/ride-views'
 import { SafetyDialogs, SafetyMenu } from '../community/safety'
 import { Sticker } from '../community/crew/Sticker'
 import { WatchedRoad } from './WatchedRoad'
+import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 import { WatchSky } from './WatchSky'
+import { WatchTray } from './WatchTray'
+import { waveStyleOf } from '../../hogbucks/flair'
 
 const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default: m.TileMap })))
 
 // Watching a friend ride, live (community/watch-view.ts): their road (the
 // Pixel Road, or in 3D on a journey), their numbers and workout, everyone
-// watching on their clouds, and a box to cheer with words or emotes.
+// watching on their clouds, a box to cheer with words or emotes, and the tray
+// of gifts and pranks for Hogbucks (WatchTray.tsx).
 
 export function WatchPage() {
   const { userId } = useParams({ from: '/community/watch/$userId' })
@@ -42,13 +46,22 @@ export function WatchPage() {
   const status = useWatchView((s) => s.status)
   const hello = useWatchView((s) => s.hello)
   // the sky's parts only: the rest of the store changes with every tick
-  const sky = useWatchView(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive })))
+  const sky = useWatchView(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive, moments: s.moments, greeted: s.greeted, arrived: s.arrived })))
   const riderAvatar = useWatchView((s) => s.riderAvatar)
   const highFived = useWatchView((s) => s.highFived)
-  const look = useMemo(() => cardLook(riderAvatar, WARDROBE_ACCENT), [riderAvatar])
+  // their look (as an iPhone may have it: friendLook), with a mustache a friend drew on while it lasts (their card says
+  // so, or a send heard in the room)
+  const mustacheUntil = useWatchView((s) => s.mustacheUntil)
+  const clock = useNow(60_000)
+  const look = useMemo(() => {
+    const l = friendLook(riderAvatar, clock)
+    return mustacheUntil !== null && mustacheUntil > clock && !l.mustache ? { ...l, mustache: true } : l
+  }, [riderAvatar, mustacheUntil, clock])
   const realMap = useSettings((s) => s.journeys.realMap)
   const [view, setView] = useState<'road' | '3d'>('road')
   const [layout, setLayout] = useState<PixelLayout | null>(null)
+  // where their rider is on screen: what friends send flies there from their clouds (WatchedRoad or the 3D view set it)
+  const [spot] = useState(() => createSkySpot())
 
   useEffect(() => {
     startWatching(userId)
@@ -98,19 +111,23 @@ export function WatchPage() {
       </header>
 
       <section className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-line bg-panel-2" aria-label={`${name}'s ride`} data-testid="watch-scene">
-        {shown === 'road' || !hello?.course ? (
-          <WatchedRoad look={look} onLayout={setLayout} />
-        ) : (
-          <Watched3d courseId={hello.course.id} look={look} ftpW={hello.ftpW} />
-        )}
-        <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={top} bottom={shown === 'road' ? bottom : 220} labels me={me} viewer={{ blocked: blockedWatcher }} />
-        {highFived !== null && <HighFiveNote key={highFived} name={name} />}
-        <StatusCover name={name} userId={userId} />
+        <SkySpotContext.Provider value={spot}>
+          {shown === 'road' || !hello?.course ? (
+            <WatchedRoad look={look} onLayout={setLayout} />
+          ) : (
+            <Watched3d courseId={hello.course.id} look={look} ftpW={hello.ftpW} />
+          )}
+          <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={top} bottom={shown === 'road' ? bottom : 220} labels me={me} viewer={{ blocked: blockedWatcher }} />
+          {highFived !== null && <HighFiveNote key={highFived} name={name} />}
+          <StatusCover name={name} userId={userId} />
+        </SkySpotContext.Provider>
       </section>
 
       <Numbers />
       <WorkoutStrip />
       <CheerBox name={name} />
+      {/* gifts and pranks for Hogbucks (core/hogbucks/tray.ts) */}
+      <WatchTray name={name} />
       <SafetyDialogs />
     </div>
   )
@@ -130,7 +147,7 @@ function TitleLine() {
 }
 
 /** The friend in 3D on their journey, where they let friends see it. */
-function Watched3d({ courseId, look, ftpW }: { courseId: string; look: ReturnType<typeof cardLook>; ftpW: number | null }) {
+export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Look; ftpW: number | null }) {
   const [course, setCourse] = useState<JourneyCourse | null>(null)
   const [failed, setFailed] = useState(false)
   const tick = useWatchView((s) => s.tick)
@@ -152,6 +169,11 @@ function Watched3d({ courseId, look, ftpW }: { courseId: string; look: ReturnTyp
         const t = watchViewStore.getState().tick
         return { power3s: t?.p ?? null, cadence: t?.c ?? null }
       },
+      // their road's moments as this room has them: this watcher's prank landing, and anyone else's (the sky's spot, for
+      // what flies to them, comes from the page's SkySpotContext, which TileMap reads)
+      moments: () => watchViewStore.getState().moments,
+      // their wave in their style from the shop, as the database has it for a friend
+      waveStyle: () => waveStyleOf(watchViewStore.getState().rider),
     }),
     [look, ftpW],
   )

@@ -27,6 +27,8 @@ export type Unlock =
   | { kind: 'solo'; id: 'journey' | 'workout-2h' | 'climb-2000' | 'streak-7' }
   /** Found, not earned: the Roman set's word typed on the Wardrobe, or the brainrot one typed anywhere. */
   | { kind: 'secret'; id: 'spqr' | 'mog' }
+  /** Bought with Hogbucks in the shop (core/hogbucks/shop.ts): open once the database says the rider owns it. `price` is for its card. */
+  | { kind: 'bought'; price: number }
 
 /**
  * Which minutes the minutes ladder counts: rides only (moving time, as `hours` does), or the other sports CrankHog

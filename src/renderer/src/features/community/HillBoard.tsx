@@ -11,6 +11,7 @@ import { useSettings } from '../../stores/settings'
 import { formatElevation } from '@core/units'
 import { formatDurationShort } from '../../ui/format'
 import { RiderFace } from './shared'
+import { useClimbName } from '../../hogbucks/silly'
 
 interface Named extends HillRow {
   climb: string
@@ -24,6 +25,8 @@ export function HillBoard() {
   const names = namesOf(state)
   const me = state.profile?.userId ?? null
   const [rows, setRows] = useState<Named[] | null>(null)
+  // a climb a friend (or you) named with the Hogbucks shop goes by that name here
+  const climbName = useClimbName()
   useEffect(() => {
     let live = true
     void (async () => {
@@ -32,14 +35,14 @@ export function HillBoard() {
       const out: Named[] = []
       for (const r of board) {
         const info = await climbInfo(r.courseId, r.climbId)
-        if (info) out.push({ ...r, climb: info.climb.name, course: info.course, gainM: info.climb.gainM })
+        if (info) out.push({ ...r, climb: climbName(r.courseId, r.climbId, info.climb.name), course: info.course, gainM: info.climb.gainM })
       }
       if (live) setRows(out)
     })()
     return () => {
       live = false
     }
-  }, [me, state.now])
+  }, [me, state.now, climbName])
   return (
     <section className="mt-8" data-testid="hill-board">
       <h2 className="font-display text-xl font-bold">Hog of the hill</h2>

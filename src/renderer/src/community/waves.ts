@@ -9,6 +9,8 @@ import { cloudStore } from '../cloud/runtime'
 import { pushToast, rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { windowShown } from '../stores/window-shown'
+import { goldNow } from '@core/hogbucks/flair'
+import { noteFlair } from '../hogbucks/flair'
 import { community } from './client'
 
 /** When this rider last waved at each friend, ms: the buttons say "Waved" for a little while after. */
@@ -32,7 +34,8 @@ const NO_WAVES = /PGRST202|could not find the function|waves_since/i
 
 function show(w: Wave): void {
   const title = w.back ? `${w.name} waved back` : `${w.name} waved at you`
-  pushToast({ tone: 'wave', title, wave: { from: w.from, avatar: w.avatar, back: w.back } })
+  noteFlair([{ userId: w.from, flair: w.flair }])
+  pushToast({ tone: 'wave', title, wave: { from: w.from, avatar: w.avatar, back: w.back, style: w.flair?.wave ?? null, name: w.name, gold: w.flair ? goldNow(w.flair, Date.now()) : false } })
   // with CrankHog behind another window (a film on while riding, say), the note in it goes unseen: say it in the
   // system's notifications too, where they're allowed: the Mac app's are; the web and iPhone apps never ask, so there
   // it's the note in the app alone

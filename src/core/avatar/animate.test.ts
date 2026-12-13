@@ -116,3 +116,32 @@ describe('the avatar clock', () => {
     expect(moodFromForm(-40)).toBeLessThan(0.2)
   })
 })
+
+describe('the shop’s wave styles (core/hogbucks/flair.ts)', () => {
+  const STYLES = ['dab', 'salute', 'moonwalk', 'finger-guns', 'flex'] as const
+  it('each moves the arms its own way, and ends back at ease', () => {
+    const seen = new Set<string>()
+    for (const e of STYLES) {
+      const c = new AvatarClock(1, 0)
+      c.play(e, 0)
+      const mid = c.pose(EMOTE_MS[e] / 2)
+      seen.add(`${mid.armL}/${mid.armR}`)
+      expect(c.playing(EMOTE_MS[e] / 2)).toBe(e)
+      expect(c.playing(EMOTE_MS[e] + 1)).toBeNull()
+    }
+    expect(seen.size).toBe(STYLES.length)
+  })
+
+  it('slides on a moonwalk, and holds one still pose under Reduce Motion', () => {
+    const c = new AvatarClock(1, 0)
+    c.play('moonwalk', 0)
+    expect(c.pose(1000).slide).toBeLessThan(0)
+    for (const e of STYLES) {
+      const s = new AvatarClock(1, 0)
+      s.play(e, 0)
+      const poses = [0.3, 0.5, 0.7].map((u) => s.pose(EMOTE_MS[e] * u, true))
+      expect(new Set(poses.map((p) => `${p.armL}/${p.armR}/${p.slide ?? 0}/${p.step ?? 0}`)).size, e).toBe(1)
+      expect(poses[0]!.armL === 'down' && poses[0]!.armR === 'down', e).toBe(false)
+    }
+  })
+})

@@ -4,7 +4,7 @@ import type { AvatarClock } from '@core/avatar/animate'
 import type * as Avatar3D from '../../avatar/avatar-3d'
 import { BANNER_G, BANNER_H, BANNER_W } from '@core/crew-race/scenes'
 import { DEFAULT_OUTFIT, resolveLook, type Look } from '@core/wardrobe'
-import { extraIds } from '../../journeys/rider/wardrobe/extras-3d/frame'
+import { extraIds, needsExtras } from '../../journeys/rider/wardrobe/extras-3d/frame'
 import { bannerCamera, bannerWear, createCrewBanner3D, dropItemLights, FOV, onGround, onPlane, TALL, TILT, type BannerRider } from './crew-banner-3d'
 
 // For the scene itself: happy-dom has no WebGL and no rider model, so the renderer, the 2D canvases, the rig and the
@@ -116,6 +116,14 @@ describe('what a rider wears on the 3D banner', () => {
     // the rest of the look as it was
     expect(worn.jersey).toBe(look.jersey)
     expect(worn.helmet).toBe(look.helmet)
+  })
+
+  it('keeps a friend’s marker mustache on, so a crew-mate wearing one has it on the banner too', () => {
+    const plain = resolveLook(DEFAULT_OUTFIT, '#33a1fd')
+    expect(needsExtras(plain)).toBe(false)
+    const worn = bannerWear({ ...plain, mustache: true })
+    expect(worn.mustache).toBe(true)
+    expect(needsExtras(worn)).toBe(true)
   })
 })
 

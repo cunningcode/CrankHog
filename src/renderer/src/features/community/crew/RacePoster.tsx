@@ -10,7 +10,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
-import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { type AvatarCard } from '@core/avatar/card'
 import { nightAt } from '@core/avatar/figure'
 import { crewOnCourse, notInRace, skylineSpot, triathlonSpot, whoIsInWords } from '@core/crew-race/racers'
 import { drawRaceStrip, drawSkyline, skylineYs, stripLayout, stripSpansFrom, type StripSpans } from '@core/crew-race/scenes'
@@ -23,7 +23,7 @@ import { useSettings } from '../../../stores/settings'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { onScreen } from './use-crew-race'
 import { cn } from '../../../ui/cn'
-import { WARDROBE_ACCENT } from '../../../wardrobe/store'
+import { friendLook } from '../../../wardrobe/friend-look'
 import { CourseRacers, type CourseRacer } from './CourseRacers'
 import { LiveFigure } from './LiveFigure'
 import { swimDistance } from './format'
@@ -295,7 +295,7 @@ export function RacePoster({
     .map((e) => `${e.userId}:${e.userId === me ? '' : e.name}:${JSON.stringify(e.avatar)}:${e.card?.line?.centerS ?? ''}`)
     .join('|')
   const racers = useMemo<CourseRacer[]>(
-    () => onCourse.map((e) => ({ id: e.userId, name: e.userId === me ? 'You' : e.name, look: cardLook(e.avatar, WARDROBE_ACCENT), lineS: e.card?.line?.centerS ?? null })),
+    () => onCourse.map((e) => ({ id: e.userId, name: e.userId === me ? 'You' : e.name, look: friendLook(e.avatar), lineS: e.card?.line?.centerS ?? null })),
     [crew], // eslint-disable-line react-hooks/exhaustive-deps
   )
   // the day as the race has it, and its start in the race's own time (from its facts) rather than this rider's clock

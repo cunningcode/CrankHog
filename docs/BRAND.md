@@ -216,6 +216,18 @@ mean he had noticed. He has no FTP and has never been tested.
   person. Don't put it in What's new or the README; it's meant to be found.
   Its sister on the Pixel Road, smoking a billboard's boar until the pulled
   pork comes out, is never about him (see "The Pixel Road").
+- **In the cab of your rickshaw,** when you wear the Hogbucks shop's Rickshaw
+  with Sir Loin (`bike.rickshaw`; Ray's call, December 2026): on the Pixel
+  Road, in 3D and on the avatar he rides in the back, waving at the crowds
+  while it rolls and resting at a stop. He is never cooked: no fire comes near
+  him, so trails start behind the cab and the extras that are only fire
+  (flaming wheels, the flame trail, a dragon's breath) are left off the bike
+  (`fireFree`, `src/core/wardrobe/bike-kinds.ts`). And there's only ever one of
+  him on screen: while it's worn his racing and stunting self stays away
+  (`hogOnTheRoad`, `src/core/mascot/hog.ts`). The race holds where it was, its
+  readout and the route's passes go, and he isn't drawn on the Pixel Road.
+  Take the rickshaw off and he's straight back, the race carrying on from
+  where it held; on a route he comes past at his next pass.
 
 He is **not** on the app icon. He was until 0.6.1, on the top straight; at 16 px
 he turned to mush and the track reads better on its own.
@@ -278,7 +290,9 @@ like CrankHog's instrument panel. These are its rules.
   stripes, the flat lid, a monocle glint, a tusk up in clear air that never
   touches the snout, and a Night outline.
 - **No people but the cast.** The tram is empty; the city has lit windows, not
-  passers-by. A friend's ghost, when you race one, is the rider's sprite in
+  passers-by. The one exception is what a rider buys for their own road in the
+  Hogbucks shop (Your road): fans on the steep bits holding up their friends'
+  first names, and a mariachi band at the summits, all behind the riders. A friend's ghost, when you race one, is the rider's sprite in
   colourless greys, see-through, never a face or a name in the scene. A coach rides in a jersey in their own hue, or, for the
   coaches drawn as avatars, in their own look. Either way it's kept clear of his rose and
   magenta and of the rider's Stayer Blue (`colour-rules.ts`; a test checks every coach).
@@ -409,6 +423,59 @@ rows of ASCII each, so a change to one is easy to review.
 - **Whole pixels.** The art is 24 × 28; `Medal` draws it as one crisp-edged
   SVG, 48 px wide (2×) unless asked for another size.
 
+## Hogbucks
+
+The currency is a gold coin with a snout (`features/hogbucks/HogCoin.tsx`), in
+two brand constants of its own, Gold `#f2c23a` and Gold Edge `#a8770f`, the
+same in both themes, like Sir Loin's. They're for the coin and nothing else:
+amounts are ordinary ink (good and bad only for gains and losses in the
+piggy bank's list), and never a UI state.
+
+- **Ranks are coins too.** Each rank's badge is a 16 × 16 pixel coin in the
+  trophy case's metals (`core/hogbucks/rank-art.ts`): bronze, silver, gold,
+  then gold with tusks and a crown. The boar struck into it is the metal's own
+  shade, never pink: Sir Loin is still the only pink thing.
+- **Boards and the year in review in pixels.** The just-for-fun boards wear
+  16 × 16 badges (a boar, a bolt, the burn pile's fire, a gift) and the year
+  in review a gold piggy bank with a coin going in (`core/hogbucks/board-art.ts`),
+  in palettes of their own: golds that aren't the coin's two constants, a
+  brown and grey boar, never pink. Everything round them is theme tokens.
+- **Zones keep their colours.** Minutes in each zone use the zone tokens, with
+  the zone's name beside them, as everywhere else.
+- **Low key on the bike.** The ride screen's counter is a small chip that fades
+  with the controls; nothing about Hogbucks covers the riders or the numbers.
+- **Flair is the coin's too.** A gold name (the shop's, for 30 days) is the coin's gold, its edge on the light
+  theme where the gold washes out (the `gold-name` utility): the one place the gold dresses words, because it's
+  bought with it. Frames are pixel art round a face or the avatar, in the coin's gold, wood, or the stickers' warm
+  reds and ambers for fire, whose tongues change shape once a second and hold still under Reduce Motion; never pink.
+  The coach's outfits keep the coach's rule (never pink, never Stayer Blue: Santa's red is deep).
+- **Your road is scenery.** The road packs (weather, golden hour, fans, a band,
+  fireworks, the moon) are drawn on the rider's own screen only, behind the
+  riders, in the Pixel Road's own colours (never pink); fireworks open soft and
+  never faster than about once a second, and under Reduce Motion nothing moves.
+- **The Big Hog** (the shop's Silly shelf, `core/hogbucks/big-hog-art.ts`,
+  `features/hogbucks/big-hog-3d.ts`) is a stout brown hog with a gold collar and
+  a coin under its chin, side on, in pixels or low-poly 3D as the avatar's
+  choice says. It's the community's hog, never Sir Loin: brown, no rider, no
+  pink. It grows through six sizes with what everyone has fed it, breathes and
+  flicks an ear slowly (nothing faster than about once a second) and chews once
+  a second after a feed; under Reduce Motion it's a still picture.
+- **The golden hog statue** (the Big Hog's first size, for everyone:
+  `core/pixel-road/statue.ts`, `journeys/rider/golden-statue-3d.ts`) is a
+  stout gold hog on a stone plinth with a gold plaque, standing back in the
+  tree line on the Pixel Road (one just after the start, then one every 2 km,
+  between billboards' stretches) and well off the road in 3D. A statue, so it
+  never moves; never on the road or over the riders; gold, never pink, never
+  Sir Loin.
+- **The hype train** (a friend's watch tray, `moments.ts` kind `hype`) is a
+  little engine pulling coin wagons that rolls from the sender's cloud down to
+  the rider and pulls up over their head, never on them; the coins hop into
+  their back pocket. Gold and the road's own colours, never pink; under Reduce
+  Motion it's one still picture of the train pulled up.
+- **Bets never show where the book is left out** (the iPhone build): the piggy
+  bank's list says "Held", "Back", "Won" and "To the Big Hog" there, never a
+  bet's words.
+
 ## Crews
 
 A crew's page is the Pixel Road's third exception: its scenes are the road's
@@ -432,6 +499,17 @@ smack board's bubbles) is ordinary theme tokens.
   under a real arch lined up with the pixel one, so the name, the clock and
   the wave targets sit where they do in pixels, on
   the pixel backdrop's sky, hills and grass colours.
+- **What the crew pot and hog of the week put on the banner.** Hog of the
+  week wears a small gold crown with two jewels on the helmet (a 9 × 6 pixel
+  crown, or a gold band with five points on the 3D rig's head bone; the same
+  crown, `features/hogbucks/PixelCrown.tsx`, on Home's Hog of the week card).
+  The captain's upgrades from the pot are the crew's own colour (`crewColour`:
+  five colours, none pink and none near the rider's Stayer Blue), gold and
+  white: bunting strung under the beam that flutters slowly, a brown boar with a
+  tusk standing by the left post and snorting a small puff now and then, and a
+  sash over each rider's kit. All of it stands behind or beside the riders,
+  never over a face, the name on the beam, the clock or the wave targets, and
+  under Reduce Motion it all holds still.
 - **Night and Board, the race-day colours.** Where the page shows something a
   race official would put up, it uses the Pixel Road's Night (`bg-night`)
   with Board text (`text-board`), the same in both themes: the wire running
@@ -450,6 +528,9 @@ smack board's bubbles) is ordinary theme tokens.
   colours (power, HR, cadence, speed, W′bal, in that checked order) in the
   order they joined, a sixth rider on in plain ink, with every rider named at
   the end of their line and in a legend.
+- **A crew race finish** on the smack board is its own card: a chequered tape
+  in ink and panel over the race's name and the bike split the rider gave, in
+  the display face, and nothing of the race-day ride itself.
 - **No floating, no decoration.** The crew tabs, the bet slip and the lists sit
   on the page and separate by tone and a line, not shadow; the selected tab is
   `panel-3` with a `line-strong` ring and its icon on the accent.

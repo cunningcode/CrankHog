@@ -7,8 +7,9 @@
 // (features/community/crew/).
 import { Art } from '../avatar/art'
 import type { Pose } from '../avatar/animate'
-import { drawBackdrop, drawFigure } from '../avatar/figure'
-import { hex, mix } from '../pixel-road/color'
+import { drawBackdrop, drawFigureLayers, figurePhoto } from '../avatar/figure'
+import type { PhotoBox } from '../pixel-road/clav-head'
+import { alpha, hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import type { ProfilePoint } from '../routes/model'
 import type { Look } from '../wardrobe'
@@ -70,19 +71,229 @@ function bannerStage(night: number): Art {
   return art
 }
 
-export function drawCrewBanner(looks: readonly Look[], night: number, poses: readonly (Pose | null)[] = [], clock = false): Art {
+/**
+ * What the crew's Hogbucks put on the banner (core/hogbucks/crew-pot.ts): hog of the week's crown, and what the captain
+ * bought from the pot.
+ */
+export interface BannerHogbucks {
+  /** Per rider, in the looks' order: wearing hog of the week's crown. */
+  crowned?: readonly boolean[]
+  /** What the crew pot bought: 'crew-banner' (the bunting), 'crew-boar', 'crew-jersey' (the sashes). */
+  upgrades?: readonly string[]
+  /** The crew's colour for the bunting and the sashes (crewColour). */
+  colour?: string
+  /** The time, ms, for the bunting's flutter and the boar's snort. */
+  t?: number
+  /** Under Reduce Motion: the bunting hangs still and the boar doesn't snort. */
+  still?: boolean
+}
+
+export function drawCrewBanner(looks: readonly Look[], night: number, poses: readonly (Pose | null)[] = [], clock = false, photoHead = false, hog: BannerHogbucks = {}): Art {
   const art = new Art(BANNER_W, BANNER_H)
   art.px.set(bannerStage(night).px)
+  const ups = hog.upgrades ?? []
+  const colour = hex(hog.colour ?? CREW_COLOURS[0]!)
+  const t = hog.still ? 0 : (hog.t ?? 0)
+  // behind the riders: the bunting under the beam, and the boar at the left post's foot
+  if (ups.includes('crew-banner')) drawBunting(art, colour, t, night)
+  if (ups.includes('crew-boar')) drawBoar(art, BOAR_X, BANNER_G, t, !!hog.still)
+  const sash = ups.includes('crew-jersey')
   // the riders, the middle ones in front
   const spots = bannerSpots(looks.length, clock)
   const order = spots.map((x, i) => ({ x, i })).sort((a, b) => Math.abs(b.x - BANNER_W / 2) - Math.abs(a.x - BANNER_W / 2))
   for (const { x, i } of order) {
     const pose = poses[i] ?? STAND
-    const fig = drawFigure(looks[i]!, pose, BANNER_G)
+    const { body, arms } = drawFigureLayers(looks[i]!, pose, BANNER_G, { photoHead })
+    // the crew's sash across the kit, under the arms
+    if (sash) drawSash(body, looks[i]!, pose, BANNER_G, colour)
+    body.paste(arms)
     // the figure's middle is at x 80 of its own picture
-    art.paste(fig, x - 80, 0)
+    art.paste(body, x - 80, 0)
+    // hog of the week's crown, sat on the helmet
+    if (hog.crowned?.[i]) drawCrown(art, x + pose.sway, crownFoot(pose))
   }
   return art
+}
+
+// ---------- the crew's Hogbucks on the banner ----------
+
+/** The crews' colours, for the bunting and the sashes: none pink (only Sir Loin is) and none the rider's own blue. */
+export const CREW_COLOURS = ['#f2c230', '#3d9b4f', '#e8862a', '#1fa39a', '#7a5cd6'] as const
+
+/** A crew's colour, from its id or name: the same on every device. */
+export function crewColour(key: string): string {
+  let h = 2166136261
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619) >>> 0
+  return CREW_COLOURS[h % CREW_COLOURS.length]!
+}
+
+/** Hog of the week's crown, row by row: o gold, l its shine, d its shadow, g and t the jewels on its band. */
+export const CROWN_ROWS = ['l...l...l', 'o..ooo..o', 'oo.ooo.oo', 'ooooooooo', 'dgdotodgd', 'ddddddddd'] as const
+const CROWN_INK: Readonly<Record<string, string>> = { o: '#f2c230', l: '#ffe48a', d: '#b8860b', g: '#3d9b4f', t: '#1fa39a' }
+export const CROWN_W = CROWN_ROWS[0].length
+export const CROWN_H = CROWN_ROWS.length
+/** The crown's colours, by its rows' letters (and its outline), for anything that draws it from CROWN_ROWS. */
+export const CROWN_COLOURS: Readonly<Record<string, string>> = { ...CROWN_INK, outline: BRAND.night }
+
+/** The crown drawn once, outlined, kept: pasted on each frame. */
+const CROWN_ART = (() => {
+  const a = new Art(CROWN_W + 2, CROWN_H + 2)
+  CROWN_ROWS.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && a.dot(x + 1, y + 1, hex(CROWN_INK[ch]!))))
+  a.outline(NIGHT)
+  return a
+})()
+
+/** The crown's foot on a rider standing in `pose` on the banner: a pixel into the top of the helmet, art px down. */
+export const crownFoot = (pose: Pose): number => BANNER_G - 78 - pose.breath + (pose.slump ? 1 : 0)
+
+/** Draws the crown with its middle at `cx` and its bottom row at `foot`. */
+export function drawCrown(art: Art, cx: number, foot: number): void {
+  art.paste(CROWN_ART, Math.round(cx) - 1 - (CROWN_W >> 1), Math.round(foot) - CROWN_H)
+}
+
+/** Bunting strung under the beam from post to post, sagging a little, its pennants fluttering slowly (still at `t` 0). */
+function drawBunting(art: Art, colour: Pixel, t: number, night: number): void {
+  const dim = (c: Pixel) => (night >= 0.75 ? mix(c, NIGHT, 0.35) : c)
+  const rope = mix(POST, NIGHT, 0.5)
+  const x0 = BANNER_POSTS[0] + POST_W
+  const x1 = BANNER_POSTS[1] - 1
+  const top = BEAM_BOX.y + BEAM_BOX.h + 2
+  const sagAt = (x: number) => top + Math.round(4 * 4 * ((x - x0) / (x1 - x0)) * (1 - (x - x0) / (x1 - x0)))
+  for (let x = x0; x <= x1; x++) art.dot(x, sagAt(x), rope)
+  const inks = [dim(colour), dim(TRIM), dim(hex(BRAND.board))]
+  let k = 0
+  for (let x = x0 + 4; x + 6 <= x1 - 2; x += 10, k++) {
+    const y = sagAt(x + 3) + 1
+    // the tip swings a pixel either way, once every few seconds
+    const sway = t === 0 ? 0 : Math.round(Math.sin(t / 900 + k * 0.7))
+    const ink = inks[k % 3]!
+    for (let r = 0; r < 5; r++) {
+      const w = 6 - Math.round((r * 6) / 5)
+      const off = Math.round((r * sway) / 4)
+      art.rect(x + Math.round((6 - w) / 2) + off, y + r, Math.max(1, w), 1, ink)
+    }
+  }
+}
+
+/** Where the crew's boar stands: in front of the left post's foot, clear of the first rider. */
+const BOAR_X = 0
+const BOAR_W = 34
+const BOAR_H = 22
+/** The boar, drawn once and kept: a big friendly brown boar facing into the banner, a bristly ridge down its back. */
+const BOAR_ART = (() => {
+  const a = new Art(BOAR_W, BOAR_H)
+  const hide = hex('#7a4e2d')
+  const dark = hex('#4f311c')
+  const belly = hex('#9c6b43')
+  const snout = hex('#a9744a')
+  const disc = hex('#5e3b22')
+  const ivory = hex('#efe6cf')
+  const g = BOAR_H - 1
+  const body = [
+    [15, g - 10, 12, 6],
+    [21, g - 11, 7, 6],
+  ] as const
+  // the far legs, the body with its shoulder hump, the belly
+  a.rect(8, g - 6, 3, 6, dark)
+  a.rect(23, g - 6, 3, 6, dark)
+  for (const [cx, cy, rx, ry] of body) a.ellipse(cx, cy, rx, ry, hide)
+  a.ellipse(15, g - 7, 9, 3, belly)
+  // the ridge: dark bristles along the top of the back, taller over the shoulders
+  for (let x = 5; x <= 25; x++) {
+    let top = g
+    for (const [cx, cy, rx, ry] of body) if (Math.abs(x - cx) <= rx) top = Math.min(top, Math.round(cy - ry * Math.sqrt(1 - ((x - cx) / (rx + 0.35)) ** 2)))
+    a.dot(x, top, dark)
+    if (x % 2 === 0) a.dot(x, top - 1, dark)
+    if (x % 2 === 0 && x >= 16 && x <= 24) a.dot(x, top - 2, dark)
+  }
+  // the near legs and the hooves
+  a.rect(11, g - 6, 3, 6, hide)
+  a.rect(20, g - 6, 3, 6, hide)
+  for (const x of [8, 11, 20, 23]) a.rect(x, g, 3, 1, NIGHT)
+  // the head, the snout and its flat end, the nostrils
+  a.ellipse(27, g - 11, 5, 5, hide)
+  a.rect(30, g - 12, 3, 5, snout)
+  a.rect(32, g - 12, 1, 5, disc)
+  a.dot(32, g - 11, NIGHT)
+  a.dot(32, g - 9, NIGHT)
+  // a tusk curving up out of the jaw, an eye under a heavy brow, a pointed ear
+  a.dot(30, g - 6, ivory)
+  a.dot(31, g - 7, ivory)
+  a.dot(31, g - 8, ivory)
+  a.dot(28, g - 13, NIGHT)
+  a.rect(27, g - 14, 3, 1, dark)
+  a.rect(24, g - 16, 3, 1, dark)
+  a.rect(24, g - 17, 2, 1, dark)
+  a.dot(24, g - 18, dark)
+  // a curly tail
+  a.dot(3, g - 12, hide)
+  a.dot(2, g - 13, hide)
+  a.dot(1, g - 12, hide)
+  a.dot(2, g - 11, hide)
+  a.outline(NIGHT)
+  return a
+})()
+
+/** The boar beside the arch, its feet on `ground`; every seven seconds a slow snort puffs from its snout. */
+function drawBoar(art: Art, x: number, ground: number, t: number, still: boolean): void {
+  art.paste(BOAR_ART, x, ground - BOAR_H + 1)
+  if (still) return
+  const phase = t % 7000
+  if (phase > 900) return
+  // a puff that grows and fades over most of a second, once
+  const r = phase < 300 ? 1 : phase < 600 ? 2 : 3
+  const puff = mix(hex(BRAND.board), NIGHT, phase < 600 ? 0.1 : 0.35)
+  const px = x + BOAR_W + 1
+  const py = ground - 9
+  art.dot(px, py, puff)
+  if (r > 1) art.dot(px + 1, py - 1, puff)
+  if (r > 2) art.dot(px + 2, py, puff)
+}
+
+/** The torso's half-width at height `o` on the avatar (as avatar/figure.ts has it: the hem is 25, the shoulders 46). */
+function torsoHalf(o: number, female: boolean): number {
+  if (female) return o <= 26 ? 9 : o <= 29 ? 8 : o <= 33 ? 7 : o <= 37 ? 8 : 9
+  return o <= 26 ? 8 : o <= 31 ? 7 : o <= 35 ? 8 : o <= 38 ? 9 : 10
+}
+
+/**
+ * The crew's sash across a rider's kit, from the shoulder on the left of the picture to the hip on the right (the other
+ * way across the back), on the figure's body layer before its arms go on: only over the torso, never the face. Side on,
+ * none.
+ */
+export function drawSash(body: Art, look: Look, pose: Pose, g: number, colour: Pixel): void {
+  if (Math.abs(pose.turn) < 0.5) return
+  const female = look.body.sex === 'female'
+  const dir = pose.turn > 0 ? 1 : -1
+  const cx = 80 + pose.sway
+  const edge = mix(colour, NIGHT, 0.35)
+  for (let o = 27; o <= 45; o++) {
+    const y = g - o - pose.breath
+    const hw = torsoHalf(o, female)
+    const u = (o - 27) / 18
+    const mid = Math.round(cx + dir * ((torsoHalf(27, female) - 1) * (1 - u) - (torsoHalf(45, female) - 1) * u))
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = mid + dx
+      if (Math.abs(x - cx) > hw - 1 || !alpha(body.get(x, y))) continue
+      body.dot(x, y, dx === 1 ? edge : colour)
+    }
+  }
+}
+
+/**
+ * Where the secret rider's photo head goes on the banner, for whoever wears it (avatar/figure.ts `figurePhoto`), in the
+ * order they stand front to back, so a nearer rider's goes over a farther one's. Drawn over the picture by the page
+ * with `drawCrewBanner(…, photoHead)`; the hair can go up over the beam's wood, under the name the page writes on it.
+ */
+export function bannerPhotos(looks: readonly Look[], poses: readonly (Pose | null)[] = [], clock = false): PhotoBox[] {
+  const spots = bannerSpots(looks.length, clock)
+  const order = spots.map((x, i) => ({ x, i })).sort((a, b) => Math.abs(b.x - BANNER_W / 2) - Math.abs(a.x - BANNER_W / 2))
+  const out: PhotoBox[] = []
+  for (const { x, i } of order) {
+    const p = figurePhoto(looks[i]!, poses[i] ?? STAND, BANNER_G)
+    if (p) out.push({ ...p, x: p.x + x - 80 })
+  }
+  return out
 }
 
 function drawStage(art: Art, night: number): void {

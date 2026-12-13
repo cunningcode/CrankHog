@@ -1,6 +1,11 @@
 import { medalRuns } from '@core/awards/medal-art'
-import { BOOK_STICKERS, STICKER_H, STICKER_W, STICKERS, stickerGrid, stickerLabel } from '@core/crew-race/stickers'
+import { Link } from '@tanstack/react-router'
+import { BOOK_STICKERS, STICKER_H, STICKER_PACKS, STICKER_W, STICKERS, stickerGrid, stickerLabel } from '@core/crew-race/stickers'
+import { owns, shopItem } from '@core/hogbucks/shop'
 import { bookShown } from '../../../community/crew-race'
+import { useHogbucks } from '../../../hogbucks/store'
+import { cn } from '../../../ui/cn'
+import { useNow } from '../../../ui/useNow'
 
 interface Layer {
   fill: string
@@ -51,8 +56,53 @@ export function Sticker({ id, size = 48, className }: { id: string; size?: numbe
   )
 }
 
-/** Every sticker as a button, in a compact grid: the label is each one's tooltip and name. */
+/**
+ * Every sticker as a button, in a compact grid: the label is each one's tooltip and name. A Hogbucks sticker pack's
+ * stickers follow (core/crew-race/stickers.ts STICKER_PACKS): to pick from a pack the rider owns, and otherwise shown
+ * faded, with the way to the shop (the database refuses a pack's sticker from anyone who doesn't own it).
+ */
 export function StickerPicker({ onPick }: { onPick: (id: string) => void }) {
+  const owned = useHogbucks((s) => s.owned)
+  const now = useNow(60_000)
+  const packs = STICKER_PACKS.filter((p) => shopItem(p.item)?.ready)
+  return (
+    <div className="space-y-2">
+      <Everyone onPick={onPick} />
+      {packs.map((p) => {
+        const mine = owns(owned, p.item, now)
+        return (
+          <div key={p.item} className="space-y-1" data-testid={`sticker-pack-${p.item}`}>
+            <div className="flex items-baseline gap-2 text-xs text-ink-faint">
+              <span className="eyebrow">{shopItem(p.item)?.name ?? 'Sticker pack'}</span>
+              {!mine && (
+                <Link to="/you" search={{ tab: 'shop' }} className="text-accent hover:underline">
+                  In the shop
+                </Link>
+              )}
+            </div>
+            <div role="group" aria-label={shopItem(p.item)?.name ?? 'Sticker pack'} className={cn('grid grid-cols-6 gap-1', !mine && 'opacity-40')}>
+              {p.stickers.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  title={mine ? st.label : `${st.label}: in a pack from the shop`}
+                  aria-label={st.label}
+                  disabled={!mine}
+                  onClick={() => onPick(st.id)}
+                  className="flex items-center justify-center rounded-lg p-1 transition-colors enabled:hover:bg-panel-2 enabled:active:bg-panel-3"
+                >
+                  <Sticker id={st.id} size={40} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function Everyone({ onPick }: { onPick: (id: string) => void }) {
   return (
     <div role="group" aria-label="Stickers" className="grid grid-cols-6 gap-1">
       {/* where the book is left out, so are its stickers (one a crew-mate sent still shows) */}

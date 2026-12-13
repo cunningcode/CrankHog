@@ -13,6 +13,7 @@ const patched = vi.hoisted(() => [] as unknown[])
 // the 3D scene, stood in for (happy-dom has no WebGL): each made is kept, to see what the banner asks of it
 interface Fake3D {
   setRiders: ReturnType<typeof vi.fn>
+  setHogbucks: ReturnType<typeof vi.fn>
   setNight: ReturnType<typeof vi.fn>
   kick: ReturnType<typeof vi.fn>
   setPaused: ReturnType<typeof vi.fn>
@@ -26,6 +27,7 @@ vi.mock('./crew-banner-3d', () => ({
       setRiders: vi.fn(async () => {
         if (three.nobodyBuilt) throw new Error('no rider on the banner could be built')
       }),
+      setHogbucks: vi.fn(),
       setNight: vi.fn(),
       kick: vi.fn(),
       setPaused: vi.fn(),
@@ -136,6 +138,26 @@ describe('the crew banner’s 2D / 3D switch', () => {
     expect(s.kick).toHaveBeenCalledTimes(1)
     fireEvent.click(rider('Priya'))
     expect(s.kick).toHaveBeenCalledTimes(2)
+  })
+
+  it('puts the crew’s Hogbucks on the 3D banner (the crown, what the pot bought, the crew’s colour), and changes them as they change', async () => {
+    view('3d')
+    const { rerender } = render(<CrewBanner name="Lake Placid Crankers" riders={riders} avatars={new Map()} race={null} me="u1" crowned={['u2']} upgrades={['crew-boar']} colourKey="crew-1" />)
+    await waitFor(() => expect(layer3d()!.className).not.toContain('invisible'))
+    const s = three.made[0]!
+    const first = s.setHogbucks.mock.calls[0]![0] as { crowned: string[]; upgrades: string[]; colour: string }
+    expect(first.crowned).toEqual(['u2'])
+    expect(first.upgrades).toEqual(['crew-boar'])
+    expect(first.colour).toMatch(/^#[0-9a-f]{6}$/)
+    const calls = s.setHogbucks.mock.calls.length
+    // a new poll of the same crew says nothing new
+    rerender(<CrewBanner name="Lake Placid Crankers" riders={riders} avatars={new Map()} race={null} me="u1" crowned={['u2']} upgrades={['crew-boar']} colourKey="crew-1" />)
+    expect(s.setHogbucks.mock.calls.length).toBe(calls)
+    rerender(<CrewBanner name="Lake Placid Crankers" riders={riders} avatars={new Map()} race={null} me="u1" crowned={['u1']} upgrades={['crew-boar', 'crew-banner']} colourKey="crew-1" />)
+    const last = s.setHogbucks.mock.calls.at(-1)![0] as { crowned: string[]; upgrades: string[]; colour: string }
+    expect(last.crowned).toEqual(['u1'])
+    expect(last.upgrades).toEqual(['crew-boar', 'crew-banner'])
+    expect(last.colour).toBe(first.colour)
   })
 
   it('lets the 3D banner go and puts the pixels back when flipped to 2D', async () => {

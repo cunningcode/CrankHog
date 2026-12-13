@@ -28,8 +28,8 @@ export type WatchOp =
   | { op: 'reset'; off: boolean }
   /** Joins a friend's room. */
   | { op: 'join'; rider: string }
-  /** Still here (about every 30 s), or gone. */
-  | { op: 'here'; on: boolean }
+  /** Still here (about every 30 s), or gone; with what they watch from and arrive by (Hogbucks' Your cloud), if anything. */
+  | { op: 'here'; on: boolean; ride?: string | null; entrance?: string | null }
   | { op: 'cheer'; body: string | null; emote: Emote | null }
   /** Leaves the friend's room. */
   | { op: 'leave' }
@@ -40,8 +40,11 @@ export interface WatchOpResult {
   id?: string
 }
 
-/** What a watcher says, which the database passes on in a room's stands. */
-const STANDS_EVENTS = ['here', 'cheer'] as const
+/** What PostgREST says for watch_here's newer arguments on a database from before Your cloud. */
+const NO_SKY = /PGRST202|could not find the function|p_ride|p_entrance/i
+
+/** What a watcher says (and sends, from the Hogbucks tray), which the database passes on in a room's stands. */
+const STANDS_EVENTS = ['here', 'cheer', 'gift', 'dare', 'storm'] as const
 const standsOf = (topic: string) => `${topic}:stands`
 
 /** One room and its stands, listened to (and, for its rider, the room sent into). */
@@ -61,7 +64,7 @@ class RoomLink {
       // only the events each channel may carry: a "cheer" in the room itself is nobody's
       for (const event of events)
         ch.on('broadcast', { event }, (m: { event?: string; payload?: unknown }) => {
-          const s = readSignal(m.event ?? event, m.payload)
+          const s = readSignal(m.event ?? event, m.payload, part)
           if (s) onSignal(s)
         })
       ch.subscribe((status) => this.status(part, status))
@@ -125,7 +128,21 @@ export class WatchApi {
     return { topic: refused ? null : (r?.topic ?? null), refused }
   }
 
-  async here(rider: string, on: boolean): Promise<void> {
+  /**
+   * Still here, or gone (watch_here); with what they watch from and arrive by (Hogbucks' Your cloud), which the database
+   * passes on only if they own it. A database from before Your cloud doesn't know those: asked again without them.
+   */
+  async here(rider: string, on: boolean, sky: { ride?: string | null; entrance?: string | null } = {}): Promise<void> {
+    const ride = sky.ride ?? null
+    const entrance = sky.entrance ?? null
+    if (on && (ride || entrance)) {
+      try {
+        await this.check(this.client.rpc('watch_here', { p_rider: rider, p_on: on, p_ride: ride, p_entrance: entrance }))
+        return
+      } catch (e) {
+        if (!NO_SKY.test(e instanceof Error ? e.message : String(e))) throw e
+      }
+    }
     await this.check(this.client.rpc('watch_here', { p_rider: rider, p_on: on }))
   }
 
@@ -234,7 +251,7 @@ export class WatchSessions {
         return { topic, refused: null }
       }
       case 'here':
-        if (this.seat) await this.api().here(this.seat.rider, op.on)
+        if (this.seat) await this.api().here(this.seat.rider, op.on, { ride: op.ride ?? null, entrance: op.entrance ?? null })
         return {}
       case 'cheer': {
         if (!this.seat) throw new Error('You’re not watching anyone.')
