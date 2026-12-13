@@ -5,14 +5,20 @@
 # rule mistakes for a key. They hold no secret value, only the name a
 # security-definer function looks the secret up by. The allowlist matches the
 # whole line against that one shape, never a path, so a real key anywhere,
-# those migrations included, is still caught.
+# those migrations included, is still caught. And one more: a constant naming
+# a synced kv record, such as PAY_ZONES_KEY = 'hogbucks.payZones2', whose
+# digit lifts the name's entropy over the rule's line. It's a record's name
+# (a persisted key that never changes), not a value, and only a whole line
+# that's exactly such a constant, under one of the app's own kv prefixes, is
+# let through.
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Vault secret names built in the Strava and Garmin migrations (no values)"
+description = "Vault secret names built in the Strava and Garmin migrations, and synced kv record names (no values)"
 regexTarget = "line"
 regexes = [
   '''^\s*(?:select s\.decrypted_secret into (?:access|refresh) from vault\.decrypted_secrets s where s\.name = |(?:access|refresh) := \(select s\.decrypted_secret from vault\.decrypted_secrets s where s\.name = |select p\.state, \(select s\.decrypted_secret from vault\.decrypted_secrets s where s\.name = |delete from vault\.secrets where name in \()'(?:strava|garmin)/pending/' \|\| (?:old|p)\.state \|\| '/(?:access|refresh)'(?:, '(?:strava|garmin)/pending/' \|\| old\.state \|\| '/refresh'\))?\)?;?\s*$''',
+  '''^\s*export const [A-Z][A-Z0-9_]*_KEY = '(?:hogbucks|garmin|crewRace|community|intervals)\.[A-Za-z0-9.]+'\s*$''',
 ]

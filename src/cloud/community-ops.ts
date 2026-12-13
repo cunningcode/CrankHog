@@ -91,7 +91,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'hogbucksPaidRefs':
       return api.hogbucks.paidRefs(op.since)
     case 'hogbucksEarn':
-      return api.hogbucks.earn(op.kind, op.key, op.zoneS, op.basis, op.lthr)
+      return api.hogbucks.earn(op.kind, op.key, op.zoneS, op.basis, op.max)
     case 'hogbucksFtp':
       return api.hogbucks.ftp(op.key)
     case 'hogbucksCard':

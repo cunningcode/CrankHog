@@ -36,7 +36,7 @@ export interface HogbucksMe {
   carryMilli: number
   /** What deleted workouts took back that the piggy bank didn't have: the next workouts pay it off first. */
   owed: number
-  /** Hogbucks a minute in each of the seven zones. */
+  /** Hogbucks a minute in each of the five zones (`rates5`). */
   rates: readonly number[]
   ftpPerWatt: number
   /** Staked on dares not yet settled (core/hogbucks/dares.ts): it comes back, or goes to whoever wins. */
@@ -218,7 +218,8 @@ export function readMe(v: unknown): HogbucksMe | null {
     hungryBase: o.hungry_base == null ? null : int(o.hungry_base),
     carryMilli: Math.max(0, Math.min(999, int(o.carry_milli))),
     owed: Math.max(0, int(o.owed)),
-    rates: readRates(o.rates),
+    // the five zones' (`rates` is the seven zones' of 2.3.0)
+    rates: readRates(o.rates5),
     ftpPerWatt: int(o.ftp_per_watt),
     held: Math.max(0, int(o.held)),
   }
@@ -269,10 +270,10 @@ export class HogbucksApi {
     return (rows ?? []).filter((r) => typeof r.ref === 'string').map((r) => ({ ref: r.ref, status: r.status === 'back' ? 'back' : 'paid' }))
   }
 
-  /** Pays a workout (its cloud record's kind and key) for its seconds in each zone, worked out against `lthr`. */
-  async earn(kind: 'db:rides' | 'db:activities' | 'db:garminActivities', key: string, zoneS: readonly number[], basis: string, lthr: number): Promise<EarnResult> {
+  /** Pays a workout (its cloud record's kind and key) for its seconds in each of the five zones, worked out against `max` heart rate. */
+  async earn(kind: 'db:rides' | 'db:activities' | 'db:garminActivities', key: string, zoneS: readonly number[], basis: string, max: number): Promise<EarnResult> {
     const r =
-      (await this.rpc<Record<string, unknown>>('hogbucks_earn', { p_kind: kind, p_key: key, p_zone_s: zoneS.map((s) => Math.max(0, Math.round(s))), p_basis: basis, p_lthr: Math.round(lthr) })) ?? {}
+      (await this.rpc<Record<string, unknown>>('hogbucks_earn', { p_kind: kind, p_key: key, p_zone_s: zoneS.map((s) => Math.max(0, Math.round(s))), p_basis: basis, p_max: Math.round(max) })) ?? {}
     return {
       paid: int(r.paid),
       kept: r.kept == null ? int(r.paid) : int(r.kept),

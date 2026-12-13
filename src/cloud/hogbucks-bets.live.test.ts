@@ -61,9 +61,9 @@ describe.skipIf(!LIVE)('Hogbucks bets against a local Supabase', () => {
     await api[w].push([
       { scope: 'data', kind: 'db:rides', key: k, data: { startedAt: Date.now() - ago * DAY, movingS: secs, simulated: false, maxHr: 200, avgHr: 150, maxPower: 900, athlete: { ftpW: 250 } }, blobPath: null, deleted: false, hash: `h${++n}`, changedAt: Date.now() + n, deviceId: 'live' },
     ])
-    const z = [0, 0, 0, 0, 0, 0, 0]
+    const z = [0, 0, 0, 0, 0]
     z[zone - 1] = secs
-    return api[w].community.hogbucks.earn('db:rides', k, z, 'hr', 165)
+    return api[w].community.hogbucks.earn('db:rides', k, z, 'hr', 190)
   }
 
   beforeAll(async () => {

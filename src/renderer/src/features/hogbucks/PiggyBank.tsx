@@ -10,9 +10,8 @@ import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { SHAVE_ITEM, trayItem } from '@core/hogbucks/tray'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
 import { hogbucks, nextRank } from '@core/hogbucks/ranks'
-import { ZONE_SHORT } from '@core/hogbucks/rates'
+import { DEFAULT_RATES, ZONE_SHORT } from '@core/hogbucks/rates'
 import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbucks/zones'
-import { FRIEL_HR_LTHR } from '@core/metrics/zones'
 import { useCloud } from '../../cloud/runtime'
 import { bookShown } from '../../community/crew-race'
 import { useCommunity } from '../../community/runtime'
@@ -172,7 +171,7 @@ function HungryHog() {
 function Zones() {
   const pay = useHogbucks((s) => s.payZones)
   const best = useHogbucks((s) => s.bestZones)
-  const rates = useHogbucks((s) => s.me?.rates ?? [1, 2, 3, 4, 5, 6, 7])
+  const rates = useHogbucks((s) => s.me?.rates ?? DEFAULT_RATES)
   const [seen, setSeen] = useState<{ maxHr: number; rides: number } | null>(null)
   const [profileMax, setProfileMax] = useState<number | null>(null)
   useEffect(() => {
@@ -183,23 +182,21 @@ function Zones() {
   }, [pay])
   if (!pay) return null
   const waits = best ? lowerWaitsUntil(pay, best) : null
-  const offer = seen && seen.maxHr > (profileMax ?? pay.maxHr ?? 0) + 2 && pay.source !== 'learned' ? seen.maxHr : null
-  const rows = FRIEL_HR_LTHR.zones.map((z, i) => ({
-    short: ZONE_SHORT[i],
-    lo: Math.round(z.lo * pay.lthr),
-    hi: z.hi === null ? null : Math.round(z.hi * pay.lthr) - 1,
-    rate: rates[i] ?? i + 1,
-    i,
-  }))
+  const garmin = pay.source === 'garmin'
+  // a max typed in would count, as the Garmin's own zones come first
+  const offer = !garmin && seen && seen.maxHr > (profileMax ?? pay.maxHr) + 2 && pay.source !== 'learned' ? seen.maxHr : null
+  const rows = pay.bottoms.map((lo, i) => ({ short: ZONE_SHORT[i], lo, hi: i < pay.bottoms.length - 1 ? pay.bottoms[i + 1]! - 1 : null, rate: rates[i] ?? DEFAULT_RATES[i] ?? i + 1, i }))
   return (
     <Card data-testid="hogbucks-zones">
       <CardHeader
         title="Your zones"
-        subtitle={`${ZONE_SOURCE_WORDS[pay.source]} · LTHR ${pay.lthr} bpm${pay.floored ? ' (raised to fit what your strap has seen)' : ''}`}
+        subtitle={`${ZONE_SOURCE_WORDS[pay.source]} · Max ${pay.maxHr} bpm${pay.floored ? ' (raised to fit what your strap has seen)' : ''}`}
         actions={
-          <Link to="/settings" search={{ tab: 'athlete' }} className="text-sm font-semibold text-accent hover:underline">
-            {pay.source === 'set' ? 'Change' : 'Set yours'}
-          </Link>
+          garmin ? undefined : (
+            <Link to="/settings" search={{ tab: 'athlete', field: 'maxHr' }} className="text-sm font-semibold text-accent hover:underline">
+              {pay.source === 'set' ? 'Change' : 'Set yours'}
+            </Link>
+          )
         }
       />
       <CardBody>
@@ -220,7 +217,7 @@ function Zones() {
                     {r.short}
                   </span>
                 </td>
-                <td className="py-1 tabular-nums text-ink-dim">{r.i === 0 ? `under ${r.hi! + 1}` : r.hi === null ? `${r.lo}+` : `${r.lo}–${r.hi}`} bpm</td>
+                <td className="py-1 tabular-nums text-ink-dim">{r.hi === null ? `${r.lo}+` : `${r.lo}–${r.hi}`} bpm</td>
                 <td className="py-1 text-right">
                   <HogAmount n={r.rate} />
                 </td>
@@ -228,11 +225,12 @@ function Zones() {
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-ink-faint">Rides without heart rate pay by your power zones, and anything with neither at the Zone 2 rate. Runs without zones of their own sit 5 bpm higher.</p>
-        {waits && best && (
-          <p className="mt-2 text-xs text-ink-dim">
-            Your numbers now say LTHR {best.lthr}. Zones that pay more change at most once every 30 days, so that applies on {shortDay(waits)}.
-          </p>
+        <p className="mt-2 text-xs text-ink-faint">
+          {pay.own ? 'Your Garmin’s own zones, from its FIT files. ' : 'Garmin’s zones, from 50 % of your max heart rate up. '}
+          Anything under Zone 1 pays as Zone 1. Rides without heart rate pay by your power zones, and anything with neither at the Zone 2 rate.
+        </p>
+        {waits && (
+          <p className="mt-2 text-xs text-ink-dim">Your newest numbers would pay more. Zones that pay more change at most once every 30 days, so they apply on {shortDay(waits)}.</p>
         )}
         {offer && (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm">
@@ -489,7 +487,7 @@ function HowItWorks() {
       <CardBody className="space-y-2 text-sm text-ink-dim">
         <p>
           <Info className="mr-1 inline size-3.5 align-[-2px]" />
-          Every workout pays for its minutes: 1 a minute in Zone 1 up to 7 in Zone 5c, by your heart rate (power on rides without a strap). Rides here, FIT files and intervals.icu all count, every sport, once each.
+          Every workout pays for its minutes: 1 a minute in Zone 1 up to 7 in Zone 5, by your heart rate in Garmin’s five zones (power on rides without a strap). Rides here, FIT files and intervals.icu all count, every sport, once each.
         </p>
         <p>Everyone starts from zero: only workouts from the day you started earning count, but one done since then pays whenever it arrives, so connecting intervals.icu later still pays.</p>
         <p>The lifetime meter only ever counts minutes trained, so it’s the number friends see on your profile. Your piggy bank is what you can spend.</p>

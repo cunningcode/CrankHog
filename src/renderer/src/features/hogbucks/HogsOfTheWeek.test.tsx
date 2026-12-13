@@ -49,7 +49,7 @@ describe('hog of the week on the boards', () => {
   })
 
   it('crowns each crew’s hog by name, friend or crew-mate, never with a number', async () => {
-    hogbucksStore.setState({ me: { startedAt: 0, balance: 1, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [1, 2, 3, 4, 5, 6, 7], ftpPerWatt: 10 } })
+    hogbucksStore.setState({ me: { startedAt: 0, balance: 1, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [1, 2, 3, 5, 7], ftpPerWatt: 10 } })
     render(<HogsOfTheWeek />)
     const list = screen.getByTestId('hogs-of-the-week')
     const rows = await within(list).findAllByRole('listitem')

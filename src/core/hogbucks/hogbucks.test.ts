@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { cadenceLocked, earnedOfRide, earnedOfSummary, lthrForWorkout, LOCK_S, readIcuZones } from './earn'
+import { cadenceLocked, earnedOfRide, earnedOfSummary, LOCK_S, powerZoneOf, readIcuZones } from './earn'
 import { hogState, hungryBite, hungryPlan } from './hungry'
 import { activityKind, EMPTY_MEMORY, existingRefs, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
 import { hogbucks, nextRank, rankedUp, rankFor } from './ranks'
 import { payFor, payMilli, readRates, wholeSeconds } from './rates'
-import { LOWER_EVERY_MS, maxHeld10s, nextPayZones, readPayZones, resolveHrZones, tanakaMaxHr } from './zones'
+import { hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, mergeGarminRecords, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, tanakaMaxHr, zoneBottoms, type HrZones } from './zones'
 
 const NOW = Date.UTC(2026, 11, 13)
 const DAY = 86_400_000
@@ -12,67 +12,133 @@ const DAY = 86_400_000
 const fill = (n: number, v: number) => Array.from({ length: n }, () => v)
 
 describe('rates', () => {
-  it('pays 1 to 7 a minute by zone', () => {
-    expect(payFor([60, 0, 0, 0, 0, 0, 0])).toBe(1)
-    expect(payFor([0, 0, 0, 0, 0, 0, 60])).toBe(7)
-    expect(payFor([600, 600, 600, 600, 600, 600, 600])).toBe(280)
+  it('pays 1, 2, 3, 5 and 7 a minute by zone', () => {
+    expect(payFor([60, 0, 0, 0, 0])).toBe(1)
+    expect(payFor([0, 0, 0, 60, 0])).toBe(5)
+    expect(payFor([0, 0, 0, 0, 60])).toBe(7)
+    expect(payFor([600, 600, 600, 600, 600])).toBe(180)
   })
   it('carries fractions instead of rounding them away', () => {
     // 37:20 in Zone 2 is 74.67 Hogbucks: 74 now, 666 thousandths carried
-    expect(payMilli([0, 37 * 60 + 20, 0, 0, 0, 0, 0])).toBe(74_666)
-    expect(payFor([0, 37 * 60 + 20, 0, 0, 0, 0, 0])).toBe(74)
-    expect(payFor([0, 37 * 60 + 20, 0, 0, 0, 0, 0], undefined, 400)).toBe(75)
+    expect(payMilli([0, 37 * 60 + 20, 0, 0, 0])).toBe(74_666)
+    expect(payFor([0, 37 * 60 + 20, 0, 0, 0])).toBe(74)
+    expect(payFor([0, 37 * 60 + 20, 0, 0, 0], undefined, 400)).toBe(75)
   })
   it('falls back to the defaults for rates that make no sense', () => {
-    expect(readRates([1, 2, 3])).toEqual([1, 2, 3, 4, 5, 6, 7])
-    expect(readRates([2, 2, 2, 2, 2, 2, 2])).toEqual([2, 2, 2, 2, 2, 2, 2])
-    expect(readRates(['1', 2, 3, 4, 5, 6, 7])).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(readRates([1, 2, 3])).toEqual([1, 2, 3, 5, 7])
+    expect(readRates([2, 2, 2, 2, 2])).toEqual([2, 2, 2, 2, 2])
+    expect(readRates(['1', 2, 3, 5, 7])).toEqual([1, 2, 3, 5, 7])
+    // the seven zones' rates (2.3.0's `rates`) are no five
+    expect(readRates([1, 2, 3, 4, 5, 6, 7])).toEqual([1, 2, 3, 5, 7])
   })
   it('rounds seconds so the whole stays whole', () => {
-    expect(wholeSeconds([0.4, 0.4, 0.4, 0, 0, 0, 0]).reduce((a, b) => a + b)).toBe(1)
+    expect(wholeSeconds([0.4, 0.4, 0.4, 0, 0]).reduce((a, b) => a + b)).toBe(1)
   })
 })
 
 describe('zones', () => {
-  const base = { set: {}, now: NOW }
-  it('takes the rider’s own numbers first', () => {
-    expect(resolveHrZones({ ...base, set: { lthr: 170 }, garmin: { lthr: 160 } })).toMatchObject({ lthr: 170, source: 'set' })
-    expect(resolveHrZones({ ...base, set: { maxHr: 190 } })).toMatchObject({ lthr: 169, maxHr: 190, source: 'set' })
+  const base = { now: NOW }
+  // Ray's watch: Z1 102–119, Z2 120–139, Z3 140–163, Z4 164–179, Z5 over 179
+  const RAY = [102, 120, 140, 164, 180]
+  it('start at 50, 60, 70, 80 and 90 % of max heart rate, as Garmin’s do', () => {
+    expect(zoneBottoms(199)).toEqual([100, 120, 140, 160, 180])
+    expect(zoneBottoms(200)).toEqual([100, 120, 140, 160, 180])
+    expect(zoneBottoms(185)).toEqual([93, 111, 130, 148, 167])
+    expect(zoneBottoms(190)).toEqual([95, 114, 133, 152, 171])
   })
-  it('then Garmin, intervals.icu, rides, age and a guess, in that order', () => {
-    expect(resolveHrZones({ ...base, garmin: { lthr: 165 }, intervals: { lthr: 160 } }).source).toBe('garmin')
-    expect(resolveHrZones({ ...base, intervals: { lthr: 160 } }).source).toBe('intervals')
-    expect(resolveHrZones({ ...base, seen: { maxHr: 192, rides: 2 }, birthYear: 1990 })).toMatchObject({ source: 'learned', maxHr: 192 })
-    expect(resolveHrZones({ ...base, seen: { maxHr: 192, rides: 1 }, birthYear: 1990 }).source).toBe('age')
-    expect(resolveHrZones(base)).toMatchObject({ source: 'guess', maxHr: 185, lthr: 165 })
+  it('put a heart rate in the highest zone it reaches, and anything under Zone 1 in Zone 1', () => {
+    expect([90, 101, 119, 120, 139, 140, 163, 164, 179, 180, 205].map((bpm) => hrZoneOf(bpm, RAY))).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+  })
+  it('take the rider’s own Garmin first, its own edges as they are', () => {
+    expect(resolveHrZones({ ...base, garmin: { maxHr: 199, bottoms: RAY }, setMax: 190 })).toEqual({ maxHr: 199, bottoms: RAY, source: 'garmin', own: true })
+    // a max alone: Garmin's percentages of it
+    expect(resolveHrZones({ ...base, garmin: { maxHr: 199 }, setMax: 190 })).toEqual({ maxHr: 199, bottoms: zoneBottoms(199), source: 'garmin' })
+    // edges alone: the max its Zone 5 implies
+    expect(resolveHrZones({ ...base, garmin: { bottoms: RAY } })).toMatchObject({ maxHr: 200, bottoms: RAY, own: true })
+    // edges that don't fit under its max: percentages of the max
+    expect(resolveHrZones({ ...base, garmin: { maxHr: 170, bottoms: RAY } })).toEqual({ maxHr: 170, bottoms: zoneBottoms(170), source: 'garmin' })
+    expect(resolveHrZones({ ...base, garmin: { maxHr: null, bottoms: null }, setMax: 190 }).source).toBe('set')
+  })
+  it('then a max set in Athlete & FTP, rides, intervals.icu, age and a guess, in that order', () => {
+    const all = { ...base, setMax: 190, seen: { maxHr: 188, rides: 2 }, intervalsMax: 180, birthYear: 1990 }
+    expect(resolveHrZones(all)).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
+    expect(resolveHrZones({ ...all, setMax: null })).toMatchObject({ source: 'learned', maxHr: 188 })
+    expect(resolveHrZones({ ...all, setMax: null, seen: { maxHr: 188, rides: 1 } })).toMatchObject({ source: 'intervals', maxHr: 180 })
+    expect(resolveHrZones({ ...base, birthYear: 1990 })).toMatchObject({ source: 'age', maxHr: 183 })
+    expect(resolveHrZones(base)).toEqual({ maxHr: 185, bottoms: zoneBottoms(185), source: 'guess' })
   })
   it('estimates max heart rate from age with Tanaka', () => {
     // 36 in 2026: 208 − 25.2
     expect(tanakaMaxHr(1990, NOW)).toBe(183)
-    expect(resolveHrZones({ ...base, birthYear: 1990 })).toMatchObject({ source: 'age', maxHr: 183, lthr: 163 })
     expect(tanakaMaxHr(2024, NOW)).toBeNull()
   })
-  it('never lets the LTHR sit under 85 % of a max the strap has seen twice', () => {
-    expect(resolveHrZones({ ...base, set: { lthr: 120 }, seen: { maxHr: 190, rides: 2 } })).toMatchObject({ lthr: 162, floored: true })
-    expect(resolveHrZones({ ...base, set: { lthr: 120 }, seen: { maxHr: 190, rides: 1 } }).lthr).toBe(120)
+  it('never use a max under one the strap has seen twice, raising a Garmin’s own edges with it', () => {
+    expect(resolveHrZones({ ...base, setMax: 170, seen: { maxHr: 190, rides: 2 } })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set', floored: true })
+    expect(resolveHrZones({ ...base, setMax: 170, seen: { maxHr: 190, rides: 1 } }).maxHr).toBe(170)
+    expect(resolveHrZones({ ...base, garmin: { maxHr: 180, bottoms: [90, 108, 126, 144, 162] }, seen: { maxHr: 198, rides: 2 } })).toEqual({
+      maxHr: 198,
+      // rounded up, so the max they pay by is the strap's, never a beat under
+      bottoms: [99, 119, 139, 159, 179],
+      source: 'garmin',
+      own: true,
+      floored: true,
+    })
+    // a Garmin's own edges set low under a high max (Zone 5 from 110, so they'd pay by a max of 122) are lifted to the
+    // strap's 185 seen twice, as any source is
+    const low = resolveHrZones({ ...base, garmin: { maxHr: 190, bottoms: [70, 80, 90, 100, 110] }, seen: { maxHr: 185, rides: 2 } })
+    expect(low).toMatchObject({ maxHr: 190, bottoms: [107, 122, 137, 152, 167], source: 'garmin', own: true, floored: true })
+    expect(payMaxOf(low)).toBe(185)
+    // edges above the strap's are left alone
+    expect(resolveHrZones({ ...base, garmin: { maxHr: 199, bottoms: RAY }, seen: { maxHr: 185, rides: 2 } })).toEqual({ maxHr: 199, bottoms: RAY, source: 'garmin', own: true })
   })
-  it('applies a change that pays less at once, and one that pays more only every 30 days', () => {
-    const first = nextPayZones(null, { lthr: 170, maxHr: null, source: 'set' }, NOW)
-    expect(first.lthr).toBe(170)
-    const higher = nextPayZones(first, { lthr: 175, maxHr: null, source: 'set' }, NOW + DAY)
-    expect(higher.lthr).toBe(175)
-    const lower = nextPayZones(higher, { lthr: 160, maxHr: null, source: 'set' }, NOW + 2 * DAY)
-    expect(lower).toMatchObject({ lthr: 160, loweredAt: NOW + 2 * DAY })
-    const again = nextPayZones(lower, { lthr: 150, maxHr: null, source: 'set' }, NOW + 10 * DAY)
+  it('keep a Garmin’s edges when a 2.3.x device writes a newer file’s numbers over the shared record without them', () => {
+    // a newer device's file: both records
+    expect(mergeGarminRecords({ maxHr: 199, bottoms: RAY, lthr: 177, at: 10 }, { maxHr: 199, bottoms: RAY, at: 10 })).toEqual({ maxHr: 199, bottoms: RAY })
+    // a 2.3.x device's newer file: its max wins, the edges stay
+    expect(mergeGarminRecords({ maxHr: 201, lthr: 178, at: 20 }, { maxHr: 199, bottoms: RAY, at: 10 })).toEqual({ maxHr: 201, bottoms: RAY })
+    // only one record, or none
+    expect(mergeGarminRecords({ maxHr: 190, lthr: 170, at: 5 }, undefined)).toEqual({ maxHr: 190, bottoms: null })
+    expect(mergeGarminRecords(undefined, { maxHr: 199, bottoms: RAY, at: 10 })).toEqual({ maxHr: 199, bottoms: RAY })
+    expect(mergeGarminRecords(undefined, null)).toBeNull()
+  })
+  it('send the database a max no higher than the zones’ own edges imply', () => {
+    expect(payMaxOf({ maxHr: 199, bottoms: zoneBottoms(199) })).toBe(199)
+    expect(payMaxOf({ maxHr: 199, bottoms: RAY })).toBe(199)
+    // a watch whose Zone 5 starts at 170 under a 200 max: 170 is 90 % of 188
+    expect(payMaxOf({ maxHr: 200, bottoms: [100, 120, 140, 160, 170] })).toBe(188)
+    expect(payMaxOf({ maxHr: 150, bottoms: [60, 70, 80, 90, 100] })).toBe(120)
+  })
+  it('apply a change that pays less at once, and one that pays more only every 30 days', () => {
+    const z = (max: number): HrZones => ({ maxHr: max, bottoms: zoneBottoms(max), source: 'set' })
+    const first = nextPayZones(null, z(190), NOW)
+    expect(first).toMatchObject({ maxHr: 190, loweredAt: null })
+    const higher = nextPayZones(first, z(195), NOW + DAY)
+    expect(higher).toMatchObject({ maxHr: 195, loweredAt: null })
+    const lower = nextPayZones(higher, z(180), NOW + 2 * DAY)
+    expect(lower).toMatchObject({ maxHr: 180, loweredAt: NOW + 2 * DAY })
+    const again = nextPayZones(lower, z(175), NOW + 10 * DAY)
     expect(again).toBe(lower)
-    const later = nextPayZones(lower, { lthr: 150, maxHr: null, source: 'set' }, NOW + 2 * DAY + LOWER_EVERY_MS)
-    expect(later.lthr).toBe(150)
+    expect(lowerWaitsUntil(lower, z(175))).toBe(NOW + 2 * DAY + LOWER_EVERY_MS)
+    expect(lowerWaitsUntil(lower, z(185))).toBeNull()
+    const later = nextPayZones(lower, z(175), NOW + 2 * DAY + LOWER_EVERY_MS)
+    expect(later.maxHr).toBe(175)
   })
-  it('keeps the same object when nothing changed, and reads pinned zones back', () => {
-    const z = nextPayZones(null, { lthr: 170, maxHr: 190, source: 'set' }, NOW)
-    expect(nextPayZones(z, { lthr: 170, maxHr: 190, source: 'set' }, NOW + DAY)).toBe(z)
+  it('count a Garmin edge moved down as paying more, but never Zone 1’s, which pays the same below it', () => {
+    const pinned = nextPayZones(nextPayZones(null, { maxHr: 199, bottoms: RAY, source: 'garmin', own: true }, NOW), { maxHr: 180, bottoms: zoneBottoms(180), source: 'set' }, NOW + DAY)
+    expect(pinned.loweredAt).toBe(NOW + DAY)
+    const back = nextPayZones(null, { maxHr: 199, bottoms: RAY, source: 'garmin', own: true }, NOW)
+    const z4Down = { maxHr: 199, bottoms: [102, 120, 140, 160, 180], source: 'garmin' as const, own: true }
+    expect(nextPayZones({ ...back, loweredAt: NOW }, z4Down, NOW + DAY).bottoms).toEqual(RAY)
+    const z1Down = { maxHr: 199, bottoms: [95, 120, 140, 164, 180], source: 'garmin' as const, own: true }
+    expect(nextPayZones({ ...back, loweredAt: NOW }, z1Down, NOW + DAY).bottoms).toEqual(z1Down.bottoms)
+  })
+  it('keep the same object when nothing changed, and read pinned zones back, never 2.3.0’s LTHR pin', () => {
+    const z = nextPayZones(null, { maxHr: 199, bottoms: RAY, source: 'garmin', own: true }, NOW)
+    expect(nextPayZones(z, { maxHr: 199, bottoms: [...RAY], source: 'garmin', own: true }, NOW + DAY)).toBe(z)
     expect(readPayZones(JSON.parse(JSON.stringify(z)))).toEqual(z)
-    expect(readPayZones({ lthr: 10, source: 'set', at: 1 })).toBeNull()
+    expect(readPayZones({ lthr: 170, maxHr: 190, source: 'set', at: 1, loweredAt: null })).toBeNull()
+    expect(readPayZones({ maxHr: 190, bottoms: [95, 114, 114, 152, 171], source: 'set', at: 1 })).toBeNull()
+    expect(readBottoms([95, 114, 133, 152])).toBeNull()
   })
   it('finds the highest 10-second heart rate, spikes left out', () => {
     const hr = [...fill(30, 150), ...fill(10, 180), 240, ...fill(20, 150)]
@@ -83,23 +149,30 @@ describe('zones', () => {
 
 describe('earning', () => {
   const ride = (hr: number[], power: number[], cadence = fill(hr.length, 90)) => ({ hr, power, cadence, length: hr.length })
-  it('pays a ride by heart rate against Friel zones', () => {
-    // LTHR 170: 130 is Z1 (< 81 %), 160 Z4 (94–99 %)
-    const e = earnedOfRide(ride([...fill(60, 130), ...fill(60, 160)], fill(120, 200)), { lthr: 170, ftpW: 250 })
-    expect(e.zoneS).toEqual([60, 0, 0, 60, 0, 0, 0])
+  // max 200: Zones 1 to 5 from 100, 120, 140, 160 and 180
+  const MAX200 = { bottoms: zoneBottoms(200), ftpW: 250 }
+  it('pays a ride by heart rate in the five zones, under Zone 1 as Zone 1', () => {
+    const e = earnedOfRide(ride([...fill(60, 90), ...fill(60, 130), ...fill(60, 165)], fill(180, 200)), MAX200)
+    expect(e.zoneS).toEqual([60, 60, 0, 60, 0])
     expect(e.basis).toBe('hr')
   })
   it('fills strap drop-outs with power, and seconds with neither at Zone 2', () => {
-    const e = earnedOfRide(ride([...fill(10, 150), ...fill(10, Number.NaN), ...fill(10, Number.NaN)], [...fill(20, 300), ...fill(10, Number.NaN)]), { lthr: 170, ftpW: 250 })
-    // 150/170 = 88 % → Z2; 300 W at FTP 250 = 120 % → Z5; then Zone 2
-    expect(e.zoneS).toEqual([0, 20, 0, 0, 10, 0, 0])
+    const e = earnedOfRide(ride([...fill(10, 150), ...fill(10, Number.NaN), ...fill(10, Number.NaN)], [...fill(20, 300), ...fill(10, Number.NaN)]), MAX200)
+    // 150 of 200 → Z3; 300 W at FTP 250 = 120 % → Coggan Z5; then Zone 2
+    expect(e.zoneS).toEqual([0, 10, 10, 0, 10])
     expect(e.basis).toBe('mixed')
+  })
+  it('pays Coggan’s Zones 5 to 7 as Zone 5', () => {
+    // 400 W at FTP 250 is 160 %, Coggan Z7
+    expect(earnedOfRide(ride(fill(10, Number.NaN), fill(10, 400)), MAX200)).toEqual({ zoneS: [0, 0, 0, 0, 10], basis: 'power' })
+    expect(powerZoneOf(240, 250)).toBe(3)
+    expect(powerZoneOf(320, 250)).toBe(4)
   })
   it('pays a cadence-locked wrist strap by power', () => {
     const n = LOCK_S + 10
     const s = ride(fill(n, 91), fill(n, 150), fill(n, 90))
     expect(cadenceLocked(s).filter(Boolean).length).toBe(n)
-    const e = earnedOfRide(s, { lthr: 170, ftpW: 250 })
+    const e = earnedOfRide(s, MAX200)
     // 150 W at FTP 250 = 60 % → Z2
     expect(e.zoneS[1]).toBe(n)
     expect(e.lockedS).toBe(n)
@@ -108,23 +181,22 @@ describe('earning', () => {
     const s = ride(fill(120, 91), fill(120, 150), fill(120, 90))
     expect(cadenceLocked(s).some(Boolean)).toBe(false)
   })
-  it('maps intervals.icu’s zones onto the rider’s', () => {
-    const icu = readIcuZones({ s: [600, 1200, 0, 0, 0, 0, 0], bpm: [130, 150, 160, 170, 175, 180, 200] })!
-    const e = earnedOfSummary({ movingS: 1800, group: 'run', avgHr: 140, icuZones: icu }, { lthr: 170, ftpW: null })
-    // middles 113 (Z1) and 140 (Z2)
-    expect(e.zoneS).toEqual([600, 1200, 0, 0, 0, 0, 0])
-    expect(e.basis).toBe('zones')
+  it('maps intervals.icu’s zones onto the rider’s, by each one’s middle', () => {
+    const icu = readIcuZones({ s: [600, 1200, 300, 0, 0], bpm: [119, 139, 163, 179, 199] })!
+    // middles 104 (Z1), 129 (Z2) and 151 (Z3) against Ray's watch
+    const zones = { bottoms: [102, 120, 140, 164, 180], ftpW: null }
+    expect(earnedOfSummary({ movingS: 2100, group: 'run', avgHr: 140, icuZones: icu }, zones)).toEqual({ zoneS: [600, 1200, 300, 0, 0], basis: 'zones' })
+    // time intervals.icu had no heart rate for pays at the average's zone
+    expect(earnedOfSummary({ movingS: 2400, group: 'run', avgHr: 150, icuZones: icu }, zones).zoneS).toEqual([600, 1200, 600, 0, 0])
   })
   it('pays an average-only workout at the average’s zone, and nothing-known at Zone 2', () => {
-    expect(earnedOfSummary({ movingS: 600, group: 'swim', avgHr: 150 }, { lthr: 170, ftpW: null }).zoneS).toEqual([0, 600, 0, 0, 0, 0, 0])
-    expect(earnedOfSummary({ movingS: 600, group: 'other', avgHr: null }, { lthr: 170, ftpW: null })).toEqual({ zoneS: [0, 600, 0, 0, 0, 0, 0], basis: 'z2' })
-    expect(earnedOfSummary({ movingS: 600, group: 'ride', avgHr: null, watts: 240 }, { lthr: 170, ftpW: 250 })).toMatchObject({ basis: 'avg-power', zoneS: [0, 0, 0, 600, 0, 0, 0] })
+    expect(earnedOfSummary({ movingS: 600, group: 'swim', avgHr: 150 }, MAX200).zoneS).toEqual([0, 0, 600, 0, 0])
+    expect(earnedOfSummary({ movingS: 600, group: 'other', avgHr: null }, MAX200)).toEqual({ zoneS: [0, 600, 0, 0, 0], basis: 'z2' })
+    expect(earnedOfSummary({ movingS: 600, group: 'ride', avgHr: null, watts: 240 }, MAX200)).toMatchObject({ basis: 'avg-power', zoneS: [0, 0, 0, 600, 0] })
+    expect(earnedOfSummary({ movingS: 600, group: 'ride', avgHr: null, watts: 320 }, MAX200).zoneS).toEqual([0, 0, 0, 0, 600])
   })
-  it('lifts the LTHR for runs without their own zones', () => {
-    expect(lthrForWorkout({ group: 'run', icuLthr: null }, 170, 'age')).toBe(175)
-    expect(lthrForWorkout({ group: 'run', icuLthr: 178 }, 170, 'intervals')).toBe(178)
-    expect(lthrForWorkout({ group: 'run', icuLthr: 178 }, 170, 'set')).toBe(175)
-    expect(lthrForWorkout({ group: 'swim', icuLthr: null }, 170, 'set')).toBe(170)
+  it('uses one max for every sport: a run pays as a ride at the same heart rate', () => {
+    expect(earnedOfSummary({ movingS: 600, group: 'run', avgHr: 165 }, MAX200)).toEqual(earnedOfSummary({ movingS: 600, group: 'ride', avgHr: 165 }, MAX200))
   })
   it('refuses zone times that make no sense', () => {
     expect(readIcuZones({ s: [1, 2], bpm: [150, 140] })).toBeNull()
@@ -250,11 +322,26 @@ describe('what to pay', () => {
 })
 
 describe('zones from a Garmin’s own files', () => {
+  const garmin = { file_ids: [{ manufacturer: 'garmin' }] }
+  it('reads where the watch’s zones start: a beat over each top, from zone 0 (under Zone 1) up, the session’s first', async () => {
+    const { garminHrNumbers } = await import('../fit/import')
+    const lap = { reference_mesg: 'lap', hr_zone_high_boundary: [90, 110, 130, 150, 170, 190] }
+    const session = { reference_mesg: 'session', hr_zone_high_boundary: [101, 119, 139, 163, 179, 199], max_heart_rate: 199, threshold_heart_rate: 171 }
+    expect(garminHrNumbers({ ...garmin, time_in_zone: [lap, session] })).toEqual({ lthr: 171, maxHr: 199, bottoms: [102, 120, 140, 164, 180] })
+    // five tops (zones 0 to 4, Zone 5 open) are enough
+    expect(garminHrNumbers({ ...garmin, time_in_zone: [{ hr_zone_high_boundary: [101, 119, 139, 163, 179] }] })).toEqual({ lthr: null, maxHr: null, bottoms: [102, 120, 140, 164, 180] })
+    // a sixth is Zone 5's top: the max, when nothing else gives one
+    expect(garminHrNumbers({ ...garmin, time_in_zone: [{ hr_zone_high_boundary: [101, 119, 139, 163, 179, 199] }] })!.maxHr).toBe(199)
+    // the user profile's max
+    expect(garminHrNumbers({ ...garmin, user_profile: { default_max_heart_rate: 197 }, time_in_zone: [{ hr_zone_high_boundary: [101, 119, 139, 163, 179, 199] }] })!.maxHr).toBe(197)
+    // tops that don't rise make no zones
+    expect(garminHrNumbers({ ...garmin, time_in_zone: [{ hr_zone_high_boundary: [101, 119, 119, 163, 179], max_heart_rate: 199 }] })).toEqual({ lthr: null, maxHr: 199, bottoms: null })
+  })
   it('reads the threshold and max heart rate a Garmin writes, and nothing from anyone else', async () => {
     const { garminHrNumbers } = await import('../fit/import')
-    expect(garminHrNumbers({ file_ids: [{ manufacturer: 'garmin' }], zones_target: { threshold_heart_rate: 171, max_heart_rate: 193 } })).toEqual({ lthr: 171, maxHr: 193 })
-    expect(garminHrNumbers({ file_ids: [{ manufacturer: 'garmin' }], time_in_zone: [{ max_heart_rate: 190 }] })).toEqual({ lthr: null, maxHr: 190 })
-    expect(garminHrNumbers({ file_ids: [{ manufacturer: 'wahoo_fitness' }], zones_target: { threshold_heart_rate: 171 } })).toBeNull()
-    expect(garminHrNumbers({ file_ids: [{ manufacturer: 'garmin' }], zones_target: { threshold_heart_rate: 20 } })).toBeNull()
+    expect(garminHrNumbers({ ...garmin, zones_target: { threshold_heart_rate: 171, max_heart_rate: 193 } })).toEqual({ lthr: 171, maxHr: 193, bottoms: null })
+    expect(garminHrNumbers({ ...garmin, time_in_zone: [{ max_heart_rate: 190 }] })).toEqual({ lthr: null, maxHr: 190, bottoms: null })
+    expect(garminHrNumbers({ file_ids: [{ manufacturer: 'wahoo_fitness' }], zones_target: { threshold_heart_rate: 171 }, time_in_zone: [{ hr_zone_high_boundary: [101, 119, 139, 163, 179] }] })).toBeNull()
+    expect(garminHrNumbers({ ...garmin, zones_target: { threshold_heart_rate: 20 } })).toBeNull()
   })
 })

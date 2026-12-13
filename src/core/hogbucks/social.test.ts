@@ -60,7 +60,7 @@ describe('the year in review', () => {
   const y = readHogYear({
     year: 2026,
     earned: '41000',
-    zone_s: [100, 72000, 3600, 1800, 0, 0, 0],
+    zone_s: [100, 72000, 3600, 1800, 0],
     bolts: 3,
     boars: null,
     burned: 0,
@@ -75,26 +75,27 @@ describe('the year in review', () => {
   it('reads the database’s answer', () => {
     expect(y.year).toBe(2026)
     expect(y.earned).toBe(41000)
-    expect(y.zoneS).toEqual([100, 72000, 3600, 1800, 0, 0, 0])
+    expect(y.zoneS).toEqual([100, 72000, 3600, 1800, 0])
     expect(y.boars).toBeNull()
     expect(y.buys.map((b) => b.item)).toEqual(['bike-warhog', 'kit-duckhat', 'from-a-newer-app'])
     expect(readHogYear(null)).toBeNull()
     expect(readHogYear({ earned: 5 })).toBeNull()
-    // seven zones, whatever came
-    expect(readHogYear({ year: 2026, zone_s: [1, 2] })!.zoneS).toEqual([1, 2, 0, 0, 0, 0, 0])
+    // five zones, whatever came; a database from before them sends seven, whose 5a, 5b and 5c are Zone 5
+    expect(readHogYear({ year: 2026, zone_s: [1, 2] })!.zoneS).toEqual([1, 2, 0, 0, 0])
+    expect(readHogYear({ year: 2026, zone_s: [1, 2, 3, 4, 5, 6, 7] })!.zoneS).toEqual([1, 2, 3, 4, 18])
     expect(yearHasHogbucks(y)).toBe(true)
     expect(yearHasHogbucks(readHogYear({ year: 2026 })!)).toBe(false)
   })
 
   it('finds the zone the year paid most time in', () => {
     expect(topZone(y.zoneS)).toEqual({ index: 1, name: 'Z2', seconds: 72000, share: 72000 / 77500 })
-    expect(topZone([0, 0, 0, 0, 0, 0, 0])).toBeNull()
-    expect(topZone([0, 0, 0, 0, 0, 0, 60])!.name).toBe('Z5c')
+    expect(topZone([0, 0, 0, 0, 0])).toBeNull()
+    expect(topZone([0, 0, 0, 0, 60])!.name).toBe('Z5')
   })
 
   it('names the dumbest thing bought: the most Hogbucks for nothing faster, passing over what this build can’t name', () => {
     expect(dumbestBuy(y)).toEqual({ kind: 'item', item: 'bike-warhog', name: 'Ride the Hog', n: 1, spent: 250000, line: 'Exactly as fast as the bike you had.' })
-    const year = (over: Partial<HogYear>): HogYear => ({ year: 2026, earned: 0, zoneS: [0, 0, 0, 0, 0, 0, 0], bolts: null, boars: null, burned: 0, buys: [], ...over })
+    const year = (over: Partial<HogYear>): HogYear => ({ year: 2026, earned: 0, zoneS: [0, 0, 0, 0, 0], bolts: null, boars: null, burned: 0, buys: [], ...over })
     // a big enough fire beats anything bought
     expect(dumbestBuy(year({ burned: 900, buys: [{ item: 'kit-duckhat', n: 2, spent: 800 }] }))).toEqual({ kind: 'burn', spent: 900, line: 'You bought nothing at all, and set it on fire.' })
     expect(dumbestBuy(year({ burned: 100, buys: [{ item: 'road-snow', n: 1, spent: 800 }] }))).toMatchObject({ kind: 'item', name: 'Snow', line: 'Scenery. You paid for scenery.' })

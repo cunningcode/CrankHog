@@ -46,7 +46,7 @@ const me = (over: Partial<HogbucksMe> = {}): HogbucksMe => ({
   hungryBase: null,
   carryMilli: 0,
   owed: 0,
-  rates: [1, 2, 3, 4, 5, 6, 7],
+  rates: [1, 2, 3, 5, 7],
   ftpPerWatt: 10,
   ...over,
 })
@@ -64,7 +64,7 @@ describe('the piggy bank', () => {
     hogbucksStore.setState({
       me: me(),
       loaded: true,
-      payZones: { lthr: 170, maxHr: 190, source: 'intervals', at: NOW, loweredAt: null },
+      payZones: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'intervals', at: NOW, loweredAt: null },
       ledger: [row(3, { kind: 'ftp', amount: 120, earned: false, ref: 'ftp:d.2', detail: { from: 250, to: 262 } }), row(2, {}), row(1, { kind: 'hungry', amount: -4, earned: false, ref: 'hungry:2026-12-01' })],
     })
     render(<PiggyBank />)
@@ -76,11 +76,29 @@ describe('the piggy bank', () => {
     expect(within(list).getByText('FTP jackpot · 250 W to 262 W')).toBeTruthy()
     expect(within(list).getByText('The hungry hog ate')).toBeTruthy()
     expect(await within(list).findByText('Tempo Tuesday · zone minutes')).toBeTruthy()
-    // the zones and what a minute pays in each
+    // Garmin's five zones and what a minute pays in each
     const zones = screen.getByTestId('hogbucks-zones')
-    expect(zones.textContent).toContain('From intervals.icu')
-    expect(zones.textContent).toContain('LTHR 170 bpm')
-    expect(zones.textContent).toContain('Z5c')
+    expect(zones.textContent).toContain('From intervals.icu · Max 190 bpm')
+    expect(zones.querySelectorAll('tbody tr')).toHaveLength(5)
+    expect(zones.textContent).toContain('152–170 bpm')
+    expect(zones.textContent).toContain('171+ bpm')
+    expect(zones.textContent).not.toContain('Z5c')
+    expect(zones.textContent).toContain('Anything under Zone 1 pays as Zone 1')
+    // "Set yours" goes to max heart rate in Athlete & FTP
+    expect(within(zones).getByText('Set yours')).toBeTruthy()
+  })
+
+  it('shows a Garmin’s own zones as they are, with no way to set them here', () => {
+    hogbucksStore.setState({ me: me(), loaded: true, payZones: { maxHr: 199, bottoms: [102, 120, 140, 164, 180], source: 'garmin', own: true, at: NOW, loweredAt: null } })
+    render(<PiggyBank />)
+    const zones = screen.getByTestId('hogbucks-zones')
+    expect(zones.textContent).toContain('From your Garmin · Max 199 bpm')
+    expect(zones.textContent).toContain('102–119 bpm')
+    expect(zones.textContent).toContain('164–179 bpm')
+    expect(zones.textContent).toContain('Your Garmin’s own zones')
+    expect(within(zones).queryByText('Set yours')).toBeNull()
+    // 1, 2, 3, 5 and 7 a minute
+    expect([...zones.querySelectorAll('tbody tr td:last-child')].map((td) => td.textContent?.replace(/\D/g, ''))).toEqual(['1', '2', '3', '5', '7'])
   })
 
   it('lists bets in words, and shows the bets card only where the book is', () => {
@@ -168,7 +186,7 @@ describe('the piggy bank', () => {
     unmount()
     cloud = { signedIn: true, available: true }
     birthdayAsked = false
-    hogbucksStore.setState({ me: me(), loaded: true, payZones: { lthr: 165, maxHr: 185, source: 'guess', at: NOW, loweredAt: null } })
+    hogbucksStore.setState({ me: me(), loaded: true, payZones: { maxHr: 185, bottoms: [93, 111, 130, 148, 167], source: 'guess', at: NOW, loweredAt: null } })
     render(<PiggyBank />)
     expect(screen.getByTestId('birthday-input')).toBeTruthy()
   })

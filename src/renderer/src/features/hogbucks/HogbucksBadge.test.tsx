@@ -11,7 +11,7 @@ const run = vi.hoisted(() => ({ startedAt: 0 }))
 
 vi.mock('../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: typeof cloud }) => T) => pick({ status: cloud }) }))
 vi.mock('../../hogbucks/earn-pass', () => ({
-  earnedFor: async (_kind: string, key: string) => (key === 'none' ? null : { earned: { zoneS: [0, 3600, 0, 0, 0, 0, 0], basis: 'average' }, lthr: 170, activity: { id: key, startedAt: run.startedAt } }),
+  earnedFor: async (_kind: string, key: string) => (key === 'none' ? null : { earned: { zoneS: [0, 3600, 0, 0, 0], basis: 'average' }, max: 190, activity: { id: key, startedAt: run.startedAt } }),
   knownPaid: (ref: string) => memory.paid.has(ref),
   knownTwin: (ref: string) => memory.twins.has(ref),
 }))
@@ -19,8 +19,8 @@ vi.mock('../../hogbucks/earn-pass', () => ({
 const { hogbucksStore, EMPTY } = await import('../../hogbucks/store')
 const { HogbucksBadge } = await import('./HogbucksBadge')
 
-const me: HogbucksMe = { startedAt: NOW - 30 * DAY, balance: 0, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [1, 2, 3, 4, 5, 6, 7], ftpPerWatt: 10 }
-const zones = { lthr: 170, maxHr: 190, source: 'set' as const, at: 0, loweredAt: null }
+const me: HogbucksMe = { startedAt: NOW - 30 * DAY, balance: 0, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [1, 2, 3, 5, 7], ftpPerWatt: 10 }
+const zones = { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' as const, at: 0, loweredAt: null }
 const row = (ref: string, amount: number): LedgerRow => ({ id: 1, at: NOW, kind: 'earn', amount, earned: true, dated: NOW, ref, detail: null })
 const signIn = (ledger: LedgerRow[] = []) => hogbucksStore.setState({ ...EMPTY, me, payZones: zones, ledger, loaded: true })
 

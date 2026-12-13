@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearch } from '@tanstack/react-router'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { formatPace, parsePaceField, runPaceShown, runPaceStored, swimPaceShown, swimPaceStored } from '@core/sport/session-input'
 import { displayWeightKg, formatWeight, storedWeightKg, weightUnit } from '@core/units'
@@ -38,6 +38,14 @@ export function AthleteSection() {
   const [ftpDraft, setFtpDraft] = useState<number | null>(null)
   const units = useSettings((s) => s.weightUnit)
   const kg = profile?.weightKg ?? null
+  // the piggy bank's "Set yours" lands on max heart rate (?field=maxHr)
+  const { field } = useSearch({ from: '/settings' })
+  const maxHrBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (field !== 'maxHr') return
+    maxHrBox.current?.scrollIntoView?.({ block: 'center' })
+    maxHrBox.current?.querySelector('input')?.focus()
+  }, [field])
   const weightShown = kg === null ? null : Math.round(displayWeightKg(kg, units) * 10) / 10
 
   const saveFtp = async () => {
@@ -109,9 +117,11 @@ export function AthleteSection() {
         <Field label="Threshold HR (LTHR)" hint="Your average HR over a hard 20-min test × 0.95 is a good estimate.">
           <DraftNumber value={profile?.lthr ?? null} onCommit={(v) => void updateProfile({ lthr: v ?? undefined })} unit="bpm" min={100} max={220} aria-label="Threshold HR" />
         </Field>
-        <Field label="Max HR">
-          <DraftNumber value={profile?.maxHr ?? null} onCommit={(v) => void updateProfile({ maxHr: v ?? undefined })} unit="bpm" min={120} max={230} aria-label="Max HR" />
-        </Field>
+        <div ref={maxHrBox} className="scroll-mt-4">
+          <Field label="Max HR" hint="Your Hogbucks zones are Garmin’s, as percentages of it, unless a FIT file from your Garmin brought its own.">
+            <DraftNumber value={profile?.maxHr ?? null} onCommit={(v) => void updateProfile({ maxHr: v ?? undefined })} unit="bpm" min={120} max={230} aria-label="Max HR" />
+          </Field>
+        </div>
         <Field label="Resting HR">
           <DraftNumber value={profile?.restHr ?? null} onCommit={(v) => void updateProfile({ restHr: v ?? undefined })} unit="bpm" min={30} max={100} aria-label="Resting HR" />
         </Field>

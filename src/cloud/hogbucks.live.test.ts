@@ -10,6 +10,7 @@
 //   npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta
 //   CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/hogbucks.live.test.ts
 import { execFileSync } from 'node:child_process'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CloudApi, type CloudConfig } from './api'
 
@@ -81,19 +82,19 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
   it('refuses a made-up ten-million-second workout, a future one, and more seconds than it lasted', async () => {
     const h = api.cheat.community.hogbucks
     await put('cheat', 'db:activities', 'mint', { startedAt: now - 30 * DAY, movingS: 10_000_000 })
-    expect((await h.earn('db:activities', 'mint', [0, 0, 0, 0, 0, 0, 10_000_000], 'hr', 170)).reason).toBe('long')
+    expect((await h.earn('db:activities', 'mint', [0, 0, 0, 0, 10_000_000], 'hr', 190)).reason).toBe('long')
     await put('cheat', 'db:activities', 'later', { startedAt: now - 60_000, movingS: 3600 })
-    expect((await h.earn('db:activities', 'later', [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)).reason).toBe('early')
+    expect((await h.earn('db:activities', 'later', [0, 3600, 0, 0, 0], 'hr', 190)).reason).toBe('early')
     await put('cheat', 'db:activities', 'short', { startedAt: now - 20 * DAY, movingS: 600 })
-    await expect(h.earn('db:activities', 'short', [0, 0, 0, 0, 0, 0, 3600], 'hr', 170)).rejects.toThrow(/More time in zones/)
+    await expect(h.earn('db:activities', 'short', [0, 0, 0, 0, 3600], 'hr', 190)).rejects.toThrow(/More time in zones/)
   })
 
   it('refuses a workout under a minute, and pays a minute’s rounding over as the workout’s own length', async () => {
     const h = api.cheat.community.hogbucks
     await put('cheat', 'db:activities', 'blink', { startedAt: now - 25 * DAY, movingS: 0.001, maxHr: 200 })
-    expect((await h.earn('db:activities', 'blink', [0, 0, 0, 0, 0, 0, 61], 'hr', 150)).reason).toBe('short')
+    expect((await h.earn('db:activities', 'blink', [0, 0, 0, 0, 61], 'hr', 190)).reason).toBe('short')
     await put('cheat', 'db:activities', 'round', { startedAt: now - 24 * DAY, movingS: 600, maxHr: 160 })
-    const r = await h.earn('db:activities', 'round', [0, 660, 0, 0, 0, 0, 0], 'hr', 170)
+    const r = await h.earn('db:activities', 'round', [0, 660, 0, 0, 0], 'hr', 190)
     // 600 s at Z2 is 20 (21 with a carry), never the 22 the extra minute would make
     expect(r.paid).toBeLessThanOrEqual(21)
   })
@@ -102,10 +103,10 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     const h = api.cheat.community.hogbucks
     const at = now - 23 * DAY
     await put('cheat', 'db:activities', 'first', { startedAt: at, movingS: 3600, maxHr: 160 })
-    await h.earn('db:activities', 'first', [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)
+    await h.earn('db:activities', 'first', [0, 3600, 0, 0, 0], 'hr', 190)
     // starts 50 minutes in, an hour long: its first 10 minutes were paid already
     await put('cheat', 'db:activities', 'second', { startedAt: at + 3_000_000, movingS: 3600, maxHr: 160 })
-    const r = await h.earn('db:activities', 'second', [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)
+    const r = await h.earn('db:activities', 'second', [0, 3600, 0, 0, 0], 'hr', 190)
     expect(r.paid).toBeGreaterThanOrEqual(99)
     expect(r.paid).toBeLessThanOrEqual(101)
   })
@@ -114,20 +115,37 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     const h = api.cheat.community.hogbucks
     // no heart rate or power: Zone 2 at most
     await put('cheat', 'db:activities', 'nohr', { startedAt: now - 19 * DAY, movingS: 3600 })
-    expect((await h.earn('db:activities', 'nohr', [0, 0, 0, 0, 0, 0, 3600], 'hr', 170)).paid).toBeLessThanOrEqual(121)
-    // a real-looking max heart rate: 30 min of Z5c at most, Z5b and Z5c 40 % at most
+    expect((await h.earn('db:activities', 'nohr', [0, 0, 0, 0, 3600], 'hr', 190)).paid).toBeLessThanOrEqual(121)
+    // a real-looking max heart rate: Zone 5 an hour and half the workout at most, the rest Zone 4 (30 min at 7, 30 at 5)
     await put('cheat', 'db:activities', 'hard', { startedAt: now - 18 * DAY, movingS: 3600, avgHr: 180, maxHr: 200 })
-    expect((await h.earn('db:activities', 'hard', [0, 0, 0, 0, 0, 0, 3600], 'hr', 150)).paid).toBeLessThanOrEqual(349)
+    expect((await h.earn('db:activities', 'hard', [0, 0, 0, 0, 3600], 'hr', 190)).paid).toBeLessThanOrEqual(361)
+    // the record's own max heart rate bounds it: 160 of 190 is Zone 4
+    await put('cheat', 'db:activities', 'steady', { startedAt: now - 22 * DAY, movingS: 3600, avgHr: 150, maxHr: 160 })
+    expect((await h.earn('db:activities', 'steady', [0, 0, 0, 0, 3600], 'hr', 190)).paid).toBeLessThanOrEqual(301)
+    // and the max it sends must be one
+    await expect(h.earn('db:activities', 'steady', [0, 0, 0, 0, 3600], 'hr', 100)).rejects.toThrow(/Not a max heart rate/)
+  })
+
+  it('still pays a 2.3.0 app’s seven zones and LTHR as it did, Friel’s caps and all', async () => {
+    // the app's own client sends five zones and a max; a 2.3.0 app sent seven and an LTHR, by name
+    const client = (api.cheat as unknown as { client: SupabaseClient }).client
+    await put('cheat', 'db:activities', 'old-app', { startedAt: now - 21 * DAY, movingS: 3600, avgHr: 180, maxHr: 200 })
+    const { data, error } = await client.rpc('hogbucks_earn', { p_kind: 'db:activities', p_key: 'old-app', p_zone_s: [0, 0, 0, 0, 0, 0, 3600], p_basis: 'hr', p_lthr: 150 })
+    expect(error).toBeNull()
+    // 30 min of Z5c at most, Z5b and Z5c 40 % at most: 2,160 s at 5 and 1,440 at 7
+    expect((data as { paid: number }).paid).toBeGreaterThanOrEqual(348)
+    expect((data as { paid: number }).paid).toBeLessThanOrEqual(349)
+    expect(sql(`select detail ->> 'zones' from public.hogbucks_ledger where user_id = '${uid.cheat}' and ref = 'workout:db:activities:old-app'`)).toBe('7')
   })
 
   it('pays time once: copies of a paid hour pay nothing, however many keys they come under', async () => {
     const h = api.cheat.community.hogbucks
     const at = now - 17 * DAY
     await put('cheat', 'db:activities', 'real', { startedAt: at, movingS: 3600, avgHr: 150, maxHr: 170 })
-    expect((await h.earn('db:activities', 'real', [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)).paid).toBe(120)
+    expect((await h.earn('db:activities', 'real', [0, 3600, 0, 0, 0], 'hr', 190)).paid).toBe(120)
     for (let i = 0; i < 3; i++) {
       await put('cheat', 'db:activities', `copy-${i}`, { startedAt: at + i * 1000, movingS: 3600, avgHr: 150, maxHr: 170 })
-      const r = await h.earn('db:activities', `copy-${i}`, [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)
+      const r = await h.earn('db:activities', `copy-${i}`, [0, 3600, 0, 0, 0], 'hr', 190)
       expect(r.reason).toBe('twin')
       expect(r.twin).toBe('workout:db:activities:real')
     }
@@ -138,7 +156,7 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     const before = (await h.me(false))!
     const at = now - 16 * DAY
     await put('cheat', 'db:activities', 'spend', { startedAt: at, movingS: 30_000, avgHr: 150, maxHr: 170 })
-    const paid = (await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0, 0, 0], 'hr', 170)).paid
+    const paid = (await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0], 'hr', 190)).paid
     // spend it all (as the shop will), then delete the workout
     sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.cheat}', 'adjust', -${before.balance + paid}, 'live:spent:${run}')`)
     await put('cheat', 'db:activities', 'spend', {}, true)
@@ -147,15 +165,15 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     expect(mid.owed).toBe(paid)
     // add it back under a new key: it pays, but the owed comes out first
     await put('cheat', 'db:activities', 'spend-again', { startedAt: at, movingS: 30_000, avgHr: 150, maxHr: 170 })
-    const again = await h.earn('db:activities', 'spend-again', [0, 30_000, 0, 0, 0, 0, 0], 'hr', 170)
+    const again = await h.earn('db:activities', 'spend-again', [0, 30_000, 0, 0, 0], 'hr', 190)
     expect(again.paid).toBe(paid)
     expect(again.kept).toBe(0)
     expect((await h.me(false))!.balance).toBe(0)
     // the original restored under its own key is a twin of the copy; with the copy gone it pays again, under its next ref
     await put('cheat', 'db:activities', 'spend', { startedAt: at, movingS: 30_000, avgHr: 150, maxHr: 170 })
-    expect((await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0, 0, 0], 'hr', 170)).reason).toBe('twin')
+    expect((await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0], 'hr', 190)).reason).toBe('twin')
     await put('cheat', 'db:activities', 'spend-again', {}, true)
-    const restored = await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0, 0, 0], 'hr', 170)
+    const restored = await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0], 'hr', 190)
     expect(restored.ref).toBe('workout:db:activities:spend#2')
   })
 
@@ -166,30 +184,30 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
       sql(`insert into public.garmin_activities (user_id, activity_id, started_at, data) values ('${uid.cheat}', '${id}', to_timestamp(${at / 1000}),
         '{"activityId": "${id}", "type": "ROAD_BIKING", "start": ${at / 1000}, "durationS": ${secs}, "movingS": ${secs}, "avgHr": 150, "maxHr": 170, "device": "Forerunner 965"${extra}}'::jsonb)`)
     const row = (id: string, at: number) => put('cheat', 'db:garminActivities', `garmin-${id}`, { startedAt: at, movingS: 3600, maxHr: 999, source: 'garmin', group: 'ride' })
-    const hour = [0, 3600, 0, 0, 0, 0, 0]
+    const hour = [0, 3600, 0, 0, 0]
     // a row Garmin never pushed pays nothing, whatever it says
     await row('g0', now - 15 * DAY)
-    expect((await h.earn('db:garminActivities', 'garmin-g0', hour, 'hr', 170)).reason).toBe('gone')
+    expect((await h.earn('db:garminActivities', 'garmin-g0', hour, 'hr', 190)).reason).toBe('gone')
     // 1. Garmin first, then intervals.icu's copy: the copy is a twin, across record kinds
     const a1 = now - 15 * DAY + 3 * 3_600_000
     garmin('g1', a1, 3600)
     await row('g1', a1)
-    const g1 = await h.earn('db:garminActivities', 'garmin-g1', hour, 'hr', 170)
+    const g1 = await h.earn('db:garminActivities', 'garmin-g1', hour, 'hr', 190)
     expect(g1.paid).toBe(120)
     await put('cheat', 'db:activities', 'icu-g1', { startedAt: a1 + 20_000, movingS: 3580, avgHr: 150, maxHr: 170 })
-    const copy = await h.earn('db:activities', 'icu-g1', [0, 3580, 0, 0, 0, 0, 0], 'hr', 170)
+    const copy = await h.earn('db:activities', 'icu-g1', [0, 3580, 0, 0, 0], 'hr', 190)
     expect(copy.reason).toBe('twin')
     expect(copy.twin).toBe('workout:db:garminActivities:garmin-g1')
     // 2. the swap: intervals.icu's copy paid, Garmin's row takes its place, the copy is deleted: the payment moves, nothing is taken back
     const a2 = now - 14 * DAY
     await put('cheat', 'db:activities', 'icu-g2', { startedAt: a2, movingS: 3600, avgHr: 150, maxHr: 170 })
-    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 170)).paid).toBe(120)
+    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 190)).paid).toBe(120)
     const before = (await h.me(false))!
     garmin('g2', a2 + 10_000, 3600)
     await row('g2', a2)
     await put('cheat', 'db:activities', 'icu-g2', {}, true)
     expect((await h.me(false))!.earned).toBe(before.earned)
-    expect((await h.earn('db:garminActivities', 'garmin-g2', hour, 'hr', 170)).reason).toBe('paid')
+    expect((await h.earn('db:garminActivities', 'garmin-g2', hour, 'hr', 190)).reason).toBe('paid')
     expect((await h.paidRefs(a2 - DAY)).find((r) => r.ref === 'workout:db:garminActivities:garmin-g2')?.status).toBe('paid')
     const listed = (await h.ledger(undefined, 200)).find((r) => r.ref === 'workout:db:activities:icu-g2')
     expect(listed?.detail?.credit).toBe('Garmin Forerunner 965')
@@ -197,31 +215,31 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     sql(`select public.garmin_drop_activities('${uid.cheat}')`)
     expect((await h.me(false))!.earned).toBe(before.earned - 240)
     await put('cheat', 'db:activities', 'icu-g2', { startedAt: a2, movingS: 3600, avgHr: 150, maxHr: 170 })
-    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 170)).ref).toBe('workout:db:activities:icu-g2#2')
-    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 170)).reason).toBe('paid')
-    expect((await h.earn('db:activities', 'icu-g1', [0, 3580, 0, 0, 0, 0, 0], 'hr', 170)).paid).toBeGreaterThan(0)
+    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 190)).ref).toBe('workout:db:activities:icu-g2#2')
+    expect((await h.earn('db:activities', 'icu-g2', hour, 'hr', 190)).reason).toBe('paid')
+    expect((await h.earn('db:activities', 'icu-g1', [0, 3580, 0, 0, 0], 'hr', 190)).paid).toBeGreaterThan(0)
     // one payment each again (the 3,580 s copy pays 119 and its fraction carries)
     expect((await h.me(false))!.earned - (before.earned - 240)).toBeGreaterThanOrEqual(239)
     expect((await h.me(false))!.earned - (before.earned - 240)).toBeLessThanOrEqual(240)
     // 4. a CrankHog ride recorded on the watch too: the ride is paid, Garmin's copy is its twin
     const a4 = now - 13 * DAY
     await put('cheat', 'db:rides', 'watch-ride', { startedAt: a4, movingS: 3600, simulated: false, avgHr: 150, maxHr: 170, maxPower: 300, athlete: { ftpW: 250 } })
-    expect((await h.earn('db:rides', 'watch-ride', hour, 'hr', 170)).paid).toBe(120)
+    expect((await h.earn('db:rides', 'watch-ride', hour, 'hr', 190)).paid).toBe(120)
     garmin('g4', a4 - 30_000, 3660)
     await row('g4', a4)
-    const g4 = await h.earn('db:garminActivities', 'garmin-g4', [0, 3660, 0, 0, 0, 0, 0], 'hr', 170)
+    const g4 = await h.earn('db:garminActivities', 'garmin-g4', [0, 3660, 0, 0, 0], 'hr', 190)
     expect(g4.reason).toBe('twin')
     expect(g4.twin).toBe('workout:db:rides:watch-ride')
     // 5. two devices asking at once: paid once
     const a5 = now - 12 * DAY
     garmin('g5', a5, 3600)
     await row('g5', a5)
-    const both = await Promise.all([h.earn('db:garminActivities', 'garmin-g5', hour, 'hr', 170), h.earn('db:garminActivities', 'garmin-g5', hour, 'hr', 170)])
+    const both = await Promise.all([h.earn('db:garminActivities', 'garmin-g5', hour, 'hr', 190), h.earn('db:garminActivities', 'garmin-g5', hour, 'hr', 190)])
     expect(both.map((r) => r.paid).sort()).toEqual([0, 120])
     // no backpay: from before the account was made (400 days back here)
     garmin('g6', now - 500 * DAY, 3600)
     await row('g6', now - 500 * DAY)
-    expect((await h.earn('db:garminActivities', 'garmin-g6', hour, 'hr', 170)).reason).toBe('before')
+    expect((await h.earn('db:garminActivities', 'garmin-g6', hour, 'hr', 190)).reason).toBe('before')
   })
 
   it('pays the FTP jackpot only for a real, paid test ride, a little at a time', async () => {
@@ -232,7 +250,7 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     await put('cheat', 'db:rides', 'test-ride', { startedAt: at, movingS: 1800, simulated: false, maxHr: 185, athlete: { ftpW: 250 }, ftpTest: { ftpW: 330 } })
     await put('cheat', 'db:ftpHistory', 'live.2', { ftpW: 330, date: at + 1_900_000, source: 'test-ramp', rideId: 'test-ride' })
     expect((await h.ftp('live.2')).paid).toBe(0)
-    await h.earn('db:rides', 'test-ride', [0, 1800, 0, 0, 0, 0, 0], 'hr', 170)
+    await h.earn('db:rides', 'test-ride', [0, 1800, 0, 0, 0], 'hr', 190)
     const r = await h.ftp('live.2')
     // from the ride's own 250 W, at most 30 W a test
     expect(r.paid).toBe(300)
@@ -582,7 +600,7 @@ describe.skipIf(!LIVE)('dares, against a local Supabase', () => {
     // riding still pays in full: no daily earning cap (Ray's call)
     const meter = (await api.rider.community.hogbucks.me(false))!.earned
     await put('rider', 'db:rides', `capped-${run}`, { startedAt: Date.now() - 3 * 3_600_000, movingS: 3600, simulated: false, maxHr: 170 })
-    expect((await api.rider.community.hogbucks.earn('db:rides', `capped-${run}`, [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)).paid).toBe(120)
+    expect((await api.rider.community.hogbucks.earn('db:rides', `capped-${run}`, [0, 3600, 0, 0, 0], 'hr', 190)).paid).toBe(120)
     expect((await api.rider.community.hogbucks.me(false))!.earned).toBe(meter + 120)
   })
 

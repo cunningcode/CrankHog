@@ -1,30 +1,33 @@
 // Hogbucks (December 2026, Ray's design): what a minute pays. Every workout pays
-// for its time in each of the rider's seven Friel heart-rate zones, 1 to 7 a
-// minute (rides without heart rate by the seven Coggan power zones, anything
-// with neither at the Zone 2 rate). The database pays at its own rates
-// (`hogbucks_config.rates`, supabase/migrations/*_hogbucks.sql) and carries
-// fractions to the next workout; the app shows what a workout will pay at the
-// rates it last read, which are these until it has read them.
+// for its time in each of the rider's five heart-rate zones, Garmin's (by
+// percent of max heart rate, or the rider's own Garmin's edges: zones.ts),
+// 1, 2, 3, 5 and 7 a minute (rides without heart rate by Coggan power, its
+// Zones 5 to 7 as Zone 5, anything with neither at the Zone 2 rate). The
+// database pays at its own rates (`hogbucks_config.rates5`,
+// supabase/migrations/*_hogbucks_garmin_zones.sql) and carries fractions to the
+// next workout; the app shows what a workout will pay at the rates it last
+// read, which are these until it has read them. (2.3.0 paid by Friel's seven
+// zones, 1 to 7 a minute; the database still pays those apps that way.)
 
-/** Seven zones: Friel Z1, Z2, Z3, Z4, Z5a, Z5b, Z5c (or Coggan Z1–Z7 for power). */
-export const ZONE_COUNT = 7
+/** Five zones: Garmin's Z1 to Z5 (or Coggan Z1–Z4, and Z5–Z7 as Z5, for power). */
+export const ZONE_COUNT = 5
 
 /** Hogbucks a minute in each zone, until the cloud's rates are read. */
-export const DEFAULT_RATES: readonly number[] = [1, 2, 3, 4, 5, 6, 7]
+export const DEFAULT_RATES: readonly number[] = [1, 2, 3, 5, 7]
 
 /** The zones' short names, as the ride card and the piggy bank show them. */
-export const ZONE_SHORT: readonly string[] = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5a', 'Z5b', 'Z5c']
+export const ZONE_SHORT: readonly string[] = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5']
 
 /** Index of Zone 2, the rate a workout with neither heart rate nor power pays at. */
 export const Z2 = 1
 
-/** Seconds in each of the seven zones (always seven, never negative). */
+/** Seconds in each of the five zones (always five, never negative). */
 export type ZoneSeconds = readonly number[]
 
-/** Seven zeros. */
+/** Five zeros. */
 export const noZoneSeconds = (): number[] => Array.from({ length: ZONE_COUNT }, () => 0)
 
-/** Rates the cloud sent, or the defaults when they aren't seven sensible numbers. */
+/** Rates the cloud sent (`rates5`), or the defaults when they aren't five sensible numbers. */
 export function readRates(v: unknown): readonly number[] {
   if (!Array.isArray(v) || v.length !== ZONE_COUNT) return DEFAULT_RATES
   return v.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1000) ? (v as number[]) : DEFAULT_RATES

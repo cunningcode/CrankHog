@@ -20,7 +20,7 @@ const { WrappedHogbucks, WrappedHogbucksRow } = await import('./WrappedHogbucks'
 const year = (over: Partial<HogYear> = {}): HogYear => ({
   year: 2026,
   earned: 41_234,
-  zoneS: [3600, 216_000, 36_000, 18_000, 1800, 0, 0],
+  zoneS: [3600, 216_000, 36_000, 18_000, 1800],
   bolts: 3,
   boars: null,
   burned: 0,
@@ -64,7 +64,7 @@ describe('the year in review’s Hogbucks', () => {
   it('stays away signed out, before Hogbucks, or with nothing to show', async () => {
     const { container } = render(<WrappedHogbucks userId={null} year={2026} />)
     render(<WrappedHogbucks userId={ME} year={2025} />)
-    years = { [DANA]: year({ earned: 0, zoneS: [0, 0, 0, 0, 0, 0, 0], bolts: null, buys: [] }) }
+    years = { [DANA]: year({ earned: 0, zoneS: [0, 0, 0, 0, 0], bolts: null, buys: [] }) }
     render(<WrappedHogbucks userId={DANA} year={2026} />)
     await Promise.resolve()
     expect(container.textContent).toBe('')

@@ -8,12 +8,12 @@
 // get a toast; a ride recorded here already showed what it earned on its
 // saved card. What the pass remembers (paid, refused, twins, back-offs) stays
 // on this device and profile: each device asks for itself.
-import { earnedOfRide, earnedOfSummary, lthrForWorkout, readIcuZones, type Earned } from '@core/hogbucks/earn'
+import { earnedOfRide, earnedOfSummary, readIcuZones, type Earned } from '@core/hogbucks/earn'
 import { existingRefs, pruneMemory, readMemory, remember, workoutRef, workoutsToPay, type PassMemory, type WorkoutKind } from '@core/hogbucks/plan'
 import { garminCredit } from '@core/sport/garmin-activity'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { ZONE_SHORT } from '@core/hogbucks/rates'
-import type { PayZones } from '@core/hogbucks/zones'
+import { payMaxOf, type PayZones } from '@core/hogbucks/zones'
 import { activityGroup } from '@core/sport/group'
 import { dbKind, recordId } from '@core/cloud/records'
 import type { RideSummary } from '@core/ride/types'
@@ -56,8 +56,12 @@ export function knownTwin(ref: string): boolean {
   return ref in loadMemory().twins
 }
 
-/** What a workout earns, worked out on this device, and the LTHR it was worked out with. Null with nothing to go on. */
-export async function earnedFor(kind: WorkoutKind, key: string, zones: PayZones): Promise<{ earned: Earned; lthr: number; ride?: RideSummary; activity?: OtherActivity } | null> {
+/**
+ * What a workout earns, worked out on this device against the pay zones (one max heart rate for every sport), and the
+ * max the database bounds it with (payMaxOf). Null with nothing to go on.
+ */
+export async function earnedFor(kind: WorkoutKind, key: string, zones: PayZones): Promise<{ earned: Earned; max: number; ride?: RideSummary; activity?: OtherActivity } | null> {
+  const max = payMaxOf(zones)
   if (kind === 'db:rides') {
     const ride = await db().rides.get(key)
     if (!ride) return null
@@ -65,15 +69,14 @@ export async function earnedFor(kind: WorkoutKind, key: string, zones: PayZones)
     const ftpW = ride.athlete?.ftpW ?? null
     if (!streams || streams.length === 0) {
       // streams that never came (the pass waits a week for them): the summary has to do
-      return { earned: earnedOfSummary({ movingS: ride.movingS, group: 'ride', avgHr: ride.avgHr, watts: ride.np ?? ride.avgPower }, { lthr: zones.lthr, ftpW }), lthr: zones.lthr, ride }
+      return { earned: earnedOfSummary({ movingS: ride.movingS, group: 'ride', avgHr: ride.avgHr, watts: ride.np ?? ride.avgPower }, { bottoms: zones.bottoms, ftpW }), max, ride }
     }
-    return { earned: earnedOfRide(streams, { lthr: zones.lthr, ftpW }), lthr: zones.lthr, ride }
+    return { earned: earnedOfRide(streams, { bottoms: zones.bottoms, ftpW }), max, ride }
   }
   const a = await db().activities.get(key)
   if (!a) return null
   const group = activityGroup(a)
-  const lthr = lthrForWorkout({ group, icuLthr: a.icuLthr ?? null }, zones.lthr, zones.source)
-  return { earned: earnedOfSummary({ movingS: a.movingS, group, avgHr: a.avgHr, watts: a.npW ?? a.avgW ?? null, icuZones: readIcuZones(a.icuZones) }, { lthr, ftpW: null }), lthr, activity: a }
+  return { earned: earnedOfSummary({ movingS: a.movingS, group, avgHr: a.avgHr, watts: a.npW ?? a.avgW ?? null, icuZones: readIcuZones(a.icuZones) }, { bottoms: zones.bottoms, ftpW: null }), max, activity: a }
 }
 
 /** How long a workout was, for the toast: "52-min". */
@@ -151,7 +154,7 @@ async function pass(fresh: boolean): Promise<void> {
     const ref = workoutRef(c.kind, c.key)
     const found = await earnedFor(c.kind, c.key, pay)
     if (!found) continue
-    const r = await hogbucksCloud.earn(c.kind, c.key, found.earned.zoneS, found.earned.basis, found.lthr).catch(() => null)
+    const r = await hogbucksCloud.earn(c.kind, c.key, found.earned.zoneS, found.earned.basis, found.max).catch(() => null)
     memory = remember(memory, ref, r, now)
     if (!r || r.reason) continue
     paidAny = true

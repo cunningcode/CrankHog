@@ -52,22 +52,55 @@ export interface DecodedFit {
   laps?: { start_time?: When }[]
   events?: { event?: string; event_type?: string; timestamp?: When }[]
   file_ids?: { manufacturer?: string; product?: number | string; product_name?: string; garmin_product?: string }[]
-  /** The watch's own heart-rate settings (FIT message 7), and per-session time in zones with the same (message 216). */
+  /** The watch's own heart-rate settings (FIT message 7), and per-session and per-lap time in zones with the same (message 216). */
   zones_target?: { max_heart_rate?: number; threshold_heart_rate?: number }
-  time_in_zone?: { max_heart_rate?: number; threshold_heart_rate?: number }[]
+  time_in_zone?: DecodedTimeInZone[]
+  /** The watch's user profile (message 3). */
+  user_profile?: { default_max_heart_rate?: number }
+}
+
+/** FIT's time_in_zone: `hr_zone_high_boundary` is the top of each heart-rate zone, bpm, from Garmin's zone 0 (below Zone 1) up. */
+export interface DecodedTimeInZone {
+  reference_mesg?: string
+  hr_zone_high_boundary?: (number | null)[]
+  max_heart_rate?: number
+  threshold_heart_rate?: number
+}
+
+/** What a Garmin's own FIT file says about its heart-rate zones. */
+export interface GarminHrNumbers {
+  lthr: number | null
+  maxHr: number | null
+  /** Where the watch's own Zones 1 to 5 start, bpm. */
+  bottoms: number[] | null
 }
 
 /**
- * The threshold and max heart rate a Garmin's own FIT file carries (its zones_target, else its time in zone), for
- * Hogbucks' zones (core/hogbucks/zones.ts); null from anything but a Garmin, or a file with neither.
+ * The heart-rate zones a Garmin's own FIT file carries, for Hogbucks' zones (core/hogbucks/zones.ts): where its five
+ * zones start, from a time in zone's `hr_zone_high_boundary` (zone 0's top, below Zone 1, and then each zone's, so each
+ * zone starts a beat over the one below's top; the session's first), its max heart rate (its zones_target, time in
+ * zone or user profile, else the top of its Zone 5) and its threshold (for 2.3.0 devices, which read it from the
+ * same synced record). Null from anything but a Garmin, or a file with none of them.
  */
-export function garminHrNumbers(fit: DecodedFit): { lthr: number | null; maxHr: number | null } | null {
+export function garminHrNumbers(fit: DecodedFit): GarminHrNumbers | null {
   if (fit.file_ids?.[0]?.manufacturer !== 'garmin') return null
   const bpm = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null)
-  const from = [fit.zones_target, ...(fit.time_in_zone ?? [])].filter((x): x is { max_heart_rate?: number; threshold_heart_rate?: number } => !!x)
+  const inZones = [...(fit.time_in_zone ?? [])].sort((a, b) => Number(b.reference_mesg === 'session') - Number(a.reference_mesg === 'session'))
+  const from = [fit.zones_target, ...inZones].filter((x): x is { max_heart_rate?: number; threshold_heart_rate?: number } => !!x)
   const lthr = from.map((z) => bpm(z.threshold_heart_rate, 90, 220)).find((x) => x !== null) ?? null
-  const maxHr = from.map((z) => bpm(z.max_heart_rate, 120, 230)).find((x) => x !== null) ?? null
-  return lthr === null && maxHr === null ? null : { lthr, maxHr }
+  let maxHr = [...from.map((z) => z.max_heart_rate), fit.user_profile?.default_max_heart_rate].map((v) => bpm(v, 120, 230)).find((x) => x !== null) ?? null
+  let bottoms: number[] | null = null
+  for (const z of inZones) {
+    const tops = (z.hr_zone_high_boundary ?? []).map((v) => bpm(v, 30, 250))
+    const five = tops.slice(0, 5)
+    if (five.length < 5 || five.some((t, i) => t === null || (i > 0 && t <= five[i - 1]!))) continue
+    bottoms = (five as number[]).map((t) => t + 1)
+    // the sixth is Zone 5's top: the max, when nothing else says it
+    const top = tops[5]
+    if (maxHr === null && top != null && top > five[4]! && top >= 120 && top <= 230) maxHr = top
+    break
+  }
+  return lthr === null && maxHr === null && bottoms === null ? null : { lthr, maxHr, bottoms }
 }
 
 /**

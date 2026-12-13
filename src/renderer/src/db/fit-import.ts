@@ -49,7 +49,7 @@ export async function importFitFiles(files: { name: string; bytes: Uint8Array }[
       } catch {
         throw new FitImportError('no-records', 'Not a readable FIT file.')
       }
-      // a Garmin's own threshold and max heart rate: where Hogbucks' zones can come from
+      // a Garmin's own heart-rate zones and max: where Hogbucks' zones come from first
       const watch = garminHrNumbers(decoded)
       const fileAt = decoded.sessions?.[0]?.start_time
       if (watch) await rememberGarminZones({ ...watch, at: whenMs(fileAt) ?? Date.now() }).catch(() => undefined)

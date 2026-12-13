@@ -33,7 +33,7 @@ vi.mock('../../hogbucks/social', () => ({
 const { hogbucksStore, EMPTY } = await import('../../hogbucks/store')
 const { HogBoards } = await import('./HogBoards')
 
-const signIn = () => hogbucksStore.setState({ me: { startedAt: 0, balance: 99_999, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [1, 2, 3, 4, 5, 6, 7], ftpPerWatt: 10 } })
+const signIn = () => hogbucksStore.setState({ me: { startedAt: 0, balance: 99_999, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [1, 2, 3, 5, 7], ftpPerWatt: 10 } })
 
 afterEach(() => {
   cleanup()

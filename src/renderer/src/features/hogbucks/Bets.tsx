@@ -261,7 +261,7 @@ function CallShotDialog({ open, onClose }: { open: boolean; onClose: () => void 
       <div className="space-y-4">
         <Field
           label="Call"
-          hint={metric === 'zone' ? 'Counts only on a workout paid by heart rate, which ERG doesn’t fix: a minute in Zone 3 counts 3.' : 'Counts only on an outdoor ride from intervals.icu. Indoors, ERG would hand you your average.'}
+          hint={metric === 'zone' ? 'Counts only on a workout paid by heart rate, which ERG doesn’t fix: a minute counts what it pays, 3 in Zone 3 and 7 in Zone 5.' : 'Counts only on an outdoor ride from intervals.icu. Indoors, ERG would hand you your average.'}
         >
           <Segmented<'zone' | 'power'>
             ariaLabel="What you call"

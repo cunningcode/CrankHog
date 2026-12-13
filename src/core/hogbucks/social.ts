@@ -88,7 +88,7 @@ export interface HogYear {
   year: number
   /** Earned from minutes (the meter's rows dated that year). */
   earned: number
-  /** Seconds paid in each of the seven zones. */
+  /** Seconds paid in each of Garmin's five zones. */
   zoneS: number[]
   bolts: number | null
   boars: number | null
@@ -102,10 +102,16 @@ export function readHogYear(raw: unknown): HogYear | null {
   const year = num(o?.year)
   if (!o || year === null) return null
   const zones = Array.isArray(o.zone_s) ? o.zone_s : []
+  // five zones; a database from before them sends Friel's seven, whose 5a, 5b and 5c are Zone 5 (as it now sums them)
+  const zoneS = Array.from({ length: ZONE_COUNT }, () => 0)
+  zones.slice(0, 7).forEach((v, i) => {
+    const z = Math.min(i, ZONE_COUNT - 1)
+    zoneS[z] = (zoneS[z] ?? 0) + (num(v) ?? 0)
+  })
   return {
     year,
     earned: num(o.earned) ?? 0,
-    zoneS: Array.from({ length: ZONE_COUNT }, (_, i) => num(zones[i]) ?? 0),
+    zoneS,
     bolts: num(o.bolts),
     boars: num(o.boars),
     burned: num(o.burned) ?? 0,

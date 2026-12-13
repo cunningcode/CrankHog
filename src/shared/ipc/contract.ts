@@ -491,9 +491,10 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     op: z.literal('hogbucksEarn'),
     kind: z.enum(['db:rides', 'db:activities', 'db:garminActivities']),
     key: z.string().min(1).max(200),
-    zoneS: z.array(z.number().int().min(0).max(7 * 86_400)).length(7),
+    // Garmin's five zones, and the max heart rate they were worked out from (*_hogbucks_garmin_zones.sql)
+    zoneS: z.array(z.number().int().min(0).max(7 * 86_400)).length(5),
     basis: z.string().regex(/^[a-z][a-z0-9-]{0,23}$/),
-    lthr: z.number().int().min(80).max(240),
+    max: z.number().int().min(120).max(230),
   }),
   z.object({ op: z.literal('hogbucksFtp'), key: z.string().min(1).max(200) }),
   z.object({ op: z.literal('hogbucksCard'), userId: Uuid }),

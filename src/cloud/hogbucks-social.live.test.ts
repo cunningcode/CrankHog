@@ -55,7 +55,7 @@ describe.skipIf(!LIVE)('Hogbucks with friends, against a local Supabase', () => 
   const ride = async (w: Who, k: string) => {
     const started = Date.now() - 2 * 86_400_000
     sql(`insert into public.records (user_id, scope, kind, key, data, changed_at, device_id) values ('${uid[w]}', 'data', 'db:rides', '${k}', '{"startedAt": ${started}, "movingS": 3600, "simulated": false, "maxHr": 180}', now(), 'live')`)
-    return api[w].community.hogbucks.earn('db:rides', k, [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)
+    return api[w].community.hogbucks.earn('db:rides', k, [0, 3600, 0, 0, 0], 'hr', 190)
   }
 
   beforeAll(async () => {

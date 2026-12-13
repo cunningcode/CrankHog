@@ -1,27 +1,28 @@
-// Hogbucks: a workout's seconds in each of the seven zones, which is what it's
+// Hogbucks: a workout's seconds in each of the five zones, which is what it's
 // paid for (rates.ts). Worked out on the rider's own device and sent to the
 // database, which checks them against the workout's synced record before it
-// pays (supabase/migrations/*_hogbucks.sql).
+// pays (supabase/migrations/*_hogbucks_garmin_zones.sql).
 //
 // A CrankHog ride, from its seconds (one per second of moving time):
-// - heart rate, against the rider's Friel zones (zones.ts), wherever it is;
-// - power, against their Coggan zones, where the strap dropped out, and where a
-//   wrist strap locked onto the cadence (heart rate within 3 bpm of cadence for
-//   5 minutes running, read as cadence, not effort);
+// - heart rate, against the rider's five zones (zones.ts), wherever it is;
+// - power, against their Coggan zones (Zones 5 to 7 as Zone 5), where the strap
+//   dropped out, and where a wrist strap locked onto the cadence (heart rate
+//   within 3 bpm of cadence for 5 minutes running, read as cadence, not effort);
 // - the Zone 2 rate for a second with neither.
 // Anything else (a run, a swim, a gym session, an outdoor ride), from what it
 // carries: intervals.icu's time in each heart-rate zone, mapped onto the
 // rider's zones; else its average heart rate's zone for the whole time; else,
-// for a ride, its average power's zone; else Zone 2.
-import { COGGAN_POWER, FRIEL_HR_LTHR, zoneFor } from '../metrics/zones'
+// for a ride, its average power's zone; else Zone 2. One max heart rate for
+// every sport.
+import { COGGAN_POWER, zoneFor } from '../metrics/zones'
 import { noZoneSeconds, Z2, ZONE_COUNT } from './rates'
-import { RUN_LIFT_BPM } from './zones'
+import { hrZoneOf } from './zones'
 
 /** How a workout's zones were found, as the ride card says it. */
 export type EarnBasis = 'hr' | 'power' | 'mixed' | 'zones' | 'average' | 'avg-power' | 'z2'
 
 export interface Earned {
-  /** Seconds in each of the seven zones. */
+  /** Seconds in each of the five zones. */
   zoneS: number[]
   basis: EarnBasis
   /** Seconds a wrist strap's cadence lock paid by power (or Zone 2) instead. */
@@ -42,8 +43,14 @@ export const LOCK_BPM = 3
 export const LOCK_S = 300
 
 const finite = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
-const hrZone = (bpm: number, lthr: number) => (zoneFor(bpm, FRIEL_HR_LTHR, lthr)?.id ?? 1) - 1
-const powerZone = (w: number, ftp: number) => (zoneFor(w, COGGAN_POWER, ftp)?.id ?? 1) - 1
+/** The zone (0–4) a second of power pays in: Coggan's, its Zones 5 to 7 as Zone 5. */
+export const powerZoneOf = (w: number, ftp: number) => Math.min(ZONE_COUNT - 1, (zoneFor(w, COGGAN_POWER, ftp)?.id ?? 1) - 1)
+
+/** The zones a workout pays by: where each of the five starts, bpm (PayZones.bottoms), and the ride's own FTP. */
+export interface EarnZones {
+  bottoms: readonly number[]
+  ftpW: number | null
+}
 
 /** Which seconds of a ride a wrist strap had locked onto the cadence. */
 export function cadenceLocked(s: RideSeconds): boolean[] {
@@ -64,8 +71,8 @@ export function cadenceLocked(s: RideSeconds): boolean[] {
   return locked
 }
 
-/** A CrankHog ride's seconds in each zone. `lthr` from the pay zones, `ftpW` the ride's own FTP. */
-export function earnedOfRide(s: RideSeconds, opts: { lthr: number; ftpW: number | null }): Earned {
+/** A CrankHog ride's seconds in each zone. `bottoms` from the pay zones, `ftpW` the ride's own FTP. */
+export function earnedOfRide(s: RideSeconds, opts: EarnZones): Earned {
   const zoneS = noZoneSeconds()
   const locked = cadenceLocked(s)
   const ftp = opts.ftpW && opts.ftpW > 0 ? opts.ftpW : null
@@ -77,10 +84,10 @@ export function earnedOfRide(s: RideSeconds, opts: { lthr: number; ftpW: number 
     const w = s.power[i]
     let z: number
     if (finite(hr) && hr > 0 && !locked[i]) {
-      z = hrZone(hr, opts.lthr)
+      z = hrZoneOf(hr, opts.bottoms)
       byHr++
     } else if (finite(w) && w >= 0 && ftp !== null) {
-      z = powerZone(w, ftp)
+      z = powerZoneOf(w, ftp)
       byPower++
     } else z = Z2
     if (locked[i]) lockedS++
@@ -108,8 +115,6 @@ export interface SummaryWorkout {
   watts?: number | null
   /** intervals.icu's time in zones, when it sent them. */
   icuZones?: IcuZones | null
-  /** The LTHR intervals.icu used for this workout (its sport's own), when it sent one. */
-  icuLthr?: number | null
 }
 
 /** Reads intervals.icu's zone times back from storage, or null when they don't make sense. */
@@ -125,14 +130,8 @@ export function readIcuZones(v: unknown): IcuZones | null {
   return { s, bpm }
 }
 
-/** The LTHR a workout pays by: its own sport's from intervals.icu, else the rider's, lifted for a run. */
-export function lthrForWorkout(w: Pick<SummaryWorkout, 'group' | 'icuLthr'>, riderLthr: number, riderSource: string): number {
-  if (w.icuLthr && w.icuLthr >= 90 && w.icuLthr <= 220 && riderSource !== 'set') return Math.round(w.icuLthr)
-  return w.group === 'run' ? riderLthr + RUN_LIFT_BPM : riderLthr
-}
-
 /** Any other workout's seconds in each zone. */
-export function earnedOfSummary(w: SummaryWorkout, opts: { lthr: number; ftpW: number | null }): Earned {
+export function earnedOfSummary(w: SummaryWorkout, opts: EarnZones): Earned {
   const zoneS = noZoneSeconds()
   const total = Math.max(0, Math.round(w.movingS))
   const icu = w.icuZones
@@ -142,7 +141,7 @@ export function earnedOfSummary(w: SummaryWorkout, opts: { lthr: number; ftpW: n
     for (let i = 0; i < icu.s.length; i++) {
       const top = icu.bpm[Math.min(i, icu.bpm.length - 1)] ?? 0
       const bottom = i === 0 ? top * 0.75 : (icu.bpm[i - 1] ?? top)
-      const z = i >= icu.bpm.length ? ZONE_COUNT - 1 : hrZone((bottom + top) / 2, opts.lthr)
+      const z = i >= icu.bpm.length ? ZONE_COUNT - 1 : hrZoneOf((bottom + top) / 2, opts.bottoms)
       const secs = Math.min(icu.s[i] ?? 0, total - given)
       if (secs <= 0) continue
       zoneS[z] = (zoneS[z] ?? 0) + secs
@@ -151,17 +150,17 @@ export function earnedOfSummary(w: SummaryWorkout, opts: { lthr: number; ftpW: n
     // time intervals.icu had no heart rate for pays at the average's zone, or Zone 2
     const rest = total - given
     if (rest > 0) {
-      const z = w.avgHr && w.avgHr > 0 ? hrZone(w.avgHr, opts.lthr) : Z2
+      const z = w.avgHr && w.avgHr > 0 ? hrZoneOf(w.avgHr, opts.bottoms) : Z2
       zoneS[z] = (zoneS[z] ?? 0) + rest
     }
     return { zoneS, basis: 'zones' }
   }
   if (w.avgHr && w.avgHr > 0) {
-    zoneS[hrZone(w.avgHr, opts.lthr)] = total
+    zoneS[hrZoneOf(w.avgHr, opts.bottoms)] = total
     return { zoneS, basis: 'average' }
   }
   if (w.group === 'ride' && w.watts && w.watts > 0 && opts.ftpW && opts.ftpW > 0) {
-    zoneS[powerZone(w.watts, opts.ftpW)] = total
+    zoneS[powerZoneOf(w.watts, opts.ftpW)] = total
     return { zoneS, basis: 'avg-power' }
   }
   zoneS[Z2] = total

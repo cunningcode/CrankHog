@@ -76,7 +76,7 @@ describe('reading', () => {
   })
 
   describe('the piggy bank', () => {
-    const me = { startedAt: Date.now() - 86_400_000 * 40, balance: 1_240, earned: 3_100, earnedYear: 2_000, lastWorkout: null, hungryFrom: null, hungryBase: 900, carryMilli: 12, owed: 0, rates: [1, 2, 3, 4, 5, 6, 7], ftpPerWatt: 10 }
+    const me = { startedAt: Date.now() - 86_400_000 * 40, balance: 1_240, earned: 3_100, earnedYear: 2_000, lastWorkout: null, hungryFrom: null, hungryBase: 900, carryMilli: 12, owed: 0, rates: [1, 2, 3, 5, 7], ftpPerWatt: 10 }
     afterEach(() => {
       vi.restoreAllMocks()
       hogbucksStore.setState({ ...EMPTY }, true)

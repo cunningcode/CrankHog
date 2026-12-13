@@ -13,8 +13,10 @@
 //
 // What each bet measures, and how the database checks it:
 // - zone minutes: the seconds each paid workout was paid for in each zone
-//   (after the database's own caps), Zone 3 counting three a minute. The
-//   rider's own heart rate decides, so it's level whatever course or sport.
+//   (after the database's own caps), each minute counting what its zone pays by
+//   default: 1, 2, 3, 5 and 7 in Garmin's five zones (1 to 7 for a workout a
+//   2.3.0 app paid by Friel's seven). The rider's own heart rate decides, so
+//   it's level whatever course or sport.
 // - days trained: UTC days with 10 paid minutes or more.
 // - the longest ride: a paid ride's paid time.
 // - 20-minute power: the 1,200 s point of a paid CrankHog ride's own power
@@ -113,7 +115,7 @@ export const METRIC_WORDS: Readonly<Record<BetMetric, { name: string; challenge:
     name: 'Zone minutes',
     challenge: 'Most zone minutes',
     unit: 'zone min',
-    blurb: 'Your paid minutes by zone: a minute in Zone 3 counts 3. Your own heart rate decides, so it’s level whatever you ride.',
+    blurb: 'Your paid minutes by zone, each counting what it pays: 3 in Zone 3, 7 in Zone 5. Your own heart rate decides, so it’s level whatever you ride.',
   },
   days: { name: 'Days trained', challenge: 'Most days trained', unit: 'days', blurb: 'Days with 10 minutes or more of training that paid.' },
   longest: { name: 'Longest ride', challenge: 'Longest ride', unit: 'min', blurb: 'The longest ride that paid, in minutes.' },

@@ -39,7 +39,7 @@ const { hogbucksStore, EMPTY } = await import('../../hogbucks/store')
 const { BigHogPanel } = await import('./BigHog')
 const { unlocksStore } = await import('../../hogbucks/big-hog-unlocks')
 
-const me = (balance: number, owed = 0) => ({ startedAt: 0, balance, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed, rates: [1, 2, 3, 4, 5, 6, 7], ftpPerWatt: 10 }) as HogbucksMe
+const me = (balance: number, owed = 0) => ({ startedAt: 0, balance, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed, rates: [1, 2, 3, 5, 7], ftpPerWatt: 10 }) as HogbucksMe
 
 afterEach(() => {
   cleanup()

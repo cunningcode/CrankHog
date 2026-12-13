@@ -15,7 +15,7 @@ const me = (over: Partial<HogbucksMe> = {}): HogbucksMe => ({
   hungryBase: null,
   carryMilli: 0,
   owed: 0,
-  rates: [1, 2, 3, 4, 5, 6, 7],
+  rates: [1, 2, 3, 5, 7],
   ftpPerWatt: 10,
   ...over,
 })
@@ -50,7 +50,10 @@ vi.mock('../db/db', () => ({
 vi.mock('../platform/web-profiles', () => ({ profileKey: (k: string) => k }))
 vi.mock('../stores/ride', () => ({ pushToast: (t: { title: string }) => toasts.push(t.title) }))
 vi.mock('./zone-inputs', () => ({
-  payZonesNow: async () => ({ best: { lthr: 170, maxHr: 190, source: 'set' }, pay: { lthr: 170, maxHr: 190, source: 'set', at: 0, loweredAt: null } }),
+  payZonesNow: async () => ({
+    best: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' },
+    pay: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set', at: 0, loweredAt: null },
+  }),
   rememberSeen: async () => undefined,
 }))
 vi.mock('./client', () => ({
@@ -107,6 +110,8 @@ describe('the earn pass', () => {
     // what another device already got paid isn't asked; simulated and pre-start never are; oldest first
     expect(calls.filter((c) => c.startsWith('earn'))).toEqual(['earn r1', 'earn icu-9'])
     expect(calls.indexOf('me(feed)')).toBeGreaterThan(calls.indexOf('earn icu-9'))
+    // Garmin's five zones, with the max heart rate they hang on, the same for the ride and the run
+    for (const c of earn.mock.calls as unknown[][]) expect([(c[2] as number[]).length, c[4]]).toEqual([5, 190])
     // the ride recorded here showed its Hogbucks on its saved card; the run from intervals.icu gets a toast
     expect(toasts).toEqual(['Your 30-min morning run from intervals.icu paid 42 Hogbucks'])
     // something paid: the list is read again
