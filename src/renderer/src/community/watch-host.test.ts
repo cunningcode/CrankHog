@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { StoreApi } from 'zustand'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/settings'
 import type { WatchHeard } from '@core/community/watch'
+import type * as Pets from '../hogbucks/pets'
 
 // The rider's host (watch-host.ts) with its room, the cloud and the coach stood in: friends arriving, waving at them,
 // and gifts and pranks landing.
@@ -15,6 +16,10 @@ const h = vi.hoisted(() => ({
   listener: null as ((x: WatchHeard) => void) | null,
   ops: [] as unknown[],
   modes: [] as string[],
+  /** Each room that said it plays tossed treats. */
+  treats: 0,
+  /** Full-up toasts for a pet. */
+  full: [] as string[],
   said: [] as string[],
   /** The priority each line was spoken at. */
   priorities: [] as number[],
@@ -38,6 +43,7 @@ vi.mock('./client', () => ({ community: { riderAvatar: async () => null } }))
 vi.mock('../hogbucks/client', () => ({
   hogbucksCloud: {
     watchMode: async (m: string) => void h.modes.push(m),
+    watchTreats: async () => void h.treats++,
     shaveBlocked: async () => {
       h.shaved++
       return false
@@ -50,7 +56,8 @@ vi.mock('../hogbucks/client', () => ({
     dareGate: async () => undefined,
   },
 }))
-vi.mock('../hogbucks/shop', () => ({ refreshShop: async () => undefined }))
+vi.mock('../hogbucks/shop', () => ({ refreshShop: async () => undefined, after: async () => undefined, tapKey: () => 'key-00000001' }))
+vi.mock('../hogbucks/pets', async (orig) => ({ ...(await orig<typeof Pets>()), fullUp: (pet: string) => void h.full.push(pet) }))
 vi.mock('../runtime/composition', () => ({
   getRuntime: () => ({
     coach: {
@@ -389,5 +396,39 @@ describe('dares and the room (the ride-safety verification)', () => {
     rideStore.setState({ cue: { text: 'Next: 5 min at 220 W', at: Date.now() - CUE_SHOW_MS - CUE_MARGIN_MS - 100 } })
     expect(bannerHeld()).toBe(false)
     rideStore.setState({ cue: null })
+  })
+})
+
+describe('a treat tossed to the pet', () => {
+  const treat = (id: string, from: string, pet: string, fed: number) => h.listener!({ role: 'rider', signal: { kind: 'treat', id, from, pet, fed } })
+  const me = { startedAt: 0, balance: 0, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [], ftpPerWatt: 10 }
+
+  it('says the room plays them each time it opens', async () => {
+    expect(h.treats).toBeGreaterThan(0)
+  })
+
+  it('takes the pet’s count as the database says it, plays the toss once, and says who in the banner and the coach’s voice', async () => {
+    hogbucksStore.setState({ me: { ...me, petFed: { goose: 32 } } })
+    here(D)
+    treat('aaaaaaaa-0000-4000-8000-000000000201', D, 'goose', 33)
+    treat('aaaaaaaa-0000-4000-8000-000000000201', D, 'goose', 33)
+    expect(hogbucksStore.getState().me?.petFed).toEqual({ goose: 33 })
+    expect(watchHostStore.getState().moments.filter((m) => m.kind === 'treat')).toHaveLength(1)
+    expect(watchHostStore.getState().note?.text).toBe('Dana tossed your goose a treat · 33 of 50')
+    expect(h.said.at(-1)).toBe('Dana tossed your goose a treat.')
+    expect(recapStore.getState().live?.sends.at(-1)).toMatchObject({ from: D, item: 'pet-treat' })
+    expect(h.full).toEqual([])
+  })
+
+  it('names the pet as the rider does, and fills it up after the burp at 50', async () => {
+    ;(settingsStore as unknown as StoreApi<AppSettings>).setState((s) => ({ wardrobe: { ...s.wardrobe, petNames: { 'pet.dog': 'Biscuit' } } }))
+    hogbucksStore.setState({ me: { ...me, petFed: { dog: 49 } } })
+    here(A)
+    treat('aaaaaaaa-0000-4000-8000-000000000202', A, 'dog', 50)
+    expect(watchHostStore.getState().note?.text).toBe('Mia tossed Biscuit a treat · 50 of 50')
+    expect(h.full).toEqual([])
+    // after the burp (the act's length), and no later timers of the ride's than that
+    await vi.advanceTimersByTimeAsync(4_600)
+    expect(h.full).toEqual(['dog'])
   })
 })

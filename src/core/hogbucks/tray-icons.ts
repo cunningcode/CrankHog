@@ -3,7 +3,7 @@
 // road, so the button and the moment look alike. Pure; the page blows them up
 // to whole pixels. Nothing pink: Sir Loin is the only pink thing.
 import { ART, C } from '../pixel-road/extras/shared'
-import { bake, BOTTLE, COIN, COWBELL_TURNS, discoBall, HEART, PEEL_FLAT, type Block } from '../pixel-road/props'
+import { bake, BISCUIT, BOTTLE, COIN, COWBELL_TURNS, discoBall, HEART, PEEL_FLAT, type Block } from '../pixel-road/props'
 import type { TrayId } from './tray'
 
 const CONFETTI = bake(['y..b.', '..g..', 'o...y', '.b.o.', 'g..y.'], { y: '#f2c230', b: '#77c3ff', g: '#5fd17a', o: '#ff9a3a' }, false)
@@ -26,3 +26,6 @@ export const TRAY_ICONS: Readonly<Record<TrayId, Block>> = {
   'prank-swap': SWAP,
   'prank-mustache': MUSTACHE,
 }
+
+/** A treat for their pet's button (tray.ts TOSS_ITEM): the biscuit that's lobbed. */
+export const TOSS_ICON: Block = BISCUIT

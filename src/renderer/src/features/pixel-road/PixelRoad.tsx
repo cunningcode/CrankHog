@@ -25,6 +25,8 @@ import { LiveChip } from '../hogbucks/LiveChip'
 import { useRideCoachId } from '../../hogbucks/coach-swap'
 import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 import { useCoachDress } from '../../hogbucks/coach'
+import { useWardrobe } from '../../wardrobe/store'
+import { CrownBanner } from '../wardrobe/CrownBanner'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
@@ -124,6 +126,7 @@ function Scene({
   bubble?: boolean
 }) {
   const wrap = useRef<HTMLDivElement>(null)
+  const petLook = useWardrobe((s) => s.look.pet)
   const canvas = useRef<HTMLCanvasElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
@@ -201,6 +204,14 @@ function Scene({
           {!fill && <PixelHud layout={layout} place={place} />}
           {fill && place && <PlaceTag place={place} />}
           {bubble && <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />}
+          {/* a full pet's words over the road, while the pointer moves over it (core/wardrobe/pet-growth.ts) */}
+          {/* (on the panel, under the numbers, never over them) */}
+          <CrownBanner
+            pet={petLook}
+            target={wrap}
+            className={fill ? 'left-4 right-auto top-20 h-auto w-[min(40%,18rem)]' : 'right-auto h-auto w-[min(45%,16rem)]'}
+            style={fill ? undefined : { left: layout.hudCss.inset, top: layout.hudCss.inset + layout.hudCss.boxH + layout.hudCss.gap }}
+          />
         </div>
       )}
       {layout && (

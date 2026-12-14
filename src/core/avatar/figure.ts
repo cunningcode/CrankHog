@@ -1170,6 +1170,9 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
   // the pet beside the rider (pets.ts): the goose gang's other two back in the scenery, the rest in front of everything
   const pet = opts.pets === false || opts.face ? null : petLayers(look.pet, 'avatar', opts.t ?? 0, AVATAR_W, AVATAR_H, opts.petAct ?? null, opts.still ?? false)
   if (pet?.far) layHazed(art, pet.far, opts.night)
+  // grown by treats, it stands behind the rider and the bike (pet-growth.ts), never covering them
+  const grown = !!look.pet.fed
+  if (pet && grown) layPet(art, pet.pen)
   // (the pet stands beside the avatar, never in a shop bike's basket or on its back seat, which carries a baguette)
   if (opts.bike !== false) {
     art.paste(drawBike(look.bike, GROUND))
@@ -1186,7 +1189,7 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
   const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face, photoHead: opts.photoHead })
   // a moonwalk slides the whole figure (and its shadow stays put, as it would on a polished floor)
   art.paste(figure, Math.round(pose.slide ?? 0), 0, Math.abs(turn), CX)
-  if (pet) layPet(art, pet.pen)
+  if (pet && !grown) layPet(art, pet.pen)
   return art
 }
 
@@ -1259,6 +1262,8 @@ export function drawRidingScene(look: Look, ms: number, night: number, photoHead
   const art = new Art(RIDING_W, RIDING_H)
   const metres = (ms / 1000) * 8.5
   drawBackdrop(art, night, RIDING_GROUND, metres * 6)
+  // the pet follows on the road behind, at the road's own size (grown by treats, behind the rider: laid first)
+  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H, petAct, still)
   // the road, its dashes rolling by
   const road = hex(night >= 0.75 ? '#2b2f3a' : '#4a4e58')
   art.rect(0, RIDING_GROUND - 3, art.w, art.h - RIDING_GROUND + 3, road)
@@ -1266,6 +1271,7 @@ export function drawRidingScene(look: Look, ms: number, night: number, photoHead
   const dash = hex(BRAND.board)
   const off = Math.floor(metres * 6) % 16
   for (let x = -off; x < art.w; x += 16) art.rect(x, RIDING_GROUND + 3, 7, 1, dash)
+  if (pet && look.pet.fed) layPet(art, pet.pen)
   const { s, m, lift, crank, phase } = ridingSprite(look, ms, photoHead)
   const sprite = new Art(s.w, s.h)
   sprite.px.set(s.px)
@@ -1283,9 +1289,7 @@ export function drawRidingScene(look: Look, ms: number, night: number, photoHead
     layOver(art.px, art.w, art.h, extras, 'front', X, Y)
     layOver(art.px, art.w, art.h, extras, 'fx', X, Y)
   }
-  // the pet follows on the road behind, at the road's own size
-  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H, petAct, still)
-  if (pet) layPet(art, pet.pen)
+  if (pet && !look.pet.fed) layPet(art, pet.pen)
   return art
 }
 let ridingPen: Pen | null = null

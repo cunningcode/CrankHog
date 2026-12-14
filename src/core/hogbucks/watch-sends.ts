@@ -5,7 +5,7 @@
 // it has the item, as the trays are, so the shop and the tray never show different numbers.
 import { BOARS, STAMPEDE } from './boars'
 import { DARES, STORM, TAILWIND } from './dares'
-import { TRAY } from './tray'
+import { TOSS_ITEM, TOSS_PRICE, TRAY } from './tray'
 
 export type SendGroup = 'dare' | 'boar' | 'gift' | 'prank'
 
@@ -21,6 +21,8 @@ export interface WatchSend {
   pooled?: boolean
   /** Its own words in place of a price (a tip, a double). */
   priceWords?: string
+  /** Priced by another item on the database's list (a treat for their pet is the shop's treat). */
+  priceOf?: string
 }
 
 export const SEND_GROUPS: readonly { id: SendGroup; name: string }[] = [
@@ -41,6 +43,8 @@ export const WATCH_SENDS: readonly WatchSend[] = [
   ...TRAY.filter((t) => t.ready).map(
     (t): WatchSend => ({ id: t.id, group: t.kind === 'prank' ? 'prank' : 'gift', name: t.name, blurb: t.blurb, price: t.price, ...(t.price === null ? { priceWords: 'Any amount' } : {}) }),
   ),
+  // a treat tossed to their pet: the shop's treat at its price, bought as it's tossed (core/hogbucks/tray.ts TOSS_ITEM)
+  { id: 'pet-toss', group: 'gift', name: 'Treat for their pet', blurb: 'Lob their pet a treat from your cloud. It leaps for it, swells up, burps, and is a treat bigger.', price: TOSS_PRICE, priceOf: TOSS_ITEM },
 ]
 
 /** Each send's price: the database's where its list has the item, else the tray's own. */
@@ -50,7 +54,7 @@ export function readSendPrices(rows: unknown): Map<string, number | null> {
   for (const r of rows) {
     if (!r || typeof r !== 'object') continue
     const { item, price } = r as { item?: unknown; price?: unknown }
-    const send = typeof item === 'string' ? WATCH_SENDS.find((s) => s.id === item) : undefined
+    const send = typeof item === 'string' ? WATCH_SENDS.find((s) => (s.priceOf ?? s.id) === item) : undefined
     // a line with words in place of a price keeps them (a tip is any amount)
     if (send && send.priceWords === undefined && typeof price === 'number' && Number.isFinite(price) && price >= 0) out.set(send.id, price)
   }

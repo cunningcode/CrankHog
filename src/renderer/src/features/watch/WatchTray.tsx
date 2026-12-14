@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
-import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, readTrayPrices, sendCost, sendProblem, TIP_MAX, TIP_MIN, TRAY, trayShows, type TrayId, type TrayItem } from '@core/hogbucks/tray'
+import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, readTossPrice, readTrayPrices, sendCost, sendProblem, TIP_MAX, TIP_MIN, TOSS_PRICE, tossProblem, TRAY, trayShows, type TrayId, type TrayItem } from '@core/hogbucks/tray'
 import { HYPE_CHIP_MAX, HYPE_POT_MAX, HYPE_READY, hypeLengthS, hypeProblem } from '@core/hogbucks/hype'
-import { TRAY_ICONS } from '@core/hogbucks/tray-icons'
+import { TOSS_ICON, TRAY_ICONS } from '@core/hogbucks/tray-icons'
+import { PET_FULL, petNoun } from '@core/wardrobe'
 import type { PixelBlock } from '@core/pixel-road/raster'
-import { sendFromTray, useWatchView, watchViewStore } from '../../community/watch-view'
+import { riderPetNow, riderPetSeated, sendFromTray, tossFromTray, useWatchView, watchViewStore } from '../../community/watch-view'
 import { hogbucksCloud } from '../../hogbucks/client'
 import { refreshBets, useBets } from '../../hogbucks/bets'
 import { tapKey } from '../../hogbucks/shop'
@@ -42,6 +43,7 @@ export function WatchTray({ name }: { name: string }) {
   const complimentAt = useWatchView((s) => s.complimentAt)
   const swaps = useWatchView((s) => s.swaps)
   const [prices, setPrices] = useState(() => readTrayPrices(null))
+  const [tossPrice, setTossPrice] = useState(TOSS_PRICE)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<{ id: TrayId; at: number } | null>(null)
   const [busy, setBusy] = useState<TrayId | null>(null)
@@ -58,7 +60,11 @@ export function WatchTray({ name }: { name: string }) {
       .catch(() => undefined)
     void hogbucksCloud
       .prices()
-      .then((rows) => live && setPrices(readTrayPrices(rows)))
+      .then((rows) => {
+        if (!live) return
+        setPrices(readTrayPrices(rows))
+        setTossPrice(readTossPrice(rows))
+      })
       .catch(() => undefined)
     return () => {
       live = false
@@ -162,6 +168,18 @@ export function WatchTray({ name }: { name: string }) {
           )
         })}
       </div>
+      <TossTreat
+        name={name}
+        price={tossPrice}
+        balance={balance}
+        owed={owed}
+        now={now}
+        sentAt={() => lastSent.current}
+        markSent={(at) => {
+          lastSent.current = at
+        }}
+        busy={busy !== null}
+      />
       {tipItem && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Tip ${name}`} data-testid="watch-tray-tip">
           <PixelIcon block={TRAY_ICONS['gift-tip']} />
@@ -204,6 +222,91 @@ export function WatchTray({ name }: { name: string }) {
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * A treat for the rider's pet (core/hogbucks/tray.ts TOSS_ITEM, Ray: watchers can feed): shown while their avatar card has
+ * a pet with them, its treats as the room last said, "Full" at 50. The database charges and checks it all again
+ * (hogbucks_toss_treat), and the room's `treat` plays it for everyone watching. Shares the tray's pace (`lastSent`).
+ */
+function TossTreat({
+  name,
+  price,
+  balance,
+  owed,
+  now,
+  sentAt,
+  markSent,
+  busy: trayBusy,
+}: {
+  name: string
+  price: number
+  balance: number | null
+  owed: number
+  /** The tray's clock (worked out again as the seconds go by), and its pace: when it last sent anything, and saying it just did. */
+  now: number
+  sentAt: () => number
+  markSent: (at: number) => void
+  busy: boolean
+}) {
+  // (two plain values, never a fresh object, so the store's snapshot stays the same while nothing changes)
+  const kind = useWatchView((s) => riderPetNow(s)?.pet ?? null)
+  const fed = useWatchView((s) => riderPetNow(s)?.fed ?? 0)
+  // only a rider's app that plays a toss is offered one (its hello says so), and never a pet riding on the bike
+  const catches = useWatchView((s) => s.hello?.treats === true)
+  const seated = useWatchView(riderPetSeated)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
+  if (!kind || !catches) return null
+  const pet = { pet: kind, fed }
+  const noun = petNoun(`pet.${pet.pet}`)
+  const full = pet.fed >= PET_FULL
+  const problem = tossProblem(price, { watching: true, takes: true, pet: true, seated, fed: pet.fed, balance, owed, lastSentAt: 0, now })
+  const go = async () => {
+    const at = nowMs()
+    const p = tossProblem(price, { watching: true, takes: true, pet: true, seated, fed: pet.fed, balance, owed, lastSentAt: sentAt(), now: at })
+    if (p) {
+      setSaid(p)
+      return
+    }
+    setSaid(null)
+    setBusy(true)
+    markSent(at)
+    try {
+      await tossFromTray(price, tapKey())
+      setSaid(`On its way to ${name}’s ${noun}.`)
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`A treat for ${name}’s ${noun}`} data-testid="watch-tray-toss">
+      <button
+        type="button"
+        onClick={() => void go()}
+        disabled={busy || trayBusy || full || (problem !== null && problem !== 'Slow down a little.')}
+        title={full ? `${name}’s ${noun} can’t eat another bite.` : problem ? `Lob their ${noun} a treat from your cloud. ${problem}` : `Lob their ${noun} a treat from your cloud. It counts toward its 50.`}
+        className="flex min-h-16 items-center gap-2.5 rounded-xl border border-line bg-panel-2 px-2.5 py-2 text-left transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line"
+        data-testid="watch-tray-toss-button"
+      >
+        <PixelIcon block={TOSS_ICON} />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-sm font-semibold leading-tight">Treat for their {noun}</span>
+          <span className="text-xs text-ink-dim">{full ? 'Full' : <HogAmount n={price} />}</span>
+        </span>
+      </button>
+      <span className="text-xs text-ink-dim" data-testid="watch-tray-toss-count">
+        {pet.fed} of {PET_FULL} treats
+      </span>
+      {said && (
+        <span className="w-full text-xs text-ink-dim" role="status">
+          {said}
+        </span>
+      )}
+    </div>
   )
 }
 

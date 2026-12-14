@@ -319,6 +319,8 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
     case 'send': {
       // a gift or prank from the watch tray, for a friend riding
       if (r.detail?.item === 'gift-tailwind') return `A tailwind for ${(typeof r.detail?.rider === 'string' ? friends.get(r.detail.rider) : undefined) ?? 'a friend'}, watching them ride`
+      // a treat tossed to their pet (hogbucks_toss_treat)
+      if (r.detail?.item === 'pet-treat') return `A treat for ${(typeof r.detail?.rider === 'string' ? friends.get(r.detail.rider) : undefined) ?? 'a friend'}’s pet, watching them ride`
       const item = trayItem(typeof r.detail?.item === 'string' ? r.detail.item : '')
       const rider = typeof r.detail?.rider === 'string' ? friends.get(r.detail.rider) : undefined
       return `${item?.name ?? 'A gift'} for ${rider ?? 'a friend'}, watching them ride`

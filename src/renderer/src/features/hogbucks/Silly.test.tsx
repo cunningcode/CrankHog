@@ -15,8 +15,9 @@ const cloud = {
   sillyRoad: vi.fn(async () => ({ stars: [], hills: [], statues: [], boards: [] })),
 }
 vi.mock('../../hogbucks/client', () => ({ hogbucksCloud: cloud }))
-const giveTreat = vi.fn(async () => undefined)
-vi.mock('../../hogbucks/pets', () => ({ giveTreat: () => giveTreat() }))
+const giveTreat = vi.fn(async () => 1)
+const dietPet = vi.fn(async () => 0)
+vi.mock('../../hogbucks/pets', () => ({ giveTreat: () => giveTreat(), dietPet: () => dietPet(), sentence: (w: string) => (/[.?!]$/u.test(w) ? w : `${w}.`) }))
 const buyItem = vi.fn(async () => undefined)
 const useItem = vi.fn(async () => true)
 vi.mock('../../hogbucks/shop', () => ({ buyItem: (...a: unknown[]) => buyItem(...(a as [])), useItem: (...a: unknown[]) => useItem(...(a as [])), refreshShop: async () => undefined, tapKey: () => 'key-00000001' }))
@@ -28,6 +29,7 @@ vi.mock('../../stores/settings', async (orig) => ({ ...(await orig<typeof Settin
 vi.mock('../../community/course-outline', () => ({ JOURNEY_CHOICES: [{ id: 'ventoux', name: 'Mont Ventoux', kind: 'drop', lengthM: 43_000 }], builtInCourse: async () => null }))
 
 const { hogbucksStore } = await import('../../hogbucks/store')
+const { settingsStore } = await import('../../stores/settings')
 const { communityStore } = await import('../../community/runtime')
 const { cloudStore } = await import('../../cloud/runtime')
 const { sillyStore } = await import('../../hogbucks/silly')
@@ -73,7 +75,29 @@ describe('the pets shelf', () => {
   it('says to pick a pet first when there’s none', () => {
     wardrobeStore.setState({ look: resolveLook({}, '#1e59cd') })
     render(<SillyPanel item={shopItem('pet-treat')!} />)
-    expect(screen.getByText(/Pick a pet on the Wardrobe first/)).toBeTruthy()
+    expect(screen.getByText(/Pick a pet in your Locker first/)).toBeTruthy()
+  })
+
+  it('shows how fed the pet is by its name, puts it on a diet, and stops the treats once it’s full', async () => {
+    cloudStore.setState({ status: { ...cloudStore.getState().status, available: true, signedIn: true } })
+    own()
+    settingsStore.setState({ wardrobe: { ...settingsStore.getState().wardrobe, petNames: { 'pet.goose': 'Biscuit' } } })
+    wardrobeStore.setState({ look: resolveLook({ pet: 'pet.goose' }, '#1e59cd') })
+    const me = { startedAt: 0, balance: 500, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [], ftpPerWatt: 10 }
+    hogbucksStore.setState({ me: { ...me, petFed: { goose: 32 } } })
+    render(<PetShopBits />)
+    expect(screen.getByTestId('pet-growth').textContent).toContain('Biscuit · 32 of 50 treats')
+    fireEvent.click(screen.getByRole('button', { name: 'Put on a diet' }))
+    await waitFor(() => expect(dietPet).toHaveBeenCalled())
+    cleanup()
+    hogbucksStore.setState({ me: { ...me, petFed: { goose: 50 } } })
+    render(<PetShopBits />)
+    expect(screen.getByRole('button', { name: 'Can’t eat another bite' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByTestId('pet-full').textContent).toMatch(/^Biscuit is full\. /)
+    cleanup()
+    hogbucksStore.setState({ me: { ...me, petFed: {} } })
+    render(<PetShopBits />)
+    expect(screen.getByRole('button', { name: 'Put on a diet' }).hasAttribute('disabled')).toBe(true)
   })
 })
 

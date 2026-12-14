@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOG, PET_HATS, resolveLook, withPetHat, type Look, type PetHatKind, type PetKind } from '../../wardrobe'
+import { CATALOG, PET_HATS, PET_KINDS, resolveLook, withPetFed, withPetHat, type Look, type PetHatKind, type PetKind } from '../../wardrobe'
 import { AvatarClock } from '../../avatar/animate'
-import { drawAvatarScene, drawRidingScene } from '../../avatar/figure'
+import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene } from '../../avatar/figure'
 import { petLayers } from '../../avatar/pets'
 import { hex } from '../color'
 import { hslOf } from '../colour-rules'
 import { drawExtras } from './compose'
 import { Pen } from './pen'
-import { avatarTrick, PET_ACT_S, PET_HAT_ART, trickFor, TRICKS, type PetAct } from './pet-acts'
+import { avatarTrick, PET_ACT_S, PET_HAT_ART, TOSS, tossFed, tossSwell, TOSS_SWELL, trickFor, trickScale, TRICKS, type PetAct, type PetActKind } from './pet-acts'
 import { previewMoment, type Moment } from './shared'
 
 const PETS = CATALOG.filter((i) => i.slot === 'pet' && i.id !== 'pet.none').map((i) => i.id.replace('pet.', '') as PetKind)
@@ -21,7 +21,7 @@ function roadInks(l: Look, m: Moment): Set<number> {
   drawExtras(pen, l, { standing: false, tilt: 0, bob: 0 }, m)
   return pen.inks
 }
-const layersOf = (pen: Pen) => [pen.layers.back, pen.layers.front, pen.layers.backfx, pen.layers.fx].map((l) => l.join()).join('|')
+const layersOf = (pen: Pen) => [pen.layers.pet, pen.layers.petfx, pen.layers.back, pen.layers.front, pen.layers.backfx, pen.layers.fx].map((l) => l.join()).join('|')
 const hatInks = (hat: PetHatKind) => Object.values(PET_HAT_ART[hat].pal).map((c) => hex(c) & 0xffffff)
 
 describe('pet hats', () => {
@@ -86,7 +86,7 @@ describe('tricks and treats', () => {
   it('play on the road and end: the pet is back as it was after each one', () => {
     for (const pet of PETS) {
       const still = roadInks(look(pet), ride())
-      for (const kind of ['flip', 'fetch', 'howl', 'treat'] as const) {
+      for (const kind of ['flip', 'fetch', 'howl', 'treat', 'toss'] as const) {
         const pen = new Pen()
         const at = (s: number | null) => {
           drawExtras(pen, look(pet), { standing: false, tilt: 0, bob: 0 }, ride({ petAct: s === null ? null : { kind, s } }))
@@ -145,5 +145,83 @@ describe('tricks and treats', () => {
     const plain = drawAvatarScene(look('dog'), pose, { night: 0, t: 5 }).px.join()
     expect(drawAvatarScene(look('dog'), pose, { night: 0, t: 5, petAct: { kind: 'treat', s: 1.5 } }).px.join()).not.toBe(plain)
     expect(drawRidingScene(look('dog'), 500, 0, false, { kind: 'howl', s: 1 }).px.join()).not.toBe(drawRidingScene(look('dog'), 500, 0).px.join())
+  })
+})
+
+describe('a treat tossed by a friend watching', () => {
+  /** How wide and how high what the pen holds reaches, and its top, pen px over the road (the pet goes behind the rider once grown). */
+  function reach(l: Look, s: number, still = false): { w: number; top: number } {
+    const pen = new Pen()
+    drawExtras(pen, l, { standing: false, tilt: 0, bob: 0 }, ride({ petAct: { kind: 'toss', s }, ...(still ? { still: true, moving: false } : {}) }))
+    let x0 = Infinity
+    let x1 = -Infinity
+    let y0 = Infinity
+    for (const b of [pen.drawn.pet, pen.drawn.back, pen.drawn.front])
+      if (b.x1 >= b.x0) {
+        x0 = Math.min(x0, b.x0)
+        x1 = Math.max(x1, b.x1)
+        y0 = Math.min(y0, b.y0)
+      }
+    return { w: x1 - x0, top: y0 - pen.oy }
+  }
+
+  it('swells well past its size and goes straight back down at the burp, a treat bigger after', () => {
+    expect(tossSwell(0.5)).toBe(1)
+    expect(tossSwell((TOSS.swell + TOSS.burp) / 2 + 0.6)).toBeGreaterThan(1 + TOSS_SWELL * 0.6)
+    expect(tossSwell(TOSS.settle + 0.01)).toBe(1)
+    expect(tossFed(33, TOSS.burp - 0.01)).toBe(32)
+    expect(tossFed(33, TOSS.burp)).toBe(33)
+    const goose = withPetFed(look('goose'), 10)
+    const before = reach(goose, 0.3).w
+    const swollen = reach(goose, TOSS.burp - 0.1).w
+    const after = reach(goose, PET_ACT_S.toss - 0.05).w
+    expect(swollen).toBeGreaterThan(before * 1.4)
+    expect(after).toBeGreaterThanOrEqual(before)
+    expect(after).toBeLessThan(swollen)
+  })
+
+  it('leaps up for the biscuit, and never swells past the road’s sky, flyers and walkers alike', () => {
+    expect(reach(look('dog'), TOSS.catch).top).toBeLessThan(reach(look('dog'), 0.1).top - 10)
+    for (const pet of ['dragon', 'elder', 'goose', 'ghost'] as const)
+      for (const s of [TOSS.catch, TOSS.burp - 0.1, TOSS.burp + 0.1]) expect(reach(withPetFed(look(pet), 49), s).top, `${pet} ${s}`).toBeGreaterThanOrEqual(-101)
+  })
+
+  it('holds a still picture under Reduce Motion: the biscuit and the burp, no swell', () => {
+    const goose = withPetFed(look('goose'), 10)
+    const plain = reach(goose, 0, true)
+    expect(reach(goose, TOSS.burp - 0.1, true)).toEqual(reach(goose, 0.2, true))
+    expect(reach(goose, TOSS.burp - 0.1, true).w).toBeLessThan(reach(goose, TOSS.burp - 0.1).w)
+    const pen = (s: number | null) => {
+      const p = new Pen()
+      drawExtras(p, goose, { standing: false, tilt: 0, bob: 0 }, ride({ still: true, moving: false, petAct: s === null ? null : { kind: 'toss', s } }))
+      return layersOf(p)
+    }
+    expect(pen(1)).not.toBe(pen(null))
+    expect(plain.w).toBeGreaterThan(0)
+  })
+})
+
+describe('tricks on a grown pet', () => {
+  it('reach further gently as it grows: a full pet’s about twice a new one’s, never four times', () => {
+    expect(trickScale(1)).toBe(1)
+    expect(trickScale(4)).toBeCloseTo(2.05)
+  })
+
+  it('keep a full pet, its hat and crown under the avatar’s sky at every point of every trick and treat, every pet', () => {
+    const top = (layer: Uint32Array, w: number): number => {
+      for (let i = 0; i < layer.length; i++) if (layer[i]! >>> 24 === 255) return Math.floor(i / w)
+      return Infinity
+    }
+    for (const pet of PET_KINDS)
+      for (const hat of [undefined, 'top'] as const) {
+        const full = withPetFed(look(pet, hat), 50)
+        for (const kind of ['flip', 'fetch', 'howl', 'treat', 'toss'] as PetActKind[])
+          for (let s = 0; s < PET_ACT_S[kind]; s += 0.1) {
+            // (at a tick with no HONK: core/avatar/pets.ts puts that word up itself)
+            const l = petLayers(full.pet, 'avatar', 10, AVATAR_W, AVATAR_H, { kind, s })!
+            const y = Math.min(top(l.pen.layers.pet, l.pen.w), top(l.pen.layers.back, l.pen.w), top(l.pen.layers.front, l.pen.w))
+            expect(y, `${pet} ${hat ?? 'no hat'} ${kind} ${s.toFixed(1)}`).toBeGreaterThanOrEqual(13)
+          }
+      }
   })
 })

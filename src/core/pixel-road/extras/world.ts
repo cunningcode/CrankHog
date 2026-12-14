@@ -6,7 +6,7 @@
 import type { AuraKind, PetKind, TrailKind } from '../../wardrobe'
 import { bez, fade, mhash, type Pen, type Vec } from './pen'
 import { ART, C, CROC, DRAGON, ELDER, HATCH_S, SHARK, dragon, overFtp, tinyText, wing, type Moment } from './shared'
-import { markDragon, markPhoenix, petArt } from './pet-acts'
+import { fitFlyer, markDragon, markPhoenix, petArt, petGrow } from './pet-acts'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
@@ -248,15 +248,15 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     g.use('front')
     petArt(g, ART.goose[Math.floor(pace(m) / 2) % 2]!, GOOSE, x, floor(g, x), 7, 10)
     // it honks when you ease off
-    if (easing(m) && !m.still && m.t % 16 < 7) tinyText(g, 'HONK', -40, floor(g, x) - 24, C.white)
+    if (easing(m) && !m.still && m.t % 16 < 7) tinyText(g, 'HONK', -40, floor(g, x) - 14 - 10 * petGrow(), C.white)
   },
   ducks(g, m, grow) {
     const p = pace(m)
     g.use('front')
     petArt(g, ART.duck[Math.floor(p / 2) % 2]!, DUCK, -30, floor(g, -30), 4, 6)
-    // four ducklings when they come, one more for every 1,000 minutes after
+    // four ducklings when they come, one more for every 1,000 minutes after (as big as their mother, fed or not)
     for (let i = 0; i < 4 + grow; i++) {
-      const x = -40 - i * 8
+      const x = -30 - (10 + i * 8) * petGrow()
       petArt(g, ART.duckling[(Math.floor(p / 2) + i) % 2]!, DUCKLING, x, floor(g, x), 2, 4, 1, false)
     }
   },
@@ -278,77 +278,88 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     petArt(g, ART.ghost[Math.floor(m.t / 3) % 2]!, GHOST, -32, -18 + b, 5, 7)
     // brighter at night
     g.use('backfx')
-    g.glow(-32, -22 + b, 9 + 3 * m.night, '#bfe9ff', 0.25 + 0.35 * m.night)
+    g.glow(-32, -22 + b, (9 + 3 * m.night) * petGrow(), '#bfe9ff', 0.25 + 0.35 * m.night)
   },
   hatchling(g, m) {
     const x = -30
     const p = pace(m)
-    const hop = m.moving && !m.still ? [0, 1, 2, 2, 1, 0, 0, 0][p % 8]! : 0
-    dragon(g, x, floor(g, x) - 3.2 - hop, 0.6, DRAGON, p, { walk: true, shell: true, wingK: 0.5, speed: 1.6, flap: m.still ? 0 : undefined })
-    markDragon(x, floor(g, x) - 3.2 - hop, 0.6)
+    const G = petGrow()
+    const hop = (m.moving && !m.still ? [0, 1, 2, 2, 1, 0, 0, 0][p % 8]! : 0) * G
+    dragon(g, x, floor(g, x) - 3.2 * G - hop, 0.6 * G, DRAGON, p, { walk: true, shell: true, wingK: 0.5, speed: 1.6, flap: m.still ? 0 : undefined })
+    markDragon(x, floor(g, x) - 3.2 * G - hop, 0.6 * G)
   },
   ufo(g, m) {
     const b = Math.round(Math.sin(m.t * 0.4) * 1.5)
+    // grown by treats, kept under the sky (its art 4 rows up from where it's placed, 1 down)
+    const { y: Y, size: G } = fitFlyer(-71 + b, 4, 1)
     // the beam comes down on a climb (on the Wardrobe, always)
     if (climbing(m, 2)) {
       g.use('fx')
       const p = 0.18 + 0.06 * Math.sin(m.t * 0.7)
       g.poly(
         [
-          [5, -71 + b],
-          [13, -71 + b],
+          [9 - 4 * G, Y],
+          [9 + 4 * G, Y],
           [26, -1],
           [-8, -1],
         ],
         fade('#b7f0ff', p),
       )
       for (let k = 0; k < 5; k++) {
-        const y = -4 - ((m.t * 2 + k * 13) % 60)
+        // (rising the beam's height; an ungrown UFO's as ever)
+        const y = -4 - ((m.t * 2 + k * 13) % (G === 1 ? 60 : Math.max(8, -4 - Y)))
         g.dot(2 + k * 4 + Math.sin(y) * 2, y, fade(C.white, 0.8))
       }
     }
     g.use('front')
-    petArt(g, ART.ufo, Math.floor(m.t / 9) % 2 ? UFO_GOLD : UFO_PALE, 9, -71 + b, 6, 4)
+    petArt(g, ART.ufo, Math.floor(m.t / 9) % 2 ? UFO_GOLD : UFO_PALE, 9, Y, 6, 4)
   },
   drake(g, m) {
     // puffs smoke when you nail an interval
     const smoke = m.preview ? m.t % 30 < 12 : overFtp(m)
-    const cy = -17 + Math.round(Math.sin(m.t * 0.3) * 1.5)
-    dragon(g, -40, cy, 0.82, DRAGON, m.t, { speed: 0.9, smoke, flap: beat(m, 0.9) })
-    markDragon(-40, cy, 0.82)
+    const { size, y: cy } = fitFlyer(-17 + Math.round(Math.sin(m.t * 0.3) * 1.5), 15 * 0.82, 5 * 0.82, 0.82 * 0.9)
+    const x = -40 - 8 * (size - 1)
+    dragon(g, x, cy, 0.82 * size, DRAGON, m.t, { speed: 0.9, smoke, flap: beat(m, 0.9) })
+    markDragon(x, cy, 0.82 * size)
   },
   geese(g, m) {
     const p = pace(m)
     g.use('front')
-    // the lead goose wears the hat
-    ;[-34, -52, -70].forEach((x, i) => petArt(g, ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10, 1, i === 0))
-    if (easing(m) && !m.still && m.t % 12 < 6) tinyText(g, 'HONK', -46, floor(g, -52) - 26, C.white)
+    // the lead goose wears the hat, and is drawn first: the two behind are spaced for the size it fitted to
+    ;[0, 1, 2].forEach((i) => {
+      const x = -34 - 18 * i * petGrow()
+      petArt(g, ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10, 1, i === 0)
+    })
+    const G = petGrow()
+    if (easing(m) && !m.still && m.t % 12 < 6) tinyText(g, 'HONK', -34 - 12 * G, floor(g, -34 - 18 * G) - 16 - 10 * G, C.white)
   },
   dragon(g, m) {
     // fire over FTP
-    const cy = -50 + Math.round(Math.sin(m.t * 0.25) * 2)
-    dragon(g, -58, cy, 1.15, DRAGON, m.t, { flap: beat(m, 0.5), fire: overFtp(m) && !m.noFire ? 34 : 0 })
-    markDragon(-58, cy, 1.15)
+    const { size, y: cy } = fitFlyer(-50 + Math.round(Math.sin(m.t * 0.25) * 2), 15 * 1.15, 5 * 1.15, 1.15 * 0.9)
+    const x = -58 - 8 * (size - 1)
+    dragon(g, x, cy, 1.15 * size, DRAGON, m.t, { flap: beat(m, 0.5), fire: overFtp(m) && !m.noFire ? 34 * size : 0 })
+    markDragon(x, cy, 1.15 * size)
   },
   elder(g, m) {
     // fire on every climb
-    const cy = -50 + Math.round(Math.sin(m.t * 0.2) * 2)
-    dragon(g, -92, cy, 1.7, ELDER, m.t, { flap: beat(m, 0.35), fire: climbing(m, 3) && !m.noFire ? 40 : 0 })
-    markDragon(-92, cy, 1.7)
+    const { size, y: cy } = fitFlyer(-50 + Math.round(Math.sin(m.t * 0.2) * 2), 15 * 1.7, 5 * 1.7, 1.7 * 0.9)
+    const x = -92 - 8 * (size - 1)
+    dragon(g, x, cy, 1.7 * size, ELDER, m.t, { flap: beat(m, 0.35), fire: climbing(m, 3) && !m.noFire ? 40 * size : 0 })
+    markDragon(x, cy, 1.7 * size)
   },
   phoenix(g, m) {
-    const cx = -52
-    const cy = -48 + Math.round(Math.sin(m.t * 0.3) * 2)
-    const s = 1.1
+    const { size, y: cy } = fitFlyer(-48 + Math.round(Math.sin(m.t * 0.3) * 2), 18 * 1.1, 8 * 1.1, 1.1)
+    const cx = -52 - 8 * (size - 1)
+    const s = 1.1 * size
     const f = Math.sin(m.t * 0.55)
     const S = (x: number, y: number): Vec => [cx + x * s, cy + y * s]
     g.use('backfx')
     // its glow and its embers (none where nothing may burn: the bird flies on)
-    if (!m.noFire) g.glow(cx, cy, 22, '#ff9a3a', 0.25)
+    if (!m.noFire) g.glow(cx, cy, 22 * size, '#ff9a3a', 0.25)
     for (let k = 0; k < (m.noFire ? 0 : 30); k++) {
       const age = (m.t * 1.2 + k * 1.7) % 26
-      const x = cx - 6 * s - age * 2.3
-      const y = cy + 1 + Math.sin(age * 0.5 + k) * (1 + age * 0.15)
+      const x = cx - 6 * s - age * 2.3 * size
+      const y = cy + 1 + Math.sin(age * 0.5 + k) * (1 + age * 0.15) * size
       g.soft(x, y, age < 6 ? C.yellow : age < 14 ? '#ff9a3a' : C.red, 1 - age / 26)
     }
     g.use('back')

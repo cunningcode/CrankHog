@@ -13,6 +13,7 @@
 import { z } from 'zod'
 import { BOAR_SIZES, type BoarTag } from '../hogbucks/boars'
 import { SKY_ENTRANCE_ID, SKY_RIDE_ID } from '../hogbucks/sky'
+import { PET_FULL, PET_KINDS } from '../wardrobe/pet-growth'
 import { cleanText, hasBlockedWords } from './filter'
 
 /** Settings → Community, "Watching you ride". Everything starts on (Ray's call: friends see it all unless the rider says not). */
@@ -133,6 +134,11 @@ export const WatchHelloSchema = z.object({
    * before the tray, which never plays them: the tray says so rather than letting anyone pay for nothing.
    */
   gifts: z.boolean().optional(),
+  /**
+   * Treats tossed to the rider's pet play on this ride (hogbucks_toss_treat). Left out by an app from before the toss,
+   * which never plays one: the tray doesn't offer it then.
+   */
+  treats: z.boolean().optional(),
   /**
    * What's on the rider's hype train so far this ride (the database's sum, as the rider's app last heard it), so a
    * watcher who joins after the first chip sees it. Left out with none, and by an app from before the hype train.
@@ -257,6 +263,12 @@ export type WatcherSignal =
    */
   | { kind: 'gift'; id: string; from: string; item: string; amount: number; pot?: number }
   /**
+   * A treat a watcher tossed the rider's pet (hogbucks_toss_treat, *_hogbucks_pet_growth.sql), paid for in Hogbucks:
+   * the database's id for it, who tossed it, the pet (its kind, as the rider's avatar card had it) and its treats now,
+   * this one counted (core/wardrobe/pet-growth.ts). A pet this version doesn't know is left out.
+   */
+  | { kind: 'treat'; id: string; from: string; pet: string; fed: number }
+  /**
    * A dare (core/hogbucks/dares.ts), held by the database as it landed: who sent it (null: the storm, whose watchers are
    * `crowd`), the item, each side's stake, whether it's double, the rider's counter that met it (a rod sent it back, an
    * umbrella blocked it: already settled), and whether the day's cap on winnings means it plays for nothing.
@@ -319,6 +331,9 @@ const SIGNAL = {
     // `pot`: a hype train's pot with this chip in it (the database's own sum), left out for every other gift
     .object({ id: Uuid, from: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), amount: z.number().int().min(0).max(1_000_000), pot: z.number().int().min(0).max(1_000_000).optional() })
     .transform(({ id, from, item, amount, pot }) => ({ kind: 'gift' as const, id, from, item, amount, ...(pot !== undefined ? { pot } : {}) })),
+  treat: z
+    .object({ id: Uuid, from: Uuid, pet: z.enum(PET_KINDS as unknown as [string, ...string[]]), fed: z.number().int().min(1).max(PET_FULL) })
+    .transform(({ id, from, pet, fed }) => ({ kind: 'treat' as const, id, from, pet, fed })),
 } as const
 
 /** A message read off the room, checked, or null for anything malformed or unknown (a newer version's). */

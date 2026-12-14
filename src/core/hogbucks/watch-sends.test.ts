@@ -36,4 +36,9 @@ describe('what a watcher sends, as the shop lists it', () => {
     expect(p.has('not-a-send')).toBe(false)
     expect(p.get('boar-wild')).toBe(100)
   })
+
+  it('lists a treat for their pet, priced as the shop’s treat', () => {
+    expect(readSendPrices(null).get('pet-toss')).toBe(50)
+    expect(readSendPrices([{ item: 'pet-treat', price: 70 }]).get('pet-toss')).toBe(70)
+  })
 })

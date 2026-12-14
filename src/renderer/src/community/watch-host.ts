@@ -18,6 +18,11 @@
 // (hogbucks_send) and play as moments (core/hogbucks/moments.ts) that the
 // Pixel Road, the 3D view and the sky draw; the database is told the rider's
 // Dares each time a room opens, so it refuses sends while they're Off.
+// A treat a watcher tosses the rider's pet (hogbucks_toss_treat) comes in
+// the same way, as `treat`: the pet's count is the database's at once, and
+// the biscuit falls from their cloud to the pet, which leaps for it, swells
+// and burps a treat bigger (core/hogbucks/moments.ts `treat`); the room is told
+// each time it opens that this app plays them (hogbucks_watch_treats).
 // A watcher who bought a ride or an entrance (Your cloud, core/hogbucks/
 // sky.ts) sits in it and arrives by it: the database stamps each "here" with
 // what they own and have on, so nobody shows off one they haven't bought.
@@ -41,7 +46,9 @@ import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import { ARRIVE_MS, ENTRANCE_MS } from '@core/pixel-road/sky-entrances'
 import { skyName } from '@core/community/watch-rides'
 import { hasBlockedWords } from '@core/community/filter'
-import { MUSTACHE_MS, SWAP_MS, takesGifts, trayItem } from '@core/hogbucks/tray'
+import { MUSTACHE_MS, SWAP_MS, takesGifts, TOSS_ITEM, TOSS_PRICE, trayItem } from '@core/hogbucks/tray'
+import { PET_FULL, petKindOf, petNoun } from '@core/wardrobe'
+import { PET_ACT_S } from '@core/pixel-road/extras'
 import { WaveWatch } from '@core/hogbucks/wave'
 import { ReactWatch } from '@core/hogbucks/dares'
 import { isChaseItem } from '@core/hogbucks/boars'
@@ -52,6 +59,7 @@ import { playWatchSound, type WatchSound } from '../audio/watch-sounds'
 import { availablePacks } from '../coach/available'
 import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { hogbucksCloud } from '../hogbucks/client'
+import { fullUp, setPetFed } from '../hogbucks/pets'
 import { refreshShop } from '../hogbucks/shop'
 import { hogbucksStore } from '../hogbucks/store'
 import { recapDare, recapSend, recapStore, recapWatcher, saveRecap, startRecap } from '../hogbucks/watch-recap'
@@ -179,6 +187,8 @@ function helloNow(watchers: string[]): WatchHello | null {
     ftpW: ftpW ? Math.round(ftpW) : null,
     watchers: watchers.slice(0, 50),
     gifts: takesGifts(settingsStore.getState().community.watchers.dares),
+    // this app plays a treat tossed to the pet (the room's told so too, hogbucks_watch_treats)
+    treats: true,
     ...(hypePot.ride === r.rideId && hypePot.pot > 0 ? { hype: Math.min(1_000, hypePot.pot) } : {}),
   }
   return sharedHello(hello, prefs())
@@ -392,6 +402,32 @@ function gift(s: { id: string; from: string; item: string; amount: number; pot?:
   recapSend({ id: s.id, from: s.from, item: item.id, amount: s.amount }, name)
 }
 
+/**
+ * A treat a watcher tossed the rider's pet, as the database passed it on: the pet's count is the database's whatever
+ * plays (it's that big now); the toss plays once, with a line in the banner ("Dana tossed Biscuit a treat · 33 of 50",
+ * the rider's own name for it, never anyone else's) and the coach saying who; the fiftieth fills it up once it's burped.
+ */
+function treat(s: { id: string; from: string; pet: string; fed: number }, now: number): void {
+  const pet = petKindOf(s.pet)
+  if (!pet) return
+  setPetFed(pet, s.fed)
+  if (played.has(s.id) || roster.isBooted(s.from)) return
+  played.add(s.id)
+  const name = nameOf(s.from)
+  watchHostStore.setState(withMoment(watchHostStore.getState(), { id: s.id, kind: 'treat', from: s.from, at: now }, now))
+  const id = `pet.${pet}`
+  const called = settingsStore.getState().wardrobe.petNames[id] ?? `your ${petNoun(id)}`
+  watchHostStore.setState({ note: { text: `${name} tossed ${called} a treat · ${s.fed} of ${PET_FULL}`, at: now, shownAt: null } })
+  coachSpeak(`${name} tossed ${called} a treat.`)
+  // the fiftieth fills it up once it's burped (one waiting at a time, gone when the room is)
+  if (fullTimer) clearTimeout(fullTimer)
+  fullTimer = s.fed >= PET_FULL ? setTimeout(() => ((fullTimer = null), fullUp(pet)), PET_ACT_S.toss * 1000) : null
+  recapSend({ id: s.id, from: s.from, item: TOSS_ITEM, amount: TOSS_PRICE }, name)
+}
+
+/** A full-up toast waiting for a tossed fiftieth's burp. */
+let fullTimer: ReturnType<typeof setTimeout> | null = null
+
 /** A coach for the swap, from the send's id: one this build offers, never a secret one or the rider's own. */
 function swapPick(seed: string): PersonaPack | null {
   const own = settingsStore.getState().coach.personaId
@@ -527,6 +563,8 @@ function heard(h: WatchHeard): void {
     if (rideOf(skies.get(s.from)?.ride) === 'storm') sound('rumble')
   } else if (s.kind === 'gift') {
     gift(s, now)
+  } else if (s.kind === 'treat') {
+    treat(s, now)
   } else if (s.kind === 'dare' && 'stake' in s) {
     // a dare the database held: from someone booted it's called off
     if (s.from && roster.isBooted(s.from)) return
@@ -553,6 +591,8 @@ function room(open: boolean | null, fresh: boolean): void {
   opening = opening
     .then(() => watchOp({ op: 'room', open, fresh }))
     .then(() => (open === null ? undefined : hogbucksCloud.watchMode(watchers().dares).catch(() => undefined)))
+    // and that this app plays treats tossed to the rider's pet: a new room forgets it, as it forgets the Dares
+    .then(() => (open === null ? undefined : Promise.resolve().then(() => hogbucksCloud.watchTreats()).catch(() => undefined)))
     .then(() => (open === null ? undefined : dares.regate()))
     .catch(() => watchHostStore.setState({ live: false }))
 }
@@ -568,6 +608,8 @@ function freshSky(): void {
   board.clear()
   waves.reset()
   played.clear()
+  if (fullTimer) clearTimeout(fullTimer)
+  fullTimer = null
   skies.clear()
   chicken = null
   reacts.reset()

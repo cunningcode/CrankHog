@@ -334,7 +334,7 @@ export class Extras3D {
     if (pet || this.petActs) {
       this.petActs ??= new PetActs3D(this.k.scene)
       const obj = pet?.objs[0] ?? null
-      this.petActs.wear(petId, obj, pet?.head ?? null, look.pet.hat, !!obj && this.seated.has(obj))
+      this.petActs.wear(petId, obj, pet?.head ?? null, look.pet.hat, !!obj && this.seated.has(obj), look.pet.fed ?? 0)
     }
   }
 
@@ -421,14 +421,17 @@ export class Extras3D {
         }
       }
     }
-    this.applyPetAct(ride.still)
+    this.applyPetAct(ride.still, follow)
   }
 
   /** Where the pet's trick takes it this frame, after its own animation. */
-  private applyPetAct(still: boolean): void {
+  /** The most a pet grown by treats grows here, times its starting size: the avatar's picture has less room than the road. */
+  petMost = Infinity
+
+  private applyPetAct(still: boolean, follows: boolean): void {
     if (!this.petActs) return
     const id = this.worn.find((x) => x.startsWith('pet.'))
-    this.petActs.apply(id ? this.petAct : null, still, (id && this.built.get(id)?.head) || null)
+    this.petActs.apply(id ? this.petAct : null, still, (id && this.built.get(id)?.head) || null, follows, this.petMost)
   }
 
   /**

@@ -147,7 +147,7 @@ export const SHOP: readonly ShopItem[] = [
   // the crew banner's upgrades are bought from the crew pot by its captain: core/hogbucks/crew-pot.ts
   // pets
   // pets (the pet the rider wears, wardrobe's pet slot): drawn on the Pixel Road, in 3D and with the avatar
-  S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick for it now, and again at the start of your next ride.', { ready: true }),
+  S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick for it now, and again at the start of your next ride, and grows a little. Fifty fill it up, and it gets a crown.', { ready: true }),
   S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.', { ready: true }),
   S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon. Pick one for any pet.', { ready: true }),
   // dares: counters, used up by the database as a dare lands (supabase/migrations/*_hogbucks_dares.sql), never by hand

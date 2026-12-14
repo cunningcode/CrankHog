@@ -43,8 +43,8 @@ export interface WatchOpResult {
 /** What PostgREST says for watch_here's newer arguments on a database from before Your cloud. */
 const NO_SKY = /PGRST202|could not find the function|p_ride|p_entrance/i
 
-/** What a watcher says (and sends, from the Hogbucks tray), which the database passes on in a room's stands. */
-const STANDS_EVENTS = ['here', 'cheer', 'gift', 'dare', 'storm'] as const
+/** What a watcher says (and sends, from the Hogbucks tray, a treat for the pet too), which the database passes on in a room's stands. */
+export const STANDS_EVENTS = ['here', 'cheer', 'gift', 'dare', 'storm', 'treat'] as const
 const standsOf = (topic: string) => `${topic}:stands`
 
 /** One room and its stands, listened to (and, for its rider, the room sent into). */

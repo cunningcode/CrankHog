@@ -29,7 +29,8 @@ export async function refreshShop(): Promise<void> {
   hogbucksStore.setState({ ...(owned ? { owned } : {}), ...(prices ? { prices: readPrices(prices), sendPrices: readSendPrices(prices) } : {}), ...(flair ? { flair } : {}) })
 }
 
-async function after(): Promise<void> {
+/** After spending: the piggy bank, what's owned and the list read again. */
+export async function after(): Promise<void> {
   const me = await hogbucksCloud.me().catch(() => null)
   if (me) hogbucksStore.setState({ me })
   await Promise.all([refreshShop(), refreshLedger()])

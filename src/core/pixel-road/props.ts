@@ -108,6 +108,12 @@ export const PEEL_FLAT: Block = bake(['y.....y', '.yy.yy.', '..yby..'], PEEL_PAL
 /** The peel in the air. */
 export const PEEL_TURNS: readonly Block[] = bakeTurns(['y...y', 'yy.yy', '.yyy.', '.yyy.', '..b..'], PEEL_PAL, 8)
 
+/** A tossed treat (core/hogbucks/moments.ts `treat`): a big bone-shaped dog biscuit, golden brown, and the same spinning. */
+const BISCUIT_ROWS = ['bb.....bb', 'bbbbbbbbb', '.bbhbbhb.', 'bbbbbbbbb', 'bb.....bb']
+const BISCUIT_PAL = { b: '#d9a35b', h: '#f0c98a' }
+export const BISCUIT: Block = bake(BISCUIT_ROWS, BISCUIT_PAL)
+export const BISCUIT_TURNS: readonly Block[] = bakeTurns(BISCUIT_ROWS, BISCUIT_PAL, 8)
+
 /** The compliment's heart, red with a warm glint (never the hog's rose). */
 export const HEART: Block = bake(['.r.r.', 'rwrrr', 'rrrrr', '.rrr.', '..r..'], { r: INK.red, w: '#ffd2a8' })
 /** A greeted watcher's tick. */

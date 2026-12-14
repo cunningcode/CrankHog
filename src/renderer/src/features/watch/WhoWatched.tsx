@@ -85,6 +85,8 @@ const ONE: Record<string, string> = {
   'prank-disco': 'disco',
   'prank-swap': 'a coach swap',
   'prank-mustache': 'the mustache',
+  // a treat tossed to the rider's pet (core/hogbucks/tray.ts TOSS_ITEM)
+  'pet-treat': 'your pet a treat',
 }
 
 /** What one friend sent: "sent a water bottle, confetti and a 50 tip". */
@@ -97,7 +99,7 @@ function sentBy(r: WatchRecap, id: string): string {
     if (s.item === 'gift-tip') tipped += s.amount
     else counts.set(s.item, (counts.get(s.item) ?? 0) + 1)
   }
-  const parts = [...counts].map(([item, n]) => (n > 1 ? `${(trayItem(item)?.name ?? 'gift').toLowerCase()} ×${n}` : (ONE[item] ?? 'a gift')))
+  const parts = [...counts].map(([item, n]) => (n > 1 ? `${item === 'pet-treat' ? 'your pet treats' : (trayItem(item)?.name ?? 'gift').toLowerCase()} ×${n}` : (ONE[item] ?? 'a gift')))
   if (tipped > 0) parts.push(`a ${tipped.toLocaleString('en-US')} tip`)
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]!
   return `sent ${list}`

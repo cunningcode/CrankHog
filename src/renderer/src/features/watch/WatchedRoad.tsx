@@ -27,6 +27,7 @@ import {
   type WeatherTimeline,
 } from '@core/pixel-road'
 import { noteSeen } from '@core/pixel-road/moments'
+import { tossActOf } from '@core/hogbucks/moments'
 import { watchViewStore } from '../../community/watch-view'
 import { currentPace } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
@@ -35,6 +36,7 @@ import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
 import { setSpot } from '../pixel-road/use-pixel-loop'
 import { waveStyleOf } from '../../hogbucks/flair'
 import { statueOn } from '../../hogbucks/big-hog-unlocks'
+import { CrownBanner } from '../wardrobe/CrownBanner'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
@@ -181,6 +183,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
               look: mustached(lookRef.current, s.mustacheUntil !== null && s.mustacheUntil > clock),
               ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced, spinning: spin.update(tick.c, now / 1000) },
               photoHead,
+              // a treat someone tossed their pet: the catch, the swell and the burp (core/hogbucks/moments.ts)
+              petAct: moments.length > 0 ? tossActOf(moments, clock) : null,
             },
           ],
           boards: null,
@@ -229,6 +233,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
             aria-label="Your friend riding through a pixel-art world"
           />
           <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden />
+          {/* their full pet's words while the pointer moves over the road, as on their own screen */}
+          <CrownBanner pet={look.pet} target={wrap} className="left-4 right-auto top-20 h-auto w-[min(40%,18rem)]" />
         </div>
       )}
     </div>

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 're
 import { useShallow } from 'zustand/react/shallow'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Hand, Send } from 'lucide-react'
-import type { Look } from '@core/wardrobe'
+import { withPetFed, type Look } from '@core/wardrobe'
 import { CHEER_MAX, EMOTES, type Emote } from '@core/community/watch'
 import { sampleAt } from '@core/routes/lookup'
 import type { JourneyCourse } from '@core/journeys/course'
@@ -10,7 +10,7 @@ import type { JourneyTick } from '@core/journeys/types'
 import type { PixelLayout } from '@core/pixel-road'
 import { castTopCss } from '@core/pixel-road'
 import { stickerLabel } from '@core/crew-race/stickers'
-import { blockedWatcher, sendCheer, sendEmote, startWatching, stopWatching, useWatchView, watchAgain, watchViewStore } from '../../community/watch-view'
+import { blockedWatcher, riderPetNow, sendCheer, sendEmote, startWatching, stopWatching, useWatchView, watchAgain, watchViewStore } from '../../community/watch-view'
 import { useCommunity } from '../../community/runtime'
 import { loadCourse } from '../../journeys/catalogue'
 import { useSettings } from '../../stores/settings'
@@ -52,11 +52,13 @@ export function WatchPage() {
   // their look (as an iPhone may have it: friendLook), with a mustache a friend drew on while it lasts (their card says
   // so, or a send heard in the room)
   const mustacheUntil = useWatchView((s) => s.mustacheUntil)
+  // their pet as big as its treats, the room's word over their card's (a treat tossed to it just now)
+  const petFed = useWatchView((s) => riderPetNow(s)?.fed ?? 0)
   const clock = useNow(60_000)
   const look = useMemo(() => {
-    const l = friendLook(riderAvatar, clock)
+    const l = withPetFed(friendLook(riderAvatar, clock), petFed)
     return mustacheUntil !== null && mustacheUntil > clock && !l.mustache ? { ...l, mustache: true } : l
-  }, [riderAvatar, mustacheUntil, clock])
+  }, [riderAvatar, mustacheUntil, clock, petFed])
   const realMap = useSettings((s) => s.journeys.realMap)
   const [view, setView] = useState<'road' | '3d'>('road')
   const [layout, setLayout] = useState<PixelLayout | null>(null)

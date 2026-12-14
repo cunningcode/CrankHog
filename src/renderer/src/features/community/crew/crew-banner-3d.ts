@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import type { AvatarClock } from '@core/avatar/animate'
-import { BANNER_G, BANNER_H, BANNER_POSTS, BANNER_W, BEAM_BOX, CROWN_COLOURS, POST_W } from '@core/crew-race/scenes'
-import type { Look } from '@core/wardrobe'
+import { BANNER_G, BANNER_H, BANNER_POSTS, BANNER_W, BEAM_BOX, CROWN_COLOURS, PET_RUN, petFlyY, POST_W } from '@core/crew-race/scenes'
+import { bannerPet, bannerPetX, blankPetState, type BannerPetState } from '@core/crew-race/banner-pets'
+import { petFlies, type PetAct } from '@core/pixel-road/extras'
+import { resolveLook, type Look, type PetKind } from '@core/wardrobe'
 import { blobTexture, Figure, kitOf, StandMotion } from '../../avatar/avatar-3d'
 import { currentPace } from '../../journeys/frame-pace'
 import { disposeTree } from '../../journeys/rider/dispose'
@@ -11,7 +13,8 @@ import { buildHogMesh, poseHog, type HogMesh } from '../../hogbucks/hog-mesh'
 
 // The crew's banner in 3D: everyone in their kit under a start arch, as the
 // pixel banner has them (scenes.ts), with the 3D avatar's bodies and faces
-// (avatar-3d.ts). The camera is worked out so the picture lines up with the
+// (avatar-3d.ts), and their pets playing behind them (banner-pets.ts, as the
+// pixel banner has them). The camera is worked out so the picture lines up with the
 // pixel one: the beam where the page writes the crew's name, the feet on the
 // same ground line, each rider over the same spot, so the name, the race clock
 // and the wave buttons over the picture serve both. The sky is the page's own
@@ -19,7 +22,9 @@ import { buildHogMesh, poseHog, type HogMesh } from '../../hogbucks/hog-mesh'
 // arch and the riders. Each rider moves on their own avatar clock, the one the
 // pixel banner uses, so a wave asked for plays in either. They're built as the
 // avatar builds them (close up, with the minutes ladder's hats, faces and backs),
-// but standing in a row: no bike, and no pet, trail or aura.
+// but standing in a row: no bike, trail or aura. Each crew-mate's pet is built
+// as the avatar's is (Extras3D: its model, its hat, as big as its treats have
+// made it and crowned at 50), on its own, and runs across behind the crew.
 
 /** A rider standing on the banner: their look, their clock, and the middle of their spot as a share of its width. */
 export interface BannerRider {
@@ -162,7 +167,78 @@ interface Standing {
   placed: boolean
   /** Hog of the week's crown on their helmet and the crew's sash, worn with the figure (shown as the crew has them). */
   bits: BannerBits | null
+  /** Their pet, playing behind the crew. */
+  pet: BannerPet3D | null
 }
+
+/** A crew-mate's pet on the banner, built as the avatar's, put where its path (banner-pets.ts) has it each frame. */
+interface BannerPet3D {
+  extras: Extras3D
+  kind: Exclude<PetKind, 'none'>
+  /** Where its model puts it (the ride view's frame, pet-3d.ts NATIVE), m. */
+  native: readonly [number, number, number]
+  /** Its size here: the avatar's, less what keeps a grown one under the beam. */
+  scale: number
+  /** How far it reaches either side of its middle, m at that size: how far behind the riders it goes. */
+  half: number
+  /** Its place among the crew's pets (the path spreads them). */
+  n: number
+  /** Its plane, m (negative: behind the riders), and the picture's x (art px) to the world's x on it: x = ax + bx × px. */
+  z: number
+  ax: number
+  bx: number
+  /** A flyer's middle, m up (0 for a walker). */
+  y: number
+  state: BannerPetState
+  act: PetAct
+}
+
+/** Where each pet's model puts it, built for the ride view (pet-3d.ts NATIVE). */
+const PET_NATIVE: Record<string, readonly [number, number, number]> = {
+  'pet.pigeon': [0.1, 0, -1.7],
+  'pet.dog': [0.1, 0, -1.8],
+  'pet.crab': [0.1, 0, -1.7],
+  'pet.goose': [0.15, 0, -1.9],
+  'pet.ducks': [0.1, 0, -1.7],
+  'pet.hatchling': [0.15, 0, -1.6],
+  'pet.geese': [0.15, 0, -2.6],
+  'pet.drone': [-0.5, 1.5, -1.3],
+  'pet.ghost': [0.25, 0.6, -1.7],
+  'pet.ufo': [0, 3.0, 0.1],
+  'pet.drake': [1.5, 1.2, -0.8],
+  'pet.dragon': [2.2, 2.6, -0.5],
+  'pet.elder': [1.0, 4.0, 0.5],
+  'pet.phoenix': [2.0, 2.4, -0.6],
+  'pet.shark': [0.1, 0, -1.8],
+  'pet.croc': [0.9, 1.6, -1.2],
+}
+/** Each pet's size beside the avatar (pet-3d.ts BESIDE's s): the banner's riders are the avatar's size. */
+const PET_SCALE: Record<string, number> = {
+  'pet.pigeon': 1.3,
+  'pet.dog': 1.0,
+  'pet.crab': 1.3,
+  'pet.goose': 0.6,
+  'pet.ducks': 0.9,
+  'pet.hatchling': 1.3,
+  'pet.geese': 0.5,
+  'pet.drone': 0.8,
+  'pet.ghost': 0.8,
+  'pet.ufo': 0.65,
+  'pet.drake': 0.6,
+  'pet.dragon': 0.3,
+  'pet.elder': 0.32,
+  'pet.phoenix': 0.4,
+  'pet.shark': 0.9,
+  'pet.croc': 0.45,
+}
+/** How far behind the riders' back row a pet keeps, m, past its own reach toward them. */
+const PET_CLEAR = 0.12
+/** How far under the beam a pet's top (its crown too) keeps, m, and a flyer's bottom off the ground. */
+const PET_TOP_GAP = 0.06
+const PET_FLOOR = 0.05
+/** Turned a little to the camera as it runs, radians off side on. */
+const PET_TURN = 0.35
+const UP = new THREE.Vector3(0, 1, 0)
 
 /** What a rider on the banner can wear of the crew's Hogbucks: both on the rig's own bones, freed with it. */
 interface BannerBits {
@@ -286,6 +362,33 @@ export function dropItemLights(...roots: THREE.Object3D[]): number {
 /** What the extras are told each frame: standing still, nothing to react to, never on fire. */
 const STANDING = { speedMps: 0, effort: 0, gradePct: 0, moving: false, still: false, preview: true, noFire: true }
 const STANDING_STILL = { ...STANDING, still: true }
+/** A pet running across the banner: its legs going. */
+const RUNNING = { ...STANDING, moving: true, speedMps: 3 }
+
+/**
+ * The look a pet is built from on the banner: only the pet (its hat and its treats with it), on the plain road bike, so
+ * it walks rather than riding a seat there's no bike for.
+ */
+const PLAIN = resolveLook({}, '#2456c9')
+export const petOnly = (look: Look): Look => ({ ...PLAIN, pet: look.pet })
+
+/** What can be seen of a group, in its own frame: hidden props (a trick's stick, its words) left out. */
+function seenBox(root: THREE.Object3D, out: THREE.Box3): THREE.Box3 {
+  out.makeEmpty()
+  root.updateMatrixWorld(true)
+  const part = new THREE.Box3()
+  const walk = (o: THREE.Object3D) => {
+    if (!o.visible) return
+    const m = o as THREE.Mesh
+    if (m.isMesh && m.geometry) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
+      out.union(part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld))
+    }
+    for (const c of o.children) walk(c)
+  }
+  walk(root)
+  return out
+}
 
 /** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent where the sky is. */
 export async function createCrewBanner3D(canvas: HTMLCanvasElement, opts: { reduceMotion?: boolean; night?: number } = {}): Promise<CrewBanner3D> {
@@ -517,6 +620,86 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
       if (all || !r.placed) r.snap = true
       r.placed = true
     })
+    orderPets()
+  }
+
+  // ---- the crew-mates' pets ----
+
+  let petCount = 0
+  /** Each pet's place among the crew's (their order across the banner), and its lane for this picture's shape. */
+  const orderPets = () => {
+    camera.updateMatrixWorld(true)
+    petCount = 0
+    for (const r of [...riders.values()].sort((a, b) => a.at - b.at)) {
+      if (!r.pet) continue
+      r.pet.n = petCount++
+      lanePet(r.pet)
+    }
+  }
+  /** Where a pet runs: its plane behind the back row (past its own reach), the picture's x on it, a flyer's height. */
+  const lanePet = (p: BannerPet3D) => {
+    p.z = BACK_ROW_Z - PET_CLEAR - p.half
+    const a = onPlane(camera, ndcX(0), 0, p.z).x
+    const b = onPlane(camera, ndcX(BANNER_W), 0, p.z).x
+    p.ax = a
+    p.bx = (b - a) / BANNER_W
+    p.y = petFlies(p.kind) ? onPlane(camera, 0, ndcY(petFlyY(p.kind)), p.z).y : 0
+  }
+  const at3 = new THREE.Vector3()
+  /** A pet where its path has it now (banner-pets.ts, as the pixel banner's), facing the way it runs, its trick playing. */
+  const runPet = (p: BannerPet3D, now: number, dt: number) => {
+    bannerPet(p.n, petCount, p.kind, now, still, p.state, p.act)
+    const x = p.ax + p.bx * bannerPetX(p.state, PET_RUN.from, PET_RUN.to)
+    const yaw = p.state.right ? Math.PI / 2 - PET_TURN : -(Math.PI / 2 - PET_TURN)
+    const g = p.extras.group
+    at3.set(p.native[0], p.native[1], p.native[2]).multiplyScalar(p.scale).applyAxisAngle(UP, yaw)
+    // a flyer's bob, a pixel or two as the pixel banner's (bx is m a pixel across; down is positive there)
+    g.position.set(x - at3.x, p.y - p.state.bob * p.bx - at3.y, p.z - at3.z)
+    g.rotation.set(0, yaw, 0)
+    g.scale.setScalar(p.scale)
+    p.extras.setPetAct(p.state.act)
+    p.extras.update(still ? 0 : dt, still ? STANDING_STILL : p.state.moving ? RUNNING : STANDING, false)
+  }
+
+  /**
+   * A crew-mate's pet, built as the avatar's: measured once at its grown size so it stays under the beam (a flyer off the
+   * ground too), and far enough back that its reach never comes through the riders. Null when there's none or it can't
+   * be built (the rider stands without it).
+   */
+  const buildPet = (rig: RiderRig, look: Look): BannerPet3D | null => {
+    if (look.pet.kind === 'none') return null
+    const id = `pet.${look.pet.kind}`
+    const native = PET_NATIVE[id]
+    const base = PET_SCALE[id]
+    if (!native || !base) return null
+    let extras: Extras3D | null = null
+    try {
+      extras = new Extras3D(rig)
+      extras.wear(petOnly(look))
+      dropItemLights(extras.group)
+      const g = extras.group
+      g.scale.setScalar(base)
+      extras.update(0, STANDING_STILL, false)
+      const box = seenBox(g, new THREE.Box3())
+      if (box.isEmpty()) throw new Error('no pet to see')
+      const flyer = petFlies(look.pet.kind)
+      camera.updateMatrixWorld(true)
+      // the beam's underside where the pet runs, and where a flyer's middle goes
+      const z = BACK_ROW_Z - PET_CLEAR
+      const beam = onPlane(camera, 0, ndcY(BEAM_BOX.y + BEAM_BOX.h + 2), z).y - PET_TOP_GAP
+      const mid = native[1] * base
+      const flyAt = flyer ? onPlane(camera, 0, ndcY(petFlyY(look.pet.kind)), z).y : 0
+      const up = box.max.y - mid
+      const down = mid - box.min.y
+      const fit = Math.max(0.2, Math.min(1, flyer ? Math.min((beam - flyAt) / Math.max(1e-3, up), (flyAt - PET_FLOOR) / Math.max(1e-3, down)) : beam / Math.max(1e-3, box.max.y)))
+      // side on it reaches toward the camera as far as it did across: that keeps it behind the riders
+      const half = Math.max(Math.abs(box.max.x - native[0] * base), Math.abs(box.min.x - native[0] * base)) * fit
+      return { extras, kind: look.pet.kind, native, scale: base * fit, half, n: 0, z: 0, ax: 0, bx: 0, y: 0, state: blankPetState(), act: { kind: 'flip', s: 0 } }
+    } catch (e) {
+      console.warn('[crew banner] a pet could not be built', e)
+      extras?.dispose()
+      return null
+    }
   }
 
   const size = () => {
@@ -558,6 +741,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
       // their extras' own group (a jetpack's flame, a sword's glow) stands where they do; nothing here needs the
       // extra passes (afterimages and auras), which only trails and auras ask for
       r.extras?.update(still ? 0 : dt, still ? STANDING_STILL : STANDING)
+      if (r.pet) runPet(r.pet, now, dt)
     }
     // the bunting swings a little, slowly; the boar breathes and now and then snorts (all still under Reduce Motion)
     for (let i = 0; i < pennants.length; i++) pennants[i]!.rotation.x = still ? 0 : Math.sin(now / 900 + i * 0.7) * 0.22
@@ -609,6 +793,8 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     r.bits = null
     r.extras?.dispose()
     r.extras = null
+    r.pet?.extras.dispose()
+    r.pet = null
     if (r.figure) scene.remove(r.figure.rig.root)
     r.figure?.rig.dispose()
     r.figure = null
@@ -619,6 +805,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     scene.remove(r.shadow)
     r.shadow.geometry.dispose()
     riders.delete(r.id)
+    orderPets()
   }
 
   /** Builds a rider's rig for their look and stands it in their spot, unless a newer build or a drop came first. */
@@ -645,12 +832,17 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     } catch (e) {
       console.warn('[crew banner] no crown or sash for a rider', e)
     }
+    // their pet, playing behind the crew
+    const pet = buildPet(rig, look)
     unmount(r)
     r.figure = next
     r.extras = extras
     r.bits = bits
+    r.pet = pet
     dress(r)
     if (extras) scene.add(extras.group)
+    if (pet) scene.add(pet.extras.group)
+    orderPets()
     scene.add(rig.root)
     r.snap = true
     kick()
@@ -667,7 +859,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
           const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat)
           shadow.rotation.x = -Math.PI / 2
           shadow.scale.set(0.62, 0.42, 1)
-          r = { id: want.id, key: '', clock: want.clock, at: want.at, place: { x: 0, z: 0, yaw: 0 }, figure: null, extras: null, motion: new StandMotion(performance.now()), shadow, ticket: 0, building: null, snap: true, placed: false, bits: null }
+          r = { id: want.id, key: '', clock: want.clock, at: want.at, place: { x: 0, z: 0, yaw: 0 }, figure: null, extras: null, motion: new StandMotion(performance.now()), shadow, ticket: 0, building: null, snap: true, placed: false, bits: null, pet: null }
           riders.set(want.id, r)
           scene.add(shadow)
         }

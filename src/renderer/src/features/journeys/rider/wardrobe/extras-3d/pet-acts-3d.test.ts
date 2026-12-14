@@ -4,6 +4,7 @@ import { CATALOG, PET_HATS } from '@core/wardrobe'
 import type { Kx } from './frame'
 import { ITEMS } from './items'
 import { petHat3d, PetActs3D } from './pet-acts-3d'
+import { TOSS } from '@core/pixel-road/extras'
 
 // The pets shelf in 3D: a hat on every pet's head, and its tricks moving it in groups put round it.
 const anything: ProxyHandler<object> = {
@@ -97,6 +98,34 @@ describe('pets in 3D', () => {
     expect(shown()).toBe(1)
     acts.apply(null, true, b.head!)
     expect(shown()).toBe(0)
+    acts.dispose()
+  })
+
+  it('catch a tossed treat, swell up past their size and burp back down to a treat bigger, still under Reduce Motion', () => {
+    const k = kx()
+    const b = ITEMS['pet.goose']!.build(k)
+    const acts = new PetActs3D(k.scene)
+    acts.wear('pet.goose', b.objs[0]!, b.head!, undefined, false, 10)
+    const scale = () => b.objs[0]!.getWorldScale(new THREE.Vector3()).x
+    const at = () => b.objs[0]!.getWorldPosition(new THREE.Vector3())
+    b.update?.(1, 0.016)
+    acts.apply(null, false, b.head!)
+    const grown = scale()
+    const rest = at()
+    acts.apply({ kind: 'toss', s: TOSS.catch }, false, b.head!)
+    expect(at().y).toBeGreaterThan(rest.y + 0.5)
+    acts.apply({ kind: 'toss', s: TOSS.burp - 0.1 }, false, b.head!)
+    expect(scale()).toBeGreaterThan(grown * 1.5)
+    acts.apply({ kind: 'toss', s: TOSS.swell - 0.05 }, false, b.head!)
+    // the size before this treat until the burp, then the new one
+    expect(scale()).toBeLessThan(grown)
+    acts.apply({ kind: 'toss', s: TOSS.settle + 0.5 }, false, b.head!)
+    expect(scale()).toBeCloseTo(grown)
+    const shown = () => acts.props.children.filter((o) => o.visible).length
+    acts.apply({ kind: 'toss', s: TOSS.burp - 0.1 }, true, b.head!)
+    expect(scale()).toBeCloseTo(grown)
+    // the biscuit at its feet and the BURP
+    expect(shown()).toBe(2)
     acts.dispose()
   })
 

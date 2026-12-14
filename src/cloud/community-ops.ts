@@ -122,6 +122,14 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.send(op.rider, op.item, op.amount, op.key)
     case 'hogbucksWatchMode':
       return api.hogbucks.watchMode(op.mode)
+    case 'hogbucksFeedPet':
+      return api.hogbucks.feedPet(op.pet, op.key)
+    case 'hogbucksDietPet':
+      return api.hogbucks.dietPet(op.pet, op.key)
+    case 'hogbucksTossTreat':
+      return api.hogbucks.tossTreat(op.rider, op.amount, op.key)
+    case 'hogbucksWatchTreats':
+      return api.hogbucks.watchTreats()
     case 'hogbucksDare':
       return api.hogbucks.dare(op.rider, op.item, op.double, op.stake, op.key)
     case 'hogbucksStorm':

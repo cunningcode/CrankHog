@@ -63,6 +63,7 @@ import { anyPack } from '@core/hogbucks/road'
 import { getRuntime } from '../../runtime/composition'
 import { burstsNow, crowdNames, roadPacksNow } from '../../hogbucks/road'
 import { roadPetAct } from '../../hogbucks/pets'
+import { tossActOf } from '@core/hogbucks/moments'
 import { pixelSilly } from '../../hogbucks/silly'
 import { roadHeld, roadSource } from './moment-frames'
 import { advanceHogRace, hogIsOut } from '../../brand/hog/useHogRace'
@@ -357,7 +358,8 @@ export function usePixelLoop(
 
       const cast: CastInput[] = []
       const riderLook = wardrobeStore.getState().look
-      const petAct = roadPetAct(now)
+      // a treat a friend watching tossed the pet (core/hogbucks/moments.ts) over its own tricks and treats
+      const petAct = tossActOf(watchHostStore.getState().moments, Date.now()) ?? roadPetAct(now)
       // the secret rider's photo head, once it's in and there's a canvas to put it on: the frame leaves the pixel head
       // off and says where the photo goes
       const photoHead = !!overlay && wantsPhotoHead(riderLook)

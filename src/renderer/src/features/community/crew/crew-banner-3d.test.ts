@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AvatarClock } from '@core/avatar/animate'
 import type * as Avatar3D from '../../avatar/avatar-3d'
 import { BANNER_G, BANNER_H, BANNER_W } from '@core/crew-race/scenes'
-import { DEFAULT_OUTFIT, resolveLook, type Look } from '@core/wardrobe'
+import { DEFAULT_OUTFIT, petRides, resolveLook, withPetFed, withPetHat, type Look } from '@core/wardrobe'
 import { extraIds, needsExtras } from '../../journeys/rider/wardrobe/extras-3d/frame'
-import { bannerCamera, bannerWear, createCrewBanner3D, dropItemLights, FOV, onGround, onPlane, TALL, TILT, type BannerRider } from './crew-banner-3d'
+import { bannerCamera, bannerWear, createCrewBanner3D, dropItemLights, FOV, onGround, onPlane, petOnly, TALL, TILT, type BannerRider } from './crew-banner-3d'
 
 // For the scene itself: happy-dom has no WebGL and no rider model, so the renderer, the 2D canvases, the rig and the
 // figure are stood in for; each rider's build waits until the test lets it finish (or fail).
@@ -116,6 +116,16 @@ describe('what a rider wears on the 3D banner', () => {
     // the rest of the look as it was
     expect(worn.jersey).toBe(look.jersey)
     expect(worn.helmet).toBe(look.helmet)
+  })
+
+  it('builds their pet on its own, hat and treats and all, walking rather than on a bike seat there’s no bike for', () => {
+    const look = withPetFed(withPetHat({ ...resolveLook({ ...DEFAULT_OUTFIT, bike: 'bike.tandem', pet: 'pet.dog' }, '#33a1fd'), hat: { kind: 'party' }, mustache: true } as Look, 'crown'), 50)
+    expect(petRides(look)).toBe(true)
+    const pet = petOnly(look)
+    expect(extraIds(pet)).toEqual(['pet.dog'])
+    expect(pet.pet).toEqual({ kind: 'dog', hat: 'crown', fed: 50 })
+    expect(petRides(pet)).toBe(false)
+    expect(pet.mustache).toBeFalsy()
   })
 
   it('keeps a friend’s marker mustache on, so a crew-mate wearing one has it on the banner too', () => {

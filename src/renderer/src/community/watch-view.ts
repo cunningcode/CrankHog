@@ -14,7 +14,8 @@
 // what they own; everyone's sits in theirs and arrives by their entrance, this
 // rider's own too, as they come in.
 import { createStore, useStore } from 'zustand'
-import type { AvatarCard } from '@core/avatar/card'
+import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { petRides } from '@core/wardrobe'
 import type { BoarResult, DareResult } from '@cloud/hogbucks'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type DareRoom, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { dareDef, isLineItem, momentOfItem } from '@core/hogbucks/dares'
@@ -76,9 +77,14 @@ export interface WatchViewState extends SkyState {
   joinedAt: number
   /** What's gone on the rider's hype train this ride, as the room has heard it. */
   hype: number
+  /**
+   * The rider's pet's treats as the room last said (a treat tossed to it, core/wardrobe/pet-growth.ts), over their avatar
+   * card's: which pet, and its count. Null until one's heard.
+   */
+  riderPet: { pet: string; fed: number } | null
 }
 
-const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null, complimentAt: null, swaps: 0, dares: null, daredAt: 0, joinedAt: 0, hype: 0 }
+const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null, complimentAt: null, swaps: 0, dares: null, daredAt: 0, joinedAt: 0, hype: 0, riderPet: null }
 
 export const watchViewStore = createStore<WatchViewState>(() => ({ ...IDLE }))
 export const useWatchView = <T>(selector: (s: WatchViewState) => T): T => useStore(watchViewStore, selector)
@@ -331,6 +337,20 @@ function heard(h: WatchHeard): void {
       showWatchers()
       break
     }
+    case 'treat': {
+      // a treat someone tossed the rider's pet: it's that big now whoever tossed it (the database's count); the biscuit
+      // falls and the pet catches it, swells and burps on the rider's road, unless whoever tossed it is blocked here
+      const was = watchViewStore.getState()
+      const riderPet = { pet: sig.pet, fed: sig.fed }
+      if (blocked.has(sig.from)) {
+        set({ riderPet })
+        break
+      }
+      roster.here(sig.from, true, now)
+      set({ ...withMoment(was, { id: sig.id, kind: 'treat', from: sig.from, at: now }, now), riderPet })
+      showWatchers()
+      break
+    }
   }
 }
 
@@ -490,6 +510,46 @@ export async function sendFromTray(item: string, amount: number | null, key: str
       .then((me) => me && hogbucksStore.setState({ me }))
       .catch(() => undefined)
   }
+}
+
+/**
+ * Tosses the rider's pet a treat from the tray, once for this tap (`key`); `amount` is the price the tray showed. Throws
+ * the database's words when it won't (not in the room, their Dares off, no pet, full, how far to go, owed). The pet's
+ * count is what the database says now; the room's `treat` plays it for everyone watching. The piggy bank is read again.
+ */
+export async function tossFromTray(amount: number, key: string): Promise<void> {
+  const s = watchViewStore.getState()
+  if (s.status !== 'watching' || !s.rider) throw new Error('You’re not in the room right now.')
+  const now = Date.now()
+  if (now - lastSend < SEND_GAP_MS) throw new Error('Slow down a little.')
+  lastSend = now
+  try {
+    const r = await hogbucksCloud.tossTreat(s.rider, amount, key)
+    if (r.pet && watchViewStore.getState().rider === s.rider) set({ riderPet: { pet: r.pet, fed: r.fed } })
+    const me = hogbucksStore.getState().me
+    if (me) hogbucksStore.setState({ me: { ...me, balance: r.balance } })
+  } finally {
+    void hogbucksCloud
+      .me()
+      .then((me) => me && hogbucksStore.setState({ me }))
+      .catch(() => undefined)
+  }
+}
+
+/**
+ * Whether the rider's pet rides on their bike (a shop bike's seat or basket, wardrobe/bike-kinds.ts), where a toss can't
+ * reach it; as their avatar card has it, so a bike swapped mid-ride shows at their next card.
+ */
+export function riderPetSeated(s: Pick<WatchViewState, 'riderAvatar'>): boolean {
+  return !!s.riderAvatar && petRides(cardLook(s.riderAvatar, '#2456c9'))
+}
+
+/** The rider's pet as the tray sees it: the one on their avatar card, and its treats (the room's word over the card's). */
+export function riderPetNow(s: Pick<WatchViewState, 'riderAvatar' | 'riderPet'>): { pet: string; fed: number } | null {
+  const id = s.riderAvatar?.outfit.pet
+  const pet = id && id !== 'pet.none' ? id.replace(/^pet\./u, '') : null
+  if (!pet) return null
+  return { pet, fed: s.riderPet?.pet === pet ? s.riderPet.fed : (s.riderAvatar?.petFed ?? 0) }
 }
 
 /**

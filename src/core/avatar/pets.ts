@@ -6,11 +6,11 @@
 // hazed. Riding now, it follows on the road behind at the road's own size; on
 // a crew podium it stands small at the rider's feet or over their shoulder.
 // Head-only crops and the wave toast have no pet.
-import type { PetLook } from '../wardrobe'
+import { petSize, type PetLook } from '../wardrobe'
 import { alpha, blue, green, pack, red } from '../pixel-road/color'
 import { bez, layOver, Pen, type Vec } from '../pixel-road/extras/pen'
 import { ART, C, CROC, DRAGON, ELDER, SHARK, dragon, tinyText, wing } from '../pixel-road/extras/shared'
-import { beginAct, endAct, markDragon, markPhoenix, petArt, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
+import { beginAct, endAct, fitFlyer, fitPicture, markDragon, markPhoenix, petArt, petGrow, petWordY, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
 import type { Art } from './art'
 
 type PetId = Exclude<PetLook['kind'], 'none'>
@@ -40,14 +40,23 @@ const F2 = (t: number, n = 2) => Math.floor(t / n) % 2
 const UFO_GOLD = { ...PAL.ufo, y: C.gold }
 const UFO_PALE = { ...PAL.ufo, y: '#fff3b0' }
 
-/** A dragon, its head marked for a hat (pixel-road/extras/pet-acts.ts). */
+/**
+ * A dragon, its head marked for a hat (pixel-road/extras/pet-acts.ts), as big as its treats have made it and kept under
+ * the picture's sky, moving back from the rider as it grows.
+ */
 function dragonAt(g: Pen, x: number, y: number, s: number, P: Parameters<typeof dragon>[4], t: number, o: Parameters<typeof dragon>[6]): void {
-  dragon(g, x, y, s, P, t, o)
-  markDragon(x, y, s)
+  const fit = fitFlyer(y, 15 * s, 5 * s, s * 0.9)
+  const X = grownX(x, 12.3 * s * fit.size, fit.size)
+  dragon(g, X, fit.y, s * fit.size, P, t, o)
+  markDragon(X, fit.y, s * fit.size)
 }
 
 /** The phoenix, smaller and with a shorter trail than on the road. */
-function phoenix(g: Pen, cx: number, cy: number, s: number, t: number): void {
+function phoenix(g: Pen, x: number, y: number, s0: number, t: number): void {
+  const fit = fitFlyer(y, 18 * s0, 8 * s0, s0)
+  const s = s0 * fit.size
+  const cx = grownX(x, 5.4 * s, fit.size)
+  const cy = fit.y
   const f = Math.sin(t * 0.55)
   const S = (x: number, y: number): Vec => [cx + x * s, cy + y * s]
   g.use('backfx')
@@ -70,6 +79,17 @@ function phoenix(g: Pen, cx: number, cy: number, s: number, t: number): void {
   markPhoenix(cx, cy, s)
 }
 
+/**
+ * Where a grown flyer goes across, its head `head` px ahead of (x): beside the avatar and on a podium its head ends up
+ * just past the rider's (HEAD_TO), its body behind them, as the mockup had it; riding now, it drops further back.
+ */
+let headTo: number | null = null
+const grownX = (x: number, head: number, size: number): number => (size === 1 ? x : headTo === null ? x - (head / size) * 0.5 * (size - 1) : x + (headTo - head - x) * Math.min(1, (size - 1) / 3))
+/** How far ahead of where it's placed each pet's head is, its art px at its starting size (pet-acts.ts HEADS). */
+const HEAD_OFF: Partial<Record<PetId, number>> = { pigeon: 3, dog: 6.5, crab: 0.5, goose: 4, geese: 4, ducks: 2, drone: 0.5, ghost: 0.5, ufo: 0.5, shark: 5.5, croc: 8, hatchling: 12.3 }
+/** Where a grown flyer's head ends up in each place (null: further back). */
+const HEAD_TO: Record<PetPlace, number | null> = { avatar: 100, podium: 124, riding: null }
+
 /** Each pet at (x, y): a walker's feet, a flyer's middle. */
 const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts) => void> = {
   pigeon: (g, x, y, t, o) => petArt(g.use('front'), ART.pigeon[F2(t)]!, PAL.pigeon, x, y - [0, 1, 0, 0][t % 4]! * o.k, 4, 6, o.k),
@@ -77,11 +97,11 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   crab: (g, x, y, t, o) => petArt(g.use('front'), ART.crab[t % 2]!, PAL.crab, x + Math.round(Math.sin(t * 0.3) * 2), y, 4, 6, o.k),
   goose(g, x, y, t, o) {
     petArt(g.use('front'), ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, o.k)
-    if (!o.quiet && t > 0 && t % 30 < 8) tinyText(g, 'HONK', x - 8, y - 11 * o.k - 8, C.white)
+    if (!o.quiet && t > 0 && t % 30 < 8) tinyText(g, 'HONK', x - 8, petWordY(g, y - 11 * o.k * petGrow() - 8), C.white)
   },
   ducks(g, x, y, t, o) {
     petArt(g.use('front'), ART.duck[F2(t)]!, PAL.duck, x, y, 4, 6, o.k)
-    for (let i = 0; i < 2; i++) petArt(g, ART.duckling[(F2(t) + i) % 2]!, PAL.duckling, x - (8 + i * 6) * o.k, y, 2, 4, o.k, false)
+    for (let i = 0; i < 2; i++) petArt(g, ART.duckling[(F2(t) + i) % 2]!, PAL.duckling, x - (8 + i * 6) * o.k * petGrow(), y, 2, 4, o.k, false)
   },
   drone(g, x, y, t, o) {
     const b = Math.round(Math.sin(t * 0.5) * 1.5)
@@ -94,7 +114,7 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
     g.use('backfx').glow(x, y - 4 * o.k + b, 8 * o.k, '#bfe9ff', 0.25)
   },
   hatchling(g, x, y, t, o) {
-    const s = o.s ?? 0.6
+    const s = (o.s ?? 0.6) * fitFlyer(y, 21 * (o.s ?? 0.6), 0, (o.s ?? 0.6) * 0.9, true).size
     const hop = ([0, 1, 2, 2, 1, 0, 0, 0][t % 8]! * s) / 0.6
     dragon(g, x, y - 5.3 * s - hop, s, DRAGON, t, { walk: true, shell: true, wingK: 0.5, speed: 1.6 })
     markDragon(x, y - 5.3 * s - hop, s)
@@ -105,6 +125,9 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   },
   drake: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.3) * 1.5), o.s ?? 0.5, DRAGON, t, { speed: 0.9 }),
   geese(g, x, y, t, o) {
+    // fitted first, so the two behind the lead are spaced for the size it's drawn at, from the highest of the three (the
+    // other two stand up to 3 px higher, with no hat or crown over them)
+    fitPicture(ART.goose[0]!, y - 3, 10, o.k)
     if (o.gang) {
       const far = o.gang
       far.pen.use('back')
@@ -114,12 +137,12 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
       ].forEach(([gx, gy], i) => far.pen.art(ART.goose[(F2(t) + i) % 2]!, PAL.goose, gx!, gy!, 7, 10))
     } else
       [
-        [x - 9 * o.k, y - 3],
-        [x + 8 * o.k, y - 2],
+        [x - 9 * o.k * petGrow(), y - 3],
+        [x + 8 * o.k * petGrow(), y - 2],
       ].forEach(([gx, gy], i) => petArt(g.use('front'), ART.goose[(F2(t) + i + 1) % 2]!, PAL.goose, gx!, gy!, 7, 10, o.k, false))
     // the lead goose wears the hat
     petArt(g.use('front'), ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, o.k)
-    if (!o.quiet && t > 0 && t % 24 < 7) tinyText(g, 'HONK', x - 8, y - 11 * o.k - 8, C.white)
+    if (!o.quiet && t > 0 && t % 24 < 7) tinyText(g, 'HONK', x - 8, petWordY(g, y - 11 * o.k * petGrow() - 8), C.white)
   },
   dragon: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.25) * 2), o.s ?? 0.75, DRAGON, t, { speed: 0.5 }),
   elder: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.2) * 2), o.s ?? 1.05, ELDER, t, { speed: 0.35 }),
@@ -196,6 +219,16 @@ export interface PetLayers {
 
 /** Where the rider's hand is in each place, for a stick or a treat tossed to the pet: beside the avatar, riding now. */
 const HAND: Record<'avatar' | 'riding', readonly [number, number]> = { avatar: [86, 76], riding: [38, 36] }
+/**
+ * How high a pet grown by treats may reach in each place and where its ground is, the picture's px: under the banner a
+ * full pet's words go on (the avatar's top 14 rows), and off the picture's top edge otherwise.
+ */
+const ROOM: Record<PetPlace, { sky: number; ground: number; most?: number }> = {
+  avatar: { sky: 14, ground: 113 },
+  riding: { sky: 2, ground: 56 },
+  // the podium shows the figure and a little beside it (PODIUM_CROP): a full pet's back half would be cut off past this
+  podium: { sky: 14, ground: 113, most: 2.2 },
+}
 const PROCEDURAL: ReadonlySet<string> = new Set(['hatchling', 'drake', 'dragon', 'elder', 'phoenix'])
 
 /**
@@ -204,20 +237,46 @@ const PROCEDURAL: ReadonlySet<string> = new Set(['hatchling', 'drake', 'dragon',
  * avatar and riding now, never on a podium. `still`: Reduce Motion.
  */
 export function petLayers(pet: PetLook, place: PetPlace, t: number, w: number, h: number, act: PetAct | null = null, still = false): PetLayers | null {
+  // (a pet grown by treats, pet.fed, is bigger and smoothed, flyers under the place's sky: lay it behind the rider)
   if (pet.kind === 'none') return null
   const id = pet.kind
   const spot = place === 'avatar' ? BESIDE[id] : place === 'riding' ? (RIDING[id] ?? RIDING_GROUND) : (PODIUM[id] ?? PODIUM_FEET)
   const pen = penFor(`${place}:${w}x${h}`, w, h)
   const far = place === 'avatar' && id === 'geese' ? penFor(`${place}:${w}x${h}:far`, w, h) : null
-  const [x, y, s, k] = spot
+  const [x0, y, s, k] = spot
+  // grown by treats, it moves in behind the rider, its head ending up just past theirs (the dragons and the phoenix
+  // place themselves, dragonAt and phoenix)
+  const size = Math.min(ROOM[place].most ?? Infinity, petSize(pet.fed ?? 0))
+  headTo = HEAD_TO[place]
+  const x = headTo === null || size === 1 || !(id in HEAD_OFF) ? x0 : x0 + (headTo - HEAD_OFF[id]! * (k || 1) * size - x0) * Math.min(1, (size - 1) / 3)
   const playing = place === 'podium' ? null : act
-  const at: ActPlace = { k: k || 1, away: place === 'riding' || x < 80 ? -1 : 1, back: place === 'riding' ? 10 : 14, hand: HAND[place === 'riding' ? 'riding' : 'avatar'], still }
-  beginAct(pen, playing, id, at, PROCEDURAL.has(id))
+  const at: ActPlace = { k: k || 1, away: place === 'riding' || x < 80 ? -1 : 1, back: place === 'riding' ? 10 : 14, hand: HAND[place === 'riding' ? 'riding' : 'avatar'], still, ...ROOM[place] }
+  beginAct(pen, playing, id, at, PROCEDURAL.has(id), pet.fed ?? 0, pet.hat)
   DRAW[id](pen, x, y, Math.max(0, Math.floor(t)), { s: s || undefined, k, quiet: place !== 'avatar', gang: far ? { pen: far, ...GANG } : undefined })
   endAct(pen, playing, id, pet.hat, at)
   pen.outline()
   far?.outline()
   return { pen, far }
+}
+
+/**
+ * One pet on its own (the crew's banner, core/crew-race/banner-pets.ts), at the avatar's size: its feet (a flyer: its
+ * middle) at (x, y) in a picture `w` × `h`, facing right, as big as its treats have made it and kept between `room`'s
+ * sky and ground, its hat and crown on, doing `act` or nothing. One pen is shared by every pet drawn this way: lay it
+ * over the picture before drawing the next.
+ */
+export function petAlone(pet: PetLook, x: number, y: number, t: number, w: number, h: number, act: PetAct | null, still: boolean, room: { sky: number; ground: number }): Pen | null {
+  if (pet.kind === 'none') return null
+  const id = pet.kind
+  const [, , s, k] = BESIDE[id]
+  const pen = penFor(`alone:${w}x${h}`, w, h)
+  headTo = null
+  const at: ActPlace = { k: k || 1, away: -1, back: 14, hand: [x + 24, y - 40], still, ...room }
+  beginAct(pen, act, id, at, PROCEDURAL.has(id), pet.fed ?? 0, pet.hat)
+  DRAW[id](pen, x, y, Math.max(0, Math.floor(t)), { s: s || undefined, k: k || 1, quiet: true })
+  endAct(pen, act, id, pet.hat, at)
+  pen.outline()
+  return pen
 }
 
 /** One pen per picture a pet goes in, cleared and drawn again each frame (a podium redraws every 80 ms). */
@@ -235,7 +294,7 @@ function penFor(key: string, w: number, h: number): Pen {
 
 /** Lays a pet's layers over a picture: in front of everything there. */
 export function layPet(art: Art, pen: Pen): void {
-  for (const l of ['back', 'front', 'backfx', 'fx'] as const) layOver(art.px, art.w, art.h, pen, l, 0, 0)
+  for (const l of ['pet', 'petfx', 'back', 'front', 'backfx', 'fx'] as const) layOver(art.px, art.w, art.h, pen, l, 0, 0)
 }
 
 /**
@@ -243,13 +302,13 @@ export function layPet(art: Art, pen: Pen): void {
  * keeping its glows see-through there rather than blending them with nothing.
  */
 export function layPetBehind(art: Art, pen: Pen): void {
-  const { back, front, backfx, fx } = pen.layers
+  const { back, front, backfx, fx, pet, petfx } = pen.layers
   for (let y = 0; y < Math.min(art.h, pen.h); y++)
     for (let x = 0; x < Math.min(art.w, pen.w); x++) {
       const i = y * art.w + x
       if (alpha(art.px[i]!)) continue
       const j = y * pen.w + x
-      const v = front[j] || back[j] || fx[j] || backfx[j] || 0
+      const v = front[j] || back[j] || pet[j] || fx[j] || backfx[j] || petfx[j] || 0
       if (v) art.px[i] = v
     }
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { pinkJersey, riderBlue } from '../pixel-road/colour-rules'
-import { resolveLook } from '../wardrobe'
+import { resolveLook, withPetFed, withPetHat } from '../wardrobe'
 import { alpha, hex } from '../pixel-road/color'
+import { drawFigureLayers } from '../avatar/figure'
 import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, bannerPhotos, bannerSpots, BEAM_BOX, CLOCK_HALF, CREW_COLOURS, crewColour, CROWN_COLOURS, crownFoot, drawCrewBanner, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
 
 describe('the line-up', () => {
@@ -178,5 +179,63 @@ describe('the crew’s Hogbucks on the banner', () => {
       expect(pinkJersey(hex(c)), c).toBe(false)
       expect(riderBlue(hex(c)), c).toBe(false)
     }
+  })
+})
+
+describe('the crew-mates’ pets on the banner', () => {
+  const plain = resolveLook({}, '#3d7fc4')
+  const withPet = (pet: string, fed = 0, hat = fed > 0) => withPetFed(withPetHat(resolveLook({ pet }, '#3d7fc4'), hat ? 'top' : null), fed)
+  const changed = (a: { px: Uint32Array }, b: { px: Uint32Array }) => {
+    const out: number[] = []
+    for (let i = 0; i < a.px.length; i++) if (a.px[i] !== b.px[i]) out.push(i)
+    return out
+  }
+
+  it('play behind the crew: every pixel of every rider is as it would be with no pets at all', () => {
+    const looks = [withPet('pet.dog', 50), withPet('pet.goose', 20), withPet('pet.dragon', 50), withPet('pet.ducks')]
+    const spots = bannerSpots(looks.length)
+    for (const t of [0, 9_400, 21_000]) {
+      const pets = drawCrewBanner(looks, 0, [], false, false, { t })
+      const none = drawCrewBanner(looks, 0, [], false, false, { t, pets: false })
+      expect(changed(pets, none).length).toBeGreaterThan(0)
+      looks.forEach((l, i) => {
+        const { body, arms } = drawFigureLayers(l, { lift: 0, breath: 0, sway: 0, look: 0, lookDown: false, eyes: 'open', mouth: 'smile', armL: 'down', armR: 'down', turn: 1, slump: false, swing: 0, spin: 0 }, BANNER_G)
+        body.paste(arms)
+        for (let y = 0; y < BANNER_H; y++)
+          for (let x = 0; x < body.w; x++) {
+            const X = x + spots[i]! - 80
+            if (X < 0 || X >= BANNER_W || !alpha(body.get(x, y))) continue
+            expect(pets.get(X, y)).toBe(none.get(X, y))
+          }
+      })
+    }
+  }, 30_000)
+
+  it('stay under the beam, a full one’s crown and hat too, as they run and do their tricks', () => {
+    // the goose gang's other two are drawn before the lead goose, and the ducks' ducklings after their mother
+    for (const [looks, step] of [
+      [[withPet('pet.dog', 50), withPet('pet.dragon', 50), withPet('pet.ghost', 50), withPet('pet.goose', 50)], 1_300],
+      [[withPet('pet.geese', 50), withPet('pet.ducks', 50), withPet('pet.geese', 25), withPet('pet.elder', 50)], 1_300],
+      // the gang just short of full, with no crown or hat over the two behind, a frame every quarter second
+      [[withPet('pet.geese', 46, false), withPet('pet.geese', 47, false), withPet('pet.geese', 48, false), withPet('pet.geese', 49, false)], 250],
+    ] as const)
+      // every lap and stop of a 28 s round, the flyers' slower 36 s one too
+      for (let t = 0; t < 36_000; t += step) {
+        const pets = drawCrewBanner(looks, 0, [], true, false, { t })
+        const none = drawCrewBanner(looks, 0, [], true, false, { t, pets: false })
+        for (const i of changed(pets, none)) expect(Math.floor(i / BANNER_W)).toBeGreaterThan(BEAM_BOX.y + BEAM_BOX.h)
+      }
+  }, 30_000)
+
+  it('hold still under Reduce Motion', () => {
+    const looks = [withPet('pet.dog', 10), withPet('pet.drone'), plain]
+    const a = drawCrewBanner(looks, 0, [], false, false, { t: 1_000, still: true })
+    const b = drawCrewBanner(looks, 0, [], false, false, { t: 17_000, still: true })
+    expect(a.px.join()).toBe(b.px.join())
+    expect(changed(a, drawCrewBanner(looks, 0, [], false, false, { still: true, pets: false })).length).toBeGreaterThan(0)
+  })
+
+  it('leave the banner as it was for a crew with no pets', () => {
+    expect(drawCrewBanner([plain, plain], 0, [], false, false, { t: 5_000 }).px.join()).toBe(drawCrewBanner([plain, plain], 0, [], false, false, { t: 5_000, pets: false }).px.join())
   })
 })

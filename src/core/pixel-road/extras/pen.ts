@@ -12,11 +12,16 @@
 // world: level, with the road's height behind the rider from `ground`.
 import { alpha, blue, green, hex, pack, red, type Pixel } from '../color'
 import { BRAND } from '../palettes'
+import { doubled, doublingsFor } from './smooth'
 
-export type Layer = 'back' | 'backfx' | 'front' | 'fx'
-export const LAYERS: readonly Layer[] = ['back', 'backfx', 'front', 'fx']
+/**
+ * `pet` and `petfx` hold a pet grown by treats, drawn behind the rider (`behind`) on layers of its own, so what's cleared
+ * of it where other riders are (frame.ts) never touches the rider's own cape or wings.
+ */
+export type Layer = 'back' | 'backfx' | 'front' | 'fx' | 'pet' | 'petfx'
+export const LAYERS: readonly Layer[] = ['pet', 'petfx', 'back', 'backfx', 'front', 'fx']
 /** Solid layers, outlined in Night. */
-const OUTLINED: readonly Layer[] = ['back', 'front']
+const OUTLINED: readonly Layer[] = ['pet', 'back', 'front']
 
 export type Vec = readonly [number, number]
 /** A colour: #rrggbb, #rrggbbaa, or a packed pixel. */
@@ -83,6 +88,12 @@ export class Pen {
   offX = 0
   offY = 0
   turned = false
+  /**
+   * Everything drawn goes behind the rider, onto the pet's own layers (`back` and `front` onto `pet`, in the order drawn,
+   * `backfx` and `fx` onto `petfx`): a pet grown by treats, which would otherwise cover them. Set round the pet only;
+   * `reset` puts it back.
+   */
+  behind = false
   /** Every colour drawn, for the tests (null when nobody's asking). */
   inks: Set<number> | null = null
 
@@ -92,8 +103,9 @@ export class Pen {
     this.h = extent.y1 - extent.y0
     this.ox = -extent.x0
     this.oy = -extent.y0
-    this.layers = { back: new Uint32Array(this.w * this.h), backfx: new Uint32Array(this.w * this.h), front: new Uint32Array(this.w * this.h), fx: new Uint32Array(this.w * this.h) }
-    this.drawn = { back: empty(), backfx: empty(), front: empty(), fx: empty() }
+    const n = this.w * this.h
+    this.layers = { back: new Uint32Array(n), backfx: new Uint32Array(n), front: new Uint32Array(n), fx: new Uint32Array(n), pet: new Uint32Array(n), petfx: new Uint32Array(n) }
+    this.drawn = { back: empty(), backfx: empty(), front: empty(), fx: empty(), pet: empty(), petfx: empty() }
     this.cur = this.layers.front
     this.box = this.drawn.front
   }
@@ -112,11 +124,13 @@ export class Pen {
     this.offX = 0
     this.offY = 0
     this.turned = false
+    this.behind = false
     this.attach()
     this.use('front')
   }
 
   use(l: Layer): this {
+    if (this.behind) l = l === 'front' || l === 'back' ? 'pet' : l === 'fx' || l === 'backfx' ? 'petfx' : l
     this.cur = this.layers[l]
     this.box = this.drawn[l]
     return this
@@ -318,14 +332,19 @@ export class Pen {
   /**
    * Pixel art from rows of characters: (x, y) is where the art's (ax, ay) lands, '.' is clear, and `pal` names each
    * character's colour. Square to the screen; `flip` mirrors it; `k` draws each of its pixels k across (the avatar's
-   * pets are twice the road's size).
+   * pets are twice the road's size), and `smooth` (or a `k` that isn't whole) smooths it up to that size instead.
    */
-  art(rows: readonly string[], pal: Readonly<Record<string, Ink>>, x: number, y: number, ax: number, ay: number, flip = false, k = 1): void {
+  art(rows: readonly string[], pal: Readonly<Record<string, Ink>>, x: number, y: number, ax: number, ay: number, flip = false, k = 1, smooth = false): void {
     const [X, Y] = this.at(x, y)
     const x0 = Math.round(X)
     const y0 = Math.round(Y)
     // a pet's trick turns its pixel art round in the world (never what's attached to the rider)
     if (this.turned && !this.attached) flip = !flip
+    // a pet grown by treats, and its crown: smoothed up rather than blocky (smooth.ts), any size
+    if ((smooth && k !== 1) || !Number.isInteger(k)) {
+      this.smoothArt(rows, pal, X, Y, ax, ay, flip, k)
+      return
+    }
     for (let j = 0; j < rows.length; j++) {
       const row = rows[j]!
       for (let i = 0; i < row.length; i++) {
@@ -337,6 +356,47 @@ export class Pen {
         const px = x0 + (flip ? ax - i : i - ax) * k
         const py = y0 + (j - ay) * k
         for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) this.put(px + dx, py + dy, v)
+      }
+    }
+  }
+
+  /**
+   * `art` at any size `k`, smoothed (smooth.ts): doubled by Scale2x until it's at least that big, then sampled down to it,
+   * so a pet four times its size has rounder edges rather than bigger blocks. The same box as `art` would fill.
+   */
+  private smoothArt(rows: readonly string[], pal: Readonly<Record<string, Ink>>, X: number, Y: number, ax: number, ay: number, flip: boolean, k: number): void {
+    const n = doublingsFor(k)
+    const g = doubled(rows, n)
+    const f = 2 ** n / k
+    const cols = g.w / 2 ** n
+    const x0 = Math.round(X)
+    const y0 = Math.round(Y)
+    const left = flip ? x0 + (ax - cols + 1) * k : x0 - ax * k
+    const top = y0 - ay * k
+    // each palette's packed colours by character, kept (the palettes are the art's own constants)
+    let inks = SMOOTH_INKS.get(pal)
+    if (!inks) {
+      inks = new Map<number, number>()
+      SMOOTH_INKS.set(pal, inks)
+    }
+    const tx1 = Math.round(left + cols * k)
+    const ty1 = Math.round(top + (g.h / 2 ** n) * k)
+    for (let ty = Math.round(top); ty < ty1; ty++) {
+      const v = Math.floor((ty + 0.5 - top) * f)
+      if (v < 0 || v >= g.h) continue
+      for (let tx = Math.round(left); tx < tx1; tx++) {
+        let u = Math.floor((tx + 0.5 - left) * f)
+        if (u < 0 || u >= g.w) continue
+        if (flip) u = g.w - 1 - u
+        const ch = g.cells[v * g.w + u]!
+        if (!ch) continue
+        let c = inks.get(ch)
+        if (c === undefined) {
+          const p = pal[String.fromCharCode(ch)]
+          c = p === undefined ? 0 : ink(p)
+          inks.set(ch, c)
+        }
+        if (c) this.put(tx, ty, c)
       }
     }
   }
@@ -377,6 +437,9 @@ export class Pen {
     }
   }
 }
+
+/** `Pen.art`'s smoothed pictures' colours, packed, by palette and character. */
+const SMOOTH_INKS = new WeakMap<object, Map<number, number>>()
 
 const empty = (): Box => ({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity })
 function grow(b: Box, x: number, y: number): void {

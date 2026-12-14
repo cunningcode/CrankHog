@@ -103,6 +103,14 @@ describe('the wire', () => {
     expect(readSignal('gift', { id: B, from: A, item: 'prank-unicorn', amount: 99 })).toEqual({ kind: 'gift', id: B, from: A, item: 'prank-unicorn', amount: 99 })
   })
 
+  it('reads a treat tossed to the rider’s pet, and refuses one for a pet it doesn’t know or a count past full', () => {
+    expect(readSignal('treat', { id: B, from: A, pet: 'goose', fed: 33 })).toEqual({ kind: 'treat', id: B, from: A, pet: 'goose', fed: 33 })
+    expect(readSignal('treat', { id: B, from: A, pet: 'unicorn', fed: 3 })).toBeNull()
+    expect(readSignal('treat', { id: B, from: A, pet: 'goose', fed: 0 })).toBeNull()
+    expect(readSignal('treat', { id: B, from: A, pet: 'goose', fed: 51 })).toBeNull()
+    expect(readSignal('treat', { id: B, pet: 'goose', fed: 3 })).toBeNull()
+  })
+
   it('refuses a gift that isn’t one: no sender, a made-up item, or a nonsense amount', () => {
     expect(readSignal('gift', { id: B, item: 'gift-tip', amount: 5 })).toBeNull()
     expect(readSignal('gift', { id: B, from: 'me', item: 'gift-tip', amount: 5 })).toBeNull()

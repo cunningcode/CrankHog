@@ -1,9 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The pets shelf at runtime: a treat given now and again at the next ride, tricks after finished work intervals.
-const cloud = { owned: [] as { item: string; uses: number; until: number | null }[], bought: 0, used: 0 }
+const cloud = { owned: [] as { item: string; uses: number; until: number | null }[], bought: 0, used: 0, fed: {} as Record<string, number> }
 vi.mock('./client', () => ({
   hogbucksCloud: {
+    // hogbucks_feed_pet: refused full before anything's spent, else a treat in hand or one bought, and one more
+    feedPet: async (pet: string) => {
+      if ((cloud.fed[pet] ?? 0) >= 50) throw new Error('Can’t eat another bite.')
+      let o = cloud.owned.find((x) => x.item === 'pet-treat')
+      if (!o || o.uses <= 0) {
+        cloud.bought++
+        if (o) o.uses++
+        else cloud.owned.push((o = { item: 'pet-treat', uses: 1, until: null }))
+      }
+      o.uses--
+      cloud.used++
+      cloud.fed[pet] = (cloud.fed[pet] ?? 0) + 1
+      return { pet, fed: cloud.fed[pet] }
+    },
+    dietPet: async (pet: string) => {
+      cloud.fed[pet] = Math.max(0, (cloud.fed[pet] ?? 0) - 1)
+      return { pet, fed: cloud.fed[pet] }
+    },
     buy: async (item: string) => {
       cloud.bought++
       const o = cloud.owned.find((x) => x.item === item)
@@ -31,7 +49,15 @@ vi.mock('./earn-pass', () => ({ refreshLedger: async () => undefined }))
 
 const { rideStore } = await import('../stores/ride')
 const { hogbucksStore } = await import('./store')
+const { wardrobeStore } = await import('../wardrobe/store')
+const { resolveLook } = await import('@core/wardrobe')
 const pets = await import('./pets')
+
+/** The rider with a goose, and a piggy bank the page has read. */
+function withGoose(store = wardrobeStore, bank = hogbucksStore): void {
+  store.setState({ look: resolveLook({ pet: 'pet.goose' }, '#2456c9') })
+  bank.setState({ me: { startedAt: 0, balance: 1000, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [], ftpPerWatt: 10, petFed: {} } })
+}
 
 const own = (...items: string[]) => hogbucksStore.setState({ owned: items.map((item) => ({ item, uses: 0, until: null })) })
 const snapshot = (movingS: number) => ({ state: 'riding', movingS, distanceM: movingS * 8 }) as never
@@ -40,6 +66,8 @@ beforeEach(() => {
   cloud.owned = []
   cloud.bought = 0
   cloud.used = 0
+  cloud.fed = {}
+  withGoose()
   localStorage.clear()
   pets.petActsStore.setState({ avatar: null, road: null })
 })
@@ -67,6 +95,24 @@ describe('pet treats', () => {
     rideStore.setState({ active: false, snapshot: null })
   })
 
+  it('grow the pet a size each, refuse a full one before spending, and shrink it a size on a diet with nothing back', async () => {
+    expect(await pets.giveTreat()).toBe(1)
+    expect(await pets.giveTreat()).toBe(2)
+    expect(hogbucksStore.getState().me?.petFed).toEqual({ goose: 2 })
+    expect(await pets.dietPet()).toBe(1)
+    expect(hogbucksStore.getState().me?.petFed).toEqual({ goose: 1 })
+    expect(cloud.used).toBe(2)
+    cloud.fed.goose = 50
+    const spent = cloud.used
+    await expect(pets.giveTreat()).rejects.toThrow(/another bite/)
+    expect(cloud.used).toBe(spent)
+  })
+
+  it('say to pick a pet first when there’s none', async () => {
+    wardrobeStore.setState({ look: resolveLook({}, '#2456c9') })
+    await expect(pets.giveTreat()).rejects.toThrow(/Pick a pet/)
+  })
+
   it('spend one already bought before buying another', async () => {
     cloud.owned = [{ item: 'pet-treat', uses: 2, until: null }]
     hogbucksStore.setState({ owned: [{ item: 'pet-treat', uses: 2, until: null }] })
@@ -89,6 +135,8 @@ describe('a ride on simulated devices', () => {
     const sim = await import('./pets')
     sim.startPetActs({ simulated: true })
     const { hogbucksStore: store } = await import('./store')
+    const { wardrobeStore: looks } = await import('../wardrobe/store')
+    withGoose(looks, store)
     store.setState({ owned: [] })
     await sim.giveTreat()
     rides.setState({ active: true, snapshot: snapshot(30) })

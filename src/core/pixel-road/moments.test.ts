@@ -125,8 +125,9 @@ describe('a watched ride’s moments on the Pixel Road', () => {
       const a = draw(scene(at(m, len * 0.45, true))).px
       const b = draw(scene(at(m, len * 0.45 + 700, true))).px
       expect(differs(a, b), kind).toBe(0)
-      // and it does show something (a double dare's ×2 is held up in the sky, not on the road)
-      if (kind !== 'wave' && kind !== 'double') expect(differs(a, plain), kind).toBeGreaterThan(4)
+      // and it does show something (a double dare's ×2 is held up in the sky, not on the road; a tossed treat is the sky's
+      // biscuit and the pet's own act, pet-acts.ts, tested there)
+      if (kind !== 'wave' && kind !== 'double' && kind !== 'treat') expect(differs(a, plain), kind).toBeGreaterThan(4)
     }
   })
 

@@ -94,6 +94,15 @@ export type MomentKind =
   | 'caught'
   /** The rider's bacon decoy: a rasher lands off the road and the boar veers after it (Sir Loin plays no part in it). */
   | 'decoy'
+  /**
+   * A treat tossed to the rider's pet (core/wardrobe/pet-growth.ts): a big biscuit arcs down from the sender's cloud to
+   * the pet behind the rider (the sky's), the pet leaps up and catches it, swells like a balloon, burps and settles a
+   * treat bigger (the pet's own act, `toss`, pixel-road/extras/pet-acts.ts and the 3D one).
+   */
+  | 'treat'
+
+/** How long a tossed treat's biscuit takes to fall from the cloud to the pet, ms (the pet's `toss` act catches it then). */
+export const TREAT_FALL_MS = 1_000
 
 /** The dares' own moments: the ones a `pass` or `fail` names. */
 export type DareMoment = 'bolt' | 'headwind' | 'wall' | 'hitch' | 'mosquito' | 'paparazzi'
@@ -294,6 +303,12 @@ export const PHASES: { readonly [K in MomentKind]: readonly (readonly [string, n
     ['veer', 2_600],
     ['gone', 700],
   ],
+  // the biscuit falls from the sender's cloud to the pet (the sky's), then the pet's own act: the catch, the swell, the
+  // burp (PET_ACT_S.toss in all, pixel-road/extras/pet-acts.ts)
+  treat: [
+    ['fall', TREAT_FALL_MS],
+    ['munch', 3_500],
+  ],
 }
 
 /** Every dare is warned of this long: a countdown with a sound, the sender's cloud lit, the coach's "Bolt from Dana in 3… 2… 1." */
@@ -333,6 +348,15 @@ export function phaseAt(m: Moment, now: number): Phase | null {
     e -= ms
   }
   return null
+}
+
+/**
+ * The pet's act a tossed treat plays now (pixel-road/extras/pet-acts.ts `toss`), from the newest treat moment playing,
+ * or null with none: the rider's road and 3D read it from the room's moments, the rider's screen and a watcher's alike.
+ */
+export function tossActOf(list: readonly Moment[], now: number): { kind: 'toss'; s: number } | null {
+  const t = playing(list, 'treat', now)
+  return t ? { kind: 'toss', s: (now - t.m.at) / 1000 } : null
 }
 
 /** The moments still playing at `now`, oldest first (a list only ever loses what's over). */
@@ -597,7 +621,7 @@ export function cloudArms(list: readonly Moment[], watcher: string, now: number)
     const m = list[i]!
     const p = phaseAt(m, now)
     if (!p) continue
-    if (m.from === watcher && (m.kind === 'bottle' || m.kind === 'tip' || m.kind === 'banana') && (p.phase === 'throw' || p.phase === 'drop') && p.u < 0.5) return 'throw'
+    if (m.from === watcher && (m.kind === 'bottle' || m.kind === 'tip' || m.kind === 'banana' || m.kind === 'treat') && (p.phase === 'throw' || p.phase === 'drop' || p.phase === 'fall') && p.u < 0.5) return 'throw'
     // a push to send the hype train on its way
     if (m.from === watcher && m.kind === 'hype' && p.phase === 'roll' && p.u < 0.2) return 'throw'
     if (m.from === watcher && m.kind === 'cowbell') return 'ring'

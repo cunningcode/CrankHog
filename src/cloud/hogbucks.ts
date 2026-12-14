@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cleanText } from '@core/community/filter'
 import { readFlair, type Flair } from '@core/hogbucks/flair'
+import { fedOf, readPetFed } from '@core/wardrobe/pet-growth'
 import { readBoarTag, readHerd, type BoarTag } from '@core/hogbucks/boars'
 import { readRates } from '@core/hogbucks/rates'
 import type { Owned } from '@core/hogbucks/shop'
@@ -41,6 +42,37 @@ export interface HogbucksMe {
   ftpPerWatt: number
   /** Staked on dares not yet settled (core/hogbucks/dares.ts): it comes back, or goes to whoever wins. */
   held?: number
+  /** The treats each pet has had (core/wardrobe/pet-growth.ts), by its kind; the ones with none left out. */
+  petFed?: Readonly<Record<string, number>>
+}
+
+/** What PostgREST says for a function a database doesn't have yet (pets growing, before *_hogbucks_pet_growth.sql runs). */
+const NO_FUNCTION = /PGRST202|could not find the function/i
+/** The pets' calls, said in words on a database from before them. */
+async function petsSay<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call
+  } catch (e) {
+    if (NO_FUNCTION.test(e instanceof Error ? e.message : String(e))) throw new Error('Pets can’t eat treats here just yet. Try again after the next update.', { cause: e })
+    throw e
+  }
+}
+
+/** A pet's treats after a treat or a diet (*_hogbucks_pet_growth.sql). */
+export interface PetFed {
+  pet: string
+  fed: number
+  again?: boolean
+}
+
+/** What tossing a friend's pet a treat did: their pet, its treats now, what it cost and what's left. */
+export interface TossResult {
+  id: string
+  pet: string
+  fed: number
+  amount: number
+  balance: number
+  again?: boolean
 }
 
 export type LedgerKind =
@@ -222,6 +254,7 @@ export function readMe(v: unknown): HogbucksMe | null {
     rates: readRates(o.rates5),
     ftpPerWatt: int(o.ftp_per_watt),
     held: Math.max(0, int(o.held)),
+    petFed: readPetFed(o.pet_fed),
   }
 }
 
@@ -310,6 +343,29 @@ export class HogbucksApi {
   /** Spends one use of an item, once for this tap's `key`; false when there's none left. */
   async use(item: string, key: string): Promise<boolean> {
     return (await this.rpc<boolean>('hogbucks_use', { p_item: item, p_key: key })) === true
+  }
+
+  /** Gives the pet a treat (one in hand, or bought first), once for this tap's `key`; refused at 50 before anything's spent. */
+  async feedPet(pet: string, key: string): Promise<PetFed> {
+    const r = (await petsSay(this.rpc<Record<string, unknown>>('hogbucks_feed_pet', { p_pet: pet, p_key: key }))) ?? {}
+    return { pet: typeof r.pet === 'string' ? r.pet : pet, fed: fedOf(r.fed), ...(r.again === true ? { again: true } : {}) }
+  }
+
+  /** Puts the pet on a diet: one treat's size off, free, once for this tap's `key`. */
+  async dietPet(pet: string, key: string): Promise<PetFed> {
+    const r = (await petsSay(this.rpc<Record<string, unknown>>('hogbucks_diet_pet', { p_pet: pet, p_key: key }))) ?? {}
+    return { pet: typeof r.pet === 'string' ? r.pet : pet, fed: fedOf(r.fed), ...(r.again === true ? { again: true } : {}) }
+  }
+
+  /** Tosses a friend riding now's pet a treat from the watch tray, once for this tap's `key`; the database refuses in words. */
+  async tossTreat(rider: string, amount: number | null, key: string): Promise<TossResult> {
+    const r = (await petsSay(this.rpc<Record<string, unknown>>('hogbucks_toss_treat', { p_rider: rider, p_amount: amount === null ? null : Math.round(amount), p_key: key }))) ?? {}
+    return { id: typeof r.id === 'string' ? r.id : '', pet: typeof r.pet === 'string' ? r.pet : '', fed: fedOf(r.fed), amount: int(r.amount), balance: int(r.balance), ...(r.again === true ? { again: true } : {}) }
+  }
+
+  /** Says this rider's app plays treats tossed in the room it has open now (each time a room opens). */
+  async watchTreats(): Promise<void> {
+    await this.rpc('hogbucks_watch_treats')
   }
 
   /** Sets `amount` on fire, once for this tap's `key`. */

@@ -1,4 +1,4 @@
-import { HAIR_COLOURS, itemById, petHatOf, resolveBody, resolveLook, SKIN_TONES, SLOTS, withPetHat, type BodyLook, type Look, type Outfit, type PetHatKind, type Sex } from '../wardrobe'
+import { fedOf, HAIR_COLOURS, itemById, petHatOf, resolveBody, resolveLook, SKIN_TONES, SLOTS, withPetFed, withPetHat, type BodyLook, type Look, type Outfit, type PetHatKind, type Sex } from '../wardrobe'
 
 // The avatar as friends get it: what the rider wears and their body, as the
 // ids the wardrobe keeps (never colours or words: a pet's name stays on the
@@ -20,6 +20,11 @@ export interface AvatarCard {
   mustache?: number
   /** The pet's hat from the Hogbucks shop (core/wardrobe/pet-hats.ts), as an id; left out when there's none. */
   petHat?: PetHatKind
+  /**
+   * The treats the pet they have with them has had (core/wardrobe/pet-growth.ts: bigger with each, the crown at 50), a
+   * count only; left out at none. Older apps ignore it and draw the pet at its starting size.
+   */
+  petFed?: number
 }
 
 /** A mustache lasts a day; one said to last much longer than that is nonsense, and isn't drawn. */
@@ -28,7 +33,7 @@ const MUSTACHE_MAX_MS = 2 * 86_400_000
 const ID = /^[a-z0-9.-]{1,40}$/
 
 /** The card for what the rider wears now; `sex` is already settled (their choice, else their profile's). */
-export function avatarCard(worn: Outfit, body: { sex: Sex; skin: string; hair: string }, mustacheUntil: number | null = null, petHat: PetHatKind | null = null): AvatarCard {
+export function avatarCard(worn: Outfit, body: { sex: Sex; skin: string; hair: string }, mustacheUntil: number | null = null, petHat: PetHatKind | null = null, petFed = 0): AvatarCard {
   return {
     v: 1,
     outfit: { ...worn },
@@ -37,6 +42,7 @@ export function avatarCard(worn: Outfit, body: { sex: Sex; skin: string; hair: s
     hair: body.hair,
     ...(mustacheUntil !== null ? { mustache: Math.round(mustacheUntil) } : {}),
     ...(petHat ? { petHat } : {}),
+    ...(fedOf(petFed) > 0 ? { petFed: fedOf(petFed) } : {}),
   }
 }
 
@@ -62,6 +68,7 @@ export function readAvatar(raw: unknown): AvatarCard | null {
     hair: known(HAIR_COLOURS, r.hair, 'dark-brown'),
     ...(typeof r.mustache === 'number' && Number.isFinite(r.mustache) && r.mustache > 0 ? { mustache: r.mustache } : {}),
     ...(petHatOf(r.petHat) ? { petHat: petHatOf(r.petHat)! } : {}),
+    ...(fedOf(r.petFed) > 0 ? { petFed: fedOf(r.petFed) } : {}),
   }
 }
 
@@ -78,6 +85,6 @@ export const cardMustache = (card: AvatarCard | null, now: number): boolean => !
 export function cardLook(card: AvatarCard | null, accent: string, opts: { phone?: boolean; now?: number } = {}): Look {
   if (!card) return resolveLook({}, accent)
   const outfit = opts.phone ? Object.fromEntries(Object.entries(card.outfit).filter(([, id]) => !itemById(id)?.secret)) : card.outfit
-  const look = withPetHat(resolveLook(outfit, accent, cardBody(card)), card.petHat ?? null)
+  const look = withPetFed(withPetHat(resolveLook(outfit, accent, cardBody(card)), card.petHat ?? null), card.petFed ?? 0)
   return cardMustache(card, opts.now ?? Date.now()) ? { ...look, mustache: true } : look
 }

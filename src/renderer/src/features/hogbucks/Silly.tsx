@@ -10,7 +10,7 @@ import { drawAvatarScene } from '@core/avatar/figure'
 import type { Pose } from '@core/avatar/animate'
 import { avatarTrick, PET_ACT_S, type PetAct } from '@core/pixel-road/extras'
 import { SpriteCache } from '@core/pixel-road'
-import { PET_HATS, petNoun, resolveLook, withPetHat, type Look, type PetHatKind } from '@core/wardrobe'
+import { crownWords, PET_FULL, PET_HATS, petNoun, resolveLook, toCrown, withPetHat, type Look, type PetHatKind } from '@core/wardrobe'
 import { useCoachPack } from '../../coach/custom'
 import { PersonaAvatar } from '../../coach/PersonaAvatar'
 import { speak } from '../../audio/tts'
@@ -19,7 +19,7 @@ import { useCommunity } from '../../community/runtime'
 import { useCloud } from '../../cloud/runtime'
 import { openReport } from '../../community/safety'
 import { hogbucksCloud } from '../../hogbucks/client'
-import { giveTreat } from '../../hogbucks/pets'
+import { dietPet, giveTreat, sentence } from '../../hogbucks/pets'
 import { buyItem, refreshShop, tapKey, useItem as spendItem } from '../../hogbucks/shop'
 import { refreshSilly, useSilly } from '../../hogbucks/silly'
 import { useHogbucks } from '../../hogbucks/store'
@@ -148,7 +148,7 @@ export function SillyPanel({ item }: { item: ShopItem }) {
   const mine = owns(owned, item.id, now)
   switch (item.id) {
     case 'pet-treat':
-      return <GiveTreat />
+      return <PetGrowth />
     case 'pet-tricks':
       return mine ? <p className="mt-3 text-sm text-ink-dim">Your pet does a backflip, fetches a stick or howls at the end of every interval a workout finishes, and shows off on your avatar.</p> : null
     case 'pet-hat':
@@ -172,31 +172,62 @@ export function SillyPanel({ item }: { item: ShopItem }) {
 
 // ---- pets ----
 
-/** A treat for the pet: one the rider has, or one bought for the list's price, given now. */
-export function GiveTreat({ compact = false }: { compact?: boolean }) {
+/**
+ * The pet the rider has with them and its treats (core/wardrobe/pet-growth.ts): "Biscuit · 32 of 50 treats" over a bar,
+ * a treat to give (one the rider has, or one bought for the list's price; "Can't eat another bite" once it's full), and
+ * a diet, free, that takes it down a size with nothing back.
+ */
+export function PetGrowth({ compact = false }: { compact?: boolean }) {
   const pet = useWardrobe((s) => s.look.pet.kind)
+  const fed = useHogbucks((s) => (pet === 'none' ? 0 : (s.me?.petFed?.[pet] ?? 0)))
+  const name = useSettings((s) => (pet === 'none' ? undefined : s.wardrobe.petNames[`pet.${pet}`]))
   const have = useHogbucks((s) => s.owned.find((o) => o.item === 'pet-treat')?.uses ?? 0)
   const price = useHogbucks((s) => s.prices?.get('pet-treat') ?? 50)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
-  if (pet === 'none') return compact ? null : <p className="mt-3 text-sm text-ink-dim">Pick a pet on the Wardrobe first: the treats are for whatever follows you.</p>
-  const give = async () => {
+  if (pet === 'none') return compact ? null : <p className="mt-3 text-sm text-ink-dim">Pick a pet in your Locker first: the treats are for whatever follows you.</p>
+  const called = name ?? `Your ${petNoun(`pet.${pet}`)}`
+  const full = fed >= PET_FULL
+  const run = async (what: () => Promise<number>, words: (n: number) => string | null) => {
     setBusy(true)
     setSaid(null)
     try {
-      await giveTreat()
-      setSaid(`Your ${petNoun(`pet.${pet}`)} loved that. It’ll do its trick again a few seconds into your next ride.`)
+      setSaid(words(await what()))
     } catch (e) {
       setSaid(errorText(e))
     } finally {
       setBusy(false)
     }
   }
+  const give = () => void run(giveTreat, (n) => (n >= PET_FULL ? null : `${called} loved that, and grew a little. ${toCrown(n) === 1 ? 'One more' : `${toCrown(n)} more`} to the crown.`))
+  const diet = () => void run(dietPet, () => `${called} is on a diet: a size smaller. Getting it back takes another treat.`)
   return (
-    <div className={cn('flex flex-col gap-1.5', !compact && 'mt-3')} data-testid="give-treat">
+    <div className={cn('flex flex-col gap-2', !compact && 'mt-3')} data-testid="pet-growth">
+      <div className="flex flex-col gap-1">
+        <span className="text-sm">
+          <b className="text-ink">{called}</b> · <span className="font-display tabular-nums">{fed}</span> of {PET_FULL} treats
+        </span>
+        <div className="h-2 overflow-hidden rounded-full bg-panel-2" role="progressbar" aria-label={`${called}'s treats`} aria-valuemin={0} aria-valuemax={PET_FULL} aria-valuenow={fed}>
+          <div className="h-full rounded-full bg-gold transition-[width]" style={{ width: `${(fed / PET_FULL) * 100}%` }} />
+        </div>
+        {full && (
+          <p className="text-sm text-ink-dim" data-testid="pet-full">
+            {called} is full. {sentence(crownWords(pet))}
+          </p>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={compact ? 'secondary' : 'primary'} disabled={busy} onClick={() => void give()}>
-          <HogCoin className="size-4" /> {have > 0 ? `Give a treat (${have} left)` : `Give a treat for ${hogbucks(price ?? 50)}`}
+        <Button size="sm" variant={compact ? 'secondary' : 'primary'} disabled={busy || full} onClick={give} data-testid="give-treat">
+          {full ? (
+            'Can’t eat another bite'
+          ) : (
+            <>
+              <HogCoin className="size-4" /> {have > 0 ? `Give a treat (${have} left)` : `Give a treat for ${hogbucks(price ?? 50)}`}
+            </>
+          )}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy || fed <= 0} onClick={diet} data-testid="pet-diet">
+          Put on a diet
         </Button>
       </div>
       {said && (
@@ -206,6 +237,15 @@ export function GiveTreat({ compact = false }: { compact?: boolean }) {
       )}
     </div>
   )
+}
+
+/** A treat's card in the Stash and the Trough: what it does for the pet with the rider now. */
+export function TreatNote() {
+  const pet = useWardrobe((s) => s.look.pet.kind)
+  const fed = useHogbucks((s) => (pet === 'none' ? 0 : (s.me?.petFed?.[pet] ?? 0)))
+  if (pet === 'none') return null
+  const noun = petNoun(`pet.${pet}`)
+  return <div className="mt-1 text-xs text-ink-faint">{fed >= PET_FULL ? `Your ${noun} is full` : `Feeds your ${noun}: ${toCrown(fed)} more to the crown`}</div>
 }
 
 /** The pet's hat, once the hats are the rider's: one of them, or none. */
@@ -244,7 +284,7 @@ export function PetShopBits() {
   if (!signedIn) return null
   return (
     <div className="flex flex-col gap-2" data-testid="pet-shop-bits">
-      <GiveTreat compact />
+      <PetGrowth compact />
       {hats && <PetHatPicker />}
     </div>
   )

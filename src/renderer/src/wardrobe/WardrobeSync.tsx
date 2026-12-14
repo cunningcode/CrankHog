@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { MINUTES_FROM, MOG_SECRET, petHatOf, resolveBody, resolveLook, withPetHat, wornOutfit } from '@core/wardrobe'
+import { MINUTES_FROM, MOG_SECRET, petHatOf, resolveBody, resolveLook, withPetFed, withPetHat, wornOutfit } from '@core/wardrobe'
 import { owns } from '@core/hogbucks/shop'
 import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -20,6 +20,8 @@ export function WardrobeSync() {
   // what the rider has bought with Hogbucks opens in the wardrobe too (the `bought` unlock)
   const owned = useHogbucks((s) => s.owned)
   const bought = useMemo(() => boughtWardrobe(owned), [owned])
+  // the treats each pet has had (core/wardrobe/pet-growth.ts), with the piggy bank
+  const petFed = useHogbucks((s) => s.me?.petFed)
   // a mustache a friend drew on while watching (a Hogbucks prank): on the look everywhere it's drawn, until it runs out
   // (`washed` comes round as it does, so the look is worked out again then)
   const [washed, setWashed] = useState(0)
@@ -54,11 +56,13 @@ export function WardrobeSync() {
     // the same look object while nothing changes, so nothing downstream redraws for nothing (the minutes trained grow
     // the ducklings, the beard and the egg's crack, so they're in it too)
     // the pet's hat from the shop, while the hats are the rider's (a layer on the pet, kept as its own setting)
-    const resolved = withPetHat(resolveLook(worn, WARDROBE_ACCENT, body, unlocks.minutes), owns(owned, 'pet-hat', Date.now()) ? petHatOf(wardrobe.petHat) : null)
+    const hatted = withPetHat(resolveLook(worn, WARDROBE_ACCENT, body, unlocks.minutes), owns(owned, 'pet-hat', Date.now()) ? petHatOf(wardrobe.petHat) : null)
+    // as big as its treats have made it
+    const resolved = withPetFed(hatted, hatted.pet.kind === 'none' ? 0 : (petFed?.[hatted.pet.kind] ?? 0))
     const next = mustacheUntilOf(owned, Date.now()) !== null ? { ...resolved, mustache: true } : resolved
     const look = JSON.stringify(next) === JSON.stringify(prev.look) ? prev.look : next
     wardrobeStore.setState({ data, unlocks, worn, look, fresh: freshUnlocks(unlocks, wardrobe.seen) })
-  }, [base, wardrobe, bought, owned, washed])
+  }, [base, wardrobe, bought, owned, washed, petFed])
 
   return null
 }

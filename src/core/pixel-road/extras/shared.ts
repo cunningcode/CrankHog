@@ -398,6 +398,11 @@ const LETTERS: Readonly<Record<string, readonly string[]>> = {
   W: ['1...1', '1...1', '1.1.1', '1.1.1', '.1.1.'],
   Y: ['1.1', '1.1', '.1.', '.1.', '.1.'],
   U: ['1.1', '1.1', '1.1', '1.1', '111'],
+  // a tossed treat's CHOMP and BURP (pet-acts.ts)
+  C: ['.11', '1..', '1..', '1..', '.11'],
+  P: ['11.', '1.1', '11.', '1..', '1..'],
+  B: ['11.', '1.1', '11.', '1.1', '11.'],
+  R: ['11.', '1.1', '11.', '1.1', '1.1'],
   M: ['1...1', '11.11', '1.1.1', '1...1', '1...1'],
   '0': ['111', '1.1', '1.1', '1.1', '111'],
   '1': ['.1.', '11.', '.1.', '.1.', '111'],
@@ -405,7 +410,17 @@ const LETTERS: Readonly<Record<string, readonly string[]>> = {
   '7': ['111', '..1', '..1', '.1.', '.1.'],
   '+': ['...', '.1.', '111', '.1.', '...'],
 }
-/** A word in tiny capitals (only what HONK, AWOO, YUM, 67 and +1000 need). */
+/** How wide a word in tiny capitals is, px (M and W are five across, the rest three, a pixel between). */
+export function tinyWidth(word: string): number {
+  let w = 0
+  for (const ch of word) {
+    const r = LETTERS[ch]
+    if (r) w += r[0]!.length + 1
+  }
+  return Math.max(0, w - 1)
+}
+
+/** A word in tiny capitals (only what HONK, AWOO, YUM, CHOMP, BURP, 67 and +1000 need). */
 export function tinyText(g: Pen, word: string, x: number, y: number, c: string): void {
   let cx = x
   for (const ch of word) {

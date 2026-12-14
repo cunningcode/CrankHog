@@ -1,7 +1,8 @@
 // The crew's banner across the top of its page: everyone standing in their
 // kit under a start arch, the crew's name on the beam and, with a race set,
 // the race clock hanging from it. Day or night as it is where the rider is.
-// Everyone's alive, as the avatar is on a profile. Pointing at a crew-mate
+// Everyone's alive, as the avatar is on a profile, and their pets play behind
+// them (core/crew-race/banner-pets.ts). Pointing at a crew-mate
 // makes them wave and puts their name over them; clicking (or tapping, on a
 // phone with no hover) waves again (even under Reduce Motion: it was asked
 // for, as on the avatar, where a mere hover doesn't move them).

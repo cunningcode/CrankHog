@@ -3,7 +3,8 @@ import { SKIN, type Look } from '@core/wardrobe'
 import type { Emote } from '@core/avatar/animate'
 import { coachAvatar } from '@core/avatar/coaches'
 import { dressCoachLook } from '@core/avatar/coach-outfits'
-import { wardrobeStore } from '../../wardrobe/store'
+import { useWardrobe, wardrobeStore } from '../../wardrobe/store'
+import { CrownBanner } from '../wardrobe/CrownBanner'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike, type SkySpecification } from 'maplibre-gl'
 import { X } from 'lucide-react'
@@ -41,7 +42,7 @@ import { roadPetAct } from '../../hogbucks/pets'
 import { sillyCourse3d } from '../../hogbucks/silly'
 import { applyPacksToMap, packLook, packSky } from './road-packs-map'
 import type { Grip, Kit } from './rider/rider-rig'
-import type { Moment } from '@core/hogbucks/moments'
+import { tossActOf, type Moment } from '@core/hogbucks/moments'
 import { watchHostStore } from '../../community/watch-host'
 import { rideCoachId, useRideCoachId } from '../../hogbucks/coach-swap'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
@@ -513,6 +514,7 @@ interface Sample {
 
 export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
   const box = useRef<HTMLDivElement>(null)
+  const ownPet = useWardrobe((w) => w.look.pet)
   // the coach's name tag, moved over their head every frame
   const tag = useRef<HTMLDivElement>(null)
   // the coach riding now: a friend's coach swap puts another in for a while
@@ -839,11 +841,18 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         packsNow.bursts = burstsNow()
         return packsNow
       },
-      // the pet's tricks and treats, and the shop's statues and named climbs; none on a friend's ride being watched
+      // the pet's tricks and treats, and the shop's statues and named climbs; on a friend's ride being watched only a
+      // treat someone tossed their pet (core/hogbucks/moments.ts), as on the rider's own
       () => {
-        if (watchedRef.current) return null
+        const watched = watchedRef.current
+        const toss = tossActOf(watched ? (watched.moments?.() ?? []) : watchHostStore.getState().moments, Date.now())
+        if (watched) {
+          sillyNow.petAct = toss
+          sillyNow.course = null
+          return sillyNow
+        }
         const at = tickRef.current
-        sillyNow.petAct = roadPetAct()
+        sillyNow.petAct = toss ?? roadPetAct()
         sillyNow.course = at && !at.routeRide ? sillyCourse3d(course, at.reversed) : null
         return sillyNow
       },
@@ -1144,6 +1153,8 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   return (
     <div className={cn('relative w-full', fill && 'h-full')} style={fill ? undefined : { height }}>
       <div ref={box} className={cn('journey-tiles size-full overflow-hidden bg-panel-2', !fill && 'rounded-xl')} data-testid="journey-tiles" data-third-person={chase || undefined} />
+      {/* a full pet's words (core/wardrobe/pet-growth.ts), while the pointer moves over the 3D view; a friend's being watched too */}
+      {chase && <CrownBanner pet={watched?.look.pet ?? ownPet} target={box} className={fill ? 'left-4 right-auto top-20 h-auto w-[min(40%,18rem)]' : 'left-3 right-auto top-3 h-auto w-[min(45%,16rem)]'} />}
       {/* golden hour (a road pack): warm light over the whole scene, as the Pixel Road's palette warms its own; it tints, never hides */}
       {chase && golden && (
         <div

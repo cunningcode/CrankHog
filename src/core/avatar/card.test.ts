@@ -21,6 +21,21 @@ describe('the avatar friends get', () => {
     expect(readAvatar({ v: 2, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey', aura: 'glow' })).toEqual({ v: 1, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey' })
   })
 
+  it('carries how many treats the pet has had, as a count only, and friends draw it that big', () => {
+    const worn = { ...DEFAULT_OUTFIT, pet: 'pet.goose' }
+    const body = { sex: 'male' as const, skin: 'peach', hair: 'auburn' }
+    const card = avatarCard(worn, body, null, null, 32)
+    expect(card.petFed).toBe(32)
+    expect(readAvatar(JSON.parse(JSON.stringify(card)))).toEqual(card)
+    expect(cardLook(card, '#1e59cd').pet.fed).toBe(32)
+    // none is left out; nonsense is dropped, and more than full is full
+    expect(avatarCard(worn, body)).not.toHaveProperty('petFed')
+    expect(readAvatar({ ...avatarCard(worn, body), petFed: 'lots' })).toEqual(avatarCard(worn, body))
+    expect(readAvatar({ ...avatarCard(worn, body), petFed: 500 })!.petFed).toBe(50)
+    // an older card, from before treats, draws the pet at its starting size
+    expect(cardLook(avatarCard(worn, body), '#1e59cd').pet).not.toHaveProperty('fed')
+  })
+
   it("never carries a pet's name: it stays on the rider's own devices, out of reach of reports", () => {
     const worn = { ...DEFAULT_OUTFIT, pet: 'pet.dragon' }
     const body = { sex: 'male' as const, skin: 'peach', hair: 'auburn' }

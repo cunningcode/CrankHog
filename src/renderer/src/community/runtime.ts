@@ -151,7 +151,7 @@ export async function myProfile(): Promise<ProfilePush> {
   const wardrobe = wardrobeStore.getState()
   const w = settingsStore.getState().wardrobe
   // a mustache a friend drew on (a Hogbucks prank) goes up with it, so friends see it until it runs out
-  const avatar = wardrobe.data ? avatarCard(wardrobe.worn, { sex: wardrobe.look.body.sex, skin: w.skin, hair: w.hair }, mustacheUntilOf(hogbucksStore.getState().owned, Date.now()), wardrobe.look.pet.hat ?? null) : undefined
+  const avatar = wardrobe.data ? avatarCard(wardrobe.worn, { sex: wardrobe.look.body.sex, skin: w.skin, hair: w.hair }, mustacheUntilOf(hogbucksStore.getState().owned, Date.now()), wardrobe.look.pet.hat ?? null, wardrobe.look.pet.fed ?? 0) : undefined
   return {
     displayName: cleanText(rider.name?.trim().slice(0, 40) ?? '') || 'Rider',
     photo: rider.photo && rider.photo.length <= MAX_PHOTO ? rider.photo : null,

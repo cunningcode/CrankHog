@@ -545,6 +545,12 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
   }),
   z.object({ op: z.literal('hogbucksWatchMode'), mode: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]) }),
+  // pets that grow with treats (*_hogbucks_pet_growth.sql): a treat, a diet, a watcher's toss, and the rider's app
+  // saying its room plays tossed treats
+  z.object({ op: z.literal('hogbucksFeedPet'), pet: z.string().regex(/^[a-z]{2,20}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksDietPet'), pet: z.string().regex(/^[a-z]{2,20}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksTossTreat'), rider: Uuid, amount: z.number().int().min(0).max(1_000_000).nullable(), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksWatchTreats') }),
   z.object({ op: z.literal('hogbucksShaveBlocked') }),
   // Hogbucks with friends (src/cloud/hogbucks-social.ts): the boards, the year in review, a profile's boars
   z.object({ op: z.literal('hogbucksBoards'), period: z.enum(['all', 'year']) }),

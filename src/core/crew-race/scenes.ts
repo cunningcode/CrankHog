@@ -8,11 +8,15 @@
 import { Art } from '../avatar/art'
 import type { Pose } from '../avatar/animate'
 import { drawBackdrop, drawFigureLayers, figurePhoto } from '../avatar/figure'
+import { petAlone } from '../avatar/pets'
 import type { PhotoBox } from '../pixel-road/clav-head'
-import { alpha, hex, mix, type Pixel } from '../pixel-road/color'
+import { alpha, blue, green, hex, mix, pack, red, type Pixel } from '../pixel-road/color'
+import { petFlies, type PetAct } from '../pixel-road/extras/pet-acts'
+import type { Pen } from '../pixel-road/extras/pen'
+import { bannerPet, bannerPetX, blankPetState } from './banner-pets'
 import { BRAND } from '../pixel-road/palettes'
 import type { ProfilePoint } from '../routes/model'
-import type { Look } from '../wardrobe'
+import { petSize, type Look, type PetKind } from '../wardrobe'
 
 const NIGHT = hex(BRAND.night)
 const BEAM = hex('#1b2c4f')
@@ -84,8 +88,10 @@ export interface BannerHogbucks {
   colour?: string
   /** The time, ms, for the bunting's flutter and the boar's snort. */
   t?: number
-  /** Under Reduce Motion: the bunting hangs still and the boar doesn't snort. */
+  /** Under Reduce Motion: the bunting hangs still, the boar doesn't snort, and the pets stand still. */
   still?: boolean
+  /** The crew-mates' pets playing behind them (banner-pets.ts); left out: yes. */
+  pets?: boolean
 }
 
 export function drawCrewBanner(looks: readonly Look[], night: number, poses: readonly (Pose | null)[] = [], clock = false, photoHead = false, hog: BannerHogbucks = {}): Art {
@@ -97,6 +103,8 @@ export function drawCrewBanner(looks: readonly Look[], night: number, poses: rea
   // behind the riders: the bunting under the beam, and the boar at the left post's foot
   if (ups.includes('crew-banner')) drawBunting(art, colour, t, night)
   if (ups.includes('crew-boar')) drawBoar(art, BOAR_X, BANNER_G, t, !!hog.still)
+  // the crew-mates' pets, playing behind them under the arch
+  if (hog.pets !== false) drawBannerPets(art, looks, hog.t ?? 0, !!hog.still)
   const sash = ups.includes('crew-jersey')
   // the riders, the middle ones in front
   const spots = bannerSpots(looks.length, clock)
@@ -113,6 +121,64 @@ export function drawCrewBanner(looks: readonly Look[], night: number, poses: rea
     if (hog.crowned?.[i]) drawCrown(art, x + pose.sway, crownFoot(pose))
   }
   return art
+}
+
+// ---------- the crew-mates' pets on the banner ----------
+
+/** Where the pets run, art px: from inside the left post to inside the right one. */
+export const PET_RUN = { from: BANNER_POSTS[0] + POST_W + 20, to: BANNER_POSTS[1] - 20 } as const
+/** A walker's feet on the banner, art px down: a step behind the riders' ground line. */
+export const PET_FEET = BANNER_G - 3
+/** Where a pet may reach: under the beam (a full one's crown too), down to the ground. */
+export const PET_ROOM = { sky: BEAM_BOX.y + BEAM_BOX.h + 3, ground: BANNER_G } as const
+/** Each flyer's height on the banner, art px down: its middle (the ghost and the UFO by their feet, as they're drawn). */
+const FLY_Y: Partial<Record<PetKind, number>> = { drone: 40, ghost: 58, ufo: 38, drake: 46, dragon: 46, elder: 50, phoenix: 44, croc: 42 }
+/** A flyer's height on the banner, art px down. */
+export const petFlyY = (kind: PetKind): number => FLY_Y[kind] ?? 44
+
+const petNow = blankPetState()
+const petAct: PetAct = { kind: 'flip', s: 0 }
+
+/**
+ * Every crew-mate's pet (banner-pets.ts), drawn into the banner before the riders so they're always behind them, each
+ * as big as its treats have made it, the biggest furthest back, facing the way it runs.
+ */
+function drawBannerPets(art: Art, looks: readonly Look[], ms: number, still: boolean): void {
+  const pets = looks.flatMap((l, i) => (l.pet.kind === 'none' || i >= 12 ? [] : [{ pet: l.pet, n: 0, i }]))
+  pets.forEach((p, n) => (p.n = n))
+  pets.sort((a, b) => petSize(b.pet.fed ?? 0) - petSize(a.pet.fed ?? 0) || a.n - b.n)
+  for (const { pet, n } of pets) {
+    const s = bannerPet(n, pets.length, pet.kind, ms, still, petNow, petAct)
+    const x = bannerPetX(s, PET_RUN.from, PET_RUN.to)
+    const y = petFlies(pet.kind) ? petFlyY(pet.kind) + s.bob : PET_FEET
+    const pen = petAlone(pet, x, y, still ? 0 : ms / 110, BANNER_W, BANNER_H, s.act, still, PET_ROOM)
+    if (pen) layMirrored(art, pen, x, !s.right)
+  }
+}
+
+/** Lays a pet's layers over the banner, mirrored about `cx` when it faces left (the pictures face right). */
+function layMirrored(art: Art, pen: Pen, cx: number, mirror: boolean): void {
+  for (const l of ['pet', 'petfx', 'back', 'front', 'backfx', 'fx'] as const) {
+    const b = pen.drawn[l]
+    if (b.x1 < b.x0) continue
+    const src = pen.layers[l]
+    for (let y = Math.max(0, b.y0); y <= Math.min(art.h - 1, b.y1); y++)
+      for (let x = b.x0; x <= b.x1; x++) {
+        const p = src[y * pen.w + x] ?? 0
+        const a = alpha(p)
+        if (!a) continue
+        const tx = mirror ? 2 * cx - x : x
+        if (tx < 0 || tx >= art.w) continue
+        const i = y * art.w + tx
+        if (a === 255) {
+          art.px[i] = p
+          continue
+        }
+        const d = art.px[i] ?? 0
+        const q = a / 255
+        art.px[i] = pack(Math.round(red(d) * (1 - q) + red(p) * q), Math.round(green(d) * (1 - q) + green(p) * q), Math.round(blue(d) * (1 - q) + blue(p) * q)) >>> 0
+      }
+  }
 }
 
 // ---------- the crew's Hogbucks on the banner ----------

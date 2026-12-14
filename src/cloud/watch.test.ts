@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WatchHeard } from '@core/community/watch'
-import { WatchSessions, type WatchApi } from './watch'
+import { readSignal } from '@core/community/watch'
+import { STANDS_EVENTS, WatchSessions, type WatchApi } from './watch'
 
 const RIDER = '11111111-1111-4111-8111-111111111111'
 
@@ -63,5 +64,13 @@ describe('watch sessions, one op at a time', () => {
     const s = new WatchSessions(() => api, () => undefined)
     await expect(s.run({ op: 'cheer', body: 'hi', emote: null })).rejects.toThrow(/not watching/)
     expect(raw.cheer).not.toHaveBeenCalled()
+  })
+})
+
+describe('the stands', () => {
+  it('listen for every send the database passes on there, a treat tossed to the pet too', () => {
+    expect(STANDS_EVENTS).toContain('treat')
+    const treat = readSignal('treat', { id: 'a1b2c3d4-0000-4000-8000-000000000000', from: RIDER, pet: 'goose', fed: 33 }, 'stands')
+    expect(treat).toMatchObject({ kind: 'treat', pet: 'goose', fed: 33 })
   })
 })

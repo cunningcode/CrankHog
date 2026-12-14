@@ -20,7 +20,7 @@ import { SkyPreview } from './SkyPreview'
 import { UseInSky } from './YourCloud'
 import { ShelfArt, ShelfUse } from './ShopExtras'
 import { UseOnRides } from './YourRoad'
-import { SillyArt, SillyPanel } from './Silly'
+import { SillyArt, SillyPanel, TreatNote } from './Silly'
 import { buysItself } from '../../hogbucks/silly'
 import { BigHogPanel, BigHogPixels } from './BigHog'
 import { ArsonistTitle } from './ArsonistTitle'
@@ -111,6 +111,7 @@ export function ItemCard({ item, onOpen, locker = false, on = false }: { item: S
                 ? 'On'
                 : 'Yours'}
         </div>
+        {item.id === 'pet-treat' && <TreatNote />}
       </button>
     )
   return (
@@ -131,6 +132,7 @@ export function ItemCard({ item, onOpen, locker = false, on = false }: { item: S
           {!item.ready ? 'Not drawn yet' : mine ? (item.kind === 'use' ? 'Have some' : 'Owned') : problem && problem !== 'Already yours.' ? problem : ''}
         </span>
       </div>
+      {item.id === 'pet-treat' && <TreatNote />}
     </button>
   )
 }

@@ -4,7 +4,7 @@
 // cowbell swinging under its sender's cloud, the disco ball hanging from
 // one, and what's thrown from a cloud to the rider: the water bottle into
 // their hands, a tip's coins, a banana peel onto the road ahead, the
-// compliment's heart, and the hype train rolling down to them. Drawn into a see-through picture laid over the sky
+// compliment's heart, the hype train rolling down to them, and a treat lobbed to their pet. Drawn into a see-through picture laid over the sky
 // (features/watch/WatchSky.tsx), at the clouds' own art scale, on the rider's
 // screen and a watcher's alike, over the Pixel Road, the map and 3D.
 //
@@ -25,7 +25,7 @@ import { phaseAt, type Moment } from '../hogbucks/moments'
 import { hex, type Pixel } from './color'
 import { drawText } from './font'
 import { PEEL_LANDS } from './moments'
-import { BOTTLE, BOTTLE_TURNS, CHIMNEY, COIN, coinAt, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEEL_TURNS, TICK, TRAIN_ENGINE, TRAIN_WAGON, turnOf } from './props'
+import { BISCUIT, BISCUIT_TURNS, BOTTLE, BOTTLE_TURNS, CHIMNEY, COIN, coinAt, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEEL_TURNS, TICK, TRAIN_ENGINE, TRAIN_WAGON, turnOf } from './props'
 import { cloudDares, skyDare } from './sky-dares'
 import { BRAND } from './palettes'
 import { Paint } from './sky-paint'
@@ -139,6 +139,10 @@ export function drawSkyProps(px: Uint32Array, s: SkyPropsInput): void {
         break
       case 'compliment':
         if (s.still || p.u < 0.55) thrown(g, s, from, 'heart', p.t, p.len * 0.55)
+        break
+      case 'treat':
+        // down to the pet behind the rider, which leaps up and catches it as it gets there (its own act, pet-acts.ts)
+        if (p.phase === 'fall' || s.still) thrown(g, s, from, 'biscuit', p.t, p.len)
         break
       case 'hype':
         if (p.phase === 'roll' || s.still) hypeTrain(g, s, from, p.phase === 'roll' ? p.u : 1, p.t)
@@ -293,19 +297,37 @@ function disco(g: Paint, s: SkyPropsInput, from: SkyCloud | null, m: Moment, pha
   }
 }
 
+/** What a cloud throws: the water bottle, a tip's coins, a banana peel, the compliment's heart, a treat for the pet. */
+type Thrown = 'bottle' | 'coins' | 'peel' | 'heart' | 'biscuit'
+
+/**
+ * Where the rider's pet is, near enough, from where the rider is: behind them on the road (as far back as the road ahead
+ * is in front, and more), a little over it. The pet's own act takes the biscuit from there.
+ */
+function petSpot(t: SkyTarget): readonly [number, number] {
+  const [hx, hy] = t.hands
+  const [ax, ay] = t.ahead
+  return [hx - (ax - hx) * 2.4, hy + (ay - hy) * 0.6]
+}
+
 /** Something thrown from a cloud to the rider over `len` seconds: an arc into their hands, coins, a peel dropping onto the road, a heart drifting over. */
-function thrown(g: Paint, s: SkyPropsInput, from: SkyCloud | null, what: 'bottle' | 'coins' | 'peel' | 'heart', t: number, len: number): void {
+function thrown(g: Paint, s: SkyPropsInput, from: SkyCloud | null, what: Thrown, t: number, len: number): void {
   if (from?.ride === 'ufo') return beamed(g, s, from, what, t, len)
   const [sx, sy] = from ? under(from) : [s.w - 16, 4]
   if (s.still) {
     // a still picture beside the cloud: what's coming, and from whom
-    const b = what === 'bottle' ? BOTTLE : what === 'coins' ? COIN[0]! : what === 'peel' ? PEEL_FLAT : HEART
+    const b = what === 'bottle' ? BOTTLE : what === 'coins' ? COIN[0]! : what === 'peel' ? PEEL_FLAT : what === 'biscuit' ? BISCUIT : HEART
     g.blitC(b, from ? from.x + from.w + 4 : sx - 10, from ? from.y + from.h * 0.6 : sy + 8)
     return
   }
   const target = s.target
   const dest = (k: 'hands' | 'ahead' | 'head'): readonly [number, number] => target?.[k] ?? [s.w * 0.33, s.h * 0.82]
-  if (what === 'bottle') {
+  if (what === 'biscuit') {
+    // lobbed high, tumbling end over end, falling faster as it comes down to the pet
+    const u = clamp01(t / Math.max(0.1, len))
+    const [tx, ty] = target ? petSpot(target) : [s.w * 0.2, s.h * 0.8]
+    g.blitC(turnOf(BISCUIT_TURNS, t * 10), lerp(sx, tx, u), lerp(sy, ty, u * u) - Math.sin(u * Math.PI) * 22)
+  } else if (what === 'bottle') {
     // held up a moment, then lobbed in an arc
     const u = clamp01((t - 0.3) / Math.max(0.1, len - 0.3))
     if (u <= 0) {
@@ -441,9 +463,9 @@ const saucer = (c: SkyCloud): [number, number] => [c.x + c.w / 2, c.y + c.h * 0.
  * into their hands (or onto the road ahead). The beam fades in and out with it, steady, never flickering. Still: a
  * short beam under the saucer with the thing in it.
  */
-function beamed(g: Paint, s: SkyPropsInput, from: SkyCloud, what: 'bottle' | 'coins' | 'peel' | 'heart', t: number, len: number): void {
+function beamed(g: Paint, s: SkyPropsInput, from: SkyCloud, what: Thrown, t: number, len: number): void {
   const [sx, sy] = saucer(from)
-  const pic = what === 'bottle' ? BOTTLE : what === 'coins' ? COIN[0]! : what === 'peel' ? PEEL_FLAT : HEART
+  const pic = what === 'bottle' ? BOTTLE : what === 'coins' ? COIN[0]! : what === 'peel' ? PEEL_FLAT : what === 'biscuit' ? BISCUIT : HEART
   if (s.still) {
     cone(g, sx, sy, sx, sy + 16, 0.25)
     g.blitC(pic, sx, sy + 10)
@@ -451,7 +473,7 @@ function beamed(g: Paint, s: SkyPropsInput, from: SkyCloud, what: 'bottle' | 'co
   }
   const target = s.target
   const key = what === 'bottle' ? 'hands' : what === 'peel' ? 'ahead' : 'head'
-  const [tx, ty] = target?.[key] ?? [s.w * 0.33, s.h * 0.82]
+  const [tx, ty] = what === 'biscuit' && target ? petSpot(target) : (target?.[key] ?? [s.w * 0.33, s.h * 0.82])
   // stop above the rider's head (or above the road ahead), never on them
   const stop = Math.max(sy + 6, Math.min(ty, target ? target.head[1] : ty) - 10)
   const k = (stop - sy) / Math.max(1, ty - sy)
@@ -463,7 +485,7 @@ function beamed(g: Paint, s: SkyPropsInput, from: SkyCloud, what: 'bottle' | 'co
   const [x, y] = u < 0.8 ? [lerp(sx, ex, easeInOut(u / 0.8)), lerp(sy, stop, easeInOut(u / 0.8))] : [lerp(ex, tx, (u - 0.8) / 0.2), lerp(stop, ty - (what === 'bottle' ? 4 : 0), ((u - 0.8) / 0.2) ** 2)]
   if (what === 'coins')
     for (let i = 0; i < 3; i++) g.blitC(coinAt(t + i * 0.15), x - 3 + i * 3, y - i * 4)
-  else g.blitC(what === 'bottle' ? turnOf(BOTTLE_TURNS, t * 3) : what === 'peel' ? turnOf(PEEL_TURNS, t * 4) : pic, x, y)
+  else g.blitC(what === 'bottle' ? turnOf(BOTTLE_TURNS, t * 3) : what === 'peel' ? turnOf(PEEL_TURNS, t * 4) : what === 'biscuit' ? turnOf(BISCUIT_TURNS, t * 4) : pic, x, y)
 }
 
 /** The tractor beam: a cone widening down from (x0, y0) to (x1, y1), softly lit, brighter along its edges. */

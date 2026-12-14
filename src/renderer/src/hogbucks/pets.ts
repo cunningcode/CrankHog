@@ -12,9 +12,15 @@
 import { createStore, useStore } from 'zustand'
 import { owns } from '@core/hogbucks/shop'
 import { PET_ACT_S, trickFor, type PetAct, type PetActKind } from '@core/pixel-road/extras'
+import { crownWords, PET_FULL, petCalled, petNoun, type PetKind } from '@core/wardrobe'
+import { speak } from '../audio/tts'
+import { coachPack } from '../coach/custom'
 import { profileKey } from '../platform/web-profiles'
-import { rideStore } from '../stores/ride'
-import { buyItem, tapKey, useItem as spendItem } from './shop'
+import { pushToast, rideStore } from '../stores/ride'
+import { settingsStore } from '../stores/settings'
+import { wardrobeStore } from '../wardrobe/store'
+import { hogbucksCloud } from './client'
+import { after, tapKey } from './shop'
 import { hogbucksStore } from './store'
 
 /** A treat waits for the next ride on this device and profile. */
@@ -67,17 +73,74 @@ const writeNext = (on: boolean): void => {
   }
 }
 
+/** The pet the rider has with them now, or null. */
+const petNow = (): Exclude<PetKind, 'none'> | null => {
+  const k = wardrobeStore.getState().look.pet.kind
+  return k === 'none' ? null : k
+}
+
+/** A pet's treats as the piggy bank has them now (core/wardrobe/pet-growth.ts). */
+export const petFedNow = (pet: string): number => hogbucksStore.getState().me?.petFed?.[pet] ?? 0
+
+/** Puts a pet's count into the piggy bank the page holds, so the pet grows (or shrinks) at once. */
+export function setPetFed(pet: string, fed: number): void {
+  const me = hogbucksStore.getState().me
+  // the piggy bank not read yet: read it (it has the count already, the database's)
+  if (!me) {
+    void Promise.resolve()
+      .then(() => hogbucksCloud.me(false))
+      .then((m) => m && !hogbucksStore.getState().me && hogbucksStore.setState({ me: m }))
+      .catch(() => undefined)
+    return
+  }
+  const { [pet]: _old, ...rest } = me.petFed ?? {}
+  hogbucksStore.setState({ me: { ...me, petFed: fed > 0 ? { ...rest, [pet]: fed } : rest } })
+}
+
+/** What the rider calls their pet: its name and what it is ("Biscuit the goose"), else "Your goose". */
+export function petTitle(pet: string): string {
+  const id = `pet.${pet}`
+  const name = settingsStore.getState().wardrobe.petNames[id]
+  return name ? petCalled(id, name) : `Your ${petNoun(id)}`
+}
+
+/** A line as a sentence: a full stop unless it ends in one already (or a question mark). */
+export const sentence = (words: string): string => (/[.?!]$/u.test(words) ? words : `${words}.`)
+
+/** A pet just filled up: the toast, and the coach says so when they talk (the crown shows from now on). */
+export function fullUp(pet: Exclude<PetKind, 'none'>): void {
+  const id = `pet.${pet}`
+  const name = settingsStore.getState().wardrobe.petNames[id] ?? `Your ${petNoun(id)}`
+  pushToast({ tone: 'hogbucks', title: `${name} is an absolute unit`, body: 'Fifty treats and a crown. It can’t eat another bite.' })
+  const coach = settingsStore.getState().coach
+  if (coach.enabled) speak(`${name} is an absolute unit. ${sentence(crownWords(pet))}`, { prefs: coach, hint: coachPack(coach.personaId).meta.voiceHint })
+}
+
 /**
- * Gives the pet a treat: spends one the rider has, or buys one (the database charges the list's price) and spends it.
- * The pet does its happy trick beside the avatar now and on the road a few seconds into the next ride. Throws the
- * database's words (how far to go) when it can't.
+ * Gives the pet with the rider now a treat (hogbucks_feed_pet): spends one the rider has, or buys one at the list's
+ * price first, and the pet grows a size. It does its happy trick beside the avatar now and on the road a few seconds
+ * into the next ride; the fiftieth fills it up (a toast, the crown). Throws the database's words (how far to go, full)
+ * when it can't. Says its treats now.
  */
-export async function giveTreat(): Promise<void> {
-  const have = hogbucksStore.getState().owned.find((o) => o.item === 'pet-treat')?.uses ?? 0
-  if (have <= 0) await buyItem('pet-treat', tapKey())
-  if (!(await spendItem('pet-treat', tapKey()))) throw new Error('No treats left. Buy one in the shop.')
+export async function giveTreat(): Promise<number> {
+  const pet = petNow()
+  if (!pet) throw new Error('Pick a pet first: the treats are for whatever follows you.')
+  const r = await hogbucksCloud.feedPet(pet, tapKey())
+  setPetFed(pet, r.fed)
   petActsStore.setState({ avatar: { kind: 'treat', at: performance.now() } })
   writeNext(true)
+  if (r.fed >= PET_FULL && !r.again) fullUp(pet)
+  await after().catch(() => undefined)
+  return r.fed
+}
+
+/** Puts the pet with the rider now on a diet (hogbucks_diet_pet): a size smaller, free, with nothing back. Says its treats now. */
+export async function dietPet(): Promise<number> {
+  const pet = petNow()
+  if (!pet) return 0
+  const r = await hogbucksCloud.dietPet(pet, tapKey())
+  setPetFed(pet, r.fed)
+  return r.fed
 }
 
 /** A trick or a treat on the road from now. */

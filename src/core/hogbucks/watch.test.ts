@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ArrivalBoard, announceWords, BANNER_CAP, BANNER_MS, BUNCH_MS, joinNames, watchingWords } from './arrivals'
 import { COMPLIMENT_LINES, complimentLine, complimentName } from './compliments'
-import { addMoment, cloudArms, discoNow, fishtail, fogAmount, lightOn, liveMoments, MAX_MOMENTS, MOMENT_OF, momentMs, mustacheDrawn, phaseAt, PHASES, riderGesture, waveLift, waveSwing, type Moment } from './moments'
+import { addMoment, cloudArms, discoNow, fishtail, fogAmount, lightOn, liveMoments, MAX_MOMENTS, MOMENT_OF, momentMs, mustacheDrawn, phaseAt, PHASES, riderGesture, tossActOf, TREAT_FALL_MS, waveLift, waveSwing, type Moment } from './moments'
 import { SHOP } from './shop'
-import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, DARE_MODES, mustacheUntilOf, SWAPS_A_RIDE, readTrayPrices, SEND_GAP_MS, sendCost, sendProblem, SHAVE_ITEM, SHAVE_PRICE, takesGifts, TIP_MAX, TIP_SENDER_EARNED, TIPS_A_DAY, TRAY, trayItem } from './tray'
+import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, DARE_MODES, mustacheUntilOf, readTossPrice, SWAPS_A_RIDE, readTrayPrices, SEND_GAP_MS, sendCost, sendProblem, SHAVE_ITEM, SHAVE_PRICE, takesGifts, TIP_MAX, TIP_SENDER_EARNED, TIPS_A_DAY, TOSS_ITEM, TOSS_PRICE, tossProblem, TRAY, trayItem } from './tray'
+import { PET_ACT_S } from '../pixel-road/extras/pet-acts'
 import { TRAY_ICONS } from './tray-icons'
 import { BASELINE_MS, COAST_HOLD_MS, SPIN_HOLD_MS, WAVE_REST_MS, WaveWatch } from './wave'
 import { violatesGuardrails } from '../persona/guardrails'
@@ -433,5 +434,40 @@ describe('the coach compliment', () => {
       expect(hasBlockedWords(line.replace('{name}', 'Dana'))).toBe(false)
       expect(line).not.toMatch(/!/)
     }
+  })
+})
+
+describe('a treat for their pet', () => {
+  const w = { watching: true, takes: true, pet: true, fed: 10, balance: 500, owed: 0, lastSentAt: 0, now: 100_000 }
+
+  it('is the shop’s treat at its price, the database’s where its list has it', () => {
+    expect(SHOP.find((i) => i.id === TOSS_ITEM)?.price).toBe(TOSS_PRICE)
+    expect(readTossPrice(null)).toBe(TOSS_PRICE)
+    expect(readTossPrice([{ item: 'gift-tip', price: 9 }, { item: TOSS_ITEM, price: 60 }])).toBe(60)
+    expect(readTossPrice([{ item: TOSS_ITEM, price: -1 }])).toBe(TOSS_PRICE)
+  })
+
+  it('says why it can’t go before the database does: no pet, full, the gift rules and the pace', () => {
+    expect(tossProblem(50, w)).toBeNull()
+    expect(tossProblem(50, { ...w, pet: false })).toBe('They don’t have a pet with them.')
+    expect(tossProblem(50, { ...w, seated: true })).toBe('Their pet’s riding on the bike, out of reach.')
+    expect(tossProblem(50, { ...w, fed: 50 })).toBe('Their pet can’t eat another bite.')
+    expect(tossProblem(50, { ...w, takes: false })).toBe('They’ve turned gifts and pranks off.')
+    expect(tossProblem(50, { ...w, watching: false })).toBe('You’re not in the room right now.')
+    expect(tossProblem(50, { ...w, balance: 20 })).toBe('30 to go')
+    expect(tossProblem(50, { ...w, owed: 5 })).toMatch(/^You owe 5/)
+    expect(tossProblem(50, { ...w, lastSentAt: w.now - SEND_GAP_MS + 1 })).toBe('Slow down a little.')
+  })
+
+  it('plays as the pet’s toss for as long as the act lasts, the biscuit falling first', () => {
+    const m: Moment = { id: 't1', kind: 'treat', from: 'a', at: 1_000 }
+    expect(momentMs('treat')).toBe(PET_ACT_S.toss * 1000)
+    expect(phaseAt(m, 1_000 + TREAT_FALL_MS / 2)?.phase).toBe('fall')
+    expect(phaseAt(m, 1_000 + TREAT_FALL_MS + 10)?.phase).toBe('munch')
+    expect(tossActOf([m], 1_500)).toEqual({ kind: 'toss', s: 0.5 })
+    expect(tossActOf([m], 1_000 + PET_ACT_S.toss * 1000)).toBeNull()
+    expect(tossActOf([], 1_500)).toBeNull()
+    // the watcher's figure throws it
+    expect(cloudArms([m], 'a', 1_200)).toBe('throw')
   })
 })

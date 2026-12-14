@@ -17,6 +17,7 @@ import { paintArtWithPhotos, PhotoHeadOverlay, usePhotoHead } from '../../wardro
 import { FrameRing } from '../hogbucks/Flair'
 import { avatarTrick, type PetAct } from '@core/pixel-road/extras'
 import { avatarPetAct, ownsTricks } from '../../hogbucks/pets'
+import { CrownBanner } from '../wardrobe/CrownBanner'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
 // (core/avatar). In pixels or in 3D, as this device last chose. The mouse
@@ -301,6 +302,8 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
               <span className="absolute -bottom-1.5 right-6 size-3 rotate-45 border-b border-r border-line bg-panel" aria-hidden />
             </div>
           )}
+          {/* a full pet's words, while the pointer moves over the picture (or after a tap) */}
+          {!says && <CrownBanner pet={look.pet} target={box} />}
         </div>
         {focus !== 'all' && !riding && (
           // the close-up or the whole fit: beside the stage, not in it (a button in a button is lost to screen readers),
