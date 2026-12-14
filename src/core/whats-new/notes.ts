@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.5',
+    title: 'The Trough, your Locker, and your piggy bank in the top bar.',
+    points: [
+      'The shop is now the Trough, a tab of its own: every item for a part, cheapest to get first, with yours tagged and the ones you earn by riding greyed.',
+      'The wardrobe is now your Locker, on the You page: one equipment screen with zoom on each part, and a picture of you riding.',
+      'Your piggy bank sits in the top bar, with “+N” as Hogbucks come in. Point at it for this week’s total.',
+      'Type your 200 and 400 swim time trial times in Settings → Athlete & FTP and your CSS is worked out for you.',
+    ],
+  },
+  {
     version: '2.3.4',
     title: 'Garmin activities in full, for you and your friends.',
     points: [
