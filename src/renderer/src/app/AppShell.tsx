@@ -5,6 +5,7 @@ import { RideButton } from './RideButton'
 import { cn } from '../ui/cn'
 import { ChooserDialog } from '../features/devices/ChooserDialog'
 import { DeviceStatusBar } from '../features/devices/DeviceStatusBar'
+import { BalanceChip } from '../features/hogbucks/BalanceChip'
 import { RecoveryBanner } from '../features/ride/RecoveryBanner'
 import { ReportBugDialog, ReportBugLink } from '../features/support/ReportBugDialog'
 import { BikeFundLink } from '../features/support/BikeFund'
@@ -66,8 +67,12 @@ export function AppShell() {
       </aside>
       {/* sideways, the page stops short of the Dynamic Island when it's on the right (a margin, so the device chips and anything placed against main move in too) */}
       <main className="relative mr-[env(safe-area-inset-right)] flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="drag-region absolute inset-x-0 top-0 z-10 hidden h-11 items-center justify-end px-4 md:flex">
-          <DeviceStatusBar />
+        {/* the piggy bank on the left and the devices on the right, both out of the window's drag strip */}
+        <div className="drag-region absolute inset-x-0 top-0 z-10 hidden h-11 items-center justify-between gap-3 px-4 md:flex">
+          <BalanceChip />
+          <span className="ml-auto">
+            <DeviceStatusBar />
+          </span>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           <RecoveryBanner />

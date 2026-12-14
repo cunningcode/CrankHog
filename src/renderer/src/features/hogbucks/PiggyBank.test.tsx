@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HogbucksMe, LedgerRow } from '@cloud/hogbucks'
 
@@ -86,6 +86,15 @@ describe('the piggy bank', () => {
     expect(zones.textContent).toContain('Anything under Zone 1 pays as Zone 1')
     // "Set yours" goes to max heart rate in Athlete & FTP
     expect(within(zones).getByText('Set yours')).toBeTruthy()
+  })
+
+  it('gives a week no figure until the list read holds all of it, as the top bar does', () => {
+    hogbucksStore.setState({ me: me(), loaded: true, ledger: [row(1, { amount: 120, dated: NOW, at: NOW })], more: true })
+    render(<PiggyBank />)
+    // more pages, and the oldest row read is this week's: this week may have more
+    expect(screen.getAllByTestId('week-bar').at(-1)!.textContent).not.toContain('120')
+    act(() => hogbucksStore.setState({ more: false }))
+    expect(screen.getAllByTestId('week-bar').at(-1)!.textContent).toContain('120')
   })
 
   it('shows a Garmin’s own zones as they are, with the way to overrule them in Settings', () => {

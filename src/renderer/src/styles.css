@@ -400,3 +400,10 @@
 }
 .watch-fall { animation: watch-fall 2.2s cubic-bezier(0.45, 0, 0.9, 0.6) both; }
 .watch-pop { animation: watch-pop 1.6s linear both; }
+
+/* The top bar's piggy bank: "+48" springing up by the coin when Hogbucks come in (features/hogbucks/BalanceChip.tsx);
+   only where motion is welcome, otherwise it's simply there. */
+@keyframes hog-gain {
+  from { transform: translateY(4px) scale(0.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}

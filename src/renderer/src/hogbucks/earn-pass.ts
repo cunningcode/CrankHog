@@ -25,6 +25,7 @@ import { hogbucksCloud } from './client'
 import { hogbucksStore } from './store'
 import { payZonesNow, rememberSeen } from './zone-inputs'
 import { refreshShop } from './shop'
+import { coversThisWeek } from '@core/hogbucks/weeks'
 
 /** Garmin Connect's rows sync under their own kind (cloud/data-sync.ts PARTITIONS). */
 const GARMIN_KIND: WorkoutKind = 'db:garminActivities'
@@ -197,10 +198,23 @@ async function pass(fresh: boolean): Promise<void> {
   if (paidAny || fresh || hogbucksStore.getState().prices === null) await refreshShop()
 }
 
-/** The newest page of the piggy bank's list. */
+/** Most pages read to hold the whole of this week, past the first (a week of dares and tips can run long). */
+const WEEK_PAGES = 4
+
+/** The newest page of the piggy bank's list, and more until it holds all of this week (the top bar's "this week"). */
 export async function refreshLedger(): Promise<void> {
   const rows = await hogbucksCloud.ledger(undefined, 50).catch(() => null)
-  if (rows) hogbucksStore.setState({ ledger: rows, more: rows.length === 50 })
+  if (!rows) return
+  hogbucksStore.setState({ ledger: rows, more: rows.length === 50 })
+  for (let i = 0; i < WEEK_PAGES; i++) {
+    const s = hogbucksStore.getState()
+    if (coversThisWeek(s.ledger, s.more, Date.now())) return
+    const read = await moreLedger().then(
+      () => true,
+      () => false,
+    )
+    if (!read) return
+  }
 }
 
 /** The next page of the piggy bank's list. */
@@ -209,5 +223,9 @@ export async function moreLedger(): Promise<void> {
   const last = s.ledger[s.ledger.length - 1]
   if (!last) return
   const rows = await hogbucksCloud.ledger(last.id, 50)
-  hogbucksStore.setState({ ledger: [...s.ledger, ...rows], more: rows.length === 50 })
+  // the list was read again while this page came (a payment, a refresh), or another page got there first: this page
+  // follows a list that's gone
+  const now = hogbucksStore.getState()
+  if (now.ledger[0]?.id !== s.ledger[0]?.id || now.ledger[now.ledger.length - 1]?.id !== last.id) return
+  hogbucksStore.setState({ ledger: [...now.ledger, ...rows], more: rows.length === 50 })
 }

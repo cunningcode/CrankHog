@@ -3,6 +3,8 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { Bike, Bug, Menu } from 'lucide-react'
 import { Wordmark } from '../brand/Wordmark'
 import { DeviceStatusBar } from '../features/devices/DeviceStatusBar'
+import { BalanceChip } from '../features/hogbucks/BalanceChip'
+import { useShowsBalance } from '../hogbucks/gain'
 import { openBugReport } from '../features/support/open'
 import { hasBikeFund } from '@core/support/bike-fund'
 import { BikeFundDialog } from '../features/support/BikeFund'
@@ -23,13 +25,19 @@ const TABS = new Set(['/', '/workouts', '/coach'])
 const [left, right] = [NAV.filter((n) => TABS.has(n.to)).slice(0, 2), NAV.filter((n) => TABS.has(n.to)).slice(2)]
 
 export function MobileTopBar() {
+  const piggy = useShowsBalance()
   return (
     // sticky (it never moves: the page under it scrolls) in a Home Screen app, so iOS colours the
     // status bar with the bar's own panel colour rather than blurring the top of the page
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-panel px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden [@media(display-mode:standalone)]:sticky [@media(display-mode:standalone)]:top-0">
-      <Link to="/" aria-label="CrankHog home">
-        <Wordmark className="h-7 w-auto text-ink" />
-      </Link>
+      {/* signed in, the piggy bank takes the wordmark's corner (Home is a tab away): the three don't fit across a small phone */}
+      {piggy ? (
+        <BalanceChip compact />
+      ) : (
+        <Link to="/" aria-label="CrankHog home">
+          <Wordmark className="h-7 w-auto text-ink" />
+        </Link>
+      )}
       <DeviceStatusBar />
     </header>
   )

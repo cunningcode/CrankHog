@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { EarnResult, HogbucksMe } from '@cloud/hogbucks'
+import type { EarnResult, HogbucksMe, LedgerRow } from '@cloud/hogbucks'
 
 const DAY = 86_400_000
 const NOW = Date.now()
@@ -26,6 +26,7 @@ let synced: { id: string; kind: string; key: string; rev: number; deleted?: bool
 const calls: string[] = []
 const earn = vi.fn(async (_kind: string, key: string): Promise<EarnResult> => (key === 'twin-run' ? { paid: 0, kept: 0, ref: `workout:x:${key}`, reason: 'twin', twin: 'workout:db:rides:r1' } : { paid: 42, kept: 42, ref: `workout:x:${key}` }))
 const toasts: string[] = []
+let ledgerPage: (after?: number, n?: number) => Promise<LedgerRow[]> = async () => []
 
 const table = <T extends { startedAt?: number }>(rows: () => T[]) => ({
   where: () => ({
@@ -78,14 +79,15 @@ vi.mock('./client', () => ({
     myFlair: async () => ({ title: null, frame: null, wave: null, goldUntil: null }),
     // roasts that never played, given back
     roastsBack: async () => 0,
-    ledger: async () => {
+    ledger: (after?: number, n?: number) => {
       calls.push('ledger')
-      return []
+      return ledgerPage(after, n)
     },
   },
 }))
 
-const { runEarnPass } = await import('./earn-pass')
+const { runEarnPass, moreLedger } = await import('./earn-pass')
+const { hogbucksStore, EMPTY } = await import('./store')
 
 const ride = (id: string, daysAgo: number, extra: object = {}) => ({ id, startedAt: NOW - daysAgo * DAY, simulated: false, movingS: 3600, avgHr: 140, np: null, avgPower: null, athlete: { ftpW: 250 }, name: 'Ride', ...extra })
 const run = (id: string, daysAgo: number) => ({ id, startedAt: NOW - daysAgo * DAY, movingS: 1800, avgHr: 150, source: 'intervals', name: 'Morning run', sport: 'Run', group: 'run' })
@@ -97,7 +99,11 @@ beforeEach(() => {
   toasts.length = 0
   earn.mockClear()
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  ledgerPage = async () => []
+  hogbucksStore.setState(EMPTY)
+})
 
 describe('the earn pass', () => {
   it('reads without feeding the hog, pays what’s new, then lets the hog eat, and toasts imports', async () => {
@@ -196,5 +202,30 @@ describe('the earn pass', () => {
     synced = []
     await runEarnPass()
     expect(calls).toEqual(['me', 'me(feed)'])
+  })
+})
+
+describe('the piggy bank list, a page at a time', () => {
+  const row = (id: number): LedgerRow => ({ id, at: NOW - id * DAY, kind: 'earn', amount: 10, earned: true, dated: NOW - id * DAY, ref: `r${id}`, detail: null })
+  const ids = () => hogbucksStore.getState().ledger.map((r) => r.id)
+
+  it('adds the next page under the list it follows', async () => {
+    hogbucksStore.setState({ ledger: [row(1), row(2)], more: true })
+    ledgerPage = async () => [row(3)]
+    await moreLedger()
+    expect(ids()).toEqual([1, 2, 3])
+    expect(hogbucksStore.getState().more).toBe(false)
+  })
+
+  it('drops a page that comes after the list was read again', async () => {
+    hogbucksStore.setState({ ledger: [row(1), row(2)], more: true })
+    let land!: (rows: LedgerRow[]) => void
+    ledgerPage = () => new Promise((resolve) => (land = resolve))
+    const page = moreLedger()
+    // a payment reads the newest page again while the next one is on its way
+    hogbucksStore.setState({ ledger: [row(0), row(1), row(2)], more: true })
+    land([row(3)])
+    await page
+    expect(ids()).toEqual([0, 1, 2])
   })
 })
