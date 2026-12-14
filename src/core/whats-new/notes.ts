@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.7',
+    title: 'Strava auto-upload is on for every connection.',
+    points: [
+      'If you’re connected to Strava, your rides now upload to it when you finish, on the Mac, the web and the iPhone.',
+      'Connecting Strava from the web or iPhone app now turns auto-upload on too, as the Mac already did.',
+      'Turn it off in Settings → Connections → Strava → Auto-upload.',
+    ],
+  },
+  {
     version: '2.3.6',
     title: 'Updates before riding, and how you use CrankHog.',
     points: [
