@@ -2,8 +2,10 @@ import 'fake-indexeddb/auto'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
+import { DEFAULT_SETTINGS } from '@shared/settings'
 import { cloudStore } from '../../cloud/runtime'
 import { db } from '../../db/db'
+import { settingsStore } from '../../stores/settings'
 import { StravaSection } from './StravaSection'
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
@@ -19,6 +21,7 @@ beforeEach(async () => {
   await db().delete()
   await db().open()
   native = false
+  settingsStore.setState(DEFAULT_SETTINGS, true)
   invoke.mockReset()
   invoke.mockImplementation(async (channel: string, req: Record<string, unknown>) => {
     if (channel === 'strava.status') return status
@@ -32,6 +35,10 @@ beforeEach(async () => {
       return { ok: false, error: 'This Strava sign-in was started from another CrankHog account, so it wasn’t connected here.' }
     }
     if (channel === 'uploads.list') return { items: [] }
+    if (channel === 'settings.patch') {
+      const auto = (req as { autoUpload?: Partial<typeof DEFAULT_SETTINGS.autoUpload> }).autoUpload
+      return { ...settingsStore.getState(), ...(auto ? { autoUpload: { ...settingsStore.getState().autoUpload, ...auto } } : {}) }
+    }
     return { ok: true }
   })
   window.crankhog = { invoke, on: () => () => undefined, send: () => undefined } as unknown as CrankHogBridge
@@ -120,6 +127,18 @@ describe('Strava in the web and iPhone apps, through the CrankHog account', () =
     expect((await screen.findByTestId('strava-connected')).textContent).toContain('Connected as Jess K')
     expect(screen.getByTestId('strava-message').textContent).toMatch(/^Connected as Jess K\. Rides now upload/)
     expect(calls('strava.finish')).toEqual([{ claim: 'ABCDE-FGHJK' }])
+  })
+
+  it('turns auto-upload on when the account connects Strava, for a rider who had it off', async () => {
+    settingsStore.setState({ ...DEFAULT_SETTINGS, autoUpload: { strava: false, intervals: true } }, true)
+    native = true
+    status = { configured: false, connected: false, shared: true, account: true, signedIn: true }
+    render(<StravaSection />)
+    fireEvent.change(await screen.findByLabelText('Code from Strava’s page'), { target: { value: 'ABCDE-FGHJK' } })
+    fireEvent.click(screen.getByTestId('strava-finish'))
+    expect(await screen.findByTestId('strava-connected')).toBeTruthy()
+    await waitFor(() => expect(settingsStore.getState().autoUpload).toEqual({ strava: true, intervals: true }))
+    expect(calls('settings.patch')).toEqual([{ autoUpload: { strava: true } }])
   })
 
   it('never shows API app boxes', async () => {

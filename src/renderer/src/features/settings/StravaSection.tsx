@@ -7,7 +7,7 @@ import { useCloud } from '../../cloud/runtime'
 import { stravaBackfillRides } from '../../db/rides-repo'
 import { bridge } from '../../platform/bridge'
 import { isNative } from '../../platform/native'
-import { patchSettings, useSettings } from '../../stores/settings'
+import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
 import { RideDescriptionFields } from './RideDescriptionFields'
@@ -105,9 +105,12 @@ export function StravaSection() {
 
   const account = status?.account === true
 
-  /** Connected: say so, then offer the rides saved before. */
+  /** Connected: auto-upload on, say so, then offer the rides saved before. */
   const welcome = async (athleteName: string | null | undefined) => {
     setMsg(`Connected as ${athleteName ?? 'you'}. Rides now upload when you finish; switch Auto-upload off below if you’d rather not.`)
+    // connecting Strava turns auto-upload on, as main does for the Mac (onStravaConnected); the web and iPhone apps
+    // connect through the account, where nothing else would, so a rider who once switched it off connects to nothing
+    if (!settingsStore.getState().autoUpload.strava) await patchSettings({ autoUpload: { strava: true } }).catch(() => undefined)
     await refresh()
     const rides = await stravaBackfillRides().catch(() => [])
     if (rides.length > 0 && live.current) setEarlier(rides)

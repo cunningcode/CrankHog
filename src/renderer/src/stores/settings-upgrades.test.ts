@@ -4,10 +4,15 @@ import { createWebShim } from '../platform/web-shim'
 import { patchSettings, settingsStore } from './settings'
 import { runSettingsUpgrades, type SettingsUpgrade } from './settings-upgrades'
 
-/** The web shim, with intervals.icu set up or not (the shim itself never has a key). */
-function withIntervals(configured: boolean) {
+/** The web shim, with intervals.icu set up or not (the shim itself never has a key) and Strava connected or not. */
+function withIntervals(configured: boolean, strava: boolean | Record<string, boolean> = false) {
   const shim = createWebShim()
-  const invoke: typeof shim.invoke = (channel, req) => (channel === 'intervals.status' ? Promise.resolve({ configured }) : shim.invoke(channel, req)) as never
+  const invoke: typeof shim.invoke = (channel, req) =>
+    (channel === 'intervals.status'
+      ? Promise.resolve({ configured })
+      : channel === 'strava.status'
+        ? Promise.resolve(typeof strava === 'boolean' ? { configured: false, connected: strava } : { configured: false, ...strava })
+        : shim.invoke(channel, req)) as never
   window.crankhog = { ...shim, invoke }
 }
 
@@ -19,7 +24,7 @@ async function olderInstall() {
 
 const BOTH = ['intervals-auto-upload-on', 'intervals-activities-on']
 /** Every upgrade there is, in order. */
-const ALL = [...BOTH, 'journeys-on']
+const ALL = [...BOTH, 'journeys-on', 'strava-auto-upload-on']
 
 beforeEach(() => {
   localStorage.clear()
@@ -79,6 +84,39 @@ describe('switching intervals.icu auto-upload and Completed activities on once',
     await patchSettings({ journeys: { enabled: false } })
     await runSettingsUpgrades()
     expect(settingsStore.getState().journeys.enabled).toBe(false)
+  })
+
+  it('switches Strava auto-upload on once where Strava is connected, and leaves it off once the rider turns it off again', async () => {
+    withIntervals(false, true)
+    settingsStore.setState(await patchSettings({ autoUpload: { strava: false } }), true)
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().autoUpload.strava).toBe(true)
+    expect(settingsStore.getState().upgrades).toEqual(ALL)
+
+    await patchSettings({ autoUpload: { strava: false } })
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().autoUpload.strava).toBe(false)
+  })
+
+  it('leaves Strava auto-upload alone where Strava isn’t connected: connecting is what turns it on', async () => {
+    withIntervals(false, false)
+    settingsStore.setState(await patchSettings({ autoUpload: { strava: false } }), true)
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().autoUpload.strava).toBe(false)
+    expect(settingsStore.getState().upgrades).toEqual(ALL)
+  })
+
+  it('waits for the web and iPhone apps to be signed in before deciding, then switches Strava auto-upload on once', async () => {
+    withIntervals(false, { connected: false, account: true, shared: true, signedIn: false })
+    settingsStore.setState(await patchSettings({ autoUpload: { strava: false } }), true)
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().autoUpload.strava).toBe(false)
+    expect(settingsStore.getState().upgrades).toEqual(ALL.filter((id) => id !== 'strava-auto-upload-on'))
+
+    withIntervals(false, { connected: true, account: true, shared: true, signedIn: true })
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().autoUpload.strava).toBe(true)
+    expect(settingsStore.getState().upgrades).toContain('strava-auto-upload-on')
   })
 
   it('tries a step again next launch when it fails, and still runs the ones after it', async () => {
