@@ -16,7 +16,6 @@ import { MAX_LINE_CHARS } from '@core/persona'
 import { avatarColors, monogram } from '../../coach/avatar'
 import { customCoach, deleteCustomCoach, saveCustomCoach, useCustomCoach, useLinesStatus, writeCoachLines } from '../../coach/custom'
 import { photoFromFile } from '../../db/rider'
-import { isNative } from '../../platform/native'
 import { patchSettings, settingsStore } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -167,9 +166,7 @@ function Editor({ coach, ai, close }: { coach: CustomCoach | null; ai: boolean; 
         <span className="mt-1 block text-xs font-normal text-ink-faint">
           {ai
             ? 'Your AI writes their ride lines from this, and plays them in the Coach chat, debriefs and fresh lines.'
-            : isNative()
-              ? 'In the Mac app with an AI provider set up, the AI writes their ride lines from this and chats as them.'
-              : 'Set up an AI provider (Settings → AI) and the AI writes their ride lines from this and chats as them.'}{' '}
+            : 'Set up an AI provider (Settings → AI) and the AI writes their ride lines from this and chats as them.'}{' '}
           The one thing no coach does is tell you to hurt yourself.
         </span>
       </label>

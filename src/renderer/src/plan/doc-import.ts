@@ -49,7 +49,7 @@ export interface ReadDocument {
 export const PARALLEL_PARTS = 3
 
 /** Errors every later part would get too (no key, a key refused, the provider not there): no more parts are sent. */
-const STOPS = new Set(['not-configured', 'auth', 'network', 'circuit-open'])
+const STOPS = new Set(['not-configured', 'consent', 'auth', 'network', 'circuit-open'])
 
 /**
  * The document's sessions, read by the rider's AI provider a part at a time

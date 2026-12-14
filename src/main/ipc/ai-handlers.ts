@@ -1,47 +1,13 @@
 import type { WebContents } from 'electron'
 import { COACH_TOOLS } from '@core/ai/coach-tools'
-import {
-  CHAT_SYSTEM,
-  DEBRIEF_SYSTEM,
-  FITNESS_SUMMARY_SYSTEM,
-  LIVE_LINE_SYSTEM,
-  PLAN_IMPORT_SYSTEM,
-  PLAN_OUTLINE_SYSTEM,
-  PLAN_WEEKS_SYSTEM,
-  QUIP_PACK_SYSTEM,
-  RACE_INFO_SYSTEM,
-  RACE_ODDS_SYSTEM,
-  RIDE_TITLE_SYSTEM,
-  SHOUT_OUT_SYSTEM,
-  SESSION_WORKOUT_SYSTEM,
-  TRAINING_PLAN_SYSTEM,
-  WORKOUT_SYSTEM,
-} from '@core/ai/prompts'
-import { AiError, type AiProviderId, type AiPurpose } from '@core/ai/types'
+import { PURPOSE_SYSTEM as SYSTEM } from '@core/ai/purposes'
+import { AiError, type AiProviderId } from '@core/ai/types'
 import type { SecretStore } from '../secrets/secret-store'
 import { AnthropicProvider } from '../ai/providers/anthropic'
 import { OllamaProvider } from '../ai/providers/ollama'
 import { GROK, OpenAiProvider } from '../ai/providers/openai'
 import { AiService, type AiConfig, type AiConfigStore } from '../ai/service'
 import { emit, handle } from './register'
-
-const SYSTEM: Record<AiPurpose, string> = {
-  'quip-pack': QUIP_PACK_SYSTEM,
-  'live-line': LIVE_LINE_SYSTEM,
-  debrief: DEBRIEF_SYSTEM,
-  workout: WORKOUT_SYSTEM,
-  'session-workout': SESSION_WORKOUT_SYSTEM,
-  chat: CHAT_SYSTEM,
-  'ride-title': RIDE_TITLE_SYSTEM,
-  'shout-out': SHOUT_OUT_SYSTEM,
-  'fitness-summary': FITNESS_SUMMARY_SYSTEM,
-  'training-plan': TRAINING_PLAN_SYSTEM,
-  'plan-import': PLAN_IMPORT_SYSTEM,
-  'plan-outline': PLAN_OUTLINE_SYSTEM,
-  'plan-weeks': PLAN_WEEKS_SYSTEM,
-  'race-info': RACE_INFO_SYSTEM,
-  'race-odds': RACE_ODDS_SYSTEM,
-}
 
 function configStore(secrets: SecretStore): AiConfigStore {
   return {

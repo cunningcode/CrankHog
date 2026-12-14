@@ -6,6 +6,7 @@
 //    rider starts and watches outside a ride, like importing a plan, stay out of it)
 //  * in-ride "live-line" calls are single-flight and rate-limited
 import type { z } from 'zod'
+import { CUT_OFF, EMPTY_REPLY, OUTSIDE_BREAKER, PROVIDER_NAME, repairRequest } from '@core/ai/purposes'
 import { AI_SCHEMAS, type AiSchemaId } from '@core/ai/schemas'
 import { AiError, PURPOSE_DEFAULTS, type AiMessage, type AiProviderId, type AiPurpose, type AiRequest, type AiResult, type AiTool } from '@core/ai/types'
 import type { AiProvider, ProviderConfig } from './provider'
@@ -27,19 +28,8 @@ export interface AiConfigStore {
 
 export type ProviderFactory = (id: AiProviderId, cfg: ProviderConfig) => AiProvider
 
-const PROVIDER_NAME: Record<AiProviderId, string> = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI (Grok)', ollama: 'Ollama' }
-
-/**
- * Purposes outside the breaker: the rider starts them and sees each failure,
- * part by part. Their failures don't pause in-ride lines, and an open breaker
- * doesn't stop them.
- */
-const OUTSIDE_BREAKER: ReadonlySet<AiPurpose> = new Set(['plan-import', 'plan-outline', 'plan-weeks'])
-
-/** A streamed reply that stopped at the output limit before saying anything. */
-export const CUT_OFF = 'The AI ran out of room before it answered: it thought for too long. Ask again, or ask something narrower.'
-/** A streamed reply with nothing in it. */
-export const EMPTY_REPLY = 'The AI sent back an empty reply. Ask again.'
+// the reply texts live in core, shared with the web and iPhone apps' AI (platform/web-ai.ts)
+export { CUT_OFF, EMPTY_REPLY }
 
 const BREAKER_THRESHOLD = 3
 const BREAKER_COOLDOWN_MS = 5 * 60_000
@@ -130,14 +120,7 @@ export class AiService {
       const ok = schema.safeParse(first.value)
       if (ok.success) return { value: ok.data as z.infer<(typeof AI_SCHEMAS)[Id]>, model: first.model }
 
-      const repair: AiRequest = {
-        ...req,
-        messages: [
-          ...req.messages,
-          { role: 'assistant', content: first.raw || JSON.stringify(first.value) },
-          { role: 'user', content: `That JSON did not match the required schema: ${ok.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')}. Reply with corrected JSON only.` },
-        ],
-      }
+      const repair = repairRequest(req, first.raw || JSON.stringify(first.value), ok.error.issues)
       const second = await provider.structured(repair, schema, schemaId.replace(/-/g, '_'), { model, ...this.prepare(purpose, input, signal).opts })
       const ok2 = schema.safeParse(second.value)
       if (ok2.success) return { value: ok2.data as z.infer<(typeof AI_SCHEMAS)[Id]>, model: second.model }

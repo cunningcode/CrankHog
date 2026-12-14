@@ -115,7 +115,7 @@ export function draftNote(id: string): string | null {
 // ---- writing a draft --------------------------------------------------------
 
 /** Errors every later call would get too: nothing more is sent. */
-const STOPS = new Set(['not-configured', 'auth', 'network', 'circuit-open'])
+const STOPS = new Set(['not-configured', 'consent', 'auth', 'network', 'circuit-open'])
 
 class DraftError extends Error {}
 

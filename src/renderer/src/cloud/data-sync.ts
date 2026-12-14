@@ -20,6 +20,7 @@ import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from '../plan/activities-repo'
 import { clearLater } from '../plan/garmin-later'
 import { forgetGarminDetail } from '../plan/garmin-detail'
+import { forgetAiConsent } from '../ai/cloud-consent'
 
 export interface DataCloud {
   push(records: RecordPush[]): Promise<Map<string, number>>
@@ -165,6 +166,8 @@ export class DataSync {
     if (row?.hash === email && (await this.meta('format')) === FORMAT) return
     // Garmin Connect's activities belong to the account that connected it: another account signing in here never gets them
     if (row?.hash && row.hash !== email) await forgetGarminHere(this.db)
+    // and the last rider's OK for sending their data to an AI provider: a new rider gives their own
+    if (row?.hash && row.hash !== email) await forgetAiConsent(this.db)
     await this.db.syncState.clear()
     await this.setMeta('account', 0, email)
     await this.setMeta('format', FORMAT)

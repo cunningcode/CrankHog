@@ -56,7 +56,8 @@ export interface AiResult {
 export class AiError extends Error {
   constructor(
     message: string,
-    readonly code: 'not-configured' | 'timeout' | 'cancelled' | 'refusal' | 'invalid-output' | 'rate-limited' | 'auth' | 'network' | 'circuit-open' | 'budget' | 'provider',
+    /** `consent`: the web and iPhone apps' rider hasn't allowed their data to go to this provider (platform/web-ai.ts); the Mac never says it. */
+    readonly code: 'not-configured' | 'consent' | 'timeout' | 'cancelled' | 'refusal' | 'invalid-output' | 'rate-limited' | 'auth' | 'network' | 'circuit-open' | 'budget' | 'provider',
   ) {
     super(message)
     this.name = 'AiError'

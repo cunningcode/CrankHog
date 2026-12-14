@@ -520,6 +520,21 @@ describe('cloud data sync between two devices', () => {
     expect(other.records.get(recordId('db:rides', 'r1'))).toBeDefined()
   })
 
+  it('never carries one rider’s OK for their AI provider into a different account', async () => {
+    await mac.db.kv.bulkPut([
+      { key: 'ai.consent.anthropic', value: { user: 'user-ray', at: 1 } },
+      { key: 'ai.consent.openai', value: false },
+    ])
+    await mac.sync.pass()
+    const other = new FakeCloud()
+    const sync = new DataSync(mac.db, other, { get: () => mac.settings, patch: async () => undefined }, () => 'mac')
+    await sync.ensureAccount('someone-else@example.test')
+    await sync.pass()
+    expect(await mac.db.kv.get('ai.consent.anthropic')).toBeUndefined()
+    expect(await mac.db.kv.get('ai.consent.openai')).toBeUndefined()
+    expect([...other.records.keys()].some((k) => k.includes('ai.consent'))).toBe(false)
+  })
+
   it('never carries Garmin rows into a different account, and gives intervals.icu back what Garmin covered', async () => {
     await mac.db.activities.put({ id: 'garmin-1', startedAt: 5, sport: 'Run', name: 'Run', movingS: 600, source: 'garmin', garminId: '1' } as never)
     await mac.db.kv.bulkPut([

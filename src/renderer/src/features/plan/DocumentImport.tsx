@@ -255,7 +255,7 @@ function Loaded({ file, ai, aiReady, onRead }: { file: ExtractedDocument; ai: Ai
       ) : (
         <>
           <p className="text-sm text-ink-dim" data-testid="doc-import-no-ai">
-            Reading a document needs an AI provider: set one up in Settings → AI (AI needs the Mac app). Or write the plan in CrankHog’s template, which is read without AI.
+            Reading a document needs an AI provider: set one up in Settings → AI. Or write the plan in CrankHog’s template, which is read without AI.
           </p>
           <TemplateHelp />
         </>

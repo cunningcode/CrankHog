@@ -75,7 +75,8 @@ export function FitnessOverviewCard({ rideCount }: { rideCount: number | undefin
       setStreamed(null)
       // cancelled by leaving the page: write it next visit
       if (res.code === 'cancelled') tried.delete(k)
-      else setError(res.code === 'not-configured' ? null : res.error)
+      // no AI, or no OK yet to send to it (the overview never asks: it writes itself): nothing to say here
+      else setError(res.code === 'not-configured' || res.code === 'consent' ? null : res.error)
       return
     }
     const text = (res.text ?? acc).trim()

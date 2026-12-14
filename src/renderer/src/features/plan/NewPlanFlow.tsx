@@ -246,7 +246,7 @@ export function NewPlanFlow({ onClose, onCreated }: { onClose: () => void; onCre
             <Choice
               icon={Bot}
               title="With AI"
-              text={ai ? 'Your AI provider plans the weeks from your answers and recent rides. CrankHog fills them with workouts, and the AI writes any that are missing.' : 'Set up an AI provider in Settings → AI first. AI needs the Mac app.'}
+              text={ai ? 'Your AI provider plans the weeks from your answers and recent rides. CrankHog fills them with workouts, and the AI writes any that are missing.' : 'Set up an AI provider in Settings → AI first.'}
               onClick={() => void build(true)}
               disabled={!ai || busy}
               testId="new-plan-ai"

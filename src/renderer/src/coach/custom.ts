@@ -139,7 +139,8 @@ export async function writeCoachLines(id: string, opts: { spice: number; profani
   try {
     if (!(await aiReady())) throw new Error('AI not set up')
     const meta = customCoachMeta(coach)
-    const res = await bridge().invoke('ai.structured', { purpose: 'quip-pack', input: customCoachLinesPrompt(meta, opts) })
+    // the rider asked for these lines: on the web and iPhone the AI consent question may be put for them
+    const res = await bridge().invoke('ai.structured', { purpose: 'quip-pack', input: customCoachLinesPrompt(meta, opts), ask: true })
     if (!res.ok) throw new Error(res.code)
     const aiLines = customCoachLinesFromPack(res.value, { meta, ...opts })
     if (aiLines.length === 0) throw new Error('nothing to keep')

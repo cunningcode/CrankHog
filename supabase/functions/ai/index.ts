@@ -1,0 +1,79 @@
+// The ai Edge Function (see handler.ts): the web and iPhone apps' way to the
+// rider's own AI provider, with the key kept in their account. Deploy with JWT
+// checks off, as the Strava and Garmin functions are (the handler checks the
+// rider's session itself, and the browser's CORS check carries none):
+//   npx supabase functions deploy ai --no-verify-jwt
+// Optional secrets (Supabase dashboard → Edge Functions → Secrets):
+//   AI_MAX_SECONDS  the longest one call may run, default 140 (the free plan's wall clock is 150 s; on a paid plan,
+//                   whose is 400 s, 390 lets long plan imports finish)
+//   AI_DAILY_CALLS  calls a rider may make a UTC day, default 300
+// Setup notes: docs/CLOUD.md, "AI on the web and iPhone".
+import { DAILY_CALLS, MAX_CALL_MS, handle, type Db } from './handler.ts'
+
+declare const Deno: {
+  env: { get(name: string): string | undefined }
+  serve(handler: (req: Request) => Response | Promise<Response>): unknown
+}
+
+const url = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '')
+
+/** The first of a JSON map of keys Supabase gives functions (SUPABASE_SECRET_KEYS, SUPABASE_PUBLISHABLE_KEYS). */
+function firstOf(name: string): string {
+  try {
+    const keys = JSON.parse(Deno.env.get(name) ?? '{}') as Record<string, string>
+    return Object.values(keys)[0] ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** The service role's key: the legacy JWT, or the first of the new secret keys. */
+const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || firstOf('SUPABASE_SECRET_KEYS')
+/** The project's publishable key, which calls made as the rider go with: the legacy anon key, or the first new one. */
+const publishable = Deno.env.get('SUPABASE_ANON_KEY') || firstOf('SUPABASE_PUBLISHABLE_KEYS')
+// a new-style secret key goes in apikey alone; the legacy one is a JWT that also goes as the bearer
+const serviceHeaders: Record<string, string> = key.startsWith('sb_') ? { apikey: key } : { apikey: key, authorization: `Bearer ${key}` }
+
+/** An HTTP failure from the database, with its status (401: the rider's session was refused). */
+const failed = (fn: string, status: number) => Object.assign(new Error(`${fn}: ${status}`), { status })
+
+const db: Db | null =
+  url && key
+    ? {
+        async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+          const res = await fetch(`${url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...serviceHeaders, 'content-type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(10_000) })
+          if (!res.ok) throw failed(fn, res.status)
+          const text = await res.text()
+          return (text ? JSON.parse(text) : null) as T
+        },
+        async user(jwt: string): Promise<string | null> {
+          const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, authorization: `Bearer ${jwt}` }, signal: AbortSignal.timeout(10_000) })
+          if (!res.ok) return null
+          const u = (await res.json()) as { id?: unknown }
+          return typeof u.id === 'string' ? u.id : null
+        },
+        // Vault through the Mac's own functions, under the rider's session: auth.uid() is theirs, so only their secrets
+        async asRider<T>(jwt: string, fn: string, args: Record<string, unknown>, apikey?: string | null): Promise<T> {
+          const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
+            method: 'POST',
+            headers: { apikey: publishable || apikey || '', authorization: `Bearer ${jwt}`, 'content-type': 'application/json' },
+            body: JSON.stringify(args),
+            signal: AbortSignal.timeout(10_000),
+          })
+          if (!res.ok) throw failed(fn, res.status)
+          const text = await res.text()
+          return (text ? JSON.parse(text) : null) as T
+        },
+      }
+    : null
+
+const seconds = Number(Deno.env.get('AI_MAX_SECONDS'))
+const daily = Number(Deno.env.get('AI_DAILY_CALLS'))
+
+Deno.serve((req) =>
+  handle(req, {
+    db,
+    maxCallMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : MAX_CALL_MS,
+    dailyCalls: Number.isInteger(daily) && daily > 0 ? daily : DAILY_CALLS,
+  }),
+)

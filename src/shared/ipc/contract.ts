@@ -165,6 +165,8 @@ const AiStatusSchema = z.object({
   keys: z.object({ anthropic: z.boolean(), openai: z.boolean(), grok: z.boolean() }),
   ollamaHost: z.string().optional(),
   breakerOpen: z.boolean(),
+  /** The web and iPhone apps' calls through the account today (UTC), and the day's allowance (supabase/functions/ai). */
+  daily: z.object({ used: z.number(), cap: z.number() }).optional(),
 })
 const AiResultSchema = z.object({ ok: z.boolean(), text: z.string().optional(), model: z.string().optional(), error: z.string().optional(), code: z.string().optional() })
 
@@ -958,12 +960,14 @@ export const invoke = {
     res: AiStatusSchema,
   },
   'ai.models': { req: z.object({ provider: AiProviderSchema }), res: z.object({ models: z.array(z.string()), error: z.string().optional() }) },
+  // `ask`: the rider started this call, so the web and iPhone apps may put their one-time AI consent question
+  // (platform/web-ai.ts; each purpose has its own default there). The Mac never asks and ignores it.
   'ai.complete': {
-    req: z.object({ purpose: z.enum(['live-line', 'ride-title', 'shout-out']), input: z.string().max(20_000) }),
+    req: z.object({ purpose: z.enum(['live-line', 'ride-title', 'shout-out']), input: z.string().max(20_000), ask: z.boolean().optional() }),
     res: AiResultSchema,
   },
   'ai.structured': {
-    req: z.object({ purpose: z.enum(['workout', 'session-workout', 'quip-pack', 'ride-title', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'race-odds']), input: z.string().max(40_000) }),
+    req: z.object({ purpose: z.enum(['workout', 'session-workout', 'quip-pack', 'ride-title', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'race-odds']), input: z.string().max(40_000), ask: z.boolean().optional() }),
     res: z.object({ ok: z.boolean(), value: z.unknown().optional(), model: z.string().optional(), error: z.string().optional(), code: z.string().optional() }),
   },
   'ai.stream.start': {
@@ -971,6 +975,7 @@ export const invoke = {
       streamId: z.string().min(6).max(64),
       purpose: z.enum(['debrief', 'chat', 'fitness-summary']),
       messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(60_000) })).min(1).max(60),
+      ask: z.boolean().optional(),
     }),
     res: Ok,
   },

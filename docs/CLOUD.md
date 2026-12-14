@@ -310,6 +310,23 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    Garmin reviews a Starter app as it grows and may hold new connections until then; it needs the public site and privacy policy (crankhog.app/privacy/#garmin), which bind the build: the coach sees Garmin data only with Settings → Coach → Let my coach see Garmin data on, Claude over MCP never does, friends see Garmin activities in full under the rider's Community choices (the route as an outline on their own device, its ends cut off only if the rider asks), credited to Garmin and the device, and disconnecting deletes everything, friends' copies too.
 
+10. **AI on the web and iPhone.** The Mac app calls the rider's AI provider (Anthropic, OpenAI or xAI's Grok) from its main process with the key in its Keychain. A page has nowhere safe to keep a key, so in the web and iPhone apps a rider signed in to CrankHog uses the `ai` Edge Function instead (`supabase/functions/ai/`): the key is typed once in Settings → AI and kept in the rider's account, encrypted in Vault under the very name the Mac's cloud sync gives it (`<user_id>/ai.key.<provider>`, with the provider and model in `<user_id>/ai.config`), so a key saved on the Mac works on the phone and one typed on the phone reaches the Mac at its next sync. The function reads and writes those secrets through `get_my_secrets`, `put_my_secret` and `delete_my_secret` under the rider's own session (nothing new reaches into Vault), never sends a key back to any app, and never logs keys, prompts or replies. The page builds each call as main does (the purpose's prompt and limits, the coach chat's tools, a structured answer's schema as the Mac's providers make it, Claude's from its SDK and OpenAI's and xAI's from `core/ai/strict-schema.ts`; `src/cloud/ai-request.ts`) and the function sends it with the key, streaming the reply back as server-sent events (`src/cloud/ai.ts`, `platform/web-ai.ts`). Before the first call to a provider the app asks the rider's OK, naming the provider and what goes, but only for something the rider started; what the app does by itself waits for the answer (App Review guideline 5.1.2(i); `features/settings/AiConsentPrompt.tsx`, kept as kv `ai.consent.<provider>` with the user id that gave it, taken back in Settings → AI), and the function refuses a call meant for another provider than the account names now. Ollama runs on the Mac and isn't offered there.
+   - Run the migration `*_ai_cloud.sql` in the SQL editor (a per-rider count of calls a UTC day, `ai_usage`, through `ai_count_call` and `ai_calls_today`, for the service role only; safe to run again). `supabase/config.jsonc` has `ai` with `verify_jwt` off, for `npx supabase functions serve`.
+   - Deploy it with JWT checks off, as the Strava and Garmin functions are (it checks the rider's session itself):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy ai --no-verify-jwt
+     ```
+
+   - Optional secrets (**Edge Functions → Secrets**): `AI_MAX_SECONDS`, the longest one call may run (default 140: the free plan's wall clock is 150 s, which cuts a long plan import short; on a paid plan, whose is 400 s, set it to 390), and `AI_DAILY_CALLS`, a rider's calls a UTC day (default 300; Settings → AI shows how many are used).
+   - Check it answers (401 without a CrankHog session means it's set up; 503 means it has no database):
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/ai" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"status"}'
+     ```
+
+   The rider pays their provider as on the Mac; CrankHog pays only the function's runtime. Every call runs as long as the provider takes to answer (a coach chat reply is often a minute), which counts towards the project's Edge Function hours.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:

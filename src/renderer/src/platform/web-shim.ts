@@ -2,8 +2,9 @@
 // (phones, via the browser) and `npm run dev:web`. Devices are real, over Web
 // Bluetooth where the browser has it (Chrome on Android and desktop), or the
 // simulator: always in dev, and with ?sim=1 in the built app. Services that
-// need the main process (Strava, AI keys, the file system) have in-browser
-// stand-ins.
+// need the main process (the file system, intervals.icu's key) have in-browser
+// stand-ins; Strava and AI go through the rider's CrankHog account instead
+// (web-cloud.ts).
 import type { EventChannel, EventMap, CrankHogBridge, GroupRideState, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { AppSettingsPatchSchema, AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings, migrateStoredSettings, type AppSettings } from '@shared/settings'
 import { bugIssueUrl } from '@core/support/bug-report'
@@ -275,17 +276,6 @@ export function createWebShim(): CrankHogBridge {
     'google.connect': () => ({ ok: false, error: 'Google Calendar needs the Mac app, which keeps your sign-in safe.' }),
     'google.disconnect': () => ({ ok: true }),
     'google.calendar.sync': () => ({ ok: false }),
-    // AI runs in main (keys never touch the renderer); the browser build uses offline personas only.
-    'ai.status': () => ({ provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }),
-    'ai.configure': () => ({ provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }),
-    'ai.models': () => ({ models: [], error: 'AI needs the desktop app' }),
-    'ai.complete': () => ({ ok: false, error: 'AI needs the desktop app', code: 'not-configured' }),
-    'ai.structured': () => ({ ok: false, error: 'AI needs the desktop app', code: 'not-configured' }),
-    'ai.stream.start': ({ streamId }) => {
-      setTimeout(() => fire('ai.stream.end', { streamId, text: null, error: 'AI needs the desktop app', code: 'not-configured', model: null }), 0)
-      return { ok: true }
-    },
-    'ai.stream.cancel': () => ({ ok: true }),
     'minihud.toggle': () => ({ open: false }),
     'minihud.setClickThrough': () => ({ ok: true }),
     'ride.command': (cmd) => {
@@ -304,7 +294,7 @@ export function createWebShim(): CrankHogBridge {
     // Ride with others needs the Mac app: its connection lives in the main process
     'groupRide.set': groupRideOff,
     'groupRide.status': groupRideOff,
-    // Cloud sync talks to Supabase from the page here (there's no main process)
+    // Cloud sync talks to Supabase from the page here (there's no main process), and Strava and AI go through it
     ...webCloudHandlers({ fire, deviceId: () => settings.cloud.deviceId, isNative: native.isNative() }),
     ...webProfileHandlers({ settings: () => settings, riding: () => riding.size > 0, native: native.isNative }),
     'power.keepAwake': async ({ on }) => {
