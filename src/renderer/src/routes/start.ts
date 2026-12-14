@@ -7,6 +7,8 @@ import type { GhostSample, RouteMode } from '@core/routes/player'
 import { athleteSnapshot } from '../db/athlete-repo'
 import { getRuntime } from '../runtime/composition'
 import { settingsStore } from '../stores/settings'
+import { requiredUpdateNow } from '../stores/updates'
+import { chooseRide } from '../features/ride/setup'
 import { loadGhost, noteRouteRide, recordedGhost, saveRouteRideGhost } from './routes-repo'
 
 /** The effort a Challenge races: a previous ride on the route, or the route file's own recorded pace. */
@@ -20,10 +22,18 @@ export interface RouteRideOptions {
   ghost?: GhostChoice
 }
 
-/** Starts recording a ride on `route` with the rider's weight and bike. Resolves once the ride is running. */
-export async function startRouteRide(route: Route, opts: RouteRideOptions): Promise<RoutePlan> {
+/**
+ * Starts recording a ride on `route` with the rider's weight and bike. Resolves once the ride is running, or with null
+ * and nothing started when an update has to be installed first (the Ride page, where the caller goes next, is put
+ * back on its picker, which offers it).
+ */
+export async function startRouteRide(route: Route, opts: RouteRideOptions): Promise<RoutePlan | null> {
   const rt = getRuntime()
   if (rt.rides.active) throw new Error('Finish the ride in progress first.')
+  if (requiredUpdateNow()) {
+    chooseRide(null)
+    return null
+  }
   const [athlete, ghost] = await Promise.all([athleteSnapshot(), opts.mode === 'challenge' ? resolveGhost(route, opts) : null])
   if (opts.mode === 'challenge' && !ghost) throw new Error('That effort has no distance recorded, so there is nothing to race.')
   const t = settingsStore.getState().trainer

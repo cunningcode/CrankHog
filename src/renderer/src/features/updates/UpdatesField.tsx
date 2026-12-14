@@ -5,7 +5,8 @@ import { useRide } from '../../stores/ride'
 import { checkForUpdates, downloadUpdate, installUpdate, useUpdateStatus } from '../../stores/updates'
 import { Button } from '../../ui/Button'
 import { Field, Switch } from '../../ui/form'
-import { updateStatusText } from './update-copy'
+import { DOWNLOAD_PAGE, updateStatusText } from './update-copy'
+import { bridge } from '../../platform/bridge'
 
 const setPrefs = (p: Partial<ReturnType<typeof settingsStore.getState>['updates']>) => void patchSettings({ updates: { ...settingsStore.getState().updates, ...p } })
 
@@ -41,13 +42,18 @@ export function UpdatesField() {
                   Check for updates
                 </Button>
               )}
+              {'installFailed' in status && status.installFailed && (
+                <Button size="sm" onClick={() => void bridge().invoke('files.openUrl', { url: DOWNLOAD_PAGE })} data-testid="update-site">
+                  Open crankhog.app
+                </Button>
+              )}
             </div>
           )}
         </div>
       </Field>
       {supported && (
         <>
-          <Field label="Update automatically" hint="Checks at launch and every six hours, and downloads in the background. Nothing installs until you restart or quit.">
+          <Field label="Update automatically" hint="Checks at launch and every six hours, and downloads in the background. Nothing installs until you restart or quit, but a new ride and Community wait for it either way.">
             <Switch checked={prefs.auto} onChange={(v) => setPrefs({ auto: v })} label={prefs.auto ? 'On' : 'Off'} />
           </Field>
           <Field label="Include pre-releases" hint="Test builds published before a release, named like 1.1.0-beta.1. Full releases come either way.">

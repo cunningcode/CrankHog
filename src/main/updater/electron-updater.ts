@@ -1,11 +1,10 @@
 import { app } from 'electron'
 import { execFile } from 'node:child_process'
+import { constants } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import type { UpdateStatus } from '@shared/ipc/contract'
 import { env } from '../env'
-import type { Updater } from './update-service'
-
-type Unsupported = Extract<UpdateStatus, { state: 'unsupported' }>['reason']
+import { whyNoUpdater, type Unsupported, type Updater } from './update-service'
 
 /** Releases come from this repo; electron-builder's `publish` config writes the matching latest-mac.yml. */
 const FEED = { provider: 'github', owner: 'raytfitzgerald', repo: 'CrankHog' } as const
@@ -16,9 +15,14 @@ const FEED = { provider: 'github', owner: 'raytfitzgerald', repo: 'CrankHog' } a
  * dev, test and ad-hoc (`npm run dist`) builds never check.
  */
 export async function loadUpdater(): Promise<{ updater: Updater | null; reason: Unsupported }> {
-  if (process.platform !== 'darwin') return { updater: null, reason: 'platform' }
-  if (!app.isPackaged || env.isTest) return { updater: null, reason: 'dev' }
-  if (!(await isDeveloperIdSigned(appBundlePath()))) return { updater: null, reason: 'unsigned' }
+  const reason = await whyNoUpdater({
+    platform: process.platform,
+    packaged: app.isPackaged && !env.isTest,
+    signed: () => isDeveloperIdSigned(appBundlePath()),
+    inApplications: () => app.isInApplicationsFolder(),
+    replaceable: () => canReplace(appBundlePath()),
+  })
+  if (reason) return { updater: null, reason }
   const { autoUpdater } = await import('electron-updater')
   autoUpdater.logger = {
     info: (m: unknown) => console.info('[update]', m),
@@ -33,6 +37,16 @@ export async function loadUpdater(): Promise<{ updater: Updater | null; reason: 
 /** …/CrankHog.app from …/CrankHog.app/Contents/MacOS/CrankHog. */
 function appBundlePath(): string {
   return resolve(dirname(process.execPath), '..', '..')
+}
+
+/** Whether this user can move the bundle out and a new one in: write access to it and to the folder holding it. */
+async function canReplace(bundle: string): Promise<boolean> {
+  try {
+    await Promise.all([access(bundle, constants.W_OK), access(dirname(bundle), constants.W_OK)])
+    return true
+  } catch {
+    return false
+  }
 }
 
 function isDeveloperIdSigned(bundle: string): Promise<boolean> {

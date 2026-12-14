@@ -12,6 +12,8 @@ export function updateStatusText(s: UpdateStatus): string {
         unsigned: "This build isn't signed with a Developer ID, so it can't update itself. Download new versions from crankhog.app.",
         platform: 'In-app updates are for the Mac app.',
         failed: "The updater couldn't start. Download new versions from crankhog.app.",
+        location: 'Move CrankHog to your Applications folder to get updates. It can’t update itself from where it is.',
+        readonly: 'CrankHog can’t replace itself where it is on this Mac, so it can’t update itself. Download new versions from crankhog.app.',
       }[s.reason]
     case 'idle':
       return s.checkedAt ? `Last checked at ${time(s.checkedAt)}.` : 'Not checked yet.'
@@ -20,12 +22,25 @@ export function updateStatusText(s: UpdateStatus): string {
     case 'up-to-date':
       return `You're up to date. Checked at ${time(s.checkedAt)}.`
     case 'available':
-      return `CrankHog ${s.version} is available.`
+      if (s.installFailed) return couldNotInstall(s.version)
+      return `CrankHog ${s.version} is available${s.bytes ? ` (${formatBytes(s.bytes)})` : ''}.`
     case 'downloading':
-      return `Downloading CrankHog ${s.version}… ${s.percent} %`
+      if (s.installFailed) return couldNotInstall(s.version)
+      return `Downloading CrankHog ${s.version}… ${s.percent} %${s.bytes ? ` of ${formatBytes(s.bytes)}` : ''}`
     case 'ready':
+      if (s.installFailed) return couldNotInstall(s.version)
       return `CrankHog ${s.version} is ready. It installs when you restart CrankHog or quit it.`
     case 'error':
       return s.message
   }
+}
+
+/** Where to get a version the app couldn't install itself. */
+export const DOWNLOAD_PAGE = 'https://crankhog.app'
+
+const couldNotInstall = (version: string) => `Couldn’t install CrankHog ${version}. Download it from crankhog.app.`
+
+/** A download's size, in megabytes as the Finder counts them. */
+export function formatBytes(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`
 }

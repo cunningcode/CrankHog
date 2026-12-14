@@ -3,6 +3,8 @@ import type { RidePlan } from '@core/ride/plan'
 import { getRuntime } from '../../runtime/composition'
 import { pushToast, useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
+import { useRequiredUpdate } from '../../stores/updates'
+import { UpdateGateBar } from '../updates/UpdateGate'
 import { Button } from '../../ui/Button'
 import { formatDuration } from '../../ui/format'
 import { distanceUnit, formatLongDistanceFixed } from '@core/units'
@@ -21,7 +23,9 @@ export function RecordingBar({ plan, startLabel = 'Start recording' }: { plan?: 
   const units = useSettings((s) => s.units)
   const rt = getRuntime()
   const waiting = state === 'waiting'
+  const update = useRequiredUpdate({ check: !active })
 
+  if (!active && update) return <UpdateGateBar update={update} />
   if (!active) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-panel px-4 py-3 md:px-5">

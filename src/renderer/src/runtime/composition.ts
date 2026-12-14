@@ -23,6 +23,7 @@ import { bridge } from '../platform/bridge'
 import { devicesStore, pushCapture, pushNotice } from '../stores/devices'
 import { liveStore } from '../stores/live'
 import { patchSettings, settingsStore } from '../stores/settings'
+import { requiredUpdateNow } from '../stores/updates'
 import { playBeep, primeBeeps } from '../audio/beeps'
 import { BeepRuntime } from './beeps'
 import { RideRunner } from './ride-runner'
@@ -133,7 +134,7 @@ export function initRuntime(info: AppInfo): Runtime {
       rides?.publish(frame)
     },
   })
-  rides = new RideRunner({ clock, hub, controller, engine, simulated, calibrating: () => calibrator.running })
+  rides = new RideRunner({ clock, hub, controller, engine, simulated, calibrating: () => calibrator.running, updateRequired: requiredUpdateNow })
   // The coach follows every ride. Automated test runs never make the Mac talk.
   const coach = createCoachRuntime({ rides, engine, clock, hub, controller }, { speak: !info.isTest })
   coach.start()

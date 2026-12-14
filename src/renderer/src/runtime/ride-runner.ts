@@ -55,6 +55,8 @@ export interface RideRunnerDeps {
   simulated: boolean
   /** True while a spin-down calibration runs: no ride starts then. */
   calibrating?: () => boolean
+  /** The newer version a new ride waits for (src/core/updates/required.ts), or null: no ride starts until it's installed. */
+  updateRequired?: () => { version: string } | null
 }
 
 export class RideRunner {
@@ -95,6 +97,9 @@ export class RideRunner {
   async start(opts: { plan?: RidePlan; name?: string; kind?: RideKind } = {}): Promise<void> {
     if (this.active || this.starting) return
     if (this.deps.calibrating?.()) throw new Error('The trainer is calibrating. Finish or cancel the calibration, then start the ride.')
+    // the Ride page offers the update in the start button's place; this is for any way in that missed it
+    const update = this.deps.updateRequired?.()
+    if (update) throw new Error(`Update to CrankHog ${update.version} before you ride. The Ride page has it.`)
     this.starting = true
     try {
       await this.begin(opts)

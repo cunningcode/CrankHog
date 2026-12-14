@@ -12,6 +12,7 @@ import { BikeFundLink } from '../features/support/BikeFund'
 import { AccountLink } from '../features/account/AccountButton'
 import { TermsPrompt } from '../features/community/TermsPrompt'
 import { UpdateReadyLink } from '../features/updates/UpdatesField'
+import { CommunityUpdateGate } from '../features/updates/UpdateGate'
 import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
 import { useGlobalHotkeys } from './hotkeys'
 import { ToastHost } from './ToastHost'
@@ -76,7 +77,10 @@ export function AppShell() {
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           <RecoveryBanner />
-          <Outlet />
+          {/* Community waits for a newer version, once one's known (src/core/updates/required.ts) */}
+          <CommunityUpdateGate>
+            <Outlet />
+          </CommunityUpdateGate>
         </div>
       </main>
       <MobileTabBar />

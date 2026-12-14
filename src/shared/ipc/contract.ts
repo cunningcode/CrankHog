@@ -59,16 +59,22 @@ const RemoteStatusSchema = z.object({
 })
 /**
  * Where the in-app updater is. `unsupported` covers dev, test, web and
- * ad-hoc signed builds, which can't update themselves; `reason` says which.
+ * ad-hoc signed builds, which can't update themselves; `reason` says which
+ * (`location`: not in an Applications folder, translocated or on the DMG;
+ * `readonly`: no permission to replace the app where it is).
+ * `installFailed`: an install of this version was tried and didn't take
+ * (the app came back older, or Squirrel said why), so a new ride and
+ * Community don't wait for it (src/core/updates/required.ts).
+ * `bytes`: the download's size, once the updater knows it.
  */
 export const UpdateStatusSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('unsupported'), reason: z.enum(['dev', 'web', 'unsigned', 'platform', 'failed']) }),
+  z.object({ state: z.literal('unsupported'), reason: z.enum(['dev', 'web', 'unsigned', 'platform', 'failed', 'location', 'readonly']) }),
   z.object({ state: z.literal('idle'), checkedAt: z.number().nullable() }),
   z.object({ state: z.literal('checking') }),
   z.object({ state: z.literal('up-to-date'), checkedAt: z.number() }),
-  z.object({ state: z.literal('available'), version: z.string() }),
-  z.object({ state: z.literal('downloading'), version: z.string(), percent: z.number().min(0).max(100) }),
-  z.object({ state: z.literal('ready'), version: z.string() }),
+  z.object({ state: z.literal('available'), version: z.string(), bytes: z.number().optional(), installFailed: z.boolean().optional() }),
+  z.object({ state: z.literal('downloading'), version: z.string(), percent: z.number().min(0).max(100), bytes: z.number().optional(), installFailed: z.boolean().optional() }),
+  z.object({ state: z.literal('ready'), version: z.string(), installFailed: z.boolean().optional() }),
   z.object({ state: z.literal('error'), message: z.string() }),
 ])
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>

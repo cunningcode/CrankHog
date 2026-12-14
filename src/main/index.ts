@@ -29,6 +29,7 @@ import { SettingsStore } from './store/settings-store'
 import { runSelfTestIfRequested } from './selftest'
 import { UpdateService } from './updater/update-service'
 import { loadUpdater } from './updater/electron-updater'
+import { fileInstallAttempts } from './updater/install-attempts'
 import { crankhogDocuments, profilesBase } from './profiles'
 import { registerProfileHandlers } from './ipc/profile-handlers'
 
@@ -120,6 +121,9 @@ void app.whenReady().then(() => {
         unsupportedReason: reason,
         prefs: () => settings.get().updates,
         onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'update.status', status),
+        version: app.getVersion(),
+        // the app is the same for every profile, so is whether its last install took
+        attempts: fileInstallAttempts(profilesBase()),
       })
       service.start()
       return service

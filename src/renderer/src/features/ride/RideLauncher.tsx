@@ -10,6 +10,8 @@ import { listRoutes, offeredHere, type RouteEntry } from '../../routes/routes-re
 import { formatKm, formatMetres } from '../../routes/format'
 import { useDevices } from '../../stores/devices'
 import { useSettings } from '../../stores/settings'
+import { useRequiredUpdate } from '../../stores/updates'
+import { UpdateGate } from '../updates/UpdateGate'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { NumberInput, Switch } from '../../ui/form'
@@ -41,6 +43,20 @@ const CHOICES: { id: RideChoice; title: string; text: string; icon: LucideIcon }
  */
 export function RideLauncher({ choice }: { choice: RideChoice | null }) {
   const current = CHOICES.find((c) => c.id === choice) ?? null
+  // a newer version waits: the last ride's cards stay, the update goes where the ride would be set up
+  const update = useRequiredUpdate({ check: true })
+  if (update) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 md:px-8 pb-12" data-testid="ride-launcher">
+        <PageHeader title="What are we riding?" subtitle="Pick a kind of ride once CrankHog is up to date." />
+        <div className="mb-4 space-y-3">
+          <FtpResultCard />
+          <SavedRideCard />
+          <UpdateGate what="ride" update={update} />
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="mx-auto max-w-5xl px-4 md:px-8 pb-12" data-testid="ride-launcher">
       <PageHeader
