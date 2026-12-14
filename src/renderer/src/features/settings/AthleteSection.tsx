@@ -2,10 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
 import { ImagePlus, Trash2 } from 'lucide-react'
-import { formatPace, parsePaceField, runPaceShown, runPaceStored, swimPaceShown, swimPaceStored } from '@core/sport/session-input'
+import { cssFromTrials, formatPace, parsePaceField, runPaceShown, runPaceStored, swimPaceShown, swimPaceStored } from '@core/sport/session-input'
 import { displayWeightKg, formatWeight, storedWeightKg, weightUnit } from '@core/units'
 import { currentProfile, deleteFtp, recordFtp, saveMaxHr, updateProfile } from '../../db/athlete-repo'
-import { db } from '../../db/db'
+import { db, type ProfileEntry } from '../../db/db'
 import { MAX_NAME, photoFromFile, riderInitials, saveRider, useRider } from '../../db/rider'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -148,7 +148,7 @@ export function AthleteSection() {
         </Field>
       </Section>
 
-      <RunSwimSection runSPerKm={profile?.runThresholdPaceSPerKm ?? null} swimSPer100m={profile?.swimCssSPer100m ?? null} />
+      <RunSwimSection runSPerKm={profile?.runThresholdPaceSPerKm ?? null} swimSPer100m={profile?.swimCssSPer100m ?? null} swimTest={profile?.swimCssTest ?? null} />
     </>
   )
 }
@@ -157,7 +157,7 @@ export function AthleteSection() {
  * Threshold paces for run and swim sessions: they turn distance steps into
  * time and score the load on the calendar (docs/WORKOUT-FORMAT.md).
  */
-function RunSwimSection({ runSPerKm, swimSPer100m }: { runSPerKm: number | null; swimSPer100m: number | null }) {
+function RunSwimSection({ runSPerKm, swimSPer100m, swimTest }: { runSPerKm: number | null; swimSPer100m: number | null; swimTest: SwimTest | null }) {
   const units = useSettings((s) => s.units)
   return (
     <Section title="Run & swim" description="Used to work out the time and load of planned run and swim sessions on the calendar. Leave them empty and distance-only sessions show their distance, but no time or load.">
@@ -171,17 +171,124 @@ function RunSwimSection({ runSPerKm, swimSPer100m }: { runSPerKm: number | null;
           max={units === 'imperial' ? 1200 : 750}
         />
       </Field>
-      <Field label="Swim threshold pace (CSS)" hint="From a 400 and a 200 time trial: (400 time − 200 time) ÷ 2, per 100.">
-        <PaceInput
-          value={swimSPer100m !== null ? swimPaceShown(swimSPer100m, units) : null}
-          onCommit={(v) => void updateProfile({ swimCssSPer100m: v === null ? undefined : swimPaceStored(v, units) })}
-          unit={units === 'imperial' ? '/100yd' : '/100m'}
-          aria-label="Swim threshold pace"
-          min={50}
-          max={300}
-        />
+      <Field label="Swim threshold pace (CSS)" hint="Type it, or your 200 and 400 time trial times and it's worked out for you: (400 time − 200 time) ÷ 2, per 100.">
+        <SwimCssInputs swimSPer100m={swimSPer100m} test={swimTest} />
       </Field>
     </Section>
+  )
+}
+
+type SwimTest = NonNullable<ProfileEntry['swimCssTest']>
+/** The CSS box's range, seconds per 100. */
+const CSS_MIN_S = 50
+const CSS_MAX_S = 300
+
+/**
+ * CSS, with a 200 and a 400 time trial beside it: with both times in, CSS is worked out and
+ * saved with them. They show again only while they still give the CSS saved, in the units swum.
+ */
+function SwimCssInputs({ swimSPer100m, test }: { swimSPer100m: number | null; test: SwimTest | null }) {
+  const units = useSettings((s) => s.units)
+  const unit = units === 'imperial' ? 'yd' : 'm'
+  const shownCss = swimSPer100m !== null ? swimPaceShown(swimSPer100m, units) : null
+  const fromTest = test && test.unit === unit ? cssFromTrials(test.t200S, test.t400S) : null
+  const saved = fromTest !== null && shownCss !== null && Math.abs(fromTest - shownCss) <= 1 ? test : null
+  const [d200, setD200] = useState<string | null>(null)
+  const [d400, setD400] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  // a new save (or the CSS typed by hand, or the units switched) replaces whatever was typed here,
+  // reset while rendering rather than by remounting, so the box being typed in keeps its focus
+  const savedKey = saved ? `${saved.t200S}/${saved.t400S}/${unit}` : `none/${unit}`
+  const [seenKey, setSeenKey] = useState(savedKey)
+  if (seenKey !== savedKey) {
+    setSeenKey(savedKey)
+    setD200(null)
+    setD400(null)
+    setProblem(null)
+  }
+  const shown200 = d200 ?? (saved ? formatPace(saved.t200S) : '')
+  const shown400 = d400 ?? (saved ? formatPace(saved.t400S) : '')
+  const missing = !shown200.trim() !== !shown400.trim() ? (shown200.trim() ? '400' : '200') : null
+
+  const commit = () => {
+    if (d200 === null && d400 === null) return
+    const a = shown200.trim()
+    const b = shown400.trim()
+    if (!a && !b) {
+      setProblem(null)
+      if (test) void updateProfile({ swimCssTest: undefined })
+      return
+    }
+    const t200 = a ? parsePaceField(a) : null
+    const t400 = b ? parsePaceField(b) : null
+    if ((a && t200 === null) || (b && t400 === null)) {
+      setProblem('Write each time as minutes:seconds, like 2:50.')
+      return
+    }
+    setProblem(null)
+    if (t200 === null || t400 === null) return // the other time is still to come
+    const css = cssFromTrials(t200, t400)
+    if (css === null) {
+      setProblem('The 400 should take longer than the 200.')
+      return
+    }
+    if (css < CSS_MIN_S || css > CSS_MAX_S) {
+      setProblem(`Those give ${formatPace(css)} per 100, which can't be right: check the times.`)
+      return
+    }
+    if (saved && saved.t200S === t200 && saved.t400S === t400) {
+      setD200(null)
+      setD400(null)
+      return
+    }
+    void updateProfile({ swimCssSPer100m: swimPaceStored(css, units), swimCssTest: { t200S: t200, t400S: t400, unit } })
+  }
+
+  const box = (label: '200' | '400', shown: string, set: (v: string) => void) => (
+    <label className="block">
+      <span className="mb-1 block text-xs text-ink-dim">
+        {label} {unit} time
+      </span>
+      <Input
+        value={shown}
+        placeholder="m:ss"
+        onChange={(e) => set(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        aria-label={`${label} ${unit} time trial`}
+        data-testid={`swim-trial-${label}`}
+        className={cn('w-20 font-display tabular', problem && 'border-bad')}
+      />
+    </label>
+  )
+
+  return (
+    <div>
+      {/* the two times wrap together under CSS where the row is narrow */}
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <div>
+          <span className="mb-1 block text-xs text-ink-dim">CSS</span>
+          <PaceInput
+            value={shownCss}
+            // typed by hand, it no longer comes from the time trials
+            onCommit={(v) => void updateProfile({ swimCssSPer100m: v === null ? undefined : swimPaceStored(v, units), swimCssTest: undefined })}
+            unit={`/100${unit}`}
+            aria-label="Swim threshold pace"
+            min={CSS_MIN_S}
+            max={CSS_MAX_S}
+          />
+        </div>
+        <div className="flex gap-3">
+          {box('200', shown200, setD200)}
+          {box('400', shown400, setD400)}
+        </div>
+      </div>
+      {problem ? (
+        <p className="mt-1 text-xs text-bad">{problem}</p>
+      ) : (
+        missing && <p className="mt-1 text-xs text-ink-faint">Add your {missing} time and CSS fills in.</p>
+      )}
+    </div>
   )
 }
 

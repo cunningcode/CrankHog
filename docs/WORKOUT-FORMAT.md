@@ -150,7 +150,7 @@ Plank 3x
 
 ## How the calendar's numbers are worked out
 
-- **Time.** Time steps add up as written. Distance steps are converted with your threshold run pace, or swim threshold pace (CSS), from **Settings, Athlete**. A step with no target counts as easy: 75 % of threshold for runs, 80 % for swims. Without the threshold, a distance-only session shows its distance and no time. Missing is not zero.
+- **Time.** Time steps add up as written. Distance steps are converted with your threshold run pace, or swim threshold pace (CSS), from **Settings, Athlete** (type CSS, or your 200 and 400 time trial times and it's worked out). A step with no target counts as easy: 75 % of threshold for runs, 80 % for swims. Without the threshold, a distance-only session shows its distance and no time. Missing is not zero.
 - **Other sessions.** A squash game or a gym session has no pace to go by, so a distance step there gets no time, and a time step no distance. A step of reps counts three seconds a rep.
 - **Load.** On the same scale as ride TSS (an hour at threshold is 100). Pace steps score by pace against threshold; heart-rate steps by your threshold heart rate; zone steps by the zone's middle; a session with no steps by its effort. Runs and other sports score intensity squared, swims cubed. Without what it needs, the load is blank, never 0.
 

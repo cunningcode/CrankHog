@@ -64,4 +64,13 @@ describe('paces', () => {
     expect(Math.round(swimPaceShown(100, 'imperial'))).toBe(91)
     expect(swimPaceStored(91.44, 'imperial')).toBe(100)
   })
+
+  it('works out CSS from a 200 and a 400 time trial', async () => {
+    const { cssFromTrials } = await import('./session-input')
+    expect(cssFromTrials(170, 370)).toBe(100) // 2:50 and 6:10 → 1:40 per 100
+    expect(cssFromTrials(165, 350)).toBe(92.5)
+    expect(cssFromTrials(370, 170)).toBeNull() // swapped
+    expect(cssFromTrials(200, 200)).toBeNull()
+    expect(cssFromTrials(0, 300)).toBeNull()
+  })
 })

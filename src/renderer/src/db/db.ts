@@ -59,6 +59,8 @@ export interface ProfileEntry {
   runThresholdPaceSPerKm?: number
   /** Critical swim speed as a pace, seconds per 100 m: for swim sessions. */
   swimCssSPer100m?: number
+  /** The 200 and 400 time trials CSS was worked out from (seconds, swum in metres or yards), shown beside it while they still give it. */
+  swimCssTest?: { t200S: number; t400S: number; unit: 'm' | 'yd' }
   heightCm?: number
   birthYear?: number
   /** YYYY-MM-DD, optional: only sets Hogbucks' starting heart-rate zones (core/hogbucks/zones.ts), with `birthYear` kept in step. */

@@ -74,3 +74,12 @@ export const runPaceStored = (shown: number, units: UnitSystem): number => Math.
 /** A swim pace as shown: per 100 m, or per 100 yd in imperial. Stored per 100 m. */
 export const swimPaceShown = (sPer100m: number, units: UnitSystem): number => (units === 'imperial' ? sPer100m * M_PER_YD : sPer100m)
 export const swimPaceStored = (shown: number, units: UnitSystem): number => Math.round(units === 'imperial' ? shown / M_PER_YD : shown)
+
+/**
+ * Critical swim speed as a pace from a 200 and a 400 time trial, in seconds per 100 of the
+ * unit they were swum in: (400 time − 200 time) ÷ 2. Null unless the 400 took longer.
+ */
+export function cssFromTrials(t200S: number, t400S: number): number | null {
+  if (!(t200S > 0) || !(t400S > t200S)) return null
+  return (t400S - t200S) / 2
+}
