@@ -42,6 +42,15 @@ describe('IPC contract', () => {
     expect(op({ op: 'comment', activityId: id, body: `Legs felt ${'fuvg'.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 84) % 26) + 97))}` })).toBe(false)
   })
 
+  it('takes a password sign-in only with an email and a password of sensible length', () => {
+    const ok = (req: unknown) => invoke['cloud.signInWithPassword'].req.safeParse(req).success
+    expect(ok({ email: 'review@crankhog.app', password: 'correct horse' })).toBe(true)
+    expect(ok({ email: 'review@crankhog.app', password: '' })).toBe(false)
+    expect(ok({ email: 'review@crankhog.app', password: 'x'.repeat(257) })).toBe(false)
+    expect(ok({ email: 'not an email', password: 'x' })).toBe(false)
+    expect(ok({ email: 'review@crankhog.app' })).toBe(false)
+  })
+
   it('rejects oversized ping payloads', () => {
     expect(invoke['app.ping'].req.safeParse({ msg: 'x'.repeat(201) }).success).toBe(false)
     expect(invoke['app.ping'].req.safeParse({ msg: 'hi' }).success).toBe(true)

@@ -8,6 +8,7 @@ import { useFtp } from '../../db/use-athlete'
 import { riderInitials, useRider } from '../../db/rider'
 import { syncNow, useCloud } from '../../cloud/runtime'
 import { bridge } from '../../platform/bridge'
+import { isNative } from '../../platform/native'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -30,6 +31,8 @@ const TIER_TEXT: Record<Tier, { label: string; title: string }> = {
 }
 
 export function TierBadge({ tier, className }: { tier: Tier; className?: string }) {
+  // the iPhone app is never Local (it needs an account, hosted-gate.ts): a build without a cloud project shows no tier
+  if (tier === 'local' && isNative()) return null
   const t = TIER_TEXT[tier]
   return (
     <span
@@ -114,7 +117,8 @@ export function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenCha
               <span className="truncate font-display text-2xl font-bold">{rider.name ?? 'You'}</span>
               <TierBadge tier={tier} />
             </div>
-            <div className="truncate text-sm text-ink-dim">{tier === 'hosted' ? status.email : 'Everything stays on this device.'}</div>
+            {/* a sign-in kept on an iPhone that can't reach the account just now is Hosted, with no email to show yet */}
+            <div className="truncate text-sm text-ink-dim">{tier === 'hosted' ? (status.email ?? 'Waiting to reach your account.') : 'Everything stays on this device.'}</div>
           </div>
         </div>
 
@@ -191,7 +195,7 @@ export function AccountRow({ onClick, className }: { onClick?: () => void; class
       onClick={onClick}
       // the page's own background last, so it shows the rider is there whatever the row's resting one
       className={cn('flex min-w-0 items-center gap-2 text-left', className, here && 'bg-panel-3')}
-      aria-label={`${name ?? 'You'}: your profile and Locker${fresh > 0 ? `, ${fresh} new` : ''}, ${TIER_TEXT[tier].label}`}
+      aria-label={`${name ?? 'You'}: your profile and Locker${fresh > 0 ? `, ${fresh} new` : ''}${tier === 'local' && isNative() ? '' : `, ${TIER_TEXT[tier].label}`}`}
       data-testid="account-button"
     >
       <Face size="sm" />

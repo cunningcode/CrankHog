@@ -6,8 +6,8 @@ import { DeviceStatusBar } from '../features/devices/DeviceStatusBar'
 import { BalanceChip } from '../features/hogbucks/BalanceChip'
 import { useShowsBalance } from '../hogbucks/gain'
 import { openBugReport } from '../features/support/open'
-import { hasBikeFund } from '@core/support/bike-fund'
 import { BikeFundDialog } from '../features/support/BikeFund'
+import { bikeFundShown } from '../features/support/bike-fund'
 import { AccountRow } from '../features/account/AccountButton'
 import { chooseRide } from '../features/ride/setup'
 import { useRide } from '../stores/ride'
@@ -125,7 +125,7 @@ export function MobileTabBar() {
           >
             <Bug className="size-4" aria-hidden /> Report a bug
           </button>
-          {hasBikeFund() && (
+          {bikeFundShown() && (
             <button
               type="button"
               onClick={() => {
@@ -140,7 +140,7 @@ export function MobileTabBar() {
           <AccountRow onClick={() => setMore(false)} className="col-span-2 rounded-xl border border-line bg-panel-2 px-3 py-3" />
         </div>
       </Dialog>
-      <BikeFundDialog open={fund} onOpenChange={setFund} />
+      {bikeFundShown() && <BikeFundDialog open={fund} onOpenChange={setFund} />}
     </>
   )
 }

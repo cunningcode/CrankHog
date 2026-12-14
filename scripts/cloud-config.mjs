@@ -25,3 +25,17 @@ export function resolveCloudConfig(env, readKeychain) {
   if (!URL_RE.test(url)) return { ok: false, missing: false, error: `The cloud URL in the ${source} doesn't look like a Supabase project URL (https://<project>.supabase.co).` }
   return { ok: true, source, config: { url, key } }
 }
+
+/**
+ * The cloud project a build can't do without: the iPhone app's release (scripts/ios-release.mjs), as the app needs a
+ * CrankHog account there and a build without a project would ship with no sign-in at all. What resolveCloudConfig
+ * finds, or an Error saying what's missing and where it goes. No message ever holds the key.
+ */
+export function requireCloudConfig(env, readKeychain) {
+  const r = resolveCloudConfig(env, readKeychain)
+  if (r.ok) return r
+  throw new Error(
+    `${r.error} The iPhone app needs a CrankHog account, so its release won't build without the cloud project. ` +
+      `Export CRANKHOG_SUPABASE_URL and CRANKHOG_SUPABASE_KEY, or keep them in the login keychain as service ${CLOUD_KEYCHAIN_SERVICE}, accounts url and key (docs/CLOUD.md).`,
+  )
+}

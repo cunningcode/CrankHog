@@ -20,6 +20,8 @@ import { AccountSection } from './AccountSection'
 import { CommunitySection } from './CommunitySection'
 import { useCloud } from '../../cloud/runtime'
 import { ProfilesSection } from '../profiles/ProfilesSection'
+import { isNative } from '../../platform/native'
+import { settingsTabShown } from './tabs-shown'
 
 const PROFILES_ANCHOR = 'settings-profiles'
 /** Tabs that became part of another or were renamed, and where they are now: older links (`?tab=profiles`) still land there. */
@@ -62,7 +64,8 @@ export function SettingsPage() {
   const { tab } = useSearch({ from: '/settings' })
   const navigate = useNavigate()
   const cloud = useCloud((s) => s.status)
-  const TABS = ALL_TABS.filter((t) => (t.id !== 'account' && t.id !== 'community') || cloud.available)
+  // accounts only with a cloud project; the Mac's remote and mini-HUD left out of the iPhone app (tabs-shown.ts)
+  const TABS = ALL_TABS.filter((t) => settingsTabShown(t.id, { cloud: cloud.available, iphone: isNative() }))
   const wanted = tab && FOLDED[tab] ? FOLDED[tab] : tab
   const initial = TABS.some((t) => t.id === wanted) ? wanted! : 'athlete'
   // Profiles lives at the foot of Athlete & FTP: a link to it opens that tab scrolled to the list
@@ -77,7 +80,7 @@ export function SettingsPage() {
       clearTimeout(later)
     }
   }, [tab])
-  const where = __CRANKHOG_WEB__ ? 'in this browser, on this device' : 'on this Mac'
+  const where = isNative() ? 'on this iPhone' : __CRANKHOG_WEB__ ? 'in this browser, on this device' : 'on this Mac'
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-12">
       <PageHeader
@@ -86,7 +89,7 @@ export function SettingsPage() {
           cloud.signedIn
             ? `Everything is stored ${where}, and synced to your CrankHog account (${cloud.email ?? 'signed in'}).`
             : __CRANKHOG_WEB__
-              ? 'Everything is stored in this browser, on this device.'
+              ? `Everything is stored ${where}.`
               : 'Everything is stored on this Mac. Keys and tokens are encrypted with your macOS Keychain.'
         }
       />

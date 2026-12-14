@@ -31,3 +31,10 @@ export const profileDbNameFor = (id: string): string => (id === DEFAULT_PROFILE_
 
 /** The profile's folder in the iPhone app's Documents: `CrankHog` for the first, never inside it for another (it syncs). */
 export const phoneFilesRootFor = (id: string): string => (id === DEFAULT_PROFILE_ID ? 'CrankHog' : `CrankHog Profiles/${id}`)
+
+/**
+ * How the Files app shows one of the profile's folders, for interface copy: the app's own Documents are "On My iPhone →
+ * CrankHog", and the profile's folder is inside them (`Files → On My iPhone → CrankHog → CrankHog → Rides` for the first).
+ */
+export const phoneFilesPlaceFor = (id: string, folder?: string): string =>
+  ['Files', 'On My iPhone', 'CrankHog', ...phoneFilesRootFor(id).split('/'), ...(folder ? [folder] : [])].join(' → ')

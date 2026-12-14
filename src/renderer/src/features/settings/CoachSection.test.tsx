@@ -12,6 +12,8 @@ import { CoachSection } from './CoachSection'
 
 // no WebGL here: a 3D avatar never comes up (and never fails), so the 2D / 3D switch says what was asked
 vi.mock('../avatar/avatar-3d', () => ({ createAvatar3D: () => new Promise(() => undefined) }))
+const native = vi.hoisted(() => ({ on: false }))
+vi.mock('../../platform/native', () => ({ isNative: () => native.on }))
 
 const flush = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 /** Opens the coach picker and picks one. */
@@ -216,6 +218,20 @@ describe('notes for every coach', () => {
     await flush()
     expect(screen.getByText(/hurt or kill/)).toBeTruthy()
     expect(settingsStore.getState().coach.notes).toBe('Racing a gravel 100 in May.')
+  })
+})
+
+describe('the coach in the iPhone app', () => {
+  afterEach(() => {
+    native.on = false
+  })
+
+  it('speaks on the iPhone, not the Mac', async () => {
+    native.on = true
+    render(<CoachSection />)
+    await flush()
+    expect(screen.getByText(/^Spoken on this iPhone; nothing leaves it\./)).toBeTruthy()
+    expect(screen.queryByText(/this Mac/)).toBeNull()
   })
 })
 

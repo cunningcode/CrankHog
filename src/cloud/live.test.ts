@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { CloudApi, type CloudConfig } from './api'
+import { CloudApi, PASSWORD_REFUSED, type CloudConfig } from './api'
 import type { RecordPush } from '@core/cloud/records'
 
 const LIVE = !!process.env.CRANKHOG_LIVE_SUPABASE
@@ -124,6 +124,24 @@ describe.skipIf(!LIVE)('cloud, against a local Supabase', () => {
     await signUp(cfg, emailA) // signing in again
     await new Promise((r) => setTimeout(r, 2000))
     expect(caught.length).toBe(before)
+  }, 30_000)
+
+  it('signs in with a password only where the server gave the account one (App Review’s), refusing everyone else alike', async () => {
+    const reviewer = `reviewer-${run}@crankhog.test`
+    await signUp(cfg, reviewer)
+    // the app has no way to set a password: it's given on the server, as for the review account
+    sql(`update auth.users set encrypted_password = extensions.crypt('review-pass-1', extensions.gen_salt('bf')) where email = '${reviewer}'`)
+    const api = new CloudApi(cfg, memoryStorage())
+    expect(await api.signInWithPassword(reviewer, 'review-pass-1')).toMatchObject({ email: reviewer })
+    expect(await api.account()).toMatchObject({ email: reviewer })
+    // a wrong password, an account signed up by code with none, an address with no account: the same words for each
+    for (const [email, password] of [
+      [reviewer, 'review-pass-2'],
+      [emailA, 'anything'],
+      [`nobody-${run}@crankhog.test`, 'anything'],
+    ] as const) {
+      await expect(new CloudApi(cfg, memoryStorage()).signInWithPassword(email, password)).rejects.toMatchObject({ message: PASSWORD_REFUSED, kind: 'code' })
+    }
   }, 30_000)
 
   it('pushes and pulls records in rev order, and an older change never overwrites a newer one', async () => {

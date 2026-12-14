@@ -9,6 +9,7 @@ export function updateStatusText(s: UpdateStatus): string {
       return {
         dev: 'Updates arrive in the installed app. This is a development build.',
         web: 'The web app updates itself the next time it opens online.',
+        'app-store': 'Updates come from the App Store.',
         unsigned: "This build isn't signed with a Developer ID, so it can't update itself. Download new versions from crankhog.app.",
         platform: 'In-app updates are for the Mac app.',
         failed: "The updater couldn't start. Download new versions from crankhog.app.",

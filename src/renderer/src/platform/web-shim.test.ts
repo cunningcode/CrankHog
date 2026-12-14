@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke as contract } from '@shared/ipc/contract'
 import { AppSettingsPatchSchema, DEFAULT_SETTINGS, type AppSettingsPatch } from '@shared/settings'
-import { createWebShim } from './web-shim'
+
+const native = vi.hoisted(() => ({ on: false }))
+vi.mock('./native', () => ({ isNative: () => native.on }))
+const { createWebShim } = await import('./web-shim')
 
 const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
 
@@ -33,5 +36,19 @@ describe('settings in the web and iPhone apps', () => {
     const shim = createWebShim()
     await expect(shim.invoke('settings.patch', { units: 'furlongs' } as unknown as AppSettingsPatch)).rejects.toThrow(/Invalid request for "settings.patch"/)
     expect((await shim.invoke('settings.get', {})).units).toBe('imperial')
+  })
+})
+
+describe('updates in the web and iPhone apps', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => {
+    native.on = false
+  })
+
+  it('says the web app updates itself and the iPhone app comes from the App Store', async () => {
+    expect(await createWebShim().invoke('update.status', {})).toEqual({ state: 'unsupported', reason: 'web' })
+    native.on = true
+    const shim = createWebShim()
+    for (const channel of ['update.status', 'update.check', 'update.download'] as const) expect(await shim.invoke(channel, {})).toEqual({ state: 'unsupported', reason: 'app-store' })
   })
 })

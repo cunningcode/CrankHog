@@ -23,6 +23,8 @@ import { HomeCommunity } from '../community/HomeCommunity'
 import { GarminCredit } from '../garmin/GarminCredit'
 import { ReadinessCard } from './ReadinessCard'
 import { useCommunity } from '../../community/runtime'
+import { isNative } from '../../platform/native'
+import { versionLine } from '../settings/about-text'
 
 const ICONS: Record<AchievementIcon, LucideIcon> = { bike: Bike, flame: Flame, zap: Zap, mountain: Mountain, trophy: Trophy, sunrise: Sunrise, moon: Moon, gauge: Gauge, calendar: Calendar }
 const RETEST_DAYS = 42
@@ -184,7 +186,7 @@ export function HomePage() {
       )}
 
       <footer className="mt-10 text-xs text-ink-faint" data-testid="app-info">
-        {info ? `CrankHog ${info.version} · Electron ${info.electron} · Chrome ${info.chrome}` : 'Loading...'}
+        {info ? `CrankHog ${versionLine(info, isNative(), { node: false })}` : 'Loading...'}
       </footer>
     </div>
   )

@@ -24,3 +24,30 @@ describe('iOS Info.plist', () => {
     else expect(String(p[key] ?? '').length).toBeGreaterThan(20)
   })
 })
+
+// The privacy manifest says what App Store Connect's App Privacy answers say (docs/IOS.md): change both together.
+const manifestPath = join(import.meta.dirname, '../../ios/App/App/PrivacyInfo.xcprivacy')
+const APP_FUNCTIONALITY = ['EmailAddress', 'Name', 'Fitness', 'Health', 'PreciseLocation', 'PhotosorVideos', 'OtherUserContent', 'UserID']
+
+describe('iOS privacy manifest', () => {
+  it('declares the nine data types the account keeps, linked to the rider and never for tracking', () => {
+    let manifest: { NSPrivacyTracking: boolean; NSPrivacyCollectedDataTypes: { NSPrivacyCollectedDataType: string; NSPrivacyCollectedDataTypeLinked: boolean; NSPrivacyCollectedDataTypeTracking: boolean; NSPrivacyCollectedDataTypePurposes: string[] }[]; NSPrivacyAccessedAPITypes: { NSPrivacyAccessedAPIType: string; NSPrivacyAccessedAPITypeReasons: string[] }[] }
+    try {
+      manifest = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', manifestPath], { encoding: 'utf8' }))
+    } catch {
+      // no plutil (not a Mac): the keys are there at least
+      const text = readFileSync(manifestPath, 'utf8')
+      for (const t of [...APP_FUNCTIONALITY, 'ProductInteraction']) expect(text).toContain(`<string>NSPrivacyCollectedDataType${t}</string>`)
+      return
+    }
+    expect(manifest.NSPrivacyTracking).toBe(false)
+    const types = manifest.NSPrivacyCollectedDataTypes
+    expect(types.map((t) => t.NSPrivacyCollectedDataType).sort()).toEqual([...APP_FUNCTIONALITY, 'ProductInteraction'].map((t) => `NSPrivacyCollectedDataType${t}`).sort())
+    for (const t of types) {
+      expect(t.NSPrivacyCollectedDataTypeLinked).toBe(true)
+      expect(t.NSPrivacyCollectedDataTypeTracking).toBe(false)
+      expect(t.NSPrivacyCollectedDataTypePurposes).toEqual([t.NSPrivacyCollectedDataType === 'NSPrivacyCollectedDataTypeProductInteraction' ? 'NSPrivacyCollectedDataTypePurposeAnalytics' : 'NSPrivacyCollectedDataTypePurposeAppFunctionality'])
+    }
+    expect(manifest.NSPrivacyAccessedAPITypes).toEqual([{ NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1'] }])
+  })
+})

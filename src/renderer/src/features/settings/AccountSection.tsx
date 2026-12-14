@@ -2,19 +2,16 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, CloudOff, RefreshCw } from 'lucide-react'
 import type { HeldDelete } from '@core/cloud/plan'
-import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION } from '@core/community/safety'
-import { TERMS_URL } from '@core/support/contact'
 import { bridge } from '../../platform/bridge'
+import { isNative } from '../../platform/native'
 import { allowDeletes, bringBack, syncNow, useCloud } from '../../cloud/runtime'
-import { community } from '../../community/client'
-import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Field, Input, Section, Switch } from '../../ui/form'
+import { Field, Section, Switch } from '../../ui/form'
 import { clearPresence } from '../../community/presence'
-import { isOtherAccount, maskEmail } from '@core/profiles/sign-in'
-import { forgetGarminHere, lastAccountEmail } from '../../cloud/data-sync'
+import { forgetGarminHere } from '../../cloud/data-sync'
 import { db } from '../../db/db'
 import { askUsageAgain, setUsageOn, useUsage } from '../../usage/track'
+import { SignInForm } from '../account/SignInForm'
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
@@ -42,16 +39,10 @@ const name = (kind: string) => NAMES[kind] ?? kind
 export function AccountSection() {
   const status = useCloud((s) => s.status)
   const page = { syncing: useCloud((s) => s.syncing), lastSyncAt: useCloud((s) => s.lastSyncAt), lastError: useCloud((s) => s.lastError), held: useCloud((s) => s.held) }
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  // signing up agrees to the Community terms (a rider who already agreed on this device isn't asked again)
-  const agreedBefore = useSettings((s) => agreedToTerms(s.community))
-  const [agree, setAgree] = useState(false)
-  const termsOk = agreedBefore || agree
+  const navigate = useNavigate()
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>, done: string | null, after?: () => void) => {
     setBusy(true)
@@ -67,34 +58,6 @@ export function AccountSection() {
     }
   }
 
-  // another account than the one this profile synced with: everything here would go into it, so ask first
-  const navigate = useNavigate()
-  const [otherAccount, setOtherAccount] = useState<{ last: string; email: string } | null>(null)
-  const sendCode = async (anyway = false) => {
-    const last = anyway ? null : await lastAccountEmail(db()).catch(() => null)
-    if (isOtherAccount(last, email)) return setOtherAccount({ last: last!, email: email.trim() })
-    setOtherAccount(null)
-    await run(
-      () => bridge().invoke('cloud.sendCode', { email: email.trim() }),
-      `A 6-digit code is on its way to ${email.trim()}. It can take a minute; check spam if it doesn’t turn up.`,
-      () => setSent(true),
-    )
-  }
-  const verify = async () => {
-    const agreeing = !agreedBefore
-    // kept on this device first, so the first sync takes the agreement to the account with the other settings
-    if (agreeing) await patchSettings({ community: answerTerms(settingsStore.getState().community, true) })
-    await run(
-      () => bridge().invoke('cloud.verifyCode', { email: email.trim(), code: code.trim() }),
-      'Signed in. Everything on this device is on its way to your account.',
-      () => {
-        setSent(false)
-        setCode('')
-        // and, now there's a session, recorded in the cloud
-        if (agreeing) void community.agreeToTerms(COMMUNITY_TERMS_VERSION).catch(() => undefined)
-      },
-    )
-  }
   const signOut = () =>
     run(async () => {
       // friends stop seeing this device's last "On CrankHog" first
@@ -123,9 +86,12 @@ export function AccountSection() {
       <Section
         title="Your CrankHog account"
         description={
-          __CRANKHOG_WEB__
-            ? 'Sign in to keep everything CrankHog holds on this device in your own account, and on every device you sign in on. CrankHog works the same signed in or not.'
-            : 'Sign in to keep everything CrankHog holds (rides, workouts, plans, the calendar, settings, keys and tokens, and the files in Documents/CrankHog) in your own account, and on every device you sign in on. CrankHog works the same signed in or not.'
+          isNative()
+            ? // the iPhone app needs an account (HostedGate.tsx): signing out goes back to the sign-in
+              'Everything CrankHog holds on this iPhone is kept in your own account, and on every device you sign in on. The iPhone app needs an account; it’s free.'
+            : __CRANKHOG_WEB__
+              ? 'Sign in to keep everything CrankHog holds on this device in your own account, and on every device you sign in on. CrankHog works the same signed in or not.'
+              : 'Sign in to keep everything CrankHog holds (rides, workouts, plans, the calendar, settings, keys and tokens, and the files in Documents/CrankHog) in your own account, and on every device you sign in on. CrankHog works the same signed in or not.'
         }
       >
         {status.signedIn ? (
@@ -174,63 +140,7 @@ export function AccountSection() {
             )}
           </>
         ) : (
-          <>
-            <Field label="Email" hint="No password: CrankHog emails you a 6-digit code each time you sign in. A new address makes a new account.">
-              <div className="flex flex-wrap gap-2">
-                <Input type="email" value={email} onChange={(e) => (setEmail(e.target.value), setOtherAccount(null))} placeholder="you@example.com" aria-label="Email" className="max-w-xs" autoComplete="email" />
-                <Button size="md" variant={sent ? 'secondary' : 'primary'} disabled={busy || !termsOk || !/^\S+@\S+\.\S+$/.test(email.trim())} onClick={() => void sendCode()} data-testid="cloud-send-code">
-                  {sent ? 'Send another code' : 'Email me a code'}
-                </Button>
-              </div>
-              {!agreedBefore && (
-                <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm">
-                  <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 accent-accent" data-testid="cloud-agree-terms" />
-                  <span>
-                    By signing up you agree to the{' '}
-                    <button type="button" className="text-accent underline underline-offset-2" onClick={() => void bridge().invoke('files.openUrl', { url: TERMS_URL })}>
-                      Community terms
-                    </button>
-                    : no objectionable content or abusive behaviour, and reports acted on within 24 hours.
-                  </span>
-                </label>
-              )}
-            </Field>
-            {otherAccount && (
-              <div className="my-3 space-y-3 rounded-xl border border-warn/50 bg-warn/10 p-4 text-sm" role="alert" data-testid="cloud-other-account">
-                <p className="text-ink">
-                  This profile was last signed in to another account ({maskEmail(otherAccount.last)}) and holds that rider’s rides, FTP, settings and keys. Signing in as {otherAccount.email} here would copy all of
-                  it into that account.
-                </p>
-                <p className="text-ink-dim">Someone else riding on {__CRANKHOG_WEB__ ? 'this device' : 'this Mac'}? Give them a profile of their own, then sign in there.</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/settings', search: { tab: 'profiles' } })} data-testid="cloud-other-account-profiles">
-                    Add a profile for them
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void sendCode(true)} data-testid="cloud-other-account-anyway">
-                    It’s me: copy this profile into {otherAccount.email}
-                  </Button>
-                </div>
-              </div>
-            )}
-            {sent && (
-              <Field label="Code">
-                <div className="flex flex-wrap gap-2">
-                  <Input
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    placeholder="123456"
-                    aria-label="Code"
-                    className="max-w-[10rem] font-display tracking-widest"
-                  />
-                  <Button size="md" variant="primary" disabled={busy || !termsOk || code.length < 6} onClick={() => void verify()} data-testid="cloud-verify">
-                    Sign in
-                  </Button>
-                </div>
-              </Field>
-            )}
-          </>
+          <SignInForm onSignedIn={setMsg} onAddProfile={() => void navigate({ to: '/settings', search: { tab: 'profiles' } })} />
         )}
         {msg && (
           <div className="py-2 text-sm text-ink-dim" role="status">

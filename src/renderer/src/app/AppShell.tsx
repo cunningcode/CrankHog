@@ -10,6 +10,8 @@ import { RecoveryBanner } from '../features/ride/RecoveryBanner'
 import { ReportBugDialog, ReportBugLink } from '../features/support/ReportBugDialog'
 import { BikeFundLink } from '../features/support/BikeFund'
 import { AccountLink } from '../features/account/AccountButton'
+import { HostedGate } from '../features/account/HostedGate'
+import { useHostedGate } from '../features/account/hosted-gate'
 import { TermsPrompt } from '../features/community/TermsPrompt'
 import { UpdateReadyLink } from '../features/updates/UpdatesField'
 import { CommunityUpdateGate } from '../features/updates/UpdateGate'
@@ -26,6 +28,18 @@ import { useCommunity } from '../community/runtime'
 export function AppShell() {
   useGlobalHotkeys()
   const nav = useNavItems()
+  // the iPhone app needs an account: with none signed in on this profile, the sign-in stands in place of the app
+  // (never over a ride, never for being offline; hosted-gate.ts)
+  const gated = useHostedGate()
+  if (gated)
+    return (
+      <>
+        <HostedGate />
+        <ToastHost />
+        {/* each profile signs in on its own: Who's riding? still asks at launch, and the sign-in switches from it (and adds one) */}
+        <WhoIsRiding manage={false} />
+      </>
+    )
   return (
     <div className="flex h-full flex-col md:flex-row">
       <MobileTopBar />

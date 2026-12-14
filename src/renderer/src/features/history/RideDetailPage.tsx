@@ -25,6 +25,8 @@ import { displaySpeedKmh, distanceUnit, formatLongDistance, speedUnit } from '@c
 import { useSettings } from '../../stores/settings'
 import { HR_ZONE_LABELS, POWER_ZONE_LABELS, zoneVar } from '../../ui/zones'
 import { DebriefCard } from '../ai/DebriefCard'
+import { isNative } from '../../platform/native'
+import { phoneFilesPlace } from '../../platform/web-profiles'
 import { RideLevelsCard } from '../progression/RideLevels'
 import { StravaSendButton, StravaSendNote } from './StravaSend'
 import { useStravaSend } from './use-upload'
@@ -87,7 +89,8 @@ export function RideDetailPage() {
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title="Delete this ride?"
-        description="It will be removed from CrankHog. The FIT file in your export folder is kept."
+        // the iPhone keeps ride files where About says, in the Files app (web-profiles.ts)
+        description={isNative() ? `It will be removed from CrankHog. Its FIT file in ${phoneFilesPlace('Rides')} is kept.` : 'It will be removed from CrankHog. The FIT file in your export folder is kept.'}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmDelete(false)}>

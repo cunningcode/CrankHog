@@ -89,6 +89,7 @@ export const INVOKE_CHANNELS = [
   'cloud.status',
   'cloud.sendCode',
   'cloud.verifyCode',
+  'cloud.signInWithPassword',
   'cloud.signOut',
   'cloud.deleteMe',
   'cloud.push',

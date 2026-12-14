@@ -25,13 +25,15 @@ import { startHogbucks } from './hogbucks/runtime'
 import { startWatchHost } from './community/watch-host'
 import { startCoursePrep } from './routes/course-prep'
 import './brand/fonts'
-import { isNative } from './platform/native'
+import { isNative, stopFocusZoom } from './platform/native'
 import { startRot } from './rot/start'
 import { startStaleBuildRecovery } from './app/stale-build'
 import './styles.css'
 
 // first, before anything loads a part on first use: the web app reloads for a new build when a deploy removed a file
 startStaleBuildRecovery()
+// the iPhone app: no zooming in on every text box the rider taps
+if (isNative()) stopFocusZoom()
 const bridge = ensureBridge()
 // before the first await: main says whether the window can be seen once the page loads, and on every change
 startWindowShown()

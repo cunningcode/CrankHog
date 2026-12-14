@@ -12,7 +12,7 @@ import type { InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import type { AppSettings } from '@shared/settings'
 import { newProfileSettings } from '@shared/settings-sync'
 import { addProfile, atLaunch, DEFAULT_PROFILE_ID, parseRegistry, PROFILE_PROBLEM_TEXT, removeProfile, renameProfile, switchProfile, type ProfileRegistry, type RegistryChange } from '@core/profiles/registry'
-import { cloudAuthKeyFor, phoneFilesRootFor, profileDbNameFor, profileKeyFor, WEB_PROFILES_KEY, webProfilePrefix } from '@core/profiles/web-keys'
+import { cloudAuthKeyFor, phoneFilesPlaceFor, phoneFilesRootFor, profileDbNameFor, profileKeyFor, WEB_PROFILES_KEY, webProfilePrefix } from '@core/profiles/web-keys'
 
 function read(): ProfileRegistry {
   try {
@@ -57,6 +57,9 @@ export const profileDbName = (): string => profileDbNameFor(webProfileId())
 
 /** The open profile's folder in the iPhone app's Documents. */
 export const phoneFilesRoot = (): string => phoneFilesRootFor(webProfileId())
+
+/** One of the open profile's folders as the Files app shows it (`Files → On My iPhone → CrankHog → CrankHog → Rides`). */
+export const phoneFilesPlace = (folder?: string): string => phoneFilesPlaceFor(webProfileId(), folder)
 
 type ProfileChannel = 'profiles.list' | 'profiles.create' | 'profiles.rename' | 'profiles.switch' | 'profiles.remove'
 type ProfileHandlers = { [C in ProfileChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> }

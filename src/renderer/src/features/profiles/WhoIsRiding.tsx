@@ -13,7 +13,8 @@ import { cn } from '../../ui/cn'
 // the switch button beside the rider's name at the foot of the sidebar. The
 // profile already open is a choice like any other; closing it keeps that one.
 
-export function WhoIsRiding() {
+/** `manage`: offer Manage profiles (Settings); not while the iPhone's sign-in stands in place of the app, where Settings can't open. */
+export function WhoIsRiding({ manage = true }: { manage?: boolean } = {}) {
   const navigate = useNavigate()
   const state = useProfiles((s) => s.state)
   const asking = useProfiles((s) => s.asking)
@@ -39,7 +40,7 @@ export function WhoIsRiding() {
     const r = await switchToProfile(id)
     if (!r.ok) setProblem(r.problem ?? 'Couldn’t switch profiles.')
   }
-  const manage = () => {
+  const openSettings = () => {
     profilesStore.setState({ asking: false })
     void navigate({ to: '/settings', search: { tab: 'profiles' } })
   }
@@ -55,9 +56,11 @@ export function WhoIsRiding() {
       title="Who’s riding?"
       description={`Each profile on ${THIS_DEVICE} keeps its own rides, settings and account.`}
       footer={
-        <Button variant="ghost" onClick={manage} disabled={!!switching}>
-          Manage profiles
-        </Button>
+        manage ? (
+          <Button variant="ghost" onClick={openSettings} disabled={!!switching}>
+            Manage profiles
+          </Button>
+        ) : undefined
       }
     >
       <div className="grid gap-2" data-testid="who-is-riding">

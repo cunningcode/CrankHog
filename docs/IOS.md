@@ -10,9 +10,9 @@ an iPhone can drive a KICKR and read a heart-rate strap. No iPhone browser can.
 |---|---|---|---|
 | Trainer and sensors | Web Bluetooth | **CoreBluetooth** | Chrome or Edge on a computer, Chrome on Android (no Safari, Firefox or iPhone browser) |
 | Rides, workouts, journeys, history | yes | yes | yes |
-| FIT files | `~/Documents/CrankHog/Rides` | Files → On My iPhone → CrankHog → Rides | downloads |
+| FIT files | `~/Documents/CrankHog/Rides` | Files → On My iPhone → CrankHog → CrankHog → Rides (the app's folder, then the profile's) | downloads |
 | Strava, intervals.icu, Google Calendar, AI | yes | not yet (keys need a safe store) | no |
-| Sync with your account (Settings → Account) | everything, keys and files included | rides, plans, settings; its own FIT files go up | rides, plans, settings |
+| A CrankHog account (Settings → Account) | optional; syncs everything, keys and files included | **required** (the sign-in stands in place of the app); syncs rides, plans, settings, and its own FIT files go up | optional; syncs rides, plans, settings |
 | Ride moments (pictures) | yes | no (no window capture) | no |
 | The Donald and Bibi | yes | hidden for now | yes |
 | Demo mode (simulated trainer) | `CRANKHOG_SIM=1` | Devices → Try demo mode | Devices → Try demo mode |
@@ -65,9 +65,11 @@ No trainer nearby? Go to **Devices → Try demo mode**, or tap **Try demo mode**
 npm run ios:release
 ```
 
-   That rebuilds, syncs and bumps the build number. Then, in Xcode:
+   The build must carry CrankHog's cloud project: the iPhone app needs an account, and its sign-in (`features/account/hosted-gate.ts`) fails open in a build without one, which would ship with no account at all. So `ios:release` (`scripts/ios-release.mjs`) takes it from `CRANKHOG_SUPABASE_URL` and `CRANKHOG_SUPABASE_KEY` when both are set, otherwise from the login keychain's `crankhog-supabase` service, accounts `url` and `key` (stored once per Mac as `scripts/cloud-config.mjs` and docs/CLOUD.md say, the same items `npm run dist:signed` reads), and stops with neither, or with a URL that isn't a Supabase project. It prints where the project came from and its URL, never the key, checks the build carries it, then syncs and bumps the build number to one past the highest in the project. Then, in Xcode:
    - choose **Product → Archive**;
    - in the Organizer, click **Distribute App → App Store Connect → Upload**.
+
+   After every upload, **commit the bumped `ios/App/App.xcodeproj/project.pbxproj`** (its `CURRENT_PROJECT_VERSION`), so the next `--bump` goes past it: App Store Connect refuses a build number it already has. Builds 1 to 3 are uploaded already, so the next one is 4.
 3. **TestFlight:** the build appears after processing (about 15 minutes). Install it on your phone with TestFlight and do a real ride before submitting.
 4. Fill in the listing (below), choose the build, then **Submit for Review**.
 
@@ -81,13 +83,20 @@ npm run ios:release
 
 Paste this into **App Review Information → Notes**:
 
-> CrankHog controls Bluetooth smart bike trainers (FTMS, e.g. Wahoo KICKR) and reads heart-rate straps. To try it without a trainer, open the Devices tab (More → Devices) and tap **Try demo mode**: a simulated trainer and heart-rate strap connect. Then tap **Ride → Workout**, pick any workout and tap **Ride it**. The workout plays, the coach rides alongside, and the journey map moves. No account or sign-in is needed. An optional account (Settings → Account, sign-in by emailed code) syncs the rider's own data between their devices; the app works the same without one, and Settings → Account → Delete my account deletes it.
+> CrankHog controls Bluetooth smart bike trainers (FTMS, e.g. Wahoo KICKR) and reads heart-rate straps. It needs a free CrankHog account, which keeps the rider's rides and settings and syncs them between their devices. Riders sign up and sign in with a 6-digit code emailed to them; for review, on the first screen tap **Have a password?** and sign in with the account under Sign-In Information. To try it without a trainer, open the Devices tab (More → Devices) and tap **Try demo mode**: a simulated trainer and heart-rate strap connect. Then tap **Ride → Workout**, pick any workout and tap **Ride it**. The workout plays, the coach rides alongside, and the journey map moves. Settings → Account → Delete my account deletes the account and everything in it.
+
+**The review account** (Ray's to make and keep; the app has no way to set a password, and "Have a password?" works only for accounts given one this way):
+
+1. In the Supabase dashboard, **Authentication → Users → Add user → Create new user**: a mailbox Ray controls, a random password of 20 characters or more, and **Auto Confirm User** on.
+2. Sign in once on the TestFlight build through **Have a password?**, and agree to the Community terms when asked.
+3. Put the email and password in **App Store Connect → App Review Information → Sign-In Information**.
+4. Keep the account for every update: App Review signs in with it each time.
 
 ### Listing
 
 - **Subtitle:** The trainer app with no subscription
 - **Category:** Health & Fitness (secondary: Sports)
-- **Promotional text:** ERG workouts, FTP tests, real routes and journeys around the world, with coaches who will absolutely roast you. Free. No account, no subscription.
+- **Promotional text:** ERG workouts, FTP tests, real routes and journeys around the world, with coaches who will absolutely roast you. Free, with no subscription.
 - **Description:**
   > CrankHog is a free indoor-cycling app for smart trainers. Pair your trainer and heart-rate strap over Bluetooth and ride:
   >
@@ -95,30 +104,37 @@ Paste this into **App Review Information → Notes**:
   > • Free rides in ERG, level or slope mode
   > • Journeys: ride from the Eiffel Tower, up the Stelvio, or across America, a few kilometres at a time, with a live map
   > • Real routes from your own GPX files
-  > • Sixteen coaches, from calm to merciless, who ride beside you and say exactly what they think
+  > • Sixteen coaches, from calm to merciless, who ride beside you and say exactly what they think, and any you make yourself
   > • Every second recorded as a FIT file you own
   >
-  > No account, no subscription, no ads. Your rides stay on your phone.
-- **Keywords:** cycling,trainer,ERG,FTP,indoor,KICKR,workout,bike,smart trainer,zwift alternative
+  > A free CrankHog account keeps your rides and settings and syncs them with every device you sign in on. No subscription, no ads.
+- **Keywords:** cycling,trainer,ERG,FTP,indoor,KICKR,workout,bike,smart trainer
 - **Support URL:** https://crankhog.app
-- **Privacy policy URL:** required. A short page at https://crankhog.app/privacy (see the draft below).
+- **Privacy policy URL:** https://crankhog.app/privacy (it covers the account, usage stats and Garmin Connect; keep it in step with the app).
 - **Age rating:** 17+, for frequent or intense profanity and crude humour (the Unhinged coach setting and the rude workouts).
-- **App Privacy:** with the optional account, no longer "Data Not Collected". Declare, all **linked to the user**, **not used for tracking**, purpose **App Functionality**:
-  - Contact Info → Email Address (the sign-in);
-  - Health & Fitness → Fitness (rides, workouts, heart rate);
-  - User Content → Photos (the rider's and custom coaches' pictures) and Other User Content (plans, notes, coach chat);
-  - Identifiers → User ID.
-  Only riders who sign in send anything. Bug reports open a GitHub issue that the rider fills in and sends themselves.
+- **App Privacy:** every rider has an account, so not "Data Not Collected". Nine types, every one **linked to the user** and **not used for tracking**; `ios/App/App/PrivacyInfo.xcprivacy` declares the same nine (a test checks it), so change both together:
+  - Contact Info → Email Address, **App Functionality** (the sign-in);
+  - Contact Info → Name, **App Functionality** (the rider's name, synced and shown to friends);
+  - Health & Fitness → Fitness, **App Functionality** (rides, workouts, power and heart rate);
+  - Health & Fitness → Health, **App Functionality** (Garmin Connect's sleep, recovery and body numbers, and weight);
+  - Location → Precise Location, **App Functionality** (the GPS tracks of Garmin Connect activities, and routes);
+  - User Content → Photos or Videos, **App Functionality** (the rider's and custom coaches' pictures, and pictures posted to a crew);
+  - User Content → Other User Content, **App Functionality** (plans, notes, comments and posts);
+  - Identifiers → User ID, **App Functionality**;
+  - Usage Data → Product Interaction, **Analytics** (the usage stats: Settings → Account → Share how you use CrankHog; `src/core/usage/usage-events.ts`).
+
+  No Device ID. Bug reports open a GitHub issue that the rider fills in and sends themselves. **Recheck this when AI comes to the iPhone (#285):** the rider's ride data then goes to the AI provider they choose, through CrankHog's server.
 - **Account deletion (5.1.1(v)):** Settings → Account → Delete my account deletes the account and its cloud copy from inside the app.
 - **Export compliance:** the app uses only standard HTTPS, already declared in Info.plist (`ITSAppUsesNonExemptEncryption = NO`).
 
-### Privacy policy draft
+### Privacy policy
 
-> CrankHog stores your rides, workouts, settings and profile on your device. If you choose to sign in to a CrankHog account, the same data is also stored in your account (hosted on Supabase) so it can sync between your devices; your email address is used only to sign you in. Keys and tokens you add on a Mac are stored encrypted. You can delete your account and everything in it from Settings → Account at any time. CrankHog has no analytics and no ads, and never sells or shares your data. Bluetooth is used only to connect to your trainer and sensors. If you choose to report a bug, the app opens a GitHub issue in your browser, and nothing is sent unless you submit it yourself.
+The policy is the live page, https://crankhog.app/privacy (the CrankHog-site repo), not a draft here: it covers the account, the usage stats and Garmin Connect. Change it there whenever the app collects something new.
 
 ### Review risks to decide before submitting
 
 - **The parody personas:** hidden in the iPhone build for now (`src/renderer/src/coach/available.ts`). The Donald and Bibi are caricatures of real politicians, built from real photos, and guidelines 1.1.1 and 5.2 make that a review risk. A rider whose saved coach is one of them, from an old setting or a restored Mac backup, gets the Drill Sergeant. The Mac and web apps keep both.
+- **Tips (3.1.1):** the bike fund's Venmo and Buy Me a Coffee links are left out of the iPhone build (`src/renderer/src/features/support/bike-fund.ts`); the Mac and web apps keep them.
 - **Profanity** is fine at 17+.
 - **Minimum functionality (4.2):** native Bluetooth trainer control and local FIT files make this more than a wrapped website, which is the usual reason web-shell apps get rejected.
 - **Bluetooth usage text** is set in Info.plist (`NSBluetoothAlwaysUsageDescription`). Review checks that it explains why.

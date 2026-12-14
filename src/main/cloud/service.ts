@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { SupportedStorage } from '@supabase/supabase-js'
-import { CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
+import { CloudApi, toCloudError, type CloudAccount, type CloudConfig } from '@cloud/api'
 import type { HeldDelete } from '@core/cloud/plan'
 import type { CloudStatus } from '@shared/ipc/contract'
 import type { SecretStore } from '../secrets/secret-store'
@@ -101,7 +101,15 @@ export class CloudService {
   }
 
   async verifyCode(email: string, code: string): Promise<void> {
-    const account = await this.need().verifyCode(email, code)
+    this.signedIn(await this.need().verifyCode(email, code))
+  }
+
+  /** Only accounts CrankHog gave a password (App Review's) can; riders sign in by code. */
+  async signInWithPassword(email: string, password: string): Promise<void> {
+    this.signedIn(await this.need().signInWithPassword(email, password))
+  }
+
+  private signedIn(account: CloudAccount): void {
     // A different account than the last one on this Mac starts its sync from scratch.
     if (this.deps.secrets.get(LAST_USER) !== account.userId) {
       this.secretsSync.reset()

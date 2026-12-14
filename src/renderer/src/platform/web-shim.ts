@@ -29,6 +29,7 @@ function webOs(): string {
   return ua.match(/Mac OS X ([\d_]+)/)?.[1]?.replace(/_/g, '.') ?? 'unknown'
 }
 const JOURNAL_PREFIX = profileKey('freegaz.web.journal.')
+const updateReason = () => (native.isNative() ? ('app-store' as const) : ('web' as const))
 const groupRideOff = (): GroupRideState => ({ status: 'off', route: null, riders: [], riding: false, hold: null, problem: null, retryAt: null })
 
 const ls = {
@@ -112,10 +113,10 @@ export function createWebShim(): CrankHogBridge {
       else window.open(url, '_blank', 'noopener')
       return { ok: true, trimmed }
     },
-    // the web app updates itself through its service worker
-    'update.status': () => ({ state: 'unsupported', reason: 'web' }),
-    'update.check': () => ({ state: 'unsupported', reason: 'web' }),
-    'update.download': () => ({ state: 'unsupported', reason: 'web' }),
+    // the web app updates itself through its service worker, the iPhone app through the App Store
+    'update.status': () => ({ state: 'unsupported', reason: updateReason() }),
+    'update.check': () => ({ state: 'unsupported', reason: updateReason() }),
+    'update.download': () => ({ state: 'unsupported', reason: updateReason() }),
     // the natural voices need the Mac app's voice process
     'voices.status': () => ({ state: 'unsupported' }),
     'voices.download': () => ({ state: 'unsupported' }),

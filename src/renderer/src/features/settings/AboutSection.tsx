@@ -2,10 +2,14 @@ import { useEffect, useState } from 'react'
 import type { InvokeRes } from '@shared/ipc/contract'
 import { Wordmark } from '../../brand/Wordmark'
 import { bridge } from '../../platform/bridge'
+import { isNative } from '../../platform/native'
+import { phoneFilesPlace } from '../../platform/web-profiles'
+import { dataPlaces, versionLine } from './about-text'
 import { Button } from '../../ui/Button'
 import { openBugReport } from '../support/open'
-import { BIKE_FUND_BLURB, hasBikeFund } from '@core/support/bike-fund'
+import { BIKE_FUND_BLURB } from '@core/support/bike-fund'
 import { BikeFundButtons } from '../support/BikeFund'
+import { bikeFundShown } from '../support/bike-fund'
 import { ContactEmail } from '../support/ContactEmail'
 import { PRIVACY_URL, TERMS_URL } from '@core/support/contact'
 import { Field, Section } from '../../ui/form'
@@ -17,13 +21,15 @@ export function AboutSection() {
   useEffect(() => {
     void bridge().invoke('app.info', {}).then(setInfo)
   }, [])
+  const iphone = isNative()
+  const places = info ? dataPlaces(info, iphone, iphone ? phoneFilesPlace('Rides') : '') : null
   return (
     <Section title="About CrankHog" description="A personal, open-source indoor cycling trainer. MIT licensed.">
       <div className="pb-4 pt-1">
         <Wordmark className="h-14 w-auto text-ink" />
       </div>
       <Field label="Version">
-        <div className="pt-2 text-sm">{info ? `${info.version} · Electron ${info.electron} · Chrome ${info.chrome} · Node ${info.node}` : '…'}</div>
+        <div className="pt-2 text-sm">{info ? versionLine(info, iphone) : '…'}</div>
       </Field>
       <UpdatesField />
       <Field label="What's new" hint="The short notes for this version, as shown after the update.">
@@ -33,9 +39,9 @@ export function AboutSection() {
       </Field>
       <Field label="Your data">
         <div className="pt-2 text-sm text-ink-dim">
-          App data: <code className="text-xs">{info?.userData}</code>
+          App data: <code className="text-xs">{places?.app}</code>
           <br />
-          Ride files: <code className="text-xs">{info?.documents}/CrankHog/Rides</code>
+          Ride files: <code className="text-xs">{places?.rides}</code>
         </div>
       </Field>
       <Field label="Source">
@@ -63,7 +69,7 @@ export function AboutSection() {
           Report a bug
         </Button>
       </Field>
-      {hasBikeFund() && (
+      {bikeFundShown() && (
         <Field label="Bike fund" hint={BIKE_FUND_BLURB}>
           <div className="pt-1">
             <BikeFundButtons />

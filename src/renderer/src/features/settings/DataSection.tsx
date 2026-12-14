@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import { Download, RefreshCw, Upload } from 'lucide-react'
-import { createBackup, restoreBackup } from '../../db/backup'
+import { restoreBackup } from '../../db/backup'
 import { customCoachStore, mergeCustomCoachesAfterRestore } from '../../coach/custom'
 import { describeImport, importFitFiles } from '../../db/fit-import'
 import { bridge } from '../../platform/bridge'
+import { isNative } from '../../platform/native'
 import { Button } from '../../ui/Button'
 import { Field, Section } from '../../ui/form'
+import { saveBackup } from './save-backup'
 
 export function DataSection() {
   const [msg, setMsg] = useState<string | null>(null)
@@ -16,10 +18,7 @@ export function DataSection() {
     setBusy(true)
     setMsg(null)
     try {
-      const zip = await createBackup()
-      const stamp = new Date().toISOString().slice(0, 10)
-      const res = await bridge().invoke('files.saveAs', { defaultName: `CrankHog backup ${stamp}.zip`, bytes: new Uint8Array(zip), filters: [{ name: 'CrankHog backup', extensions: ['zip'] }] })
-      setMsg(res.path ? `Saved ${(zip.byteLength / 1024 / 1024).toFixed(1)} MB to ${res.path}` : null)
+      setMsg(await saveBackup())
     } catch (e) {
       setMsg(`Backup failed: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -62,8 +61,17 @@ export function DataSection() {
     }
   }
 
+  // the iPhone app has no ride folder to scan: its FIT files go to the Files app and its rides sync with the account
+  const iphone = isNative()
   return (
-    <Section title="Your data" description="Rides live in this app's database and as FIT files in your export folder. Back up the database to move to another Mac or keep a safety copy.">
+    <Section
+      title="Your data"
+      description={
+        iphone
+          ? "Rides live in this app's database and as FIT files in the Files app. Back up the database to keep a safety copy or move it to another device."
+          : "Rides live in this app's database and as FIT files in your export folder. Back up the database to move to another Mac or keep a safety copy."
+      }
+    >
       <Field label="Backup" hint="Everything: rides with every second of data, workouts, routes, FTP history and profile.">
         <Button size="sm" disabled={busy} onClick={() => void backup()}>
           <Download className="size-3.5" /> Save backup…
@@ -75,11 +83,13 @@ export function DataSection() {
           <Upload className="size-3.5" /> Restore from backup…
         </Button>
       </Field>
-      <Field label="Rebuild from FIT folder" hint="Adds every ride file in your export folder that isn't in the app yet (e.g. after moving to a new Mac).">
-        <Button size="sm" disabled={busy} onClick={() => void rebuild()}>
-          <RefreshCw className="size-3.5" /> Scan ride folder
-        </Button>
-      </Field>
+      {!iphone && (
+        <Field label="Rebuild from FIT folder" hint="Adds every ride file in your export folder that isn't in the app yet (e.g. after moving to a new Mac).">
+          <Button size="sm" disabled={busy} onClick={() => void rebuild()}>
+            <RefreshCw className="size-3.5" /> Scan ride folder
+          </Button>
+        </Field>
+      )}
       {msg && <div className="py-3 text-sm text-ink-dim">{msg}</div>}
     </Section>
   )

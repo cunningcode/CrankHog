@@ -40,6 +40,20 @@ const sessionStorageAdapter = {
   },
 }
 
+/**
+ * Whether the open profile keeps a sign-in on this device: supabase-js's stored session, under this profile's own key.
+ * It stays through being offline (an expired token it can't refresh is left in place), and goes only when the rider
+ * signs out or deletes the account, or the server refuses it. The iPhone's Hosted gate reads this
+ * (features/account/hosted-gate.ts), so a phone that's offline is never taken for one that's signed out.
+ */
+export function webSessionKept(): boolean {
+  try {
+    return !!localStorage.getItem(SESSION_PREFIX + cloudAuthKey(CLOUD_AUTH_KEY))
+  } catch {
+    return false
+  }
+}
+
 export function webCloudConfig(): CloudConfig | null {
   const c = typeof __CRANKHOG_CLOUD__ === 'undefined' ? null : __CRANKHOG_CLOUD__
   return c?.url && c.key ? c : null
@@ -106,6 +120,12 @@ export function webCloudHandlers(opts: {
     'cloud.verifyCode': ({ email, code }) =>
       result(async () => {
         const a = await need().verifyCode(email, code)
+        set({ signedIn: true, email: a.email, lastError: null })
+        return {}
+      }),
+    'cloud.signInWithPassword': ({ email, password }) =>
+      result(async () => {
+        const a = await need().signInWithPassword(email, password)
         set({ signedIn: true, email: a.email, lastError: null })
         return {}
       }),

@@ -29,6 +29,7 @@ export function registerCloudHandlers(cloud: CloudService): void {
   handle('cloud.status', () => cloud.get())
   handle('cloud.sendCode', ({ email }) => result(async () => (await cloud.sendCode(email), {})))
   handle('cloud.verifyCode', ({ email, code }) => result(async () => (await cloud.verifyCode(email, code), {})))
+  handle('cloud.signInWithPassword', ({ email, password }) => result(async () => (await cloud.signInWithPassword(email, password), {})))
   handle('cloud.signOut', () => result(async () => (await cloud.signOut(), {})))
   handle('cloud.deleteMe', () => result(async () => (await cloud.deleteMe(), {})))
   handle('cloud.syncMain', ({ allowDeletes }) => result(async () => (await cloud.syncMain(allowDeletes ?? []), {})))

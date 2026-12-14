@@ -15,6 +15,7 @@ import { watchdogMs } from '../../coach/speech-queue'
 import { CoachToon } from '../../coach/toon/CoachToon'
 import { toonFor } from '../../coach/toon/heads'
 import { getRuntime } from '../../runtime/composition'
+import { isNative } from '../../platform/native'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Section, Select, Slider, Switch } from '../../ui/form'
@@ -57,6 +58,9 @@ const ON_ROAD: SegmentedOption<CoachPrefs['onRoad']>[] = [
   { value: 'target', label: 'The target', hint: "Holding the workout's target (an easy pace on a free ride): push harder and you drop them." },
   { value: 'off', label: 'Not shown', hint: 'No coach on the 3D road. The Pixel Road still has them beside you.' },
 ]
+
+/** Where the coach's voice is made: the system's own voices, on the device. */
+const speaksOn = () => (isNative() ? { device: 'this iPhone', system: 'iOS' } : { device: 'this Mac', system: 'macOS' })
 
 const SPICE_OPTIONS: SegmentedOption<string>[] = SPICE.map((s, i) => ({ value: String(i + 1), label: `${i + 1} ${s.label}`, hint: s.hint }))
 
@@ -124,6 +128,7 @@ export function CoachSection() {
   const voiceLabel = naturalVoice ? kokoroVoice(naturalVoice)!.name : (c.voiceName ?? personaVoice?.name ?? 'system default')
   const shown = sample?.personaId === meta.id ? sample : null
   const spice = SPICE[c.spice - 1] ?? SPICE[2]!
+  const speaks = speaksOn()
 
   const toon = toonFor(meta.id)
   // a coach drawn as an avatar stands here in pixels; a custom coach can be edited from here
@@ -259,7 +264,7 @@ export function CoachSection() {
         )}
       </Section>
 
-      <Section title="Voice" description="Spoken on this Mac; nothing leaves it. Press C or the mute button during a ride to mute. Safety prompts still come through.">
+      <Section title="Voice" description={`Spoken on ${speaks.device}; nothing leaves it. Press C or the mute button during a ride to mute. Safety prompts still come through.`}>
         <Field label="Speak lines">
           <Switch checked={c.voice} onChange={(v) => set({ voice: v })} label={c.voice ? 'On' : 'Text only'} />
         </Field>
@@ -274,7 +279,7 @@ export function CoachSection() {
             </div>
           </Field>
         ) : (
-          <Field label="Voice" hint={`${meta.name} picks its favourite from the voices on this Mac unless you choose one.`}>
+          <Field label="Voice" hint={`${meta.name} picks its favourite from the voices on ${speaks.device} unless you choose one.`}>
             <div className="flex items-center gap-2">
               <Select aria-label="Voice" className="min-w-0 max-w-sm flex-1" value={c.voiceName ?? ''} onChange={(e) => set({ voiceName: e.target.value || null })}>
                 <option value="">Persona default{personaVoice ? ` (${personaVoice.name})` : ''}</option>
@@ -289,7 +294,7 @@ export function CoachSection() {
                 <Volume2 className="size-3.5" /> Test
               </Button>
             </div>
-            {voices.length === 0 && <div className="mt-2 text-xs text-ink-faint">No voices listed yet; macOS loads them on first use.</div>}
+            {voices.length === 0 && <div className="mt-2 text-xs text-ink-faint">No voices listed yet; {speaks.system} loads them on first use.</div>}
           </Field>
         )}
         <Field label="Speed">
