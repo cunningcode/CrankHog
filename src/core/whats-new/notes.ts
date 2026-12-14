@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.6',
+    title: 'Updates before riding, and how you use CrankHog.',
+    points: [
+      'On the Mac, a new version now has to be installed before you start a ride or open Community. A ride already under way is never stopped.',
+      'With an account, CrankHog now counts how you use the app (screens and a few actions, never your rides’ power, heart rate or where you rode), so updates go where riders are.',
+      'Turn that off in Settings → Account → Share how you use CrankHog: what was counted is deleted.',
+    ],
+  },
+  {
     version: '2.3.5',
     title: 'The Trough, your Locker, and your piggy bank in the top bar.',
     points: [
