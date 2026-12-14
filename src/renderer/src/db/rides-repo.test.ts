@@ -11,7 +11,7 @@ import { settingsStore } from '../stores/settings'
 import { db } from './db'
 import { normalizeRide } from '@core/ride/normalize'
 import type { RideSummary } from '@core/ride/types'
-import { pendingRecoveries, recoverRide, sendRideToStrava, sendRidesToStrava, stravaBackfillRides } from './rides-repo'
+import { pendingRecoveries, recoverRide, saveFinishedRide, sendRideToStrava, sendRidesToStrava, stravaBackfillRides } from './rides-repo'
 
 // the journal sink the ride runner uses, through the web shim's journal
 const journal: JournalSink = {
@@ -90,6 +90,30 @@ describe('uploading a saved ride', () => {
     await crashedSpeedRide('r-off', 120)
     expect((await recoverRide('r-off'))!.uploads).toEqual([])
   })
+
+  it("puts the journey's line in the description only with Journey ticked", async () => {
+    const shim = window.crankhog
+    const sent: string[] = []
+    const invoke: typeof shim.invoke = (channel, req) => {
+      if (channel === 'intervals.status') return Promise.resolve({ configured: true }) as never
+      if (channel === 'uploads.enqueue') {
+        sent.push((req as { description: string }).description)
+        return Promise.resolve({ id: 'intervals:x', status: 'queued' }) as never
+      }
+      return shim.invoke(channel, req)
+    }
+    window.crankhog = { ...shim, invoke }
+    settingsStore.setState({ autoUpload: { strava: false, intervals: true }, rideDescription: { text: 'Shed\nCrankHog.app', stats: [], journey: false } })
+    const save = async (rideId: string) => {
+      const session = await crashedSpeedRide(rideId, 120)
+      const saved = await saveFinishedRide({ rideId, name: 'Free ride', kind: 'free', simulated: false, startedAt: Date.UTC(2026, 10, 15, 7), athlete: { ftpW: 250, weightKg: 75 }, records: session.records, descriptionExtra: 'Paris → Rome, day 9: 38.4 km today, 312 of 1421 km.' })
+      expect(saved.uploads).toEqual(['intervals'])
+    }
+    await save('r-journey-off')
+    settingsStore.setState({ rideDescription: { text: 'Shed\nCrankHog.app', stats: [], journey: true } })
+    await save('r-journey-on')
+    expect(sent).toEqual(['Shed\nCrankHog.app', 'Shed\nParis → Rome, day 9: 38.4 km today, 312 of 1421 km.\nCrankHog.app'])
+  })
 })
 
 describe('sending a past ride to Strava', () => {
@@ -121,7 +145,7 @@ describe('sending a past ride to Strava', () => {
   }
 
   it('queues it for Strava with the name and description an automatic upload gets, and notes it on the ride', async () => {
-    settingsStore.setState({ rideDescription: { text: 'Evening session · {stats}\nRidden on crankhog.app', stats: ['avgPower', 'np'] } })
+    settingsStore.setState({ rideDescription: { text: 'Evening session · {stats}\nRidden on crankhog.app', stats: ['avgPower', 'np'], journey: true } })
     const ride = past()
     await db().rides.put(ride)
     const enqueue = queue()

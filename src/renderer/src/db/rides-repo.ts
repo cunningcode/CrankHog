@@ -33,7 +33,7 @@ export interface SaveResult {
 }
 
 export async function saveFinishedRide(
-  { descriptionExtra, ...input }: Omit<FinalizeInput, 'now' | 'utcOffsetMin' | 'softwareVersion'> & { /** More for the Strava description (a journey's line). */ descriptionExtra?: string },
+  { descriptionExtra, ...input }: Omit<FinalizeInput, 'now' | 'utcOffsetMin' | 'softwareVersion'> & { /** A journey's line, for the description when the rider ticked Journey. */ descriptionExtra?: string },
 ): Promise<SaveResult> {
   const fin = finalizeRide({
     ...input,
@@ -73,10 +73,10 @@ export async function saveFinishedRide(
   return { summary: fin.summary, fitPath, uploads, stravaSkip }
 }
 
-/** The description under an uploaded ride, from the rider's text in Settings → Connections. */
+/** The description under an uploaded ride, from the rider's text in Settings → Connections; a journey's line only with Journey ticked there. */
 function rideUploadDescription(ride: RideSummary, extra?: string): string {
-  const { text, stats } = settingsStore.getState().rideDescription
-  return uploadDescription({ text, stats, numbers: ride, extra })
+  const { text, stats, journey } = settingsStore.getState().rideDescription
+  return uploadDescription({ text, stats, numbers: ride, ...(journey && extra ? { extra } : {}) })
 }
 
 /** What goes in the upload queue for a ride; the external id main gives it, `freegaz-<rideId>`, is what keeps Strava from taking it twice. */

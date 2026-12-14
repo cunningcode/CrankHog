@@ -1,8 +1,8 @@
 // The description CrankHog writes under a ride it uploads to Strava and
 // intervals.icu. The rider writes it in Settings → Connections; {stats}
 // stands for the numbers they tick, in a fixed order. On a journey, the
-// journey's line goes just above the crankhog.app line, and only a free ride
-// puts the journey in its title.
+// journey's line goes just above the crankhog.app line when the rider ticks
+// Journey (off by default), and only a free ride puts the journey in its title.
 
 import type { RideKind } from './types'
 
@@ -77,7 +77,7 @@ export function uploadDescription(o: { text: string; stats: readonly Description
 /**
  * The ride's name, on Strava and in CrankHog. A free ride on a journey adds
  * the journey ("Free ride · Tour de France, day 3"); a workout or an FTP test
- * keeps its own name, and its journey goes in the description only.
+ * keeps its own name, and its journey goes in the description only (with Journey ticked).
  */
 export function rideName(o: { name: string; kind: RideKind; journeyTitle?: string }): string {
   return o.kind === 'free' && o.journeyTitle ? `${o.name} · ${o.journeyTitle}` : o.name

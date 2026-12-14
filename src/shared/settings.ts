@@ -472,13 +472,17 @@ export const AppSettingsSchema = z.object({
   claude: z.object({ enabled: z.boolean().default(false), changes: z.boolean().default(true) }).default({ enabled: false, changes: true }),
   /** Capture the hardest effort and a coach line from each ride as images, saved next to its FIT file. */
   rideSnapshots: z.boolean().default(true),
-  /** The description on uploaded rides (core/ride/upload-text.ts): the rider's text, with {stats} for the numbers they tick. */
+  /**
+   * The description on uploaded rides (core/ride/upload-text.ts): the rider's text, with {stats} for the numbers they tick,
+   * and a ride's journey line ("Paris → Rome, day 9: 38.4 km today…") only when they tick `journey` (off by default, Ray's call).
+   */
   rideDescription: z
     .object({
       text: z.string().max(1000).default(DEFAULT_RIDE_DESCRIPTION),
       stats: z.array(DescriptionStatSchema).max(DESCRIPTION_STAT_IDS.length).default([...DEFAULT_DESCRIPTION_STATS]),
+      journey: z.boolean().default(false),
     })
-    .default({ text: DEFAULT_RIDE_DESCRIPTION, stats: [...DEFAULT_DESCRIPTION_STATS] }),
+    .default({ text: DEFAULT_RIDE_DESCRIPTION, stats: [...DEFAULT_DESCRIPTION_STATS], journey: false }),
   /** The version whose What's new the rider last saw: null on a new install, and in versions before What's new existed. */
   whatsNewSeen: z.string().max(40).nullable().default(null),
   /** One-time changes an update has already made to this device's settings, by id (src/renderer/src/stores/settings-upgrades.ts). */

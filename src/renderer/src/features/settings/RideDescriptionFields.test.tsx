@@ -37,6 +37,19 @@ describe('RideDescriptionFields', () => {
     expect(settingsStore.getState().rideDescription.text).toBe('Suffered in the shed\n{stats}')
   })
 
+  it("leaves the journey out until it's ticked, then previews its line above crankhog.app", async () => {
+    render(<RideDescriptionFields />)
+    expect(settingsStore.getState().rideDescription.journey).toBe(false)
+    expect(preview()).not.toContain('Paris → Rome')
+    fireEvent.click(screen.getByTestId('ride-description-journey'))
+    await flush()
+    expect(settingsStore.getState().rideDescription.journey).toBe(true)
+    expect(preview()).toBe('Cranked hog with CrankHog\nAvg power 205 W · Avg HR 142 bpm · Total output 812 kJ\nParis → Rome, day 9: 38.4 km today, 312 of 1421 km.\nCrankHog.app')
+    fireEvent.click(screen.getByTestId('ride-description-reset'))
+    await flush()
+    expect(settingsStore.getState().rideDescription).toEqual(DEFAULT_SETTINGS.rideDescription)
+  })
+
   it('ticks numbers on and off, and resets', async () => {
     render(<RideDescriptionFields />)
     fireEvent.click(screen.getByTestId('ride-description-stat-avgHr'))

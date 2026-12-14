@@ -130,7 +130,7 @@ describe("the account's copy of the rider's settings", () => {
     // A rider setting was added, removed or moved to the device: bump RIDER_SETTINGS_VERSION, then record the new shape
     // here, so the newer version puts back what older ones leave out of the account's copy.
     const shape = shapeOf(riderSettings(DEFAULT_SETTINGS))
-    expect({ version: RIDER_SETTINGS_VERSION, shape: hashValue(shape) }).toEqual({ version: 17, shape: '351b4ab75c9e1cd7' })
+    expect({ version: RIDER_SETTINGS_VERSION, shape: hashValue(shape) }).toEqual({ version: 18, shape: 'e95c162105e7946f' })
   })
 
   it('says the shape it was sent in, which a patch never carries', () => {
