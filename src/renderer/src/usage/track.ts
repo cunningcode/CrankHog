@@ -131,7 +131,8 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
     const matches = router.state.matches
     const leaf = matches[matches.length - 1]
     const s = leaf ? screenOf(leaf.routeId, router.state.location.search) : null
-    if (!s) return
+    // the admin page reading the stats isn't riders using the app
+    if (!s || s.screen === '/admin') return
     const key = `${s.screen}?${s.tab ?? ''}`
     if (key === lastScreen) return
     lastScreen = key

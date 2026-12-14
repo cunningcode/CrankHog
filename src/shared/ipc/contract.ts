@@ -600,6 +600,9 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   }),
   z.object({ op: z.literal('usageOn') }),
   z.object({ op: z.literal('usageSet'), on: z.boolean() }),
+  // the admin page (*_usage_admin.sql): only accounts in usage_admins get anything
+  z.object({ op: z.literal('usageIsAdmin') }),
+  z.object({ op: z.literal('usageReport') }),
   // bets, the crew pot, the Big Hog and side earnings (core/hogbucks/bets.ts, crew-pot.ts, big-hog.ts, hype.ts)
   z.object({ op: z.literal('hogbucksMyBets') }),
   z.object({ op: z.literal('hogbucksChallenge'), other: Uuid, metric: z.enum(['zone', 'days', 'longest', 'ftp20']), stake: Stake, key: TapKey }),

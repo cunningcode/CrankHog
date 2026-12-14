@@ -142,6 +142,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.usage.on()
     case 'usageSet':
       return api.usage.set(op.on)
+    case 'usageIsAdmin':
+      return api.usage.isAdmin()
+    case 'usageReport':
+      return api.usage.report()
     case 'hogbucksBoar':
       return api.hogbucks.boar(op.rider, op.item, op.double, op.stake, op.key)
     case 'hogbucksStampede':

@@ -1,4 +1,5 @@
-// Opt-in checks of usage stats (supabase/migrations/*_usage_stats.sql, src/cloud/usage.ts) against a Supabase stack
+// Opt-in checks of usage stats and the admin page's report (supabase/migrations/*_usage_stats.sql, *_usage_admin.sql,
+// src/cloud/usage.ts) against a Supabase stack
 // running on this machine, never the hosted project:
 //
 //   npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta,realtime
@@ -207,6 +208,58 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
     expect(await api.b.community.usage.on()).toBe(true)
     expect(await api.a.community.usage.set(true)).toBe(true)
     expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('app.open', { coach: 'barack' })])).toBe(1)
+  })
+
+  it('gives the admin page’s report to admins only: totals of counted riders, never a name, email or id', async () => {
+    // switching off earlier deleted Ana's events: a screen and a watch-along of this run's own for the report to show
+    expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('screen', { screen: '/you', tab: 'shop' })])).toBe(1)
+    sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k4')`)
+    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
+    expect(await api.a.community.usage.isAdmin()).toBe(false)
+    expect(await api.a.community.usage.report()).toBeNull()
+    // and never to anyone signed out
+    const anon = await fetch(`${cfg.url}/rest/v1/rpc/usage_report`, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: '{}' })
+    expect(anon.ok && (await anon.text()) !== 'null').toBe(false)
+    sql(`insert into public.usage_admins (user_id) values ('${uid.a}') on conflict do nothing`)
+    expect(await api.a.community.usage.isAdmin()).toBe(true)
+    expect(await api.b.community.usage.isAdmin()).toBe(false)
+    expect(await api.b.community.usage.report()).toBeNull()
+    const report = (await api.a.community.usage.report())!
+    expect(report).not.toBeNull()
+    expect(report.overview.riders).toBeGreaterThanOrEqual(2)
+    expect(report.overview.accounts).toBeGreaterThanOrEqual(report.overview.riders)
+    expect(report.screens.some((x) => x.screen === '/you' && x.tab === 'shop')).toBe(true)
+    expect(report.events.some((e) => e.name === 'watch.join')).toBe(true)
+    // at least this run's Ana (earlier runs' riders may count too)
+    expect(report.coaches.find((c) => c.coach === 'barack')?.riders).toBeGreaterThanOrEqual(1)
+    // totals only: nothing in it names or points at a rider, however it's read
+    const whole = JSON.stringify(report)
+    for (const w of who) {
+      expect(whole).not.toContain(uid[w])
+      expect(whole).not.toContain(emails[w])
+      expect(whole).not.toContain(`${{ a: 'Ana', b: 'Bo' }[w]} ${run}`)
+    }
+    expect(Object.keys(report)).not.toContain('riders')
+    // a rider switched off isn't in the totals, only in how many don't count
+    const before = report.notCounted
+    await api.b.community.usage.set(false)
+    const without = (await api.a.community.usage.report())!
+    expect(without.notCounted).toBe(before + 1)
+    expect(without.overview.riders).toBe(report.overview.riders - 1)
+    await api.b.community.usage.set(true)
+    // as postgres, no admin: nothing
+    expect(sql(`select (public.usage_report())::text`)).toBe('')
+    const asAdmin = await fetch(`${cfg.url}/rest/v1/rpc/usage_report`, { method: 'POST', headers: { apikey: cfg.key, Authorization: `Bearer ${token('a')}`, 'Content-Type': 'application/json' }, body: '{}' })
+    // and the database's own text, every field of it, not only what this app reads
+    const raw = await asAdmin.text()
+    expect(raw.length).toBeGreaterThan(100)
+    expect(raw).not.toContain('@crankhog.test')
+    for (const w of who) {
+      expect(raw).not.toContain(uid[w])
+      expect(raw).not.toContain(`${{ a: 'Ana', b: 'Bo' }[w]} ${run}`)
+    }
+    sql(`delete from public.usage_admins where user_id = '${uid.a}'`)
+    expect(await api.a.community.usage.report()).toBeNull()
   })
 
   it('goes with the account', () => {

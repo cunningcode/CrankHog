@@ -2,6 +2,7 @@
 // in batches, and their switch, which every device and the database's own triggers obey.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { UsageEvent, UsagePlatform } from '@core/usage/usage-events'
+import { readReport, type UsageReport } from '@core/usage/report'
 
 export class UsageApi {
   constructor(
@@ -30,5 +31,15 @@ export class UsageApi {
   /** Turns the rider's usage stats on or off, for every device. */
   async set(on: boolean): Promise<boolean> {
     return (await this.check(this.client.rpc('usage_set', { p_on: on }))) !== false
+  }
+
+  /** Whether the signed-in account may read the admin page's report (*_usage_admin.sql). */
+  async isAdmin(): Promise<boolean> {
+    return (await this.check(this.client.rpc('usage_is_admin'))) === true
+  }
+
+  /** The admin page's report; null for anyone who isn't an admin. */
+  async report(): Promise<UsageReport | null> {
+    return readReport(await this.check(this.client.rpc('usage_report')))
   }
 }
