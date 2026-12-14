@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.8',
+    title: 'Pets grow with every treat.',
+    points: [
+      'Every treat from the Trough makes your pet a little bigger. At 50 it’s four times its size, full, and wears a crown.',
+      'Locker → Pet shows how many treats it’s had. Put on a diet takes it down a size, free.',
+      'Friends watching you ride can toss your pet a treat, and your crew-mates’ pets now play behind the crew banner.',
+      'Create a workout now works with OpenAI and Grok.',
+    ],
+  },
+  {
     version: '2.3.7',
     title: 'Strava auto-upload is on for every connection.',
     points: [
