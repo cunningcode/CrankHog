@@ -136,6 +136,12 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.daresMine(op.since)
     case 'hogbucksDareWire':
       return api.hogbucks.dareWire()
+    case 'usageTrack':
+      return api.usage.track(op.platform, op.version, op.session, op.events)
+    case 'usageOn':
+      return api.usage.on()
+    case 'usageSet':
+      return api.usage.set(op.on)
     case 'hogbucksBoar':
       return api.hogbucks.boar(op.rider, op.item, op.double, op.stake, op.key)
     case 'hogbucksStampede':

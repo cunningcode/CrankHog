@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, CloudOff, RefreshCw } from 'lucide-react'
 import type { HeldDelete } from '@core/cloud/plan'
@@ -9,11 +9,12 @@ import { allowDeletes, bringBack, syncNow, useCloud } from '../../cloud/runtime'
 import { community } from '../../community/client'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Field, Input, Section } from '../../ui/form'
+import { Field, Input, Section, Switch } from '../../ui/form'
 import { clearPresence } from '../../community/presence'
 import { isOtherAccount, maskEmail } from '@core/profiles/sign-in'
 import { forgetGarminHere, lastAccountEmail } from '../../cloud/data-sync'
 import { db } from '../../db/db'
+import { askUsageAgain, setUsageOn, useUsage } from '../../usage/track'
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
@@ -145,6 +146,7 @@ export function AccountSection() {
                 </Button>
               </div>
             </Field>
+            <UsageSwitch />
             {held.length > 0 && (
               <Field
                 label="Waiting for you"
@@ -258,5 +260,37 @@ export function AccountSection() {
         </Section>
       )}
     </>
+  )
+}
+
+/** Settings → Account: whether CrankHog may count how the rider uses it (src/renderer/src/usage/track.ts), for every device. */
+function UsageSwitch() {
+  const on = useUsage((s) => s.on)
+  // not known yet (the ask at sign-in failed): ask again on opening Settings
+  useEffect(() => askUsageAgain(), [])
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
+  const flip = async (v: boolean) => {
+    setBusy(true)
+    setSaid(null)
+    try {
+      await setUsageOn(v)
+      setSaid(v ? 'Thanks. CrankHog counts how you use it again.' : 'Off on every device. What was recorded is deleted.')
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : 'That didn’t work.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Field
+      label="Share how you use CrankHog"
+      hint="Which screens you open and a few things you do, like starting a ride (and how long it lasted), looking in the shop or watching a friend, so updates go where riders are. Never your rides’ power, heart rate, speed, distance or where you rode, anything you write, or your name. It’s kept with your account for 400 days. Off, nothing more is recorded, what was recorded is deleted, and you’re left out of every count, on all your devices."
+    >
+      <div className="flex flex-wrap items-center gap-3 text-sm text-ink-dim" data-testid="usage-switch">
+        <Switch checked={on !== false} disabled={busy || on === null} onChange={(v) => void flip(v)} label={on === false ? 'Off' : 'On'} />
+        {said && <span role="status">{said}</span>}
+      </div>
+    </Field>
   )
 }

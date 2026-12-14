@@ -65,7 +65,8 @@ import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
 import { SLOT_FOCUS } from '@core/avatar/animate'
-import { buyProblem, owns, SHOP, shopShows, type Shelf, type ShopItem } from '@core/hogbucks/shop'
+import { buyProblem, owns, SHOP, shopItemForWardrobe, shopShows, type Shelf, type ShopItem } from '@core/hogbucks/shop'
+import { track } from '../../usage/track'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { useCloud } from '../../cloud/runtime'
 import { buyItem, refreshShop, tapKey } from '../../hogbucks/shop'
@@ -470,6 +471,19 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
   const trying = tried?.part === part ? tried.item : null
   const setTrying = (item: WardrobeItem | null) => setTried(item ? { part, item } : null)
   const [open, setOpen] = useState<ShopItem | null>(null)
+  // what a rider looks at in the Trough counts, as it did in the shop (usage stats' shop.look, the shop item's id): an
+  // item opened, or one for sale tried on; nothing in the Locker, and nothing riding opens
+  const countLook = (id: string | undefined) => {
+    if (shop && id) track('shop.look', { item: id })
+  }
+  const openItem = (i: ShopItem) => {
+    setOpen(i)
+    countLook(i.id)
+  }
+  const tryOn = (i: WardrobeItem | null) => {
+    setTrying(i)
+    if (i) countLook(shopItemForWardrobe(i.id)?.id)
+  }
   const pick = (p: TroughPart) => {
     setTried(null)
     onPart(p)
@@ -695,15 +709,15 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
         {part === 'body' && !shop ? (
           <BodyPicker />
         ) : part === 'body' ? (
-          <TroughSlot part="body" forSale={forSale} trying={trying} onTry={setTrying} balance={balance} units={units} found={found} />
+          <TroughSlot part="body" forSale={forSale} trying={trying} onTry={tryOn} balance={balance} units={units} found={found} />
         ) : isSlot(part) ? (
           shop ? (
-            <TroughSlot part={part} forSale={forSale} trying={trying} onTry={setTrying} balance={balance} units={units} found={found} />
+            <TroughSlot part={part} forSale={forSale} trying={trying} onTry={tryOn} balance={balance} units={units} found={found} />
           ) : (
             <LockerSlot slot={part} units={units} found={found} newHere={newHere} loaded={loaded} />
           )
         ) : (
-          <OffBike part={part} shop={shop} onOpen={setOpen} />
+          <OffBike part={part} shop={shop} onOpen={openItem} />
         )}
       </div>
       {open && <ItemDialog item={open} onClose={() => setOpen(null)} inLocker={!shop} />}

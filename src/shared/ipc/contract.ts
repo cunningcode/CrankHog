@@ -18,6 +18,7 @@ import { COURSE_DB_BYTES } from '@core/crew-race/course'
 import { RACE_INFO_DB_BYTES } from '@core/crew-race/info'
 import { REPORT_NOTE_MAX } from '@core/community/safety'
 import { MAX_PROFILE_NAME } from '@core/profiles/registry'
+import { BATCH_MAX, USAGE_EVENTS, type UsageName } from '@core/usage/usage-events'
 import { AppSettingsPatchSchema, AppSettingsSchema, DeviceRoleSchema, type AppSettings } from '../settings'
 import { RideCommandSchema, type LiveBroadcast, type RideCommand } from '../live'
 
@@ -580,6 +581,25 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksDareResult'), id: Uuid, result: z.string().regex(/^(pass|fail|void|declined|[pf]{3})$/) }),
   z.object({ op: z.literal('hogbucksDaresMine'), since: z.number().finite() }),
   z.object({ op: z.literal('hogbucksDareWire') }),
+  // usage stats (src/cloud/usage.ts, core/usage/usage-events.ts): the rider's own events in batches, and their switch
+  z.object({
+    op: z.literal('usageTrack'),
+    platform: z.enum(['mac', 'web', 'iphone']),
+    version: z.string().max(40),
+    session: z.string().regex(/^[A-Za-z0-9-]{8,40}$/),
+    events: z
+      .array(
+        z.object({
+          name: z.enum(Object.keys(USAGE_EVENTS) as [UsageName, ...UsageName[]]),
+          at: z.number().finite(),
+          props: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,23}$/), z.union([z.string().min(1).max(60), z.number().finite(), z.boolean()])).refine((p) => Object.keys(p).length <= 8),
+        }),
+      )
+      .min(1)
+      .max(BATCH_MAX),
+  }),
+  z.object({ op: z.literal('usageOn') }),
+  z.object({ op: z.literal('usageSet'), on: z.boolean() }),
   // bets, the crew pot, the Big Hog and side earnings (core/hogbucks/bets.ts, crew-pot.ts, big-hog.ts, hype.ts)
   z.object({ op: z.literal('hogbucksMyBets') }),
   z.object({ op: z.literal('hogbucksChallenge'), other: Uuid, metric: z.enum(['zone', 'days', 'longest', 'ftp20']), stake: Stake, key: TapKey }),
