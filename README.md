@@ -410,7 +410,7 @@ Apple doesn't let any iPhone browser use Bluetooth devices, so the iPhone app ca
 
 CrankHog only uploads. It never reads your Strava data. Without connecting, use **Strava upload** on any ride: it opens Strava's upload page and shows you the FIT file to drag in.
 
-**Ride moments.** Every ride also saves two pictures next to its FIT file: your hardest 30 seconds, and a coach line picked at random, speech bubble included (or, for a coach with a photo head, the banner with their talking head). They show the Pixel Road, the big numbers and the workout chart, like the shots Zwift adds to your post. Strava only lets partner apps attach photos, so CrankHog can't add them itself. The saved-ride card has **Copy** and **Open on Strava**, so adding one takes a paste. Turn them off in **Settings → Connections**.
+**Ride moments.** Every ride also saves two pictures next to its FIT file: your hardest 30 seconds, and a coach line picked at random, speech bubble included (or, for a coach with a photo head, the banner with their talking head). They show the Pixel Road, the big numbers and the workout chart, like the shots Zwift adds to your post. Strava only lets partner apps attach photos, so CrankHog can't add them itself. The saved-ride card has **Copy** and **View on Strava**, so adding one takes a paste. Turn them off in **Settings → Connections**.
 
 **intervals.icu.** Paste your API key and athlete ID (from intervals.icu → Settings → Developer) in **Settings → Connections**.
 - **Auto-upload.** On once the key is saved, so every real ride goes to intervals.icu when you finish it; switch it off there to upload by hand.

@@ -91,7 +91,7 @@ describe('Send to Strava on a ride in History', () => {
     emit(item({ status: 'uploading', attempts: 1, updatedAt: 11 }))
     expect(screen.getByRole('status').textContent).toBe('Sending to Strava…')
     emit(item({ status: 'done', attempts: 1, activityId: '16234567890', updatedAt: 12 }))
-    fireEvent.click(screen.getByText('Open on Strava'))
+    fireEvent.click(screen.getByText('View on Strava'))
     expect(invoke).toHaveBeenCalledWith('files.openUrl', { url: 'https://www.strava.com/activities/16234567890' })
     expect(screen.queryByText('Send to Strava')).toBeNull()
   })
@@ -99,7 +99,9 @@ describe('Send to Strava on a ride in History', () => {
   it('opens the Strava activity of a ride that went up when it was saved', async () => {
     fakeMain({ connected: true, items: [item({ status: 'done', attempts: 1, activityId: '42424242' })] })
     render(<RidePageStrava ride={past()} />)
-    await screen.findByText('Open on Strava')
+    const link = await screen.findByText('View on Strava')
+    // Strava's brand guidelines: the link back says "View on Strava" and stands out as a link (bold here)
+    expect(link.closest('button')!.className).toContain('font-bold')
     expect(screen.queryByText('Send to Strava')).toBeNull()
   })
 

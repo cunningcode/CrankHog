@@ -121,8 +121,9 @@ function Moments({ rideId, moments }: { rideId: string; moments: SavedMoment[] }
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="text-sm font-semibold">Moments for your Strava post</div>
         {activityId && (
-          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: `https://www.strava.com/activities/${activityId}` })}>
-            <ExternalLink className="size-3.5" /> Open on Strava
+          // Strava's brand guidelines: a link back to Strava says "View on Strava", in bold
+          <Button size="sm" variant="ghost" className="font-bold" onClick={() => void bridge().invoke('files.openUrl', { url: `https://www.strava.com/activities/${activityId}` })}>
+            <ExternalLink className="size-3.5" /> View on Strava
           </Button>
         )}
       </div>

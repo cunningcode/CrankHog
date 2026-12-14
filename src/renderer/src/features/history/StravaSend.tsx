@@ -38,8 +38,9 @@ export function StravaSendButton({ control: { state, busy, send } }: { control: 
       return <Status icon={<Loader2 className="size-3.5 animate-spin" aria-hidden />}>Sending to Strava…</Status>
     case 'done':
       return state.activityId ? (
-        <Button size="sm" variant="ghost" onClick={() => openUrl(`https://www.strava.com/activities/${state.activityId}`)} data-testid="strava-open">
-          <ExternalLink className="size-3.5" /> Open on Strava
+        // Strava's brand guidelines: a link back to Strava says "View on Strava", in bold
+        <Button size="sm" variant="ghost" className="font-bold" onClick={() => openUrl(`https://www.strava.com/activities/${state.activityId}`)} data-testid="strava-open">
+          <ExternalLink className="size-3.5" /> View on Strava
         </Button>
       ) : (
         <Status icon={<CheckCircle2 className="size-3.5 text-good" aria-hidden />}>On Strava</Status>
