@@ -1,9 +1,9 @@
 // OpenAI via the official SDK's Responses API. xAI's Grok speaks the same
 // API at its own base URL, so it is the same provider with a different flavour.
 import OpenAI from 'openai'
-import { zodTextFormat } from 'openai/helpers/zod'
 import type { z } from 'zod'
 import { toolJsonSchema } from '@core/ai/coach-tools'
+import { fromStrictOutput, strictTextFormat } from '@core/ai/strict-schema'
 import { AiError, type AiRequest, type AiResult, type AiToolCall } from '@core/ai/types'
 import { withinOutputLimit, type AiProvider, type CallOpts, type ProviderConfig } from '../provider'
 
@@ -104,12 +104,16 @@ export class OpenAiProvider implements AiProvider {
 
   async structured(req: AiRequest, schema: z.ZodType, schemaName: string, opts: CallOpts) {
     try {
+      // strict mode wants every field, so an optional one goes as nullable and its null comes back as left out
+      // (core/ai/strict-schema.ts); the SDK's zodTextFormat refuses an optional field instead, failing the workout
+      const format = strictTextFormat(schema, schemaName)
       const r = await withinOutputLimit(
         req,
-        (q) => this.client.responses.parse({ ...this.body(q, opts.model), text: { format: zodTextFormat(schema, schemaName) } }, { signal: opts.signal, timeout: opts.timeoutMs }),
+        (q) => this.client.responses.create({ ...this.body(q, opts.model), text: { format }, stream: false }, { signal: opts.signal, timeout: opts.timeoutMs }),
         refusal,
       )
-      return { value: r.output_parsed, raw: r.output_text, model: r.model }
+      // text that isn't JSON stays text, which the service's zod check refuses and asks to be put right
+      return { value: fromStrictOutput(schema, argumentsOf(r.output_text)), raw: r.output_text, model: r.model }
     } catch (e) {
       throw mapError(e, this.flavor.name)
     }

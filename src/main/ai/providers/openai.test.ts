@@ -1,8 +1,12 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { toStrictJsonSchema } from 'openai/lib/transform'
+import { zodTextFormat } from 'openai/helpers/zod'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { GROK, OPENAI, OpenAiProvider } from './openai'
+import { AI_SCHEMAS, GeneratedWorkoutSchema } from '@core/ai/schemas'
+import { strictJsonSchema, strictTextFormat } from '@core/ai/strict-schema'
+import { GROK, OPENAI, OpenAiProvider, type OpenAiFlavor } from './openai'
 
 describe('OpenAI-compatible flavours', () => {
   it('keeps each service to its own chat models', () => {
@@ -166,6 +170,64 @@ describe('a streamed reply', () => {
       const out = await p.stream({ system: 's', messages: [{ role: 'user', content: 'take off the other races' }], maxTokens: 32_000 }, { model: 'gpt-4o-mini', signal: new AbortController().signal, timeoutMs: 5000 }, () => {})
       expect(asked).toEqual([32_000, 16_384])
       expect(out).toEqual({ text: '', model: 'gpt-4o-mini', cutOff: true })
+    } finally {
+      await new Promise((r) => server.close(r))
+    }
+  })
+})
+
+describe('a structured answer', () => {
+  const ids = Object.keys(AI_SCHEMAS) as (keyof typeof AI_SCHEMAS)[]
+
+  it.each(ids)('for %s goes with a schema the SDK’s own strict rules have nothing to change in or refuse', (id) => {
+    const schema = strictJsonSchema(AI_SCHEMAS[id])
+    expect(toStrictJsonSchema(schema)).toEqual(schema)
+  })
+
+  it.each(ids.filter((id) => id !== 'workout'))('for %s goes exactly as the SDK’s helper sent it before', (id) => {
+    const name = id.replace(/-/g, '_')
+    expect(strictTextFormat(AI_SCHEMAS[id], name)).toEqual(JSON.parse(JSON.stringify(zodTextFormat(AI_SCHEMAS[id], name))))
+  })
+
+  it('for a workout is one the SDK’s helper refuses, for its optional cadence and labels', () => {
+    expect(() => zodTextFormat(GeneratedWorkoutSchema, 'workout')).toThrow(/uses `\.optional\(\)` without `\.nullable\(\)`/)
+  })
+
+  it.each([OPENAI, GROK])('creates a workout over $name: strict schema out, a null cadence and label back as none', async (flavor: OpenAiFlavor) => {
+    let body: { text?: { format?: unknown } } = {}
+    const answer = {
+      name: 'Sweet spot 2x10',
+      description: 'Two blocks just under threshold.',
+      tags: [],
+      segments: [
+        { kind: 'ramp', role: 'warmup', durationS: 600, from: 0.5, to: 0.75, label: null },
+        { kind: 'steady', durationS: 600, power: 0.9, cadence: null, label: null },
+        { kind: 'steady', durationS: 600, power: 0.9, cadence: 88, label: 'Second' },
+        { kind: 'ramp', role: 'cooldown', durationS: 300, from: 0.6, to: 0.4, label: null },
+      ],
+      cues: [],
+    }
+    const server = createServer((req, res) => {
+      let raw = ''
+      req.on('data', (c: Buffer) => (raw += c.toString()))
+      req.on('end', () => {
+        body = JSON.parse(raw) as typeof body
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ id: 'resp_1', object: 'response', created_at: 0, model: 'm-1', status: 'completed', output: [{ type: 'message', id: 'msg_1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: JSON.stringify(answer), annotations: [] }] }] }))
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    try {
+      const p = new OpenAiProvider({ apiKey: 'sk-test', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }, flavor)
+      const out = await p.structured({ system: 's', messages: [{ role: 'user', content: '2x10 sweet spot' }] }, GeneratedWorkoutSchema, 'workout', { model: 'm-1', signal: new AbortController().signal, timeoutMs: 5000 })
+      expect(body.text?.format).toEqual(strictTextFormat(GeneratedWorkoutSchema, 'workout'))
+      expect(GeneratedWorkoutSchema.parse(out.value).segments).toEqual([
+        { kind: 'ramp', role: 'warmup', durationS: 600, from: 0.5, to: 0.75 },
+        { kind: 'steady', durationS: 600, power: 0.9 },
+        { kind: 'steady', durationS: 600, power: 0.9, cadence: 88, label: 'Second' },
+        { kind: 'ramp', role: 'cooldown', durationS: 300, from: 0.6, to: 0.4 },
+      ])
+      expect(out.raw).toBe(JSON.stringify(answer))
     } finally {
       await new Promise((r) => server.close(r))
     }
