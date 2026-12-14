@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.9',
+    title: 'AI coaching on the web and iPhone, and try on what you own in the Trough.',
+    points: [
+      'With a CrankHog account, the coach chat and the other AI features now work in the web and iPhone apps too: add your own AI key once in Settings → AI.',
+      'In the Trough, tap something you own to try it on, with Equip in its corner. The 3D rider under your avatar now pedals.',
+      'Journey lines no longer go in your Strava descriptions. Tick Include the journey in Settings → Connections to keep them.',
+      'Your profile’s “Riding with CrankHog since” now shows the day you made your account.',
+    ],
+  },
+  {
     version: '2.3.8',
     title: 'Pets grow with every treat.',
     points: [
