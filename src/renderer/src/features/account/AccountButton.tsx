@@ -191,7 +191,7 @@ export function AccountRow({ onClick, className }: { onClick?: () => void; class
       onClick={onClick}
       // the page's own background last, so it shows the rider is there whatever the row's resting one
       className={cn('flex min-w-0 items-center gap-2 text-left', className, here && 'bg-panel-3')}
-      aria-label={`${name ?? 'You'}: your profile and wardrobe${fresh > 0 ? `, ${fresh} new` : ''}, ${TIER_TEXT[tier].label}`}
+      aria-label={`${name ?? 'You'}: your profile and Locker${fresh > 0 ? `, ${fresh} new` : ''}, ${TIER_TEXT[tier].label}`}
       data-testid="account-button"
     >
       <Face size="sm" />

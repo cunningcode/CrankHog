@@ -29,8 +29,12 @@ export interface AvatarScene {
   setLook(look: Look): Promise<void>
   /** On the bike pedalling (they're riding now), or standing beside it. */
   setRiding(on: boolean): void
-  /** Closes in on a part of the rider standing (the Wardrobe's tab), or shows the whole fit. */
+  /** Closes in on a part of the rider standing (the Locker's or the Trough's part), or shows the whole fit; a new part glides the camera back round from any swivel. */
   setFocus(focus: AvatarFocus): void
+  /** Swivels the camera round the rider by `radians` (a drag across the picture), from wherever it is. */
+  turn(radians: number): void
+  /** Looks at the rider from behind (their back is the part being changed), close up or not; or from the front again. */
+  setBehind(on: boolean): void
   /** 0 worn out .. 1 fresh: how lively the idle is (yawns and slumps when low, bounces when high). */
   setMood(energy: number): void
   /** Saying a line: the mouth opens and shuts (held still under Reduce Motion). */
@@ -614,6 +618,11 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   let rideFrame = RIDE_FRAME
   /** The parked bike's middle, worked out as it's parked. */
   const bikeMiddle = new THREE.Vector3(-0.6, 0.55, 0)
+  /**
+   * How tall a box the bike's close-up shows, m: the parked bike whole with a little room (it's side on, so its
+   * length goes across; a shop bike can be a tandem or a penny-farthing), worked out as it's parked.
+   */
+  let bikeView = 1.8
   /** Where the parked bike stands: behind the rider's right hand, side on to the camera, its front wheel off to the left. */
   const parkBike = (rig: RiderRig) => {
     const b = rig.bikeGroup
@@ -631,8 +640,12 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const mid = new THREE.Vector3(0, 0, (rig.contacts[0] + rig.contacts[1]) / 2)
     b.localToWorld(mid)
     bikeShadow.position.set(mid.x, 0.001, mid.z)
-    // where the parked bike's middle is, for a close-up on it: it doesn't move while parked
-    new THREE.Box3().setFromObject(b).getCenter(bikeMiddle)
+    // where the parked bike's middle is and how big it is, for a close-up on it: it doesn't move while parked
+    const box = new THREE.Box3().setFromObject(b)
+    box.getCenter(bikeMiddle)
+    const size = box.getSize(new THREE.Vector3())
+    // the close-up shows a box this tall and 1.1 times as wide (`place`): the bike's height, or its length across
+    bikeView = Math.max(size.y + 0.2, (Math.hypot(size.x, size.z) + 0.15) / 1.1)
     bikeShadow.rotation.z = STAND_AZIMUTH - Math.PI / 2
     bikeShadow.scale.set(0.42, rig.contacts[1] - rig.contacts[0] + 0.75, 1)
     if (rig.shadow) rig.shadow.visible = false
@@ -668,6 +681,15 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   }
   window.addEventListener('resize', onWindowResize)
 
+  /**
+   * How far the rider has swivelled the camera round them by dragging, radians on top of the usual angle; `homing`
+   * glides it back (a new part to close in on is framed from the front again).
+   */
+  let swivel = 0
+  let homing = false
+  /** Round behind the rider (their back being changed): 0 in front .. π behind, eased. */
+  let behindOn = false
+  let behind = 0
   /** Where the camera closes in (the Wardrobe's tab), and how far it has got there, 0 the whole fit .. 1 close. */
   let focus: AvatarFocus = 'all'
   let zoom = 0
@@ -682,10 +704,15 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       case 'head':
         bone('Head').y += 0.1
         return 0.5
+      case 'hat':
+        // higher and wider than the head, for what stands up off the helmet
+        bone('Head').y += 0.2
+        return 0.72
       case 'eyes':
         bone('Head').y += 0.07
         return 0.32
       case 'torso':
+      case 'back':
         bone('spine_02')
         return 0.85
       case 'legs': {
@@ -696,7 +723,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       }
       case 'bike':
         out.copy(bikeMiddle)
-        return 1.25
+        return bikeView
     }
   }
   const _focus = new THREE.Vector3()
@@ -728,16 +755,16 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       const y = (f.height * (0.5 - f.ground)) / (1 - f.ground - f.top)
       return { pos: new THREE.Vector3(cx + Math.sin(az) * d, y + 0.25, cz + Math.cos(az) * d), at: new THREE.Vector3(cx, y, cz) }
     }
-    const a = view(STAND_AZIMUTH, STAND_FRAME, -0.42, -0.1)
+    const a = view(STAND_AZIMUTH + swivel + behind, STAND_FRAME, -0.42, -0.1)
     if (zoom > 0.001 && aimSize > 0) {
       // the same side as the whole fit, near enough for the part to fill the picture, looking a touch down at it
       const d = fitDistance(FOV, camera.aspect, aimSize, aimSize * 1.1)
-      const close = { pos: new THREE.Vector3(aim.x + Math.sin(STAND_AZIMUTH) * d, aim.y + 0.08, aim.z + Math.cos(STAND_AZIMUTH) * d), at: aim.clone() }
+      const close = { pos: new THREE.Vector3(aim.x + Math.sin(STAND_AZIMUTH + swivel + behind) * d, aim.y + 0.08, aim.z + Math.cos(STAND_AZIMUTH + swivel + behind) * d), at: aim.clone() }
       const z = smooth(zoom)
       a.pos.lerp(close.pos, z)
       a.at.lerp(close.at, z)
     }
-    const b = view(RIDE_AZIMUTH, rideFrame, 0, 0.08)
+    const b = view(RIDE_AZIMUTH + swivel, rideFrame, 0, 0.08)
     camera.position.copy(a.pos.lerp(b.pos, k))
     camera.lookAt(a.at.lerp(b.at, k))
   }
@@ -754,6 +781,14 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     // the aim first (from where it was), then how close: so a close-up starts on the right part
     steer(still ? 1 : dt, still)
     zoom = ease(zoom, focus !== 'all' && !riding ? 1 : 0, 4, still ? 1 : dt)
+    behind = ease(behind, behindOn && !riding ? Math.PI : 0, 4, still ? 1 : dt)
+    if (homing) {
+      swivel = ease(swivel, 0, 5, still ? 1 : dt)
+      if (Math.abs(swivel) < 0.002) {
+        swivel = 0
+        homing = false
+      }
+    }
     place(ride)
     if (f) {
       const rig = f.rig
@@ -807,7 +842,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     drawn = now
     frame(now)
     // under Reduce Motion the picture only moves while something asked for plays, and the camera settles
-    if (!still || now < busyUntil || Math.abs(ride - (riding ? 1 : 0)) > 0.002 || Math.abs(zoom - (focus !== 'all' && !riding ? 1 : 0)) > 0.002) raf = requestAnimationFrame(loop)
+    if (!still || now < busyUntil || homing || Math.abs(behind - (behindOn && !riding ? Math.PI : 0)) > 0.002 || Math.abs(ride - (riding ? 1 : 0)) > 0.002 || Math.abs(zoom - (focus !== 'all' && !riding ? 1 : 0)) > 0.002) raf = requestAnimationFrame(loop)
   }
   /** Draws again: the loop if it's stopped and should run, or one frame under Reduce Motion. */
   function kick(): void {
@@ -897,6 +932,19 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     setFocus(f) {
       if (f === focus) return
       focus = f
+      homing = swivel !== 0
+      kick()
+    },
+    setBehind(on) {
+      if (on === behindOn) return
+      behindOn = on
+      homing = swivel !== 0
+      kick()
+    },
+    turn(radians) {
+      // round and round, but kept to one turn either way so it never winds up
+      swivel = (((swivel + radians + Math.PI) % TAU) + TAU) % TAU - Math.PI
+      homing = false
       kick()
     },
     play(kind) {

@@ -75,7 +75,7 @@ export function StickerPicker({ onPick }: { onPick: (id: string) => void }) {
             <div className="flex items-baseline gap-2 text-xs text-ink-faint">
               <span className="eyebrow">{shopItem(p.item)?.name ?? 'Sticker pack'}</span>
               {!mine && (
-                <Link to="/you" search={{ tab: 'shop' }} className="text-accent hover:underline">
+                <Link to="/trough" search={{ slot: 'profile' }} className="text-accent hover:underline">
                   In the shop
                 </Link>
               )}

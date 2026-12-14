@@ -453,7 +453,7 @@ function Header({
         {mine ? (
           <>
             <Button size="sm" variant="ghost" asChild>
-              <Link to="/you" search={{ tab: 'wardrobe' }} data-testid="profile-wardrobe">
+              <Link to="/you" search={{ tab: 'locker' }} data-testid="profile-wardrobe">
                 <Shirt className="size-3.5" /> Change your look
               </Link>
             </Button>

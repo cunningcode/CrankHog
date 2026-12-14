@@ -13,37 +13,39 @@ import { useTier } from '../account/tier'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { Profile } from '../community/RiderProfilePage'
 import { TermsGate } from '../community/TermsGate'
-import { WardrobePage } from '../wardrobe/WardrobePage'
 import { PiggyBank } from '../hogbucks/PiggyBank'
-import { Shop } from '../hogbucks/Shop'
+import { LockerView } from '../wardrobe/WardrobePage'
 
-// You: your own profile, as friends see it, your wardrobe and your piggy bank (Hogbucks), from your name
-// at the foot of the sidebar (on a phone, in More). Signed out (or before the
+// You: your own profile, as friends see it, and your piggy bank (Hogbucks), from your name at the foot of the
+// sidebar (on a phone, in More). The Wardrobe and the shop are the Trough's, a tab of their own; `wardrobe` and `shop`
+// are still read here so old links get there (the router sends them on). Signed out (or before the
 // profile is up) the profile is your avatar, with the way to put it up for
 // friends. The account itself is a button away.
 
-export type YouTab = 'profile' | 'wardrobe' | 'hogbucks' | 'shop'
+/** `wardrobe` and `shop` are old links: the router sends them to the Locker and the Trough. */
+export type YouTab = 'profile' | 'locker' | 'wardrobe' | 'hogbucks' | 'shop'
 
 export function YouPage() {
   const search = useSearch({ from: '/you' })
-  // anything but the Wardrobe or the piggy bank is the profile
-  const tab: YouTab = search.tab === 'wardrobe' || search.tab === 'hogbucks' || search.tab === 'shop' ? search.tab : 'profile'
+  // anything but the Locker or the piggy bank is the profile
+  const tab: 'profile' | 'locker' | 'hogbucks' = search.tab === 'locker' || search.tab === 'hogbucks' ? search.tab : 'profile'
+  const fresh = useWardrobe((s) => s.fresh.length)
   const cloud = useCloud((s) => s.status.available)
   const navigate = useNavigate()
-  const fresh = useWardrobe((s) => s.fresh.length)
   const [account, setAccount] = useState(false)
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 md:px-8" data-testid="you-page">
       {/* below the window's drag strip (AppShell), which would swallow the clicks */}
       <div className="flex flex-wrap items-center gap-3 pb-2 pt-6 md:pt-14">
-        <Segmented<YouTab>
+        <Segmented<'profile' | 'locker' | 'hogbucks'>
           value={tab}
           onChange={(t) => void navigate({ to: '/you', search: { tab: t } })}
           options={[
             { value: 'profile', label: 'Profile' },
-            { value: 'wardrobe', label: 'Wardrobe', ...(fresh > 0 ? { dot: `${fresh} new` } : {}) },
+            // everything the rider has earned and bought, to wear and use (the Trough sells more)
+            { value: 'locker', label: 'Locker', ...(fresh > 0 ? { dot: `${fresh} new` } : {}) },
             // Hogbucks live in the account: builds without a cloud project have none
-            ...(cloud ? [{ value: 'hogbucks' as const, label: 'Piggy bank' }, { value: 'shop' as const, label: 'Shop' }] : []),
+            ...(cloud ? [{ value: 'hogbucks' as const, label: 'Piggy bank' }] : []),
           ]}
           ariaLabel="You"
         />
@@ -51,7 +53,13 @@ export function YouPage() {
           <UserRound className="size-3.5" /> Account
         </Button>
       </div>
-      {tab === 'wardrobe' ? <WardrobePage embedded /> : tab === 'hogbucks' ? <PiggyBank /> : tab === 'shop' ? <Shop /> : <MyProfile />}
+      {tab === 'locker' ? (
+        <LockerView part={search.slot} onPart={(p) => void navigate({ to: '/you', search: { tab: 'locker', slot: p }, replace: true })} />
+      ) : tab === 'hogbucks' ? (
+        <PiggyBank />
+      ) : (
+        <MyProfile />
+      )}
       <AccountDialog open={account} onOpenChange={setAccount} />
     </div>
   )
@@ -109,7 +117,7 @@ function LocalProfile({ note }: { note: string | null }) {
               </>
             )
           )}
-          <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'wardrobe' } })}>
+          <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'locker' } })}>
             Change your look
           </Button>
         </div>

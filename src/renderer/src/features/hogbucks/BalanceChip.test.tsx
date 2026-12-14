@@ -53,7 +53,7 @@ describe('the piggy bank in the top bar', () => {
     expect(amount()).toBe('4,820')
     const link = screen.getByRole('link', { name: 'Piggy bank: 4,820 Hogbucks' })
     expect(link.getAttribute('href')).toBe('/you?tab=hogbucks')
-    expect(screen.getByRole('link', { name: 'Shop' }).getAttribute('href')).toBe('/you?tab=shop')
+    expect(screen.getByRole('link', { name: 'Trough' }).getAttribute('href')).toBe('/trough')
   })
 
   it('is red below zero, and says why', () => {

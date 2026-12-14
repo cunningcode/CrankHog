@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { alpha, hex } from '../pixel-road/color'
 import { CATALOG, DEFAULT_OUTFIT, EXTRA_SLOTS, resolveBody, resolveLook, type Outfit } from '../wardrobe'
-import { AvatarClock, EMOTES } from './animate'
-import { AVATAR_H, AVATAR_W, drawAvatarScene, drawFigure, drawRidingScene, focusZoom, RIDING_W } from './figure'
+import { AvatarClock, EMOTES, SLOT_FOCUS } from './animate'
+import { AVATAR_H, AVATAR_W, bikeBox, drawAvatarScene, drawFigure, drawRidingScene, focusZoom, RIDING_W } from './figure'
 
 const look = (o: Partial<Outfit> = {}, body = {}) => resolveLook({ ...DEFAULT_OUTFIT, ...o }, '#1e59cd', resolveBody(body))
 const still = new AvatarClock(1, 0).pose(0, true)
@@ -73,7 +73,7 @@ describe('the avatar in pixels', () => {
 describe('closing in on the part being changed', () => {
   it('shows the whole picture for the whole fit, and keeps every close-up inside it', () => {
     expect(focusZoom('all')).toEqual({ scale: 1, x: -0, y: -0 })
-    for (const f of ['head', 'eyes', 'torso', 'legs', 'bike'] as const) {
+    for (const f of ['head', 'hat', 'eyes', 'torso', 'back', 'legs', 'bike'] as const) {
       const { scale, x, y } = focusZoom(f)
       expect(scale, f).toBeGreaterThan(1)
       // the zoomed picture still covers the frame: its edges never come inside it
@@ -82,5 +82,32 @@ describe('closing in on the part being changed', () => {
     // the head is closer than the legs, the shades closer still
     expect(focusZoom('eyes').scale).toBeGreaterThan(focusZoom('head').scale)
     expect(focusZoom('head').scale).toBeGreaterThan(focusZoom('legs').scale)
+  })
+
+  it('frames the whole bike drawn, a shop bike as much as the road bike', () => {
+    for (const id of ['bike.road', 'bike.penny', 'bike.tandem', 'bike.horse', 'bike.bmx']) {
+      const box = bikeBox(look({ bike: id }).bike)!
+      expect(box, id).not.toBeNull()
+      const { scale, x, y } = focusZoom('bike', box)
+      // what the picture shows, as shares of it: the middle moved by the shift, a 1/scale window round it
+      const cx = 0.5 - x / scale
+      const cy = 0.5 - y / scale
+      const half = 0.5 / scale
+      expect(box.x0 / AVATAR_W, id).toBeGreaterThanOrEqual(cx - half - 1e-9)
+      expect((box.x1 + 1) / AVATAR_W, id).toBeLessThanOrEqual(cx + half + 1e-9)
+      expect(box.y0 / AVATAR_H, id).toBeGreaterThanOrEqual(cy - half - 1e-9)
+      expect((box.y1 + 1) / AVATAR_H, id).toBeLessThanOrEqual(cy + half + 1e-9)
+    }
+  })
+
+  it('gives a hat room above the helmet, and turns round for the back', () => {
+    expect(SLOT_FOCUS.hat).toBe('hat')
+    expect(SLOT_FOCUS.back).toBe('back')
+    // the hat's frame reaches higher up the picture than the head's
+    const top = (f: 'head' | 'hat') => {
+      const z = focusZoom(f)
+      return 0.5 - z.y / z.scale - 0.5 / z.scale
+    }
+    expect(top('hat')).toBeLessThan(top('head'))
   })
 })

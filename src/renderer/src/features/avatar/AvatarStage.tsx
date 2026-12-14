@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { AvatarClock, pickTrick, type AvatarFocus, type Emote } from '@core/avatar/animate'
 import type { FrameKind } from '@core/hogbucks/flair'
-import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, ridingPhoto, RIDING_H, RIDING_W, scenePhoto } from '@core/avatar/figure'
+import { AVATAR_H, AVATAR_W, bikeBox, drawAvatarScene, drawRidingScene, focusZoom, nightAt, ridingPhoto, RIDING_H, RIDING_W, scenePhoto } from '@core/avatar/figure'
 import type { CoachFace } from '@core/avatar/coaches'
 import type { Look } from '@core/wardrobe'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
+import { heldIn, HOME, pinched, viewTransform, zoomed, type UserView } from './view-transform'
 import { Segmented } from '../../ui/Segmented'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { currentPace } from '../journeys/frame-pace'
@@ -97,18 +98,31 @@ export interface AvatarStageProps {
    * shows them off on a loop (Hogbucks, hogbucks/pets.ts). Never on anyone else's.
    */
   petActs?: boolean
+  /**
+   * The rider can look around (the Locker and the Trough): drag to swivel round them in 3D, and in 2D pinch (two
+   * fingers, or a trackpad's ctrl-scroll) to close in and drag to move about, with a finger too. A drag or a pinch never
+   * counts as the click that sets off a trick.
+   */
+  explore?: boolean
 }
+
+/** A press that moves this far, px, is a drag, not a click. */
+const DRAG_PX = 5
+/** A drag across the 3D picture's width turns the camera this far round the rider, radians. */
+const TURN_PER_WIDTH = Math.PI * 1.2
 
 /** What the rider's own pet is doing at `now`: a treat just given, else (tricks owned, and motion allowed) its trick loop. */
 function ownPetAct(now: number, reduced: boolean): PetAct | null {
   return avatarPetAct(now) ?? (!reduced && ownsTricks() ? avatarTrick(now) : null)
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange, wave, frame, petActs = false }: AvatarStageProps) {
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange, wave, frame, petActs = false, explore = false }: AvatarStageProps) {
   const deviceView = useSettings((s) => s.avatar.view)
   const view = ownView ?? deviceView
   const closeUp = useSettings((s) => s.avatar.closeUp)
   const shown: AvatarFocus = closeUp && !riding ? focus : 'all'
+  // their back is the part being changed: they turn round to show it, close up or not
+  const turned = focus === 'back' && !riding
   const reduced = useReducedMotion()
   const [clock] = useState(() => new AvatarClock(seed, performance.now()))
   const [failed3d, setFailed3d] = useState(false)
@@ -129,7 +143,113 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
     scene.current?.play(cue.emote)
   }, [cue, clock])
 
+  // looking around: the 2D picture's own nearer-and-moved, back home whenever the part changes (the 3D camera glides
+  // back by itself); a press that moves is a drag, and the click after it isn't a trick
+  // kept with the part it was made on: a new part (or 2D/3D) starts from its own close-up again
+  const lookKey = `${shown}:${three}`
+  const [looked, setLooked] = useState<{ key: string; v: UserView }>({ key: lookKey, v: HOME })
+  const user = looked.key === lookKey ? looked.v : HOME
+  const setUser = (f: (u: UserView) => UserView) => setLooked((l) => ({ key: lookKey, v: f(l.key === lookKey ? l.v : HOME) }))
+  const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const dragged = useRef(false)
+  // the part's own close-up, which the rider's look around goes on top of (the bike's framed as drawn)
+  const zoomOf = () => focusZoom(shown, shown === 'bike' ? bikeBox(look.bike) : null)
+  // every finger (or the mouse) down on the picture; two in 2D are a pinch, from how far apart they started
+  const fingers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ d0: number; k0: number; mx: number; my: number } | null>(null)
+  const spread = () => {
+    const [a, b] = [...fingers.current.values()]
+    return { d: Math.hypot(b!.x - a!.x, b!.y - a!.y) || 1, mx: (a!.x + b!.x) / 2, my: (a!.y + b!.y) / 2 }
+  }
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!explore || (e.pointerType === 'mouse' && e.button !== 0)) return
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (fingers.current.size === 2 && !three) {
+      // a second finger: a pinch, never a drag or the click for a trick
+      const s = spread()
+      pinch.current = { d0: s.d, k0: user.k, mx: s.mx, my: s.my }
+      press.current = null
+      dragged.current = true
+      for (const id of fingers.current.keys()) if (!e.currentTarget.hasPointerCapture(id)) e.currentTarget.setPointerCapture(id)
+      return
+    }
+    if (fingers.current.size > 1) return
+    press.current = { x: e.clientX, y: e.clientY, moved: false }
+    dragged.current = false
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!fingers.current.has(e.pointerId)) return
+    // a mouse let go off the picture before a drag captured it (a quick flick): no button down now, so it's over
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      onPointerUp(e)
+      return
+    }
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const pz = pinch.current
+    if (pz) {
+      if (fingers.current.size < 2) return
+      // nearer as the fingers part, and moved with the point between them
+      const s = spread()
+      const w = e.currentTarget.clientWidth || 1
+      const z = zoomOf()
+      const dx = (s.mx - pz.mx) / w
+      const dy = (s.my - pz.my) / w
+      pz.mx = s.mx
+      pz.my = s.my
+      setUser((u) => heldIn(z, zoomed({ ...u, x: u.x + dx, y: u.y + dy }, pz.k0 * (s.d / pz.d0), z.scale)))
+      return
+    }
+    const p = press.current
+    if (!p) return
+    const dx = e.clientX - p.x
+    const dy = e.clientY - p.y
+    if (!p.moved && Math.hypot(dx, dy) < DRAG_PX) return
+    if (!p.moved) {
+      p.moved = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    p.x = e.clientX
+    p.y = e.clientY
+    const w = e.currentTarget.clientWidth || 1
+    if (three) scene.current?.turn((-dx / w) * TURN_PER_WIDTH)
+    else {
+      const z = zoomOf()
+      setUser((u) => heldIn(z, { ...u, x: u.x + dx / w, y: u.y + dy / w }))
+    }
+  }
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(e.pointerId)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    if (pinch.current) {
+      // a pinch ends with a finger up; the one left doesn't start a drag from where the pinch left it
+      if (fingers.current.size < 2) pinch.current = null
+      press.current = null
+      return
+    }
+    const p = press.current
+    press.current = null
+    if (!p?.moved) return
+    dragged.current = true
+  }
+  // a pinch on a trackpad (a ctrl-scroll) closes in on the 2D picture; anything else scrolls the page as ever
+  useEffect(() => {
+    const el = box.current
+    if (!explore || three || !el) return
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const z = focusZoom(shown, shown === 'bike' ? bikeBox(look.bike) : null)
+      setLooked((l) => ({ key: lookKey, v: heldIn(z, pinched(l.key === lookKey ? l.v : HOME, e.deltaY, z.scale)) }))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [explore, three, lookKey, shown, look.bike])
+
   const trick = () => {
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
     // a spin isn't cut short: they'd be left turned away
     if (clock.playing(performance.now()) === 'spin') return
     const e = pickTrick(last.current, Math.random(), { canHover: canHover(), reduced })
@@ -147,7 +267,12 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
       <div className="relative">
         <div
           ref={box}
-          className="relative aspect-square w-full cursor-pointer select-none overflow-hidden rounded-xl bg-[#8fcaf2] outline-none ring-accent [-webkit-touch-callout:none] focus-visible:ring-2"
+          className={cn(
+            'relative aspect-square w-full select-none overflow-hidden rounded-xl bg-[#8fcaf2] outline-none ring-accent [-webkit-touch-callout:none] focus-visible:ring-2',
+            // looking around: a hand to grab with; on a touch screen the 2D picture takes every finger (pinch and drag),
+            // and the 3D one only sideways drags, which swivel, so a drag up or down there still scrolls the page
+            explore ? cn('cursor-grab active:cursor-grabbing', three ? 'touch-pan-y' : 'touch-none') : 'cursor-pointer',
+          )}
           role="button"
           tabIndex={0}
           aria-label={`${label}${riding ? ', riding now' : ''}: press for a trick`}
@@ -158,12 +283,17 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
             trick()
           }}
           onPointerEnter={hello}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onDoubleClick={() => explore && setUser(() => HOME)}
           onContextMenu={(e) => e.preventDefault()}
         >
           {three ? (
-            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} petActs={petActs} />
+            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} turned={turned} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} petActs={petActs} />
           ) : (
-            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} petActs={petActs} />
+            <Avatar2D look={look} riding={riding} focus={shown} turned={turned} user={user} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} petActs={petActs} />
           )}
           {says && !riding && (
             <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
@@ -189,7 +319,9 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
         {frame && <FrameRing frame={frame} shape="square" />}
       </div>
       {switcher && (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-3">
+          {/* how to look around, beside the switch */}
+          {explore && <span className="mr-auto text-xs text-ink-faint">{three ? 'Drag to turn round' : 'Pinch to zoom, drag to move'}</span>}
           <Segmented
             value={three ? '3d' : '2d'}
             onChange={(v) => {
@@ -213,6 +345,8 @@ function Avatar2D({
   look,
   riding,
   focus,
+  turned = false,
+  user = HOME,
   clock,
   reduced,
   boxRef,
@@ -223,6 +357,10 @@ function Avatar2D({
   look: Look
   riding: boolean
   focus: AvatarFocus
+  /** Turned round, their back to us (their back being changed); they turn as it changes. */
+  turned?: boolean
+  /** The rider's own look around, on top of the part's close-up. */
+  user?: UserView
   clock: AvatarClock
   reduced: boolean
   boxRef: React.RefObject<HTMLDivElement | null>
@@ -234,11 +372,18 @@ function Avatar2D({
   const photo = useRef<HTMLCanvasElement>(null)
   const overlay = useRef<PhotoHeadOverlay | null>(null)
   const last = useRef(-Infinity)
+  /** Which way they face now, 1 out .. -1 their back to us, and when that was worked out. */
+  const facing = useRef(turned ? -1 : 1)
+  const lastTurn = useRef<number | null>(null)
   const [night] = useState(() => nightAt(new Date()))
   // the secret rider's photo head, sharp over the pixels once it's in (wardrobe/photo-head.ts)
   const photoHead = usePhotoHead(face ? null : look)
   // closing in is a zoom of the whole picture: pixel art stays sharp however big it's drawn, and the photo is drawn for it
-  const z = focusZoom(focus)
+  // the bike's close-up frames the bike drawn (a shop bike can be a penny-farthing or a tandem)
+  const bike = useMemo(() => (focus === 'bike' ? bikeBox(look.bike) : null), [focus, look.bike])
+  const z = viewTransform(focusZoom(focus, bike), user)
+  // a drag moves the picture with the finger at once; the part's close-up glides
+  const moving = user !== HOME
   const draw = useCallback(
     (now: number) => {
       const el = canvas.current
@@ -248,6 +393,17 @@ function Avatar2D({
       if (now - last.current < FRAME_MS) return
       last.current = now
       const pose = clock.pose(now, reduced)
+      // turning round to show their back, and back again: about a second either way, at once under Reduce Motion; a spin
+      // asked for plays as it is
+      const want = turned ? -1 : 1
+      const step = reduced ? 2 : lastTurn.current === null ? 0 : ((now - lastTurn.current) / 1000) * 2.4
+      lastTurn.current = now
+      facing.current = want < facing.current ? Math.max(want, facing.current - step) : Math.min(want, facing.current + step)
+      if (clock.playing(now) !== 'spin' && facing.current < 0.999) {
+        pose.turn = facing.current
+        // hands by their sides while they're turned (a hand on the saddle would reach through them)
+        pose.armL = pose.armR = 'down'
+      }
       // talking: the mouth opens and shuts as the line is said (held still under Reduce Motion)
       if (talking && !reduced && Math.floor(now / 160) % 2 === 1) pose.mouth = 'open'
       const t = reduced ? 0 : now
@@ -271,7 +427,7 @@ function Avatar2D({
         overlay.current.show(box, (el.clientWidth / art.w) * dpr * z.scale, 0, 0, dpr, z.scale)
       }
     },
-    [look, riding, reduced, night, clock, face, talking, photoHead, z.scale, petActs],
+    [look, riding, reduced, night, clock, face, talking, photoHead, z.scale, petActs, turned],
   )
   // a first frame at once, and again whenever the look or the ride changes
   useEffect(() => {
@@ -281,7 +437,7 @@ function Avatar2D({
   useLiveLoop(boxRef, draw, true)
   return (
     <div
-      className={cn('relative size-full', !reduced && 'transition-transform duration-500 ease-out')}
+      className={cn('relative size-full', !reduced && !moving && 'transition-transform duration-500 ease-out')}
       style={{ transform: `translate(${z.x * 100}%, ${z.y * 100}%) scale(${z.scale})` }}
       data-focus={focus}
       data-testid="avatar-2d"
@@ -297,6 +453,7 @@ function Avatar3D({
   riding,
   mood,
   focus,
+  turned = false,
   reduced,
   onReady,
   onFail,
@@ -311,6 +468,7 @@ function Avatar3D({
   riding: boolean
   mood: number
   focus: AvatarFocus
+  turned?: boolean
   reduced: boolean
   onReady: (s: AvatarScene | null) => void
   onFail: () => void
@@ -323,11 +481,11 @@ function Avatar3D({
   const onScreen = useRef(true)
   // what to draw as of the last render: a change that comes while the scene is still coming up (a friend's avatar
   // arriving) is put on it once it's ready
-  const latest = useRef({ look, riding, mood, focus, talking })
+  const latest = useRef({ look, riding, mood, focus, talking, turned })
   const told = useRef({ onReady, onFail })
   useLayoutEffect(() => {
     told.current = { onReady, onFail }
-    latest.current = { look, riding, mood, focus, talking }
+    latest.current = { look, riding, mood, focus, talking, turned }
   })
   useEffect(() => {
     let live = true
@@ -353,6 +511,7 @@ function Avatar3D({
         s.setRiding(latest.current.riding)
         s.setMood(latest.current.mood)
         s.setFocus(latest.current.focus)
+        s.setBehind(latest.current.turned)
         s.setTalking(latest.current.talking)
         told.current.onReady(s)
       })
@@ -372,6 +531,7 @@ function Avatar3D({
   useEffect(() => scene.current?.setRiding(riding), [riding])
   useEffect(() => scene.current?.setMood(mood), [mood])
   useEffect(() => scene.current?.setFocus(focus), [focus])
+  useEffect(() => scene.current?.setBehind(turned), [turned])
   useEffect(() => scene.current?.setTalking(talking), [talking])
   // the scene runs its own loop: stopped off screen (it rests by itself while the window is hidden, frame-pace.ts)
   useEffect(() => {

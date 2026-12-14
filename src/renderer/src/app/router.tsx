@@ -24,6 +24,8 @@ import { JoinCrewPage } from '../features/community/JoinCrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
 import { WatchPage } from '../features/watch/WatchPage'
 import { YouPage, type YouTab } from '../features/you/YouPage'
+import { TroughPage } from '../features/wardrobe/WardrobePage'
+import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -77,15 +79,25 @@ const coachRoute = createRoute({ getParentRoute: () => rootRoute, path: '/coach'
 const youRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/you',
-  validateSearch: (s: Record<string, unknown>): { tab?: YouTab } => (s.tab === 'profile' || s.tab === 'wardrobe' || s.tab === 'hogbucks' || s.tab === 'shop' ? { tab: s.tab } : {}),
+  validateSearch: (s: Record<string, unknown>): { tab?: YouTab; slot?: TroughPart } => ({
+    ...(s.tab === 'profile' || s.tab === 'locker' || s.tab === 'wardrobe' || s.tab === 'hogbucks' || s.tab === 'shop' ? { tab: s.tab } : {}),
+    ...parseTroughSearch(s),
+  }),
+  // the Wardrobe is the Locker now, and the shop the Trough, a tab of its own; old links still get there
+  beforeLoad: ({ search }) => {
+    if (search.tab === 'wardrobe') throw redirect({ to: '/you', search: { tab: 'locker', ...(search.slot ? { slot: search.slot } : {}) } })
+    if (search.tab === 'shop') throw redirect({ to: '/trough' })
+  },
   component: YouPage,
 })
-// the Wardrobe lives on the You page now; old links (and muscle memory) still get there
+// the Trough: the Hogbucks shop, a tab of its own (what the rider has is their Locker, on the You page)
+const troughRoute = createRoute({ getParentRoute: () => rootRoute, path: '/trough', validateSearch: parseTroughSearch, component: TroughPage })
+// the Wardrobe is the Locker now, on the You page; old links (and muscle memory) still get there
 const wardrobeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/wardrobe',
   beforeLoad: () => {
-    throw redirect({ to: '/you', search: { tab: 'wardrobe' } })
+    throw redirect({ to: '/you', search: { tab: 'locker' } })
   },
 })
 const communityRoute = createRoute({
@@ -138,6 +150,7 @@ const routeTree = rootRoute.addChildren([
   coachRoute,
   youRoute,
   wardrobeRoute,
+  troughRoute,
   communityRoute,
   friendRideRoute,
   friendGarminRoute,

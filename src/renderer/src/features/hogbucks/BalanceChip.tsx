@@ -15,8 +15,8 @@ import { HogCoin, RankBadge } from './HogCoin'
 // spend, a way to the piggy bank. Hogbucks coming in show as
 // "+48" for a few seconds, below zero (a lost dare) is red, and pointing at it
 // opens a card with the rank, this week's and the ways to the piggy bank and
-// the shop (Escape closes it until the pointer comes back). Only while signed
-// in with a piggy bank to show.
+// the Trough (the shop; Escape closes it until the pointer comes back). Only
+// while signed in with a piggy bank to show.
 
 /** On a phone, 10,000 and over as "12.5K", so the chip keeps beside the devices on the smallest phones. */
 const SHORT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
@@ -134,8 +134,8 @@ function ChipCard() {
         <Link to="/you" search={{ tab: 'hogbucks' }} className="no-drag rounded-lg border border-line bg-panel-2 px-2 py-1.5 text-center font-semibold hover:border-line-strong">
           Piggy bank
         </Link>
-        <Link to="/you" search={{ tab: 'shop' }} className="no-drag rounded-lg bg-accent px-2 py-1.5 text-center font-semibold text-on-accent hover:bg-accent-dim">
-          Shop
+        <Link to="/trough" className="no-drag rounded-lg bg-accent px-2 py-1.5 text-center font-semibold text-on-accent hover:bg-accent-dim">
+          Trough
         </Link>
       </span>
     </span>

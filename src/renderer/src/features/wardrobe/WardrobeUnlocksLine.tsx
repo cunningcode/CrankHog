@@ -21,9 +21,9 @@ export function WardrobeUnlocksLine({ rideId }: { rideId: string }) {
   if (opened.length === 0) return null
   return (
     <p className="mt-2 text-sm text-ink-dim" data-testid="wardrobe-unlocks-line">
-      New in your wardrobe: {opened.map(itemTitle).join(', ')}.{' '}
-      <Link to="/you" search={{ tab: 'wardrobe' }} className="font-semibold text-accent hover:underline">
-        Open the wardrobe
+      New in your Locker: {opened.map(itemTitle).join(', ')}.{' '}
+      <Link to="/you" search={{ tab: 'locker' }} className="font-semibold text-accent hover:underline">
+        Open your Locker
       </Link>
     </p>
   )

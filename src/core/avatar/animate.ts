@@ -9,12 +9,12 @@ import type { Slot } from '../wardrobe'
 export type Emote = 'wave' | 'jump' | 'flex' | 'cheer' | 'spin' | 'stretch' | 'yawn' | 'dab' | 'salute' | 'moonwalk' | 'finger-guns'
 export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin', 'stretch', 'yawn', 'dab', 'salute', 'moonwalk', 'finger-guns']
 
-/** Where the picture closes in, on the Wardrobe: the part being changed, or the whole fit. */
-export type AvatarFocus = 'all' | 'head' | 'eyes' | 'torso' | 'legs' | 'bike'
+/** Where the picture closes in, on the Wardrobe: the part being changed, or the whole fit. `back`: the torso, from behind. */
+export type AvatarFocus = 'all' | 'head' | 'hat' | 'eyes' | 'torso' | 'back' | 'legs' | 'bike'
 
 /**
- * What the Wardrobe's tabs close in on. The avatar wears the minutes ladder's hats, faces and backs; its bike bits,
- * wheels, pets, trails and auras are on the road under it, so those show the whole fit.
+ * What the Wardrobe's tabs close in on. The avatar wears the minutes ladder's hats, faces and backs (a back turned round
+ * to show it); its bike bits, wheels, pets, trails and auras are on the road under it, so those show the whole fit.
  */
 export const SLOT_FOCUS: Record<'you' | Slot, AvatarFocus> = {
   you: 'all',
@@ -23,9 +23,9 @@ export const SLOT_FOCUS: Record<'you' | Slot, AvatarFocus> = {
   jersey: 'torso',
   pants: 'legs',
   bike: 'bike',
-  hat: 'head',
+  hat: 'hat',
   face: 'eyes',
-  back: 'torso',
+  back: 'back',
   bits: 'all',
   wheels: 'all',
   trail: 'all',

@@ -73,7 +73,7 @@ export function MobileTabBar() {
   const MORE = useNavItems().filter((n) => !TABS.has(n.to))
   const fresh = useWardrobe((s) => s.fresh.length)
   const waiting = MORE.reduce((n, m) => n + m.badge, 0) + fresh
-  // what the dot stands for, item by item ("7 new, 2 waiting"): the wardrobe's new things are on the rider's tile
+  // what the dot stands for, item by item ("7 new, 2 waiting"): the Locker's new things are on the rider's tile
   const waitingLabel = [...(fresh > 0 ? [`${fresh} new`] : []), ...MORE.filter((m) => m.badge > 0).map((m) => m.badgeLabel)].join(', ')
   const inMore = MORE.some((n) => path.startsWith(n.to)) || path.startsWith('/you')
   const tab = ({ to, label, icon: Icon }: (typeof NAV)[number]) => (

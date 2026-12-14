@@ -630,19 +630,18 @@ async function wardrobeRidesIn(page: Page, back: boolean, ladder = false): Promi
   await page.waitForLoadState('domcontentloaded')
 }
 
-/** The Wardrobe: a tab of the You page, which the rider's name at the foot of the sidebar opens. */
+/** The Locker (the rider's wardrobe): a tab of the You page, which the rider's name at the foot of the sidebar opens. */
 async function openWardrobe(page: Page): Promise<void> {
   await page.getByTestId('account-button').click()
-  await page.getByRole('radiogroup', { name: 'You' }).getByRole('radio', { name: /^Wardrobe/ }).click()
+  await page.getByRole('radiogroup', { name: 'You' }).getByRole('radio', { name: /^Locker/ }).click()
   await expect(page.getByTestId('wardrobe-page')).toBeVisible()
 }
 
 /** A kit to show off: the climber's dots and the polka dot jersey (a month over Everest), the side panel, the time trial bike, blue mirrored shades. */
 const KIT = ['helmet.climber', 'jersey.dots', 'pants.panel', 'bike.tt', 'eyewear.mirror-blue']
 const SLOT_TAB: Record<string, string> = { helmet: 'Helmet', jersey: 'Jersey', pants: 'Pants', bike: 'Bike', eyewear: 'Shades' }
-/** A tab of the Wardrobe by its name, "(new)" or not: Bike, never Bike bits. */
-const slotTab = (page: Page, label: string) =>
-  page.getByRole('radiogroup', { name: 'What to change' }).getByRole('radio', { name: new RegExp(`^${label}( \\(new\\))?$`) })
+/** A part of the Locker's equipment screen by its name, "(new)" or not (its button by the rider). */
+const slotTab = (page: Page, label: string) => page.getByTestId('wardrobe-preview').getByRole('button', { name: new RegExp(`^${label}( \\(new\\))?$`) })
 
 test('the wardrobe, with a kit earned on made-up rides', async () => {
   const { page } = ctx
@@ -669,7 +668,7 @@ test('the wardrobe, with a kit earned on made-up rides', async () => {
 
 /** From the minutes ladder: a hero cape, the cat in the basket and the duck family, worn with the kit above. */
 const LADDER = ['back.cape', 'bits.cat', 'pet.ducks']
-const LADDER_TAB: Record<string, string> = { back: 'Back', bits: 'Bike bits', pet: 'Pet' }
+const LADDER_TAB: Record<string, string> = { back: 'Back', bits: 'Bits', pet: 'Pet' }
 
 test('the minutes ladder, at 15,600 minutes', async () => {
   const { page } = ctx

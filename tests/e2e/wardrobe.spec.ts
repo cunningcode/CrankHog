@@ -56,20 +56,20 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await seed(page)
   // four rides opened fifteen items (the first colours, the hairnet, two pairs of shades, the jeans, and the minutes
   // ladder's first five: dust puffs, bar streamers, a moustache, a party hat, a card in the spokes), counted on the
-  // rider's name at the foot of the sidebar until they're seen; it opens the You page, the Wardrobe a tab of it
+  // rider's name at the foot of the sidebar until they're seen; it opens the You page, the Locker a tab of it
   const you = page.getByTestId('account-button')
   await expect(you.getByLabel('15 new')).toBeVisible()
   await you.click()
-  await page.getByRole('radio', { name: /^Wardrobe/ }).click()
+  await page.getByRole('radio', { name: /^Locker/ }).click()
   await expect(page.getByTestId('wardrobe-page')).toBeVisible()
-  // a tab with new items has a dot until the rider has looked at it
-  // the whole name, so Bike is never Bike bits
-  const tab = (name: string) => page.getByRole('radio', { name: new RegExp(`^${name}( \\(new\\))?$`) })
+  // a part with new items has a dot until the rider has looked at it (the parts sit round the rider, as buttons)
+  // the whole name, so Bike is never a tile with Bike in its name
+  const tab = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}( \\(new\\))?$`) })
   await expect(tab('Pants')).toHaveAccessibleName(/^Pants \(new\)$/)
   await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
 
-  // it opens on You (the body); open items can be worn, and locked ones say how to earn them and how far along the rider is
-  await expect(tab('You')).toHaveAttribute('aria-checked', 'true')
+  // it opens on the bike; open items can be worn, and locked ones say how to earn them and how far along the rider is
+  await expect(tab('Bike')).toHaveAttribute('aria-pressed', 'true')
   await tab('Helmet').click()
   const leather = page.locator('[data-item="helmet.leather"]')
   await expect(leather).toBeEnabled()
@@ -83,7 +83,7 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
 
   // the word, typed on the page
   for (const k of 'spqr') await page.keyboard.press(k)
-  await expect(page.getByTestId('wardrobe-notice')).toHaveText('Something old turned up at the back of the wardrobe.')
+  await expect(page.getByTestId('wardrobe-notice')).toHaveText('Something old turned up at the back of the locker.')
   await expect(tab('Bike')).toHaveAccessibleName(/^Bike \(new\)$/)
   await expect(tab('Helmet')).toHaveAccessibleName(/^Helmet$/)
   await tab('Jersey').click()
@@ -100,7 +100,7 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await tab('Shades').click()
   await expect(tab('Shades')).toHaveAccessibleName(/^Shades$/)
   // the minutes ladder: four hours on the bike earn a party hat, which goes on over the helmet
-  for (const t of ['Face', 'Bike bits', 'Trail', 'Hat']) {
+  for (const t of ['Face', 'Bits', 'Trail', 'Hat']) {
     await expect(tab(t)).toHaveAccessibleName(new RegExp(`^${t} \\(new\\)$`))
     await tab(t).click()
     await expect(tab(t)).toHaveAccessibleName(new RegExp(`^${t}$`))

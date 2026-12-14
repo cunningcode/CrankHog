@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Mountain,
   Settings,
+  Store,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -20,7 +21,7 @@ import {
 export type NavGroup = 'top' | 'plan' | 'progress' | 'people' | 'setup'
 
 export interface NavItem {
-  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings'
+  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings' | '/trough'
   label: string
   icon: LucideIcon
   group: NavGroup
@@ -31,9 +32,14 @@ export interface NavItem {
 /** The labels over the sidebar's groups (top and setup have none). */
 export const GROUP_LABEL: Partial<Record<NavGroup, string>> = { plan: 'Plan', progress: 'Progress', people: 'People' }
 
-/** The sidebar tabs, in order. Ride isn't one: it's the big button above them (RideButton); the Wardrobe is on the You page, from the rider's name at the foot. */
+/**
+ * The sidebar tabs, in order. Ride isn't one: it's the big button above them (RideButton). The Trough is the Hogbucks
+ * shop (Ray's name for it), up top beside Home; what the rider has is their Locker, on the You page (their name at the
+ * foot).
+ */
 export const NAV: NavItem[] = [
   { to: '/', label: 'Home', icon: LayoutDashboard, group: 'top' },
+  { to: '/trough', label: 'Trough', icon: Store, group: 'top', cloud: true },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, group: 'plan' },
   { to: '/workouts', label: 'Workouts', icon: ListChecks, group: 'plan' },
   { to: '/builder', label: 'Builder', icon: Hammer, group: 'plan' },

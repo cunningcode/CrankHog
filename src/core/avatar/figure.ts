@@ -866,6 +866,32 @@ function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
 
 // ---------- the bike, side on, facing left, its saddle where the rider's hand rests ----------
 
+/** A box in the avatar picture, art px, the far edges inclusive. */
+export interface ArtBox {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+/** Where the parked bike is in the avatar picture: what the bike's close-up frames. Null with nothing drawn. */
+export function bikeBox(b: BikeLook): ArtBox | null {
+  const art = drawBike(b, GROUND)
+  let box: ArtBox | null = null
+  for (let y = 0; y < art.h; y++)
+    for (let x = 0; x < art.w; x++) {
+      if (!art.px[y * art.w + x]) continue
+      if (!box) box = { x0: x, y0: y, x1: x, y1: y }
+      else {
+        box.x0 = Math.min(box.x0, x)
+        box.x1 = Math.max(box.x1, x)
+        box.y0 = Math.min(box.y0, y)
+        box.y1 = Math.max(box.y1, y)
+      }
+    }
+  return box
+}
+
 export function drawBike(b: BikeLook, g: number): Art {
   // the Hogbucks shop's bikes have drawings of their own (shop-bikes.ts)
   const shop = drawShopBike(b, g, AVATAR_W, AVATAR_H)
@@ -1085,14 +1111,19 @@ export function nightAt(d: Date): number {
  * Where the picture closes in for a focus, as a CSS zoom of the whole picture: the scale, and the shift (shares of
  * its size) that brings the part to the middle without showing past an edge.
  */
-export function focusZoom(focus: AvatarFocus): { scale: number; x: number; y: number } {
+export function focusZoom(focus: AvatarFocus, bike: ArtBox | null = null): { scale: number; x: number; y: number } {
   const at: Record<typeof focus, [number, number, number]> = {
     all: [1, 0.5, 0.5],
     head: [2.6, CX / AVATAR_W, 46 / AVATAR_H],
+    // higher and wider than the head, for what stands up off the helmet (a duck, a cone, a propeller)
+    hat: [2, CX / AVATAR_W, 40 / AVATAR_H],
     eyes: [3.2, CX / AVATAR_W, 52 / AVATAR_H],
     torso: [2, CX / AVATAR_W, 78 / AVATAR_H],
+    back: [2, CX / AVATAR_W, 78 / AVATAR_H],
     legs: [2, CX / AVATAR_W, 101 / AVATAR_H],
-    bike: [1.4, 47 / AVATAR_W, 92 / AVATAR_H],
+    // the bike drawn (`bike`, bikeBox: a shop bike can be a penny-farthing or a tandem) with a little room round it,
+    // else the road bike's own frame
+    bike: bike ? [Math.min(1.6, Math.max(1, Math.min(AVATAR_W / (bike.x1 - bike.x0 + 14), AVATAR_H / (bike.y1 - bike.y0 + 14)))), (bike.x0 + bike.x1) / 2 / AVATAR_W, (bike.y0 + bike.y1) / 2 / AVATAR_H] : [1.4, 47 / AVATAR_W, 92 / AVATAR_H],
   }
   const [scale, fx, fy] = at[focus]
   const room = (scale - 1) / (2 * scale)

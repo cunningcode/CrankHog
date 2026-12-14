@@ -1,20 +1,15 @@
 import { RASHER } from '@core/pixel-road/boar-art'
 import { BlockPicture } from '../watch/BoarTray'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Bike, Cloud, Flame, Megaphone, PawPrint, Shirt, Sparkles, Sunset, Umbrella, UserRound, Zap, type LucideIcon } from 'lucide-react'
-import { buyProblem, owns, SHELVES, SHOP, shopShows, type Shelf, type ShopItem } from '@core/hogbucks/shop'
+import { Bike, Check, Cloud, Flame, Megaphone, PawPrint, Shirt, Sparkles, Sunset, Umbrella, UserRound, Zap, type LucideIcon } from 'lucide-react'
+import { buyProblem, owns, type Shelf, type ShopItem } from '@core/hogbucks/shop'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { itemById, resolveLook } from '@core/wardrobe'
-import { useCloud } from '../../cloud/runtime'
-import { buyItem, burnHogbucks, refreshShop, tapKey } from '../../hogbucks/shop'
-import { refreshHogbucks } from '../../hogbucks/runtime'
+import { buyItem, burnHogbucks, tapKey } from '../../hogbucks/shop'
 import { useHogbucks } from '../../hogbucks/store'
-import { isNative } from '../../platform/native'
-import { useSettings } from '../../stores/settings'
 import { WARDROBE_ACCENT, useWardrobe } from '../../wardrobe/store'
 import { Button } from '../../ui/Button'
-import { Card, CardBody } from '../../ui/Card'
 import { Dialog } from '../../ui/Dialog'
 import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
@@ -25,99 +20,23 @@ import { SkyPreview } from './SkyPreview'
 import { UseInSky } from './YourCloud'
 import { ShelfArt, ShelfUse } from './ShopExtras'
 import { UseOnRides } from './YourRoad'
-import { ShaveOffer } from './ShaveOffer'
-import { WatchSends } from './WatchSends'
 import { SillyArt, SillyPanel } from './Silly'
 import { buysItself } from '../../hogbucks/silly'
 import { BigHogPanel, BigHogPixels } from './BigHog'
 import { ArsonistTitle } from './ArsonistTitle'
+import { lockerPartOf } from '../wardrobe/trough-search'
 
-// The shop (You → Shop): silly things for Hogbucks, shelf by shelf. Nothing in
-// it makes anyone faster. A price you can't pay says how far you have to go,
-// and nothing can be bought while the piggy bank is below zero (Ray's rule).
-// Development builds also show what isn't drawn yet, greyed, so it can be
-// worked on; release builds only what's ready.
+// The shop's pieces: silly things for Hogbucks, each with its picture, its card
+// and its dialog, which the Trough (the shop, features/wardrobe/WardrobePage.tsx)
+// and the rider's Locker lay out. Nothing in it makes anyone faster. A price
+// you can't pay says how far you have to go, and nothing can be bought while
+// the piggy bank is below zero (Ray's rule).
 
 const ICONS: Record<Shelf, LucideIcon> = { bikes: Bike, kit: Shirt, riders: UserRound, cloud: Cloud, road: Sunset, coach: Megaphone, profile: Sparkles, pets: PawPrint, dares: Zap, silly: Flame }
-const DEV = import.meta.env.DEV
 /** The coach's shelf and the profile shelf, which ShopExtras.tsx draws (the crew banner is another piece's). */
 const drawsItem = (i: ShopItem): boolean => i.shelf === 'coach' || (i.shelf === 'profile' && i.id !== 'crew-banner')
 /** Close in on the rider and their bike (crops.ts): room above the helmet for hats, ahead for the bars. */
 const SHOP_CROP = { x0: -40, x1: 40, y0: -62, y1: 4 }
-
-export function Shop() {
-  const signedIn = useCloud((s) => s.status.signedIn)
-  const navigate = useNavigate()
-  const me = useHogbucks((s) => s.me)
-  const secrets = useSettings((s) => s.wardrobe.secrets)
-  const [shelf, setShelf] = useState<Shelf | 'all'>('all')
-  const [open, setOpen] = useState<ShopItem | null>(null)
-  useEffect(() => {
-    if (!signedIn) return
-    void refreshHogbucks()
-    void refreshShop()
-  }, [signedIn])
-  const shown = useMemo(() => SHOP.filter((i) => shopShows(i, { phone: isNative(), secrets }) || (DEV && !i.secret && !(i.noPhone && isNative()))), [secrets])
-  if (!signedIn)
-    return (
-      <Card className="mt-4 max-w-3xl">
-        <CardBody className="space-y-3 py-6">
-          <p className="text-ink-dim">The shop sells silly things for Hogbucks, which you earn by training. They live in your CrankHog account.</p>
-          <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/settings', search: { tab: 'account' } })}>
-            Sign in or sign up
-          </Button>
-        </CardBody>
-      </Card>
-    )
-  const shelves = SHELVES.filter((s) => shown.some((i) => i.shelf === s.id))
-  return (
-    <div className="mt-4 max-w-6xl space-y-4" data-testid="hog-shop">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2 rounded-full border border-line bg-panel px-3 py-1.5">
-          <span className="eyebrow text-ink-faint">You have</span>
-          <HogAmount n={me?.balance ?? 0} className={cn('text-lg font-semibold', (me?.balance ?? 0) < 0 && 'text-bad')} />
-        </div>
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Shelves">
-          {[{ id: 'all' as const, name: 'Everything' }, ...shelves].map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={shelf === s.id}
-              onClick={() => setShelf(s.id)}
-              className={cn('rounded-full px-3 py-1 text-sm', shelf === s.id ? 'bg-accent text-on-accent' : 'text-ink-dim hover:bg-panel-2')}
-            >
-              {s.name}
-            </button>
-          ))}
-        </div>
-      </div>
-      {/* a friend's mustache, and shaving it off early */}
-      <ShaveOffer />
-      {(me?.balance ?? 0) < 0 && <div className="rounded-2xl border border-bad/40 bg-bad/10 px-5 py-3 text-sm">You lost a dare and you’re below zero. Earn it back by training before you buy anything.</div>}
-      {shelves
-        .filter((s) => shelf === 'all' || s.id === shelf)
-        .map((s) => (
-          <section key={s.id} aria-label={s.name}>
-            <div className="mb-2 flex items-baseline gap-2">
-              <h2 className="font-display text-lg font-semibold">{s.name}</h2>
-              <span className="text-sm text-ink-faint">{s.blurb}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {shown
-                .filter((i) => i.shelf === s.id)
-                .map((i) => (
-                  <ItemCard key={i.id} item={i} onOpen={() => setOpen(i)} />
-                ))}
-            </div>
-            {/* the dares themselves, priced but never sold here: watchers send them from the tray */}
-            {s.id === 'dares' && <WatchSends />}
-          </section>
-        ))}
-      {open && <ItemDialog item={open} onClose={() => setOpen(null)} />}
-    </div>
-  )
-}
 
 /** A wardrobe item's look on the rider as they're dressed now, or null when it isn't drawn in this build. */
 function useTryOn(item: ShopItem) {
@@ -129,7 +48,7 @@ function useTryOn(item: ShopItem) {
   }, [item.wardrobe, worn, body])
 }
 
-function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
+export function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
   const look = useTryOn(item)
   const rider = useWardrobe((s) => s.look)
   const Icon = item.id === 'counter-umbrella' ? Umbrella : ICONS[item.shelf]
@@ -155,7 +74,11 @@ function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
   return item.kind === 'burn' ? <Flame className={cn('mx-auto text-warn', big ? 'size-16' : 'size-10')} aria-hidden /> : <Icon className={cn('mx-auto text-ink-faint', big ? 'size-16' : 'size-10')} aria-hidden />
 }
 
-function ItemCard({ item, onOpen }: { item: ShopItem; onOpen: () => void }) {
+/**
+ * One thing on a shelf, opening its dialog. In the Trough (the shop) it carries its price; in the rider's Locker
+ * (`locker`) what they have of it instead: how many are left, how long, or that it's on.
+ */
+export function ItemCard({ item, onOpen, locker = false, on = false }: { item: ShopItem; onOpen: () => void; locker?: boolean; on?: boolean }) {
   const price = useHogbucks((s) => s.prices?.get(item.id) ?? item.price)
   const owned = useHogbucks((s) => s.owned)
   const balance = useHogbucks((s) => s.me?.balance ?? 0)
@@ -163,6 +86,33 @@ function ItemCard({ item, onOpen }: { item: ShopItem; onOpen: () => void }) {
   const now = useNow(60_000)
   const mine = owns(owned, item.id, now)
   const problem = buyProblem(item, price, balance, owned, now, owed)
+  const o = owned.find((x) => x.item === item.id)
+  if (locker)
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn('flex flex-col rounded-2xl border bg-panel-2 p-3 text-left transition', on ? 'border-accent ring-2 ring-accent' : 'border-line hover:border-line-strong')}
+        data-testid={`locker-item-${item.id}`}
+      >
+        <div className="grid h-24 place-items-center overflow-hidden rounded-xl bg-panel">
+          <ItemArt item={item} />
+        </div>
+        <div className="mt-2 flex items-center gap-1.5 text-sm font-semibold">
+          <span className="truncate">{item.name}</span>
+          {on && <Check className="ml-auto size-4 shrink-0 text-accent" aria-label="On" />}
+        </div>
+        <div className="mt-1 text-xs text-ink-faint">
+          {item.kind === 'use'
+            ? `${o?.uses ?? 0} left`
+            : item.kind === 'timed'
+              ? `${Math.max(1, Math.ceil(((o?.until ?? now) - now) / 86_400_000))} days left`
+              : on
+                ? 'On'
+                : 'Yours'}
+        </div>
+      </button>
+    )
   return (
     <button
       type="button"
@@ -170,7 +120,7 @@ function ItemCard({ item, onOpen }: { item: ShopItem; onOpen: () => void }) {
       className={cn('flex flex-col rounded-2xl border border-line bg-panel p-3 text-left transition hover:border-line-strong', !item.ready && 'opacity-50')}
       data-testid={`shop-item-${item.id}`}
     >
-      <div className="grid h-24 place-items-center rounded-xl bg-panel-2">
+      <div className="grid h-24 place-items-center overflow-hidden rounded-xl bg-panel-2">
         <ItemArt item={item} />
       </div>
       <div className="mt-2 text-sm font-semibold">{item.name}</div>
@@ -178,14 +128,15 @@ function ItemCard({ item, onOpen }: { item: ShopItem; onOpen: () => void }) {
         {/* a price the piggy bank can't pay yet, greyed out (Ray's ask) */}
         {price === null ? <span className="text-ink-dim">Any amount</span> : <HogAmount n={price} className={cn(!mine && price > balance && 'text-ink-faint opacity-60')} />}
         <span className={cn('text-xs', mine ? 'text-good' : problem ? 'text-ink-faint' : 'text-accent')}>
-          {!item.ready ? 'Not drawn yet' : mine ? (item.kind === 'use' ? 'Have some' : 'Yours') : problem && problem !== 'Already yours.' ? problem : ''}
+          {!item.ready ? 'Not drawn yet' : mine ? (item.kind === 'use' ? 'Have some' : 'Owned') : problem && problem !== 'Already yours.' ? problem : ''}
         </span>
       </div>
     </button>
   )
 }
 
-function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
+/** `inLocker`: opened from the Locker, which it would only send the rider back to, so no View in Locker. */
+export function ItemDialog({ item, onClose, inLocker = false }: { item: ShopItem; onClose: () => void; inLocker?: boolean }) {
   // the Big Hog is fed, not bought: its own panel, with the hog at the size everyone has fed it
   if (item.id === 'big-hog')
     return (
@@ -193,10 +144,10 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
         <BigHogPanel />
       </Dialog>
     )
-  return <BuyDialog item={item} onClose={onClose} />
+  return <BuyDialog item={item} onClose={onClose} inLocker={inLocker} />
 }
 
-function BuyDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
+function BuyDialog({ item, onClose, inLocker }: { item: ShopItem; onClose: () => void; inLocker: boolean }) {
   const price = useHogbucks((s) => s.prices?.get(item.id) ?? item.price)
   const owned = useHogbucks((s) => s.owned)
   const balance = useHogbucks((s) => s.me?.balance ?? 0)
@@ -238,13 +189,13 @@ function BuyDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
           </Button>
         ) : (
           <>
-            {mine && item.kind === 'wear' && (
-              <Button variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'wardrobe' } })}>
-                Wear it
+            {mine && !inLocker && (
+              <Button variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'locker', slot: lockerPartOf(item) } })} data-testid="view-in-locker">
+                View in Locker
               </Button>
             )}
-            {/* the well and the billboard buy from their own panel (a toss, a friend and words) */}
-            {!buysItself(item.id) && (
+            {/* the well and the billboard buy from their own panel (a toss, a friend and words); what's kept is bought once */}
+            {!buysItself(item.id) && !(mine && (item.kind === 'keep' || item.kind === 'wear')) && (
               <Button variant="primary" disabled={busy || problem !== null} onClick={() => void go(() => buyItem(item.id, key), item.kind === 'use' ? 'Bought one.' : 'It’s yours.')} data-testid="shop-buy">
                 <HogCoin className="size-4" /> {price === null ? 'Buy' : `Buy for ${hogbucks(price)}`}
               </Button>

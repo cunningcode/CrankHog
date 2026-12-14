@@ -75,6 +75,7 @@ export {
 export { DEFAULT_OUTFIT, grownBy, resolveLook, type Outfit } from './outfit'
 export { MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'
+export { minutesShown, troughCost } from './trough-cost'
 export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'
 export { darken } from './tint'
 export { carriesBikeKit, COACH_INK, COSTUME_INK, COSTUME_PANTS, costumeCoversLegs, costumeHat, isShopCostume, LONG_SLEEVES, shopCostume } from './costumes'
