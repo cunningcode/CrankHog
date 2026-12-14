@@ -4,12 +4,12 @@ import { disposeTree } from '../journeys/rider/dispose'
 import { RiderRig } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 
-// Stills of the 3D rider in a look: the Wardrobe's picture of the rider on the
-// bike with 3D on (the page keeps one live 3D scene, the avatar, so this one
-// is a still, its renderer released after each), and the wardrobe lab. One
-// renderer, built on first use and kept until let go (releaseStills); one rig
-// at a time, posed mid-stroke and photographed from the side, three-quarter
-// front or behind (the chase camera's view on the road).
+// Stills of the 3D rider in a look, for the wardrobe lab (the Locker's and the
+// Trough's picture of the rider on the bike is live, rider-live.ts, from the
+// same three-quarter view). One renderer, built on first use and kept until
+// let go (releaseStills); one rig at a time, posed mid-stroke and photographed
+// from the side, three-quarter front or behind (the chase camera's view on the
+// road).
 
 export type StillView = 'side' | 'three' | 'chase'
 
@@ -21,7 +21,8 @@ export interface Still {
 
 const W = 600
 const H = 450
-const VIEWS: Record<StillView, { pos: [number, number, number]; target: [number, number, number] }> = {
+/** Where each view's camera stands and looks, m (the rider at the origin facing +Z). */
+export const VIEWS: Record<StillView, { pos: [number, number, number]; target: [number, number, number] }> = {
   side: { pos: [-3.2, 1.15, 0.05], target: [0, 0.92, 0.05] },
   three: { pos: [-2.25, 1.45, 2.65], target: [0, 0.98, 0.05] },
   chase: { pos: [0.5, 1.8, -3.7], target: [0, 1.0, 0.1] },
@@ -103,7 +104,7 @@ export function riderStills<V extends StillView>(look: Look, views: readonly V[]
  * long, a Big Wheel is down by the road): each view keeps its angle, but looks at the middle of the rider and bike and
  * stands back far enough to get them all in. The wardrobe's own bikes keep the views as they are.
  */
-function shopFraming(look: Look, rig: RiderRig): ((view: (typeof VIEWS)[StillView]) => { pos: THREE.Vector3; target: THREE.Vector3 }) | null {
+export function shopFraming(look: Look, rig: RiderRig): ((view: (typeof VIEWS)[StillView]) => { pos: THREE.Vector3; target: THREE.Vector3 }) | null {
   if (!isShopFrame(look.bike.frame) || look.bike.frame === 'gold') return null
   const box = new THREE.Box3().setFromObject(rig.root)
   const size = box.getSize(new THREE.Vector3())

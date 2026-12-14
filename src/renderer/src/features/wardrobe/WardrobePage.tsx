@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
   Backpack,
@@ -57,7 +57,7 @@ import {
 import { dialogOpen, isShortcut } from '../../app/hotkeys'
 import type { AppSettings } from '@shared/settings'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
-import { WARDROBE_ACCENT, useWardrobe, wardrobeStore } from '../../wardrobe/store'
+import { dressedLook, WARDROBE_ACCENT, useWardrobe, wardrobeStore } from '../../wardrobe/store'
 import { Button } from '../../ui/Button'
 import { Card, CardBody } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
@@ -83,9 +83,9 @@ import { ItemCard, ItemDialog } from '../hogbucks/Shop'
 import { ShaveOffer } from '../hogbucks/ShaveOffer'
 import { PetShopBits } from '../hogbucks/Silly'
 import { WatchSends } from '../hogbucks/WatchSends'
-import { FAR_CROP, NEAR_CROP, type Crop } from './crops'
+import { FAR_CROP, NEAR_CROP, tileCrop, type Crop } from './crops'
 import { PixelScene, PixelSprite } from './pixel'
-import { releaseStills, riderStills } from './rider-still'
+import { RidingLive } from './RidingLive'
 import { toPart, type TroughPart } from './trough-search'
 
 // The equipment screen, twice: the rider's Locker (You → Locker: everything
@@ -158,14 +158,14 @@ const inStash = (i: ShopItem) => i.kind === 'use' || i.kind === 'timed'
 const isExtra = (slot: Slot): slot is ExtraSlot => (EXTRA_SLOTS as readonly Slot[]).includes(slot)
 /** Slots kept as fields of their own in the settings, outside the outfit (settings.ts says why). */
 const ownField = (slot: Slot): slot is ExtraSlot | 'eyewear' => slot === 'eyewear' || isExtra(slot)
-/** The extras that need the road behind and the sky above to be seen: pets, trails, auras, and the tall bike bits. */
-const WIDE: ReadonlySet<string> = new Set(['bits.flag', 'bits.pirate', 'bits.balloon', 'back.wings'])
-const wide = (item: WardrobeItem): boolean => item.slot === 'pet' || item.slot === 'trail' || item.slot === 'aura' || WIDE.has(item.id)
+/**
+ * The parts whose tiles need the road behind and the sky above to be seen: pets, trails and auras. Everything else on
+ * the bike or the rider, the tall bike bits and the wings too, is drawn round the rider at the part's own crop
+ * (crops.ts), so a tile is never the whole scene shrunk into a narrow box.
+ */
 const wideSlot = (slot: Slot) => slot === 'pet' || slot === 'trail' || slot === 'aura'
 /** How the road picture is cropped round a look: wide when something rides along behind or above. */
 const cropFor = (look: Look): Crop => (look.pet.kind !== 'none' || look.trail.kind !== 'none' || look.aura.kind !== 'none' || ['flag', 'pirate', 'balloon'].includes(look.bits.kind) || look.back.kind === 'wings' ? FAR_CROP : NEAR_CROP)
-/** A tile's picture of an extra: the whole scene for what's wide, round the rider for the rest. */
-const TILE_NEAR: Crop = { x0: -38, x1: 34, y0: -64, y1: 6 }
 /** How long a press on the rider takes to bring up the inscription, ms. */
 const LONG_PRESS_MS = 700
 /**
@@ -230,33 +230,10 @@ function useForSale(): (ShopItem & { worn: WardrobeItem })[] {
 }
 
 /**
- * The rider on the bike in 3D, as a still: the page keeps one live 3D scene (the avatar above), so this is drawn once
- * per look and its renderer let go straight after.
- */
-function RidingStill({ look }: { look: Look }) {
-  const [src, setSrc] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    riderStills(look, ['three'])
-      .then((s) => live && setSrc(s.three))
-      .catch((e: unknown) => console.error('[wardrobe] the 3D rider could not be drawn', e))
-      .finally(() => void releaseStills())
-    return () => {
-      live = false
-    }
-  }, [look])
-  // not draggable and not a target, so a long press on the iPhone stays the card's (no image callout to cancel it)
-  return src ? (
-    <img src={src} alt="You on the bike" draggable={false} className="pointer-events-none mt-3 h-auto w-full rounded-lg" data-testid="wardrobe-ride-still" />
-  ) : (
-    <div className="mt-3 aspect-[4/3] w-full rounded-lg bg-panel-2" />
-  )
-}
-
-/**
  * One item. In the Locker: what's open is worn with a tap and says where it came from; what isn't says how riding
- * opens it, and how far along. In the Trough: its price on the picture and a tap tries it on; or Owned, a tap to it in
- * the Locker; or greyed, what riding still takes (`earn`).
+ * opens it, and how far along. In the Trough: its price on the picture and a tap tries it on; or Owned, a tap tries it
+ * on too, and an Equip in the corner while it's on (Ray's call: see it in the Trough, never sent off to the Locker); or
+ * greyed, what riding still takes (`earn`).
  */
 function ItemTile({
   item,
@@ -272,6 +249,7 @@ function ItemTile({
   trying,
   progress,
   owned = false,
+  onEquip,
   earn,
 }: {
   item: WardrobeItem
@@ -289,79 +267,88 @@ function ItemTile({
   trying?: boolean
   /** How far along riding is to opening it, 0 to 1. */
   progress?: number
-  /** The Trough: the rider's already (tagged Owned, a tap to it in the Locker). */
+  /** The Trough: the rider's already (tagged Owned; a tap tries it on). */
   owned?: boolean
+  /** The Trough: an owned item tried on and not worn yet: the corner's Equip puts it on. */
+  onEquip?: () => void
   /** The Trough: not for sale, opened by riding: the tag's words (minutes still to ride), or null for a plain lock. */
   earn?: string | null
 }) {
-  const body = useWardrobe((s) => s.look.body)
+  // on the rider's own body, never a shop rider's they're wearing
+  const body = useWardrobe((s) => s.body)
   const look = useMemo(() => itemLook(item, body), [item, body])
   const dim = !open && price === undefined && 'opacity-40 grayscale'
   const tag = 'absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full px-2 py-0.5 font-display text-xs font-semibold'
+  // the corner's Equip is a button of its own beside the tile's (a button in a button is lost to screen readers)
   return (
-    <button
-      type="button"
-      onClick={onPick}
-      disabled={!onPick}
-      aria-pressed={price === undefined ? worn : trying}
-      data-item={item.id}
-      className={cn(
-        'no-drag relative flex flex-col items-center gap-1.5 rounded-xl border p-2 text-left transition-colors',
-        price !== undefined ? 'bg-panel' : 'bg-panel-2',
-        worn ? 'border-accent ring-2 ring-accent' : trying ? 'border-gold ring-2 ring-gold' : 'border-line hover:border-line-strong',
-        !onPick && 'cursor-default',
-      )}
-    >
-      {/* the Trough's tag, on the picture: the price, Owned, or what riding still takes */}
-      {price !== undefined && (
-        <span className={cn(tag, 'bg-night/85 text-board')} data-testid="trough-price">
-          <HogCoin className="size-3.5" /> {hogbucks(price)}
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onPick}
+        disabled={!onPick}
+        aria-pressed={owned ? worn || !!trying : price === undefined ? worn : trying}
+        data-item={item.id}
+        className={cn(
+          'no-drag relative flex size-full flex-col items-center gap-1.5 rounded-xl border p-2 text-left transition-colors',
+          price !== undefined ? 'bg-panel' : 'bg-panel-2',
+          worn ? 'border-accent ring-2 ring-accent' : trying ? 'border-gold ring-2 ring-gold' : 'border-line hover:border-line-strong',
+          !onPick && 'cursor-default',
+        )}
+      >
+        {/* the Trough's tag, on the picture: the price, Owned, or what riding still takes */}
+        {price !== undefined && (
+          <span className={cn(tag, 'bg-night/85 text-board')} data-testid="trough-price">
+            <HogCoin className="size-3.5" /> {hogbucks(price)}
+          </span>
+        )}
+        {owned && !onEquip && (
+          <span className={cn(tag, 'bg-good text-on-accent')} data-testid="trough-owned">
+            <Check className="size-3.5" aria-hidden /> Owned
+          </span>
+        )}
+        {earn !== undefined && (
+          <span className={cn(tag, 'bg-panel-3 text-ink-dim')} data-testid="trough-earn">
+            <Lock className="size-3" aria-hidden /> {earn ?? 'Ride for it'}
+          </span>
+        )}
+        {isExtra(item.slot) ? (
+          <PixelScene look={look} night={0} scale={wideSlot(item.slot) ? 1 : 2} crop={wideSlot(item.slot) ? FAR_CROP : tileCrop(item.slot)} fill className={cn(dim)} />
+        ) : (
+          <PixelSprite look={look} scale={compact ? 1 : 2} className={cn(dim)} />
+        )}
+        <span className="flex w-full items-center gap-1.5 text-sm font-semibold">
+          {!open && price === undefined && earn === undefined && <Lock className="size-3.5 shrink-0 text-ink-faint" aria-hidden />}
+          <span className="truncate">{nickname ? petCalled(item.id, nickname) : item.name}</span>
+          {worn && <Check className="ml-auto size-4 shrink-0 text-accent" aria-label="Wearing" />}
+          {fresh && !worn && <span className="eyebrow ml-auto rounded-sm bg-accent px-1 text-on-accent">New</span>}
         </span>
+        {item.line && <span className="eyebrow w-full text-ink-faint">{`${item.line.name} ${item.line.step} of 5`}</span>}
+        {item.blurb && (
+          <span className="w-full text-xs leading-snug text-ink-dim" data-testid="item-blurb">
+            {item.blurb}
+          </span>
+        )}
+        {price !== undefined ? (
+          <span className={cn('w-full text-right text-xs', short ? 'text-ink-faint' : 'text-accent')}>{trying ? 'On you now' : short ? `${hogbucks(short)} to go` : 'Try it on'}</span>
+        ) : owned ? (
+          <span className={cn('w-full text-right text-xs', worn ? 'text-ink-faint' : 'text-accent')}>{worn ? 'Wearing' : trying ? 'On you now' : 'Try it on'}</span>
+        ) : (
+          <>
+            {note && <span className="w-full text-xs leading-snug text-ink-faint">{note}</span>}
+            {progress !== undefined && progress > 0 && (
+              <span className="block h-1 w-full overflow-hidden rounded-full bg-panel-3" aria-hidden>
+                <span className="block h-full rounded-full bg-good" style={{ width: `${Math.round(Math.min(1, progress) * 100)}%` }} />
+              </span>
+            )}
+          </>
+        )}
+      </button>
+      {onEquip && (
+        <button type="button" onClick={onEquip} aria-label={`Equip ${item.name}`} className={cn(tag, 'no-drag z-20 bg-good text-on-accent shadow-md hover:brightness-110')} data-testid="trough-equip-tile">
+          <Check className="size-3.5" aria-hidden /> Equip
+        </button>
       )}
-      {owned && (
-        <span className={cn(tag, 'bg-good text-on-accent')} data-testid="trough-owned">
-          <Check className="size-3.5" aria-hidden /> Owned
-        </span>
-      )}
-      {earn !== undefined && (
-        <span className={cn(tag, 'bg-panel-3 text-ink-dim')} data-testid="trough-earn">
-          <Lock className="size-3" aria-hidden /> {earn ?? 'Ride for it'}
-        </span>
-      )}
-      {isExtra(item.slot) ? (
-        <PixelScene look={look} night={0} scale={wide(item) ? 1 : 2} crop={wide(item) ? FAR_CROP : TILE_NEAR} fill className={cn(dim)} />
-      ) : (
-        <PixelSprite look={look} scale={compact ? 1 : 2} className={cn(dim)} />
-      )}
-      <span className="flex w-full items-center gap-1.5 text-sm font-semibold">
-        {!open && price === undefined && earn === undefined && <Lock className="size-3.5 shrink-0 text-ink-faint" aria-hidden />}
-        <span className="truncate">{nickname ? petCalled(item.id, nickname) : item.name}</span>
-        {worn && <Check className="ml-auto size-4 shrink-0 text-accent" aria-label="Wearing" />}
-        {fresh && !worn && <span className="eyebrow ml-auto rounded-sm bg-accent px-1 text-on-accent">New</span>}
-      </span>
-      {item.line && <span className="eyebrow w-full text-ink-faint">{`${item.line.name} ${item.line.step} of 5`}</span>}
-      {item.blurb && (
-        <span className="w-full text-xs leading-snug text-ink-dim" data-testid="item-blurb">
-          {item.blurb}
-        </span>
-      )}
-      {price !== undefined ? (
-        <span className={cn('w-full text-right text-xs', short ? 'text-ink-faint' : 'text-accent')}>{trying ? 'On you now' : short ? `${hogbucks(short)} to go` : 'Try it on'}</span>
-      ) : owned ? (
-        <span className="flex w-full items-center justify-end gap-0.5 text-xs text-accent">
-          {worn ? 'Wearing · ' : ''}View in Locker <ChevronRight className="size-3.5" aria-hidden />
-        </span>
-      ) : (
-        <>
-          {note && <span className="w-full text-xs leading-snug text-ink-faint">{note}</span>}
-          {progress !== undefined && progress > 0 && (
-            <span className="block h-1 w-full overflow-hidden rounded-full bg-panel-3" aria-hidden>
-              <span className="block h-full rounded-full bg-good" style={{ width: `${Math.round(Math.min(1, progress) * 100)}%` }} />
-            </span>
-          )}
-        </>
-      )}
-    </button>
+    </div>
   )
 }
 
@@ -444,6 +431,37 @@ export function LockerView({ part, onPart }: { part: TroughPart | undefined; onP
 }
 
 
+/** The nearest box that scrolls `el`: the app's page area (or the window, for none). */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p
+  return null
+}
+
+/**
+ * Where the equipment screen's rider column sticks, px from the top of what scrolls: 3rem down when it fits; taller than
+ * that (a short window), as far up as puts its foot on the window's (a negative top), so the riding picture and the Buy
+ * or Equip under it are never out of reach while the list scrolls on.
+ */
+function useStickyTop(ref: RefObject<HTMLElement | null>, top = 48, foot = 16): number {
+  const [at, setAt] = useState(top)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const scroller = scrollerOf(el)
+    const fit = () => setAt(Math.min(top, (scroller?.clientHeight ?? window.innerHeight) - el.offsetHeight - foot))
+    fit()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null
+    ro?.observe(el)
+    if (scroller) ro?.observe(scroller)
+    window.addEventListener('resize', fit)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', fit)
+    }
+  }, [ref, top, foot])
+  return at
+}
+
 /** The equipment screen, as the Locker or the Trough. */
 function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p: TroughPart) => void }) {
   const shop = mode === 'shop'
@@ -482,7 +500,8 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
   }
   const tryOn = (i: WardrobeItem | null) => {
     setTrying(i)
-    if (i) countLook(shopItemForWardrobe(i.id)?.id)
+    // one for sale, not one of the rider's own tried on again
+    if (i && !unlocks.unlocked.has(i.id)) countLook(shopItemForWardrobe(i.id)?.id)
   }
   const pick = (p: TroughPart) => {
     setTried(null)
@@ -574,8 +593,15 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
     }
   }
 
-  // what's on the rider in the pictures: what they wear, with whatever they're trying on in the Trough
-  const look = useMemo(() => (trying ? resolveLook({ ...worn, [trying.slot]: trying.id }, WARDROBE_ACCENT, ownLook.body) : ownLook), [trying, worn, ownLook])
+  // what's on the rider in the pictures: what they wear, with whatever they're trying on in the Trough swapped in, on
+  // their own body (not a shop rider's they're wearing) and dressed as the real look is (the minutes, the pet's hat and
+  // treats, a mustache); once it's worn (Equip), the real look
+  const ownBody = useWardrobe((s) => s.body)
+  const { petHat, petFed, mustache } = useWardrobe((s) => s.dressing)
+  const look = useMemo(
+    () => (trying && worn[trying.slot] !== trying.id ? dressedLook({ ...worn, [trying.slot]: trying.id }, ownBody, unlocks.minutes, { petHat, petFed, mustache }) : ownLook),
+    [trying, worn, ownLook, ownBody, unlocks.minutes, petHat, petFed, mustache],
+  )
   // in the Trough, the parts with something for sale the rider hasn't got
   const saleSlots = useMemo(() => new Set<TroughPart>(forSale.filter((i) => !unlocks.unlocked.has(i.worn.id)).map(partOf)), [forSale, unlocks])
 
@@ -605,12 +631,15 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
     )
   }
 
+  const road = <PixelScene look={look} night={0} scale={cropFor(look) === FAR_CROP ? 2 : 3} crop={cropFor(look)} animate riding fill className="mt-3" />
   const meta = PARTS.find((p) => p.part === part) ?? RIDE[0]!
   const HeadIcon = meta.icon
+  const column = useRef<HTMLDivElement>(null)
+  const stickAt = useStickyTop(column)
   const wearing = isSlot(part) ? itemById(worn[part]) : undefined
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]" data-testid={shop ? 'trough' : 'locker'}>
-      <div className="flex flex-col gap-3 self-start lg:sticky lg:top-12">
+      <div ref={column} className="flex flex-col gap-3 self-start lg:sticky" style={{ top: stickAt }}>
         <Card
           className="select-none overflow-hidden p-3 [-webkit-touch-callout:none]"
           onPointerDown={startPress}
@@ -633,10 +662,11 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
           {/* the rider on the bike: on the Pixel Road, or in 3D when that's chosen; left out on a phone, where it would
               push what's there to pick a screen further down (the avatar above wears it all) */}
           <div className={cn(!ON_THE_ROAD.has(part) && 'hidden md:block')}>
-            {view === '3d' ? <RidingStill look={look} /> : <PixelScene look={look} night={0} scale={cropFor(look) === FAR_CROP ? 2 : 3} crop={cropFor(look)} animate riding fill className="mt-3" />}
+            {view === '3d' ? <RidingLive look={look} fallback={road} /> : road}
           </div>
         </Card>
-        {shop && trying && <TryOn item={trying} onOff={() => setTrying(null)} />}
+        {/* one card per item tried on: what happened to the last (bought, say) never carries over to the next */}
+        {shop && trying && <TryOn key={trying.id} item={trying} onOff={() => setTrying(null)} />}
         {inscribing && (
           <form onSubmit={inscribe} className="flex items-end gap-2">
             <label className="flex flex-1 flex-col gap-1 text-sm">
@@ -693,7 +723,7 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
           </span>
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-bold leading-tight">{meta.label}</h2>
-            {trying ? (
+            {trying && worn[trying.slot] !== trying.id ? (
               <div className="text-sm text-ink-dim">
                 Trying on <b className="text-ink">{trying.name}</b>
               </div>
@@ -809,14 +839,14 @@ function LockerSlot({ slot, units, found, newHere, loaded }: { slot: Slot; units
 /**
  * The Trough's part of the rider (whole bodies under Body): everything for it in one list, least to get first (Ray's
  * call: Hogbucks and minutes ridden count the same): what's for sale at its price, tried on with a tap; what's the
- * rider's already, Owned, a tap to it in the Locker; and what riding opens, greyed, with how far there is to go.
+ * rider's already, Owned, tried on with a tap too and put on with Equip; and what riding opens, greyed, with how far
+ * there is to go.
  */
 function TroughSlot({ part, forSale, trying, onTry, balance, units, found }: { part: Slot | 'body'; forSale: (ShopItem & { worn: WardrobeItem })[]; trying: WardrobeItem | null; onTry: (i: WardrobeItem | null) => void; balance: number; units: AppSettings['units']; found: readonly string[] }) {
   const unlocks = useWardrobe((s) => s.unlocks)
   const worn = useWardrobe((s) => s.worn)
   const prices = useHogbucks((s) => s.prices)
   const costOf = useCostOf()
-  const navigate = useNavigate()
   // a whole body is worn as a jersey, so it's under Jersey in the Locker
   const slot: Slot = part === 'body' ? 'jersey' : part
   const sale = new Map(forSale.map((i) => [i.worn.id, i]))
@@ -884,7 +914,19 @@ function TroughSlot({ part, forSale, trying, onTry, balance, units, found }: { p
               trying={trying?.id === i.id}
             />
           ) : owned ? (
-            <ItemTile key={i.id} item={i} worn={worn[i.slot] === i.id} open fresh={false} note="" owned onPick={() => void navigate({ to: '/you', search: { tab: 'locker', slot } })} />
+            <ItemTile
+              key={i.id}
+              item={i}
+              worn={worn[i.slot] === i.id}
+              open
+              fresh={false}
+              note=""
+              owned
+              trying={trying?.id === i.id}
+              // tried on here, as anything for sale is; what they wear already takes off whatever's being tried
+              onPick={() => onTry(trying?.id === i.id || worn[i.slot] === i.id ? null : i)}
+              onEquip={trying?.id === i.id && worn[i.slot] !== i.id ? () => wear(i) : undefined}
+            />
           ) : (
             <ItemTile
               key={i.id}
@@ -903,13 +945,19 @@ function TroughSlot({ part, forSale, trying, onTry, balance, units, found }: { p
   )
 }
 
-/** Trying something on in the Trough: what it is, what it costs, and buying it (then it's worn, and in the Locker). */
+/**
+ * Trying something on in the Trough: what it is, and what it costs and buying it (then it's worn, and in the Locker);
+ * or, one of the rider's own, putting it on with Equip.
+ */
 function TryOn({ item, onOff }: { item: WardrobeItem; onOff: () => void }) {
   const sale = SHOP.find((i) => i.wardrobe === item.id)
   const price = useHogbucks((s) => (sale ? (s.prices?.get(sale.id) ?? sale.price) : null))
   const owned = useHogbucks((s) => s.owned)
   const balance = useHogbucks((s) => s.me?.balance ?? 0)
   const owed = useHogbucks((s) => s.me?.owed ?? 0)
+  // the rider's already: earned by riding, found, or bought before
+  const mine = useWardrobe((s) => s.unlocks.unlocked.has(item.id))
+  const wearingIt = useWardrobe((s) => s.worn[item.slot] === item.id)
   const now = useNow(60_000)
   // one key per purchase: a double tap or a retry sends the same one and buys once
   const [key, setKey] = useState(tapKey)
@@ -917,9 +965,10 @@ function TryOn({ item, onOff }: { item: WardrobeItem; onOff: () => void }) {
   const [said, setSaid] = useState<string | null>(null)
   const [bought, setBought] = useState(false)
   const navigate = useNavigate()
-  if (!sale) return null
-  const problem = buyProblem(sale, price, balance, owned, now, owed)
+  if (!sale && !mine) return null
+  const problem = sale ? buyProblem(sale, price, balance, owned, now, owed) : null
   const buy = async () => {
+    if (!sale) return
     setBusy(true)
     setSaid(null)
     try {
@@ -935,6 +984,40 @@ function TryOn({ item, onOff }: { item: WardrobeItem; onOff: () => void }) {
       setBusy(false)
     }
   }
+  const toLocker = (
+    <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'locker', slot: item.slot } })} data-testid="trough-view-in-locker">
+      View in Locker
+    </Button>
+  )
+  const takeOff = (
+    <Button size="sm" variant="ghost" onClick={onOff}>
+      Take it off
+    </Button>
+  )
+  // the rider's own, not bought just now: Equip, or worn already
+  if (mine && !bought)
+    return (
+      <Card className="border-good/60 p-4" data-testid="trough-try-on">
+        <div className="eyebrow flex items-center gap-1 text-good">
+          <Check className="size-3.5" aria-hidden /> {wearingIt ? 'Wearing' : 'Yours'}
+        </div>
+        <div className="mt-0.5 font-display text-xl font-semibold">{sale?.name ?? item.name}</div>
+        {(sale?.blurb ?? item.blurb) && <p className="mt-1 text-sm text-ink-dim">{sale?.blurb ?? item.blurb}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {wearingIt ? (
+            toLocker
+          ) : (
+            <>
+              <Button size="sm" variant="primary" onClick={() => wear(item)} data-testid="trough-equip">
+                <Check className="size-4" aria-hidden /> Equip
+              </Button>
+              {takeOff}
+            </>
+          )}
+        </div>
+      </Card>
+    )
+  if (!sale) return null
   return (
     <Card className="border-gold/60 p-4" data-testid="trough-try-on">
       <div className="eyebrow text-ink-faint">Trying on</div>
@@ -948,15 +1031,7 @@ function TryOn({ item, onOff }: { item: WardrobeItem; onOff: () => void }) {
         <Button size="sm" variant="primary" disabled={busy || problem !== null || owns(owned, sale.id, now)} onClick={() => void buy()} data-testid="trough-buy">
           <HogCoin className="size-4" /> {price === null ? 'Buy' : `Buy for ${hogbucks(price)}`}
         </Button>
-        {bought ? (
-          <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'locker', slot: item.slot } })} data-testid="trough-view-in-locker">
-            View in Locker
-          </Button>
-        ) : (
-          <Button size="sm" variant="ghost" onClick={onOff}>
-            Take it off
-          </Button>
-        )}
+        {bought ? toLocker : takeOff}
       </div>
       {said && <p className="mt-2 text-sm font-semibold">{said}</p>}
     </Card>

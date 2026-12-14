@@ -95,6 +95,14 @@ describe('buildProfileCard', () => {
     expect(c.sports).toEqual({ ride: 2.8, run: 0.5, swim: 0, other: 0 })
   })
 
+  it('dates "Riding with CrankHog since" from the account, not the oldest ride, and the first ride without one', () => {
+    // synced outdoor rides go back to before the rider used CrankHog: the account's day wins over the oldest of them
+    expect(buildProfileCard(base({ joinedAt: NOW - 30 * DAY })).since).toBe(NOW - 30 * DAY)
+    expect(buildProfileCard(base({ joinedAt: null })).since).toBe(NOW - 400 * DAY)
+    expect(buildProfileCard(base({ joinedAt: undefined })).since).toBe(NOW - 400 * DAY)
+    expect(buildProfileCard(base({ joinedAt: null, rides: [] })).since).toBeNull()
+  })
+
   it('starts the year of squares on a Monday and ends it today', () => {
     const c = buildProfileCard(base())
     expect(new Date(`${c.year!.from}T12:00:00Z`).getUTCDay()).toBe(1)

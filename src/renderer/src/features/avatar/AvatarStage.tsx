@@ -124,6 +124,9 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   const shown: AvatarFocus = closeUp && !riding ? focus : 'all'
   // their back is the part being changed: they turn round to show it, close up or not
   const turned = focus === 'back' && !riding
+  // the bike is: in 3D the camera goes round to its far side, where the rider and their pet stand behind it rather than
+  // in front of its back wheel, and the whole fit takes in the bike, however long (in pixels it stands beside them)
+  const bikeBehind = focus === 'bike' && !riding
   const reduced = useReducedMotion()
   const [clock] = useState(() => new AvatarClock(seed, performance.now()))
   const [failed3d, setFailed3d] = useState(false)
@@ -292,7 +295,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           onContextMenu={(e) => e.preventDefault()}
         >
           {three ? (
-            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} turned={turned} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} petActs={petActs} />
+            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} turned={turned || bikeBehind} bikeBehind={bikeBehind} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} petActs={petActs} />
           ) : (
             <Avatar2D look={look} riding={riding} focus={shown} turned={turned} user={user} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} petActs={petActs} />
           )}
@@ -457,6 +460,7 @@ function Avatar3D({
   mood,
   focus,
   turned = false,
+  bikeBehind = false,
   reduced,
   onReady,
   onFail,
@@ -472,6 +476,8 @@ function Avatar3D({
   mood: number
   focus: AvatarFocus
   turned?: boolean
+  /** Seen from behind for the bike's sake: the whole fit takes in the bike. */
+  bikeBehind?: boolean
   reduced: boolean
   onReady: (s: AvatarScene | null) => void
   onFail: () => void
@@ -484,11 +490,11 @@ function Avatar3D({
   const onScreen = useRef(true)
   // what to draw as of the last render: a change that comes while the scene is still coming up (a friend's avatar
   // arriving) is put on it once it's ready
-  const latest = useRef({ look, riding, mood, focus, talking, turned })
+  const latest = useRef({ look, riding, mood, focus, talking, turned, bikeBehind })
   const told = useRef({ onReady, onFail })
   useLayoutEffect(() => {
     told.current = { onReady, onFail }
-    latest.current = { look, riding, mood, focus, talking, turned }
+    latest.current = { look, riding, mood, focus, talking, turned, bikeBehind }
   })
   useEffect(() => {
     let live = true
@@ -514,7 +520,7 @@ function Avatar3D({
         s.setRiding(latest.current.riding)
         s.setMood(latest.current.mood)
         s.setFocus(latest.current.focus)
-        s.setBehind(latest.current.turned)
+        s.setBehind(latest.current.turned, latest.current.bikeBehind)
         s.setTalking(latest.current.talking)
         told.current.onReady(s)
       })
@@ -534,7 +540,7 @@ function Avatar3D({
   useEffect(() => scene.current?.setRiding(riding), [riding])
   useEffect(() => scene.current?.setMood(mood), [mood])
   useEffect(() => scene.current?.setFocus(focus), [focus])
-  useEffect(() => scene.current?.setBehind(turned), [turned])
+  useEffect(() => scene.current?.setBehind(turned, bikeBehind), [turned, bikeBehind])
   useEffect(() => scene.current?.setTalking(talking), [talking])
   // the scene runs its own loop: stopped off screen (it rests by itself while the window is hidden, frame-pace.ts)
   useEffect(() => {

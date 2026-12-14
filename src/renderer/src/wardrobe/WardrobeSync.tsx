@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { MINUTES_FROM, MOG_SECRET, petHatOf, resolveBody, resolveLook, withPetFed, withPetHat, wornOutfit } from '@core/wardrobe'
+import { MINUTES_FROM, MOG_SECRET, petHatOf, resolveBody, wornOutfit } from '@core/wardrobe'
 import { owns } from '@core/hogbucks/shop'
 import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { isNative } from '../platform/native'
 import { useSettings } from '../stores/settings'
-import { chosenOutfit, freshUnlocks, WARDROBE_ACCENT, wardrobeStore } from './store'
+import { chosenOutfit, dressedLook, freshUnlocks, keepSame, wardrobeStore } from './store'
 import { finishingRide, unlocksOf } from './unlock-data'
 import { useHogbucks } from '../hogbucks/store'
 import { boughtWardrobe } from '../hogbucks/shop'
@@ -50,18 +50,21 @@ export function WardrobeSync() {
     // the brainrot set never opens on the iPhone, where its word does nothing (core/wardrobe/secret.ts)
     const data = { ...rest, secrets: isNative() ? wardrobe.secrets.filter((s) => s !== MOG_SECRET) : wardrobe.secrets, bought }
     const unlocks = unlocksOf(data)
-    const worn = wornOutfit(chosenOutfit(wardrobe), unlocks.unlocked)
-    const body = resolveBody(wardrobe, profileSex)
     const prev = wardrobeStore.getState()
-    // the same look object while nothing changes, so nothing downstream redraws for nothing (the minutes trained grow
-    // the ducklings, the beard and the egg's crack, so they're in it too)
-    // the pet's hat from the shop, while the hats are the rider's (a layer on the pet, kept as its own setting)
-    const hatted = withPetHat(resolveLook(worn, WARDROBE_ACCENT, body, unlocks.minutes), owns(owned, 'pet-hat', Date.now()) ? petHatOf(wardrobe.petHat) : null)
-    // as big as its treats have made it
-    const resolved = withPetFed(hatted, hatted.pet.kind === 'none' ? 0 : (petFed?.[hatted.pet.kind] ?? 0))
-    const next = mustacheUntilOf(owned, Date.now()) !== null ? { ...resolved, mustache: true } : resolved
-    const look = JSON.stringify(next) === JSON.stringify(prev.look) ? prev.look : next
-    wardrobeStore.setState({ data, unlocks, worn, look, fresh: freshUnlocks(unlocks, wardrobe.seen) })
+    // the same objects while nothing in them changes, so nothing downstream redraws for nothing: the outfit, the body
+    // and the dressing (each item's tile, a try-on) and the look (the minutes trained grow the ducklings, the beard and
+    // the egg's crack, so they're in it too)
+    const worn = keepSame(prev.worn, wornOutfit(chosenOutfit(wardrobe), unlocks.unlocked))
+    const body = keepSame(prev.body, resolveBody(wardrobe, profileSex))
+    // the pet's hat from the shop, while the hats are the rider's (a layer on the pet, kept as its own setting), and as
+    // big as its treats have made it
+    const dressing = keepSame(prev.dressing, {
+      petHat: owns(owned, 'pet-hat', Date.now()) ? petHatOf(wardrobe.petHat) : null,
+      petFed,
+      mustache: mustacheUntilOf(owned, Date.now()) !== null,
+    })
+    const look = keepSame(prev.look, dressedLook(worn, body, unlocks.minutes, dressing))
+    wardrobeStore.setState({ data, unlocks, worn, look, body, dressing, fresh: freshUnlocks(unlocks, wardrobe.seen) })
   }, [base, wardrobe, bought, owned, washed, petFed])
 
   return null

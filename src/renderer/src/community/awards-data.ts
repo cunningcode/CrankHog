@@ -25,6 +25,7 @@ import { patchSettings, settingsStore } from '../stores/settings'
 import { loadWrapped, wrappedYear } from './wrapped-data'
 import { sharesSynced } from '@core/community/activity'
 import { garminDataLine } from '@core/sport/garmin-activity'
+import { community } from './client'
 
 const DAY = 86_400_000
 /** Minutes east of UTC on this device at t: DST as it was then, not as it is today. */
@@ -187,8 +188,10 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
   const synced = others
     .filter((a) => sharesSynced(a, prefs))
     .map((a) => ({ startedAt: a.startedAt, movingS: a.movingS, distanceM: a.distanceM ?? 0, elevationGainM: a.climbM ?? null, kj: 0, mmp: [] }))
+  const joinedAt = await community.joinedAt().catch(() => null)
   return buildProfileCard({
     now,
+    joinedAt,
     rides: [...rides.filter((r) => !r.simulated), ...synced],
     activities: others.map((a) => ({ startedAt: a.startedAt, group: activityGroup(a), movingS: a.movingS })).filter((a): a is { startedAt: number; group: 'run' | 'swim' | 'other'; movingS: number } => a.group !== 'ride'),
     pmc,

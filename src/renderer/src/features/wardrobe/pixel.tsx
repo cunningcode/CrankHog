@@ -9,7 +9,7 @@ import type { Look } from '@core/wardrobe'
 import type { PhotoBox } from '@core/pixel-road/clav-head'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { paintPhotoHead, usePhotoHead } from '../../wardrobe/photo-head'
-import { NEAR_CROP, type Crop } from './crops'
+import { NEAR_CROP, SCENE_W, WHEELS_Y, type Crop } from './crops'
 
 // The Pixel Road's rider in a look, for the Wardrobe page and the wardrobe
 // lab: on the real road, by day or by night, cropped round the rider (and
@@ -17,10 +17,6 @@ import { NEAR_CROP, type Crop } from './crops'
 
 const caches: FrameCaches = { sprites: new SpriteCache(512), sky: new Map() }
 
-/** The art's width the scenes are drawn at: wide enough for any crop. */
-const SCENE_W = 600
-/** Where the rider's wheels touch the road in the snapshot, art px down the frame. */
-const WHEELS_Y = 184
 /** The extras' animation tick, s (frame.ts counts the same). */
 const TICK_S = 0.11
 /**

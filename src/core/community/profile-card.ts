@@ -96,6 +96,8 @@ export interface CardRide {
 
 export interface CardInput {
   now: number
+  /** When the rider made their account, ms: "Riding with CrankHog since" (their first ride's day without one). */
+  joinedAt?: number | null
   /** Real rides (not simulated), any order. */
   rides: readonly CardRide[]
   /** Other sports in the last 365 days. */
@@ -192,7 +194,8 @@ export function buildProfileCard(i: CardInput): ProfileCard {
   const card: ProfileCard = {
     v: CARD_VERSION,
     updatedAt: i.now,
-    since: rides[0]?.startedAt ?? null,
+    // the account's day, never the oldest ride: synced outdoor rides go back to before they used CrankHog
+    since: i.joinedAt ?? rides[0]?.startedAt ?? null,
     totals: { ...totals, distanceM: Math.round(totals.distanceM), climbM: Math.round(totals.climbM), movingS: Math.round(totals.movingS), kj: Math.round(totals.kj), longestM: Math.round(totals.longestM), longestS: Math.round(totals.longestS) },
     sports,
     year,

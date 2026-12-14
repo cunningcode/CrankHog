@@ -4,11 +4,18 @@ import { newlyUnlocked } from '@core/wardrobe'
 import { freshUnlocks } from './store'
 import { finishingRide, unlockInput, unlocksOf, type UnlockData } from './unlock-data'
 
+/**
+ * A morning, 9 am in the machine's own time zone, which the unlock rules read the hour in (unlock-data.ts offsetAt): never
+ * an early bird's (3 to 6 am) or a night owl's (9 pm on), wherever the tests run. A fixed UTC hour is one of those
+ * somewhere (09:00 UTC is 4 am in New York).
+ */
+const morning = (day: number) => new Date(2026, 0, day, 9).getTime()
+
 const ride = (id: string, over: Partial<RideSummary> = {}): RideSummary =>
   ({
     id,
-    startedAt: Date.UTC(2026, 0, 5, 9),
-    endedAt: Date.UTC(2026, 0, 5, 10),
+    startedAt: morning(5),
+    endedAt: morning(5) + 3_600_000,
     movingS: 3600,
     distanceM: 30_000,
     elevationGainM: 300,
@@ -44,7 +51,7 @@ describe('the wardrobe’s unlock data', () => {
   })
 
   it('lists the FTP a ride set and the journey it finished on that ride, and only there', () => {
-    const test = ride('t', { kind: 'ftp-test', startedAt: Date.UTC(2026, 0, 6, 9) })
+    const test = ride('t', { kind: 'ftp-test', startedAt: morning(6) })
     const d = data([ride('a'), ride('b'), test], {
       ftp: [
         { date: Date.UTC(2025, 11, 1), ftpW: 250 },
