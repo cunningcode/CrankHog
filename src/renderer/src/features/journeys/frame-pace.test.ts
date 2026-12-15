@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CrankHogBridge, EventMap } from '@shared/ipc/contract'
 import { startWindowShown } from '../../stores/window-shown'
-import { currentPace, frameDue, framePace } from './frame-pace'
+import { currentPace, frameDue, framePace, pixelFrameDue } from './frame-pace'
 
 /** A bridge that only carries main's window.shown event, sent by the test. */
 function fakeBridge() {
@@ -43,6 +43,29 @@ describe('framePace', () => {
     expect(drawn('full')).toBe(60)
     expect(drawn('reduced')).toBe(30)
     expect(drawn('paused')).toBe(0)
+  })
+
+  it('draws the Pixel Road every frame up to 60 a second, evenly, whatever the screen’s rate and a little jitter', () => {
+    const gaps = (pace: Parameters<typeof pixelFrameDue>[0], hz: number) => {
+      let last = -Infinity
+      const at: number[] = []
+      for (let k = 0; k < hz * 2; k++) {
+        // frames a fraction of a millisecond early or late
+        const t = (k * 1000) / hz + (k % 3 === 0 ? 0.4 : k % 3 === 1 ? -0.4 : 0)
+        if (!pixelFrameDue(pace, t, last)) continue
+        last = t
+        at.push(t)
+      }
+      return at.slice(1).map((t, i) => Math.round(t - at[i]!))
+    }
+    // every frame at 60 Hz, every other at 120 Hz: never a long frame among short ones
+    expect(new Set(gaps('full', 60))).toEqual(new Set([16, 17]))
+    expect(new Set(gaps('full', 120))).toEqual(new Set([16, 17]))
+    expect(gaps('full', 60).length).toBe(119)
+    // 30 a second while another app is in use, none while nobody can see it
+    expect(new Set(gaps('reduced', 60))).toEqual(new Set([33, 34]))
+    expect(new Set(gaps('reduced', 120))).toEqual(new Set([33, 34]))
+    expect(gaps('paused', 60)).toEqual([])
   })
 
   it('hears a window minimized from the start, before the 3D view drew anything', () => {

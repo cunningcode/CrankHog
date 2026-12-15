@@ -2,7 +2,7 @@
 // only reads the stores, calls renderFrame and copies the pixels to a canvas.
 export { boardsInView, keptOf, onTheClock, type BillboardContext, type KeptBoard } from './billboards'
 export { BIOMES, BIOME_IDS, biomeAt, createWorld, type BiomeId, type BiomeMix, type World } from './biomes'
-export { followCamera } from './camera'
+export { stepCamera, CAMERA_EASE_S, type CameraState } from './camera'
 export { DUSK_S, nightAmount, placeForZone, sunTimes, type Place } from './daylight'
 export { commonColour, toHex } from './color'
 export { renderFrame, type CastInput, type FrameCaches, type FrameShown, type SceneInput } from './frame'

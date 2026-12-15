@@ -10,6 +10,16 @@ import type { Clock, Cancel } from '../time/clock'
 
 export const ENGINE_TICK_MS = 250
 
+/**
+ * Whether the ride's numbers (its snapshot: distance, time and the rest) are due on the screen again at tick `now`,
+ * last sent at `last`: every fourth tick. Asking for a whole second missed whenever four ticks came a hair under one
+ * (setInterval often fires a fraction of a millisecond early), so they came every 1.25 s more often than not, and every
+ * few the clock and distance skipped a second's worth: the Pixel Road lurched to catch up.
+ */
+export function snapshotDue(now: number, last: number): boolean {
+  return now - last >= 1000 - ENGINE_TICK_MS / 2
+}
+
 export interface LiveEngineDeps {
   clock: Clock
   hub: SensorHub

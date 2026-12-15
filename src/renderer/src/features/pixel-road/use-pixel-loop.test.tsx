@@ -99,12 +99,13 @@ const simGrade = (gradePct: number | null) => act(() => liveStore.setState({ ...
 const options = { ftpW: 250, coachHue: 160, reduced: false, onPlace: () => {} }
 
 describe('the Pixel Road loop', () => {
-  it('draws at up to 30 fps, and lets its sprites and skies go when the view closes', () => {
+  it('draws every display frame up to 60 fps, and lets its sprites and skies go when the view closes', () => {
     const canvas = fakeCanvas()
     const { unmount } = renderHook(() => usePixelLoop(canvas.ref, pixelLayout(600, 1), options))
     vi.advanceTimersByTime(1000)
-    expect(canvas.frames()).toBeGreaterThanOrEqual(15)
-    expect(canvas.frames()).toBeLessThanOrEqual(31)
+    // at 30 its road stepped a dozen CSS pixels at a time filling a window
+    expect(canvas.frames()).toBeGreaterThanOrEqual(55)
+    expect(canvas.frames()).toBeLessThanOrEqual(63)
     expect(pixelCacheSizes().sprites).toBeGreaterThan(0)
     expect(pixelCacheSizes().skies).toBeGreaterThan(0)
 
@@ -113,6 +114,17 @@ describe('the Pixel Road loop', () => {
     const after = canvas.frames()
     vi.advanceTimersByTime(1000)
     expect(canvas.frames()).toBe(after)
+  })
+
+  it('draws 30 fps while another app is in use', () => {
+    inSight()
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const canvas = fakeCanvas()
+    renderHook(() => usePixelLoop(canvas.ref, pixelLayout(600, 1), options))
+    vi.advanceTimersByTime(1000)
+    expect(canvas.frames()).toBeGreaterThanOrEqual(25)
+    expect(canvas.frames()).toBeLessThanOrEqual(31)
+    vi.mocked(document.hasFocus).mockRestore()
   })
 
   it('draws nothing while main says nobody can see the window, and picks up again when they can', () => {
@@ -164,12 +176,16 @@ describe('the Pixel Road loop', () => {
   it('with motion welcome, follows the ride with the distance boards', () => {
     inSight()
     riding('ride-moving', 1000)
+    act(() => liveStore.setState({ ...EMPTY_FRAME, speedKmh: 36, power: 200, power3s: 200 }, true))
     const canvas = fakeCanvas()
     renderHook(() => usePixelLoop(canvas.ref, pixelLayout(600, 1), options))
-    vi.advanceTimersByTime(500)
-    riding('ride-moving', 1030)
-    vi.advanceTimersByTime(3000)
-    expect(lastScene().cameraM).toBeCloseTo(1030, 0)
+    for (let s = 1; s <= 3; s++) {
+      vi.advanceTimersByTime(1000)
+      riding('ride-moving', 1000 + 10 * s)
+    }
+    // rolling at 10 m/s, a little behind the last reading at most (a second of speed and the rounding)
+    expect(lastScene().cameraM).toBeGreaterThan(1030 - 10 * 0.8 - 1.5)
+    expect(lastScene().cameraM).toBeLessThan(1031)
     expect(lastScene().boards).not.toBeNull()
   })
 
@@ -191,8 +207,11 @@ describe('the Pixel Road loop', () => {
     expect(mean * (steps.length / 4)).toBeCloseTo(8, 0)
     expect(Math.min(...steps)).toBeGreaterThan(0.85 * mean)
     expect(Math.max(...steps)).toBeLessThan(1.15 * mean)
-    expect(Math.abs(at.at(-1)! - 1064)).toBeLessThan(1)
-  })
+    // and a little behind the last reading, inside the lag a reading can have (a second of speed), never ahead of it
+    expect(at.at(-1)!).toBeGreaterThan(1064 - 8)
+    expect(at.at(-1)!).toBeLessThan(1064 + 1)
+    // eight seconds of frames through the real renderer, sixty a second
+  }, 20_000)
 
   it('draws a SIM ride’s real grade as its road, flat under Reduce Motion, and the seed’s hills on a ride with no grade', () => {
     inSight()

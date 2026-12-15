@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { BIOME_IDS, BLEND_M, SEGMENT_MIN_M, SEGMENT_SPAN_M, biomeAt, createWorld, weightOf } from './biomes'
-import { followCamera } from './camera'
 import { bayer, fbm, hash, seedFromId, vnoise } from './noise'
 import { cityBridgeAt, PX_PER_M, ROAD_HEIGHT_MAX, roadHeight, visualGradePct } from './road'
 
@@ -109,42 +108,5 @@ describe('the drawn road', () => {
       if (f >= 1) expect(roadHeight(w, m)).toBeCloseTo(6)
     }
     expect(PX_PER_M).toBe(10)
-  })
-})
-
-describe('the camera', () => {
-  it('runs on at the rider speed, eases onto the real distance and never goes backwards', () => {
-    let m = 0
-    for (let i = 0; i < 100; i++) {
-      const next = followCamera(m, i % 10 === 0 ? i * 0.1 * 8 : null, 8, 0.1)
-      expect(next).toBeGreaterThanOrEqual(m)
-      m = next
-    }
-    expect(Math.abs(m - 80)).toBeLessThan(5)
-    // a step back of a few metres holds still rather than reversing
-    expect(followCamera(100, 97, 0, 0.1)).toBe(100)
-    // a new ride starts over
-    expect(followCamera(5000, 0, 0, 0.1)).toBe(0)
-    // and a camera held still under Reduce Motion, or out of sight, goes straight to the ride rather than racing there
-    expect(followCamera(1000, 3000, 8, 1 / 30)).toBe(3000)
-  })
-
-  it('scrolls at the rider speed with a distance that comes once a second, not in lurches', () => {
-    // 30 frames a second, the ride's distance read on each whole second, the rider at a steady 8 m/s
-    const dt = 1 / 30
-    let m = 0
-    const speeds: number[] = []
-    for (let i = 1; i <= 30 * 20; i++) {
-      const t = i * dt
-      const readAt = Math.floor(t + 1e-9)
-      const next = followCamera(m, readAt * 8, 8, dt, t - readAt)
-      if (i > 30 * 10) speeds.push((next - m) / dt)
-      m = next
-    }
-    expect(Math.min(...speeds)).toBeGreaterThan(7.5)
-    expect(Math.max(...speeds)).toBeLessThan(8.5)
-    expect(Math.abs(m - 160)).toBeLessThan(1)
-    // a reading that stops coming (a stalled ride) is carried forward two seconds at most: 16 m at 8 m/s, not 80
-    expect(followCamera(100, 100, 8, 0.5, 10)).toBe(116)
   })
 })

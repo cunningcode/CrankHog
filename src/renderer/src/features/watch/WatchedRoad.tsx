@@ -6,7 +6,6 @@ import {
   ART_H,
   castScreenX,
   createWorld,
-  followCamera,
   hillsRoad,
   nightAmount,
   pixelFillLayout,
@@ -17,6 +16,7 @@ import {
   renderFrame,
   SpriteCache,
   standingNext,
+  stepCamera,
   steadyRise,
   weatherNow,
   weatherTimeline,
@@ -29,7 +29,7 @@ import {
 import { noteSeen } from '@core/pixel-road/moments'
 import { tossActOf } from '@core/hogbucks/moments'
 import { watchViewStore } from '../../community/watch-view'
-import { currentPace } from '../journeys/frame-pace'
+import { currentPace, pixelFrameDue } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
@@ -44,8 +44,6 @@ import { CrownBanner } from '../wardrobe/CrownBanner'
 // the road: the coach and Sir Loin are theirs to see. What friends watching
 // send them (a wave back, gifts and pranks) plays on it as on their own
 // screen, and a mustache drawn on them shows while it lasts.
-
-const FRAME_MS = 1000 / 30
 
 function clockNight(): number {
   let zone: string | undefined
@@ -118,6 +116,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
     let world: World | null = null
     let weather: WeatherTimeline | null = null
     let cameraM = 0
+    // how fast it rolls, m/s: eased, so a tick that comes late over the network never jolts the road
+    let cameraV = 0
     let animS = 0
     let crank = 0
     let standing = false
@@ -139,6 +139,7 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
         world = createWorld(seed)
         weather = weatherTimeline(seed)
         cameraM = tick.m
+        cameraV = 0
       }
       const dt = last === 0 ? 0 : Math.min(0.5, (now - last) / 1000)
       last = now
@@ -150,7 +151,9 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
       const target = carriedM(tick, ageS)
       const moving = tick.state === 'riding' && (tick.v ?? 0) > 0
       if (!reduced) {
-        cameraM = followCamera(cameraM, target, moving ? (tick.v ?? 0) : 0, dt, 0)
+        const cam = stepCamera({ m: cameraM, v: cameraV }, target, moving ? (tick.v ?? 0) : 0, dt, 0)
+        cameraM = cam.m
+        cameraV = cam.v
         animS += dt
         if (moving) crank += ((tick.c ?? 85) / 60) * Math.PI * 2 * dt
       } else cameraM = tick.m
@@ -206,7 +209,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
     }
     const step = (now: number) => {
       raf = requestAnimationFrame(step)
-      if (currentPace() === 'paused' || now - prev < (reduced ? 1000 : FRAME_MS) - 1) return
+      const pace = currentPace()
+      if (reduced ? pace === 'paused' || now - prev < 999 : !pixelFrameDue(pace, now, prev)) return
       prev = now
       draw(now)
     }

@@ -14,7 +14,7 @@ import { RoutePlan } from '@core/ride/route-plan'
 import { routeViewCourse } from '@core/journeys/route-view'
 import type { RideKind } from '@core/ride/types'
 import type { RideExtras } from '@core/community/extras'
-import type { LiveEngine } from '@core/ride/live-engine'
+import { snapshotDue, type LiveEngine } from '@core/ride/live-engine'
 import type { TrainerController } from '@core/control/trainer-controller'
 import type { SensorHub } from '@core/sensors/hub'
 import type { Clock } from '@core/time/clock'
@@ -170,7 +170,7 @@ export class RideRunner {
       for (const r of fueling.due(session.movingSeconds)) {
         pushToast(r.kind === 'drink' ? { tone: 'fuel', title: 'Drink', body: 'A few good sips.' } : { tone: 'fuel', title: `Eat about ${r.grams} g of carbs`, body: 'A gel, a bar or a banana.' })
       }
-      if (now - this.lastMetrics >= 1000) {
+      if (snapshotDue(now, this.lastMetrics)) {
         this.lastMetrics = now
         rideStore.setState({ snapshot: session.snapshot(), metrics: session.liveMetrics() })
       }
