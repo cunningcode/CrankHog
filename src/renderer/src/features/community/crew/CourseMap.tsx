@@ -12,6 +12,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { Route } from '@core/routes/model'
 import { MAP_STYLE_BASE } from '@shared/map-tiles'
 import { useSettings } from '../../../stores/settings'
+import { cn } from '../../../ui/cn'
 import { keepCreditsFolded } from '../../journeys/credits'
 import { addPhotoLayers } from '../../journeys/photos'
 
@@ -85,7 +86,23 @@ const pin = (kind: 'start' | 'finish') => {
   return d
 }
 
-export function CourseMap({ route, height = 340, onFail }: { route: Route; height?: number; onFail: () => void }) {
+/**
+ * `stretch`: `height` is only the least it takes, and it grows to fill the row it's in (a route's dialog, beside
+ * its numbers).
+ */
+export function CourseMap({
+  route,
+  height = 340,
+  stretch = false,
+  className,
+  onFail,
+}: {
+  route: Route
+  height?: number
+  stretch?: boolean
+  className?: string
+  onFail: () => void
+}) {
   const box = useRef<HTMLDivElement | null>(null)
   const units = useSettings((s) => s.units)
   const failed = useRef(onFail)
@@ -171,8 +188,8 @@ export function CourseMap({ route, height = 340, onFail }: { route: Route; heigh
   return (
     <div
       ref={box}
-      className="course-map w-full overflow-hidden rounded-2xl border border-line bg-panel-2"
-      style={{ height }}
+      className={cn('course-map w-full overflow-hidden rounded-2xl border border-line bg-panel-2', className)}
+      style={stretch ? { minHeight: height } : { height }}
       role="img"
       aria-label={`${route.name} on a map`}
       data-testid="race-course-map"

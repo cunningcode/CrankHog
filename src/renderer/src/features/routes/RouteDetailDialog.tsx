@@ -26,7 +26,7 @@ import { sharedTrack } from '@core/openbikenet/tracks'
 import { TrackRidersNow } from '../../group-ride/TrackRiders'
 import { ElevationChart } from './ElevationChart'
 import { GradeLegend } from './GradeLegend'
-import { RouteOutline } from './RouteOutline'
+import { RouteMap } from './RouteMap'
 
 export type Notice = { tone: 'good' | 'bad'; text: string }
 
@@ -129,9 +129,7 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
             {prep && <PrepNotes prep={prep} />}
           </div>
           <div className="grid gap-4 md:grid-cols-[1fr_1.2fr]">
-            <div className="rounded-xl border border-line bg-panel-2/40 p-2">
-              <RouteOutline route={route} height={210} title={`${entry.name} route outline, north up`} testId="route-map" />
-            </div>
+            <RouteMap route={route} entry={entry} />
             <Stats route={route} entry={entry} ftpW={athlete?.ftpW ?? null} weightKg={athlete?.weightKg ?? null} laps={entry.loop ? laps : 1} />
           </div>
 
