@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.11',
+    title: 'A smoother Pixel Road, and friends’ words you can read.',
+    points: [
+      'The Pixel Road scrolls smoothly now, up to 60 frames a second, without the surge and stall it had every second.',
+      'A friend’s cheer while they watch you ride shows under their cloud when the interval card would cover it.',
+      'Dares open after your first ride in CrankHog.',
+      'A route’s card shows it on the same photo map as a crew race’s course, where Real map allows it.',
+    ],
+  },
+  {
     version: '2.3.10',
     title: 'Ride from an iPhone in Bluefy (beta), and import rides into Garmin Connect.',
     points: [
