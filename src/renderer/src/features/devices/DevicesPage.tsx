@@ -12,6 +12,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { STATE_LABEL } from '../../ui/connection-state'
 import { StatusDot } from '../../ui/StatusDot'
 import { isNative } from '../../platform/native'
+import { BLUEFY_APP_STORE_URL, isAppleMobile } from '@core/support/bluefy'
 import { setDemoMode } from '../../platform/demo'
 import { CaptureConsole } from './CaptureConsole'
 import { SpinDownDialog } from './SpinDownDialog'
@@ -39,23 +40,54 @@ const ROLE_HINT: Record<DeviceRole, string> = {
   fan: 'Wahoo KICKR Headwind.',
 }
 
-/** The web app on a browser without Web Bluetooth (every iPhone browser, Firefox, desktop Safari). */
+/** The web app on a browser without Web Bluetooth (every iPhone browser but Bluefy, Firefox, desktop Safari). */
 function NoBluetoothNotice() {
+  const apple = isAppleMobile(navigator.userAgent, navigator.maxTouchPoints)
+  const [copied, setCopied] = useState(false)
+  const copyLink = () => {
+    void navigator.clipboard
+      ?.writeText(window.location.href)
+      .then(() => setCopied(true))
+      .catch(() => undefined)
+  }
+  const demo = (
+    <>
+      Workouts, history and the rest still work here, or{' '}
+      <button type="button" onClick={() => setDemoMode(true)} className="text-accent underline underline-offset-2">
+        try demo mode
+      </button>{' '}
+      with a simulated trainer.
+    </>
+  )
   return (
     <div className="mb-4 flex gap-3 rounded-2xl border border-accent/40 bg-accent/5 px-5 py-4 text-sm" role="note" data-testid="no-bluetooth">
       <BluetoothOff className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
-      <div className="space-y-1">
-        <p className="font-semibold">This browser can't talk to Bluetooth trainers or heart-rate straps.</p>
-        <p className="text-ink-dim">
-          Safari, Firefox and every iPhone and iPad browser leave out Web Bluetooth. To ride with your trainer, use Chrome or Edge on a computer, Chrome on Android, or the
-          Mac app. Workouts, history
-          and the rest still work here, or{' '}
-          <button type="button" onClick={() => setDemoMode(true)} className="text-accent underline underline-offset-2">
-            try demo mode
-          </button>{' '}
-          with a simulated trainer.
-        </p>
-      </div>
+      {apple ? (
+        <div className="space-y-2" data-testid="no-bluetooth-ios">
+          <p className="font-semibold">Browsers on iPhone and iPad can't talk to Bluetooth trainers or heart-rate straps.</p>
+          <p className="text-ink-dim">
+            Apple leaves Web Bluetooth out of Safari and every other iOS browser. Bluefy, a browser on the App Store, adds it: open this page in Bluefy to ride with your trainer (new, and not yet tried on every iPhone and trainer: if pairing fails, report a bug from Settings → About). {demo}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="primary">
+              <a href={BLUEFY_APP_STORE_URL} target="_blank" rel="noopener noreferrer">
+                Get Bluefy
+              </a>
+            </Button>
+            <Button size="sm" onClick={copyLink}>
+              {copied ? 'Link copied' : 'Copy this page’s link'}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <p className="font-semibold">This browser can't talk to Bluetooth trainers or heart-rate straps.</p>
+          <p className="text-ink-dim">
+            Safari and Firefox leave out Web Bluetooth. To ride with your trainer, use Chrome or Edge on a computer, Chrome on Android, Bluefy on an iPhone or iPad, or the Mac app.{' '}
+            {demo}
+          </p>
+        </div>
+      )}
     </div>
   )
 }

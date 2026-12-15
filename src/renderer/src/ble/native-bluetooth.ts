@@ -16,15 +16,6 @@ const init = () => (initialized ??= BleClient.initialize({ androidNeverForLocati
 export class NativeBleTransport implements BleTransport {
   readonly kind = 'native' as const
 
-  async isAvailable(): Promise<boolean> {
-    try {
-      await init()
-      return await BleClient.isEnabled()
-    } catch {
-      return false
-    }
-  }
-
   async acquire(req: AcquireRequest): Promise<BlePeripheral> {
     try {
       await init()

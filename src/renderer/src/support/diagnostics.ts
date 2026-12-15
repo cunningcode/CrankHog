@@ -3,6 +3,8 @@
 // paths, keys or ride data: versions, device kinds, a few settings, and the
 // last few warnings.
 import type { Diagnostics } from '@core/support/bug-report'
+import { describeWebBluetooth } from '../ble/web-bluetooth'
+import { isNative } from '../platform/native'
 import { bridge } from '../platform/bridge'
 import { devicesStore } from '../stores/devices'
 import { rideStore } from '../stores/ride'
@@ -32,6 +34,8 @@ export async function collectDiagnostics(): Promise<Diagnostics> {
       Coach: s.coach.enabled ? `${s.coach.personaId}, spice ${s.coach.spice}, ${s.coach.profanity}, voice ${s.coach.voice ? 'on' : 'off'}` : 'off',
       AI: ai?.provider ? `${ai.provider}${ai.configured ? '' : ' (not set up)'}` : 'off',
       Ride: ride.active ? `recording (${ride.snapshot?.state ?? 'riding'})` : 'none',
+      // what Web Bluetooth has and which fallbacks it needed: the Mac app and every browser (Bluefy and the like may leave parts out)
+      ...(!isNative() ? { Bluetooth: describeWebBluetooth() } : {}),
     },
     recent,
   }

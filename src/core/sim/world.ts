@@ -195,10 +195,6 @@ class SimTransport implements BleTransport {
   readonly kind = 'sim' as const
   constructor(private readonly world: SimWorld) {}
 
-  async isAvailable(): Promise<boolean> {
-    return true
-  }
-
   async acquire(req: AcquireRequest): Promise<BlePeripheral> {
     const device = this.world.deviceFor(req.role)
     if (!device) throw new BleError(`No simulated ${req.role} device`, 'cancelled')

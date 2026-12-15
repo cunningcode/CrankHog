@@ -14,6 +14,7 @@ import { WardrobeUnlocksLine } from '../wardrobe/WardrobeUnlocksLine'
 import { HogbucksLine } from '../hogbucks/HogbucksLine'
 import { WhoWatched } from '../watch/WhoWatched'
 import { SendMomentToCrew } from '../community/crew/SendMomentToCrew'
+import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
 
 /** Shown after a ride is saved: the headline numbers and what happened to the file. */
 export function SavedRideCard() {
@@ -85,7 +86,8 @@ export function SavedRideCard() {
       <div className="mt-3 flex flex-wrap gap-2">
         {saved.fitPath && (
           <Button size="sm" onClick={() => void bridge().invoke('files.reveal', { path: saved.fitPath! })}>
-            <FolderOpen className="size-3.5" /> Show FIT file
+            {/* the web and iPhone apps save (or share) the file, labelled as on the ride's page; the Mac shows it in Finder */}
+            <FolderOpen className="size-3.5" /> {__CRANKHOG_WEB__ ? 'FIT file' : 'Show FIT file'}
           </Button>
         )}
         {!saved.uploads.includes('strava') && !s.simulated && (
@@ -94,7 +96,7 @@ export function SavedRideCard() {
           </Button>
         )}
         {!s.simulated && (
-          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://connect.garmin.com/modern/import-data' })}>
+          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
             <ExternalLink className="size-3.5" /> Garmin Connect import
           </Button>
         )}

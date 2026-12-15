@@ -53,6 +53,19 @@ export async function readFileBase64(path: string): Promise<string | null> {
   }
 }
 
+/** Opens the share sheet for a file saveFile wrote (Save to Files, AirDrop, Garmin Connect's import on a computer…). */
+export async function shareFile(path: string): Promise<boolean> {
+  const { Directory, Filesystem } = await import('@capacitor/filesystem')
+  try {
+    const { uri } = await Filesystem.getUri({ path, directory: Directory.Documents })
+    const { Share } = await import('@capacitor/share')
+    await Share.share({ title: path.split('/').pop(), files: [uri] })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Opens a link in an in-app Safari sheet (Strava, GitHub, Garmin…). */
 export async function openUrl(url: string): Promise<void> {
   const { Browser } = await import('@capacitor/browser')

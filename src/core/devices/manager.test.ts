@@ -48,9 +48,6 @@ class FakeTransport implements BleTransport {
   readonly kind = 'sim' as const
   lastRequest: AcquireRequest | null = null
   constructor(readonly peripheral: FakePeripheral) {}
-  async isAvailable() {
-    return true
-  }
   async acquire(req: AcquireRequest) {
     this.lastRequest = req
     return this.peripheral

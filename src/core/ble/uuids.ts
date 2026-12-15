@@ -82,3 +82,39 @@ export const CHAR = {
  * (Services not listed in filters or optionalServices throw SecurityError.)
  */
 export const ALL_OPTIONAL_SERVICES: string[] = Object.values(SERVICE)
+
+/**
+ * The characteristics CrankHog looks for in each service. A Web Bluetooth that
+ * can't list a service's characteristics (some iPhone browsers, such as
+ * Bluefy, may leave the no-argument lookups out) is asked for these one by one.
+ */
+export const KNOWN_CHARACTERISTICS: Readonly<Record<string, readonly string[]>> = {
+  [SERVICE.deviceInformation]: [CHAR.manufacturerName, CHAR.modelNumber, CHAR.hardwareRevision, CHAR.firmwareRevision, CHAR.softwareRevision],
+  [SERVICE.battery]: [CHAR.batteryLevel],
+  [SERVICE.heartRate]: [CHAR.heartRateMeasurement, CHAR.bodySensorLocation],
+  [SERVICE.cyclingSpeedCadence]: [CHAR.cscMeasurement, CHAR.cscFeature, CHAR.sensorLocation],
+  [SERVICE.cyclingPower]: [
+    CHAR.cyclingPowerMeasurement,
+    CHAR.cyclingPowerVector,
+    CHAR.cyclingPowerFeature,
+    CHAR.cyclingPowerControlPoint,
+    CHAR.sensorLocation,
+    CHAR.wahooTrainerControl,
+  ],
+  [SERVICE.fitnessMachine]: [
+    CHAR.fitnessMachineFeature,
+    CHAR.indoorBikeData,
+    CHAR.trainingStatus,
+    CHAR.supportedSpeedRange,
+    CHAR.supportedInclinationRange,
+    CHAR.supportedResistanceLevelRange,
+    CHAR.supportedHeartRateRange,
+    CHAR.supportedPowerRange,
+    CHAR.fitnessMachineControlPoint,
+    CHAR.fitnessMachineStatus,
+  ],
+  [SERVICE.coreTemp]: [CHAR.coreTempMeasurement, CHAR.coreTempControlPoint],
+  [SERVICE.wahooHeadwind]: [CHAR.wahooHeadwindControl],
+  [SERVICE.wahooHeadwindAlt]: [CHAR.wahooHeadwindControl],
+  [SERVICE.moxy]: [CHAR.moxyData],
+}

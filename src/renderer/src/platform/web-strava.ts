@@ -9,6 +9,7 @@ import type { StravaAccountApi, StravaAccountStatus } from '@cloud/strava'
 import type { EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { dropStashedFit, stashedFit } from './fit-stash'
 import * as native from './native'
+import { appleMobileBrowser } from './web-io'
 import { WebUploadQueue, type WebUploadItem } from './web-uploads'
 import { profileKey } from './web-profiles'
 
@@ -73,7 +74,10 @@ export function webStravaHandlers(opts: {
       const b64 = await native.readFileBase64(item.fitPath)
       return b64 === null ? null : fromBase64(b64)
     },
-    sent: (item) => void dropStashedFit(item.fitPath),
+    // an iPhone browser keeps no download of it, so its copy stays its 30 days, for Send to Garmin Connect
+    sent: (item) => {
+      if (!appleMobileBrowser(navigator, native.isNative())) void dropStashedFit(item.fitPath)
+    },
     upload: async (u) => {
       try {
         return await opts.api()!.upload(u)

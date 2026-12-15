@@ -35,6 +35,9 @@ import { settingsStore } from '../stores/settings'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
 
+/** The note that this browser can't keep the screen on goes up once a page load. */
+let screenWakeNoted = false
+
 const journal: JournalSink = {
   begin: async (rideId, meta) => {
     await bridge().invoke('journal.begin', { rideId, meta })
@@ -189,7 +192,15 @@ export class RideRunner {
     })
     // a friend's ghost armed for the next ride races this one, if its screen shows the race
     bindFriendGhost(rideId, session.kind)
-    void bridge().invoke('power.keepAwake', { on: true })
+    void bridge()
+      .invoke('power.keepAwake', { on: true })
+      .then((r) => {
+        // a browser that can't keep the screen on (an older iPhone browser): say so once, so the phone doesn't lock mid-ride
+        if (r.ok || !__CRANKHOG_WEB__ || screenWakeNoted) return
+        screenWakeNoted = true
+        pushToast({ tone: 'info', title: 'Your screen may lock', body: 'This browser can’t keep it on, and the trainer can drop if it locks. Set Auto-Lock to Never while you ride.' })
+      })
+      .catch(() => undefined)
   }
 
   command(cmd: RideCommand): void {

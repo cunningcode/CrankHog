@@ -44,6 +44,8 @@ export function ReportBugDialog() {
     try {
       const body = bugReportBody({ title, what, steps, expected, diagnostics: include ? diagnostics : null })
       const r = await bridge().invoke('support.reportBug', { title: title.trim().slice(0, MAX_TITLE), body: body.slice(0, 30_000) })
+      // a browser that won't open a tab mid-ride: leaving the page would end the ride, so it stays, and so does the report
+      if (!r.ok) return setStatus('Couldn’t open GitHub without leaving the ride. Send it after you finish.')
       reset()
       setStatus(r.trimmed ? 'Opened on GitHub. It was long, so the end was trimmed: paste the rest there if it matters.' : 'Opened on GitHub: check it over and press Submit new issue there.')
     } catch (e) {

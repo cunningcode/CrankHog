@@ -351,10 +351,10 @@ From 0.5.0, the Mac app updates itself. It checks GitHub's releases a little aft
 
 CrankHog also runs as an app on your phone, no app store involved: open **[raytfitzgerald.github.io/CrankHog](https://raytfitzgerald.github.io/CrankHog/)** and add it to your home screen. It gets its own icon, opens full screen and works with no signal, which is handy, because the pain cave never has Wi-Fi.
 
-**Which browsers can connect your trainer.** Bluetooth in a browser needs Web Bluetooth, which only Chromium browsers have:
+**Which browsers can connect your trainer.** Bluetooth in a browser needs Web Bluetooth:
 
-- **Yes:** Chrome, Edge or Opera on a Mac, Windows, Linux or ChromeOS computer, and Chrome on Android.
-- **No:** Safari (on a Mac, iPhone or iPad), Firefox, and every iPhone and iPad browser. Everything else works in them; to ride with the trainer, switch to one of the browsers above or the Mac app.
+- **Yes:** Chrome, Edge or Opera on a Mac, Windows, Linux or ChromeOS computer, Chrome on Android, and [Bluefy](https://apps.apple.com/app/id1492822055) on an iPhone or iPad (beta: not yet tried with a real iPhone and trainer).
+- **No:** Safari (on a Mac, iPhone or iPad), Firefox, and every other iPhone and iPad browser. Everything else works in them; to ride with the trainer, switch to one of the browsers above or the Mac app.
 
 **On a computer.** Open the link in Chrome or Edge, open **Devices** and pick the trainer and the strap from the list the browser shows. A browser can't reconnect on its own, so pick them again each time you open it.
 
@@ -370,7 +370,16 @@ CrankHog also runs as an app on your phone, no app store involved: open **[raytf
 2. Tap **Share** (the square with the arrow), then **Add to Home Screen → Add**.
 3. Open CrankHog from your home screen.
 
-Apple doesn't let any iPhone browser use Bluetooth devices, so the iPhone app can't control your trainer or read your strap. Everything else works: the workout library, the builder, history, fitness and the coaches. To ride with the trainer, use the Mac app, Chrome or Edge on a computer, or an Android phone. To see how a ride looks, open the Devices page and tap *look around with simulated devices*.
+Safari can't use Bluetooth devices, so the home-screen app can't control your trainer or read your strap. Everything else works: the workout library, the builder, history, fitness and the coaches. To see how a ride looks, open the Devices page and tap **Try demo mode**.
+
+**Riding on an iPhone or iPad (Bluefy, beta).** Apple leaves Web Bluetooth out of every iPhone browser, but Bluefy, a browser on the App Store, adds it. This is new and hasn't been tried with a real iPhone and trainer yet, so expect rough edges.
+
+1. Install **Bluefy** and open the link in it. The Devices page in any other iPhone browser has **Get Bluefy** and **Copy this page's link** buttons to get you there.
+2. Go to **More → Devices** and tap **Pair** on the trainer and the heart-rate strap. Allow Bluetooth when Bluefy asks.
+3. Ride. Keep Bluefy in front with the screen on; if the phone locks, the trainer can drop. If CrankHog says the browser can't keep the screen on, set **Auto-Lock** to **Never** for the ride (**Settings → Display & Brightness**).
+4. Afterwards, the ride goes to Strava on its own if you've connected Strava (**Settings → Connections**, signed in to your CrankHog account). Garmin Connect takes no uploads from apps: tap **FIT file** on the ride, save it to Files, then **Garmin Connect import** and choose the file.
+
+If pairing doesn't work in Bluefy, report a bug from **Settings → About**: the report says which parts of Web Bluetooth the browser has.
 
 **Good to know**
 

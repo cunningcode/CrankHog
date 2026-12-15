@@ -12,6 +12,7 @@ import { db } from '../../db/db'
 import { GARMIN_AUTOSEND_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
 import { AUTO_SEND_LAST_KEY, runGarminSends, type AutoSendLast } from '../../plan/garmin-push'
 import garminTile from './brands/garmin-connect-tile.png'
+import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
 
 // Settings → Connections → Garmin Connect. Garmin only talks to a server, so
 // it goes through the rider's CrankHog account: Connect opens Garmin's own page
@@ -21,7 +22,6 @@ import garminTile from './brands/garmin-connect-tile.png'
 // a connection shows the app's full name, Garmin Connect, with its tile.
 
 const PRIVACY = 'https://crankhog.app/privacy/#garmin'
-const MANUAL_IMPORT = 'https://connect.garmin.com/modern/import-data'
 /** How long the card waits for the rider to finish on Garmin's page. */
 const WAIT_MS = 5 * 60_000
 
@@ -171,7 +171,7 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
   const description = 'Your Garmin activities on the Calendar and in your fitness, a minute or so after your watch syncs. Works through your CrankHog account.'
   const fitImport = (
     <Field label="Your CrankHog rides" hint="Garmin doesn’t take rides from apps like CrankHog, so to have one in Garmin Connect, import its FIT file there by hand.">
-      <Button size="sm" variant="ghost" onClick={() => open(MANUAL_IMPORT)}>
+      <Button size="sm" variant="ghost" onClick={() => open(GARMIN_IMPORT_URL)}>
         <ExternalLink className="size-3.5" /> Open Garmin Connect import
       </Button>
     </Field>

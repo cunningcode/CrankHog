@@ -22,7 +22,6 @@ export interface AcquireRequest {
 
 export interface BleTransport {
   readonly kind: 'web-bluetooth' | 'native' | 'sim' | 'noble'
-  isAvailable(): Promise<boolean>
   /** Opens the chooser (or auto-picks) and resolves with the chosen peripheral. Rejects on cancel. */
   acquire(req: AcquireRequest): Promise<BlePeripheral>
 }
