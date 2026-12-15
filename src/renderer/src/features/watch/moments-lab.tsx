@@ -88,7 +88,7 @@ watchViewStore.setState({
   rider: 'rider',
   status: 'watching',
   hello: { v: 1, seed: 4117, name: 'Lab', startedAt: now() - 600_000, cheers: true, share: { power: true, heartRate: true, workout: true, place: true, ftp: true }, plan: null, course: params.has('3d') ? { id: 'stelvio', lengthM: 24_000 } : null, ftpW: 250, watchers: [] },
-  tick: { m: 5_000, v: 8.3, s: 600, e: 600, state: 'riding', p: 230, c: 90, h: 140, g: 0, step: null, prog: null, rest: null, pos: params.has('3d') ? { m: 5_000, rev: false } : null },
+  tick: { m: 5_000, v: 8.3, s: 600, e: 600, state: 'riding', p: 230, c: 90, h: 140, g: 0, step: null, prog: null, rest: null, pos: params.has('3d') ? { m: 5_000, rev: false } : null, coach: { id: params.get('coach') ?? 'drill-sergeant', gap: Number(params.get('gap') ?? 6) } },
   tickAt: now(),
 })
 setInterval(() => {

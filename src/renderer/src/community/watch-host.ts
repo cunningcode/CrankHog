@@ -38,7 +38,7 @@ import type { AvatarCard } from '@core/avatar/card'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { seedFromId } from '@core/pixel-road'
 import { agreedToTerms } from '@core/community/safety'
-import { isShippedCourse, sharedHello, sharedTick, TICK_MS, WatchRoster, watchShare, type RiderSignal, type WatchHeard, type WatchHello, type WatchShare, type WatchTick } from '@core/community/watch'
+import { COACH_GAP_MAX_M, isShippedCourse, sharedHello, sharedTick, TICK_MS, WatchRoster, watchShare, type RiderSignal, type WatchHeard, type WatchHello, type WatchShare, type WatchTick } from '@core/community/watch'
 import { ArrivalBoard, announceWords } from '@core/hogbucks/arrivals'
 import { complimentName, complimentLine } from '@core/hogbucks/compliments'
 import { endMoment, MOMENT_OF, playing, type Moment } from '@core/hogbucks/moments'
@@ -56,7 +56,8 @@ import type { PersonaPack } from '@core/persona'
 import type { Timeline } from '@core/workout/compile'
 import { dialogOpen, isShortcut } from '../app/hotkeys'
 import { playWatchSound, type WatchSound } from '../audio/watch-sounds'
-import { availablePacks } from '../coach/available'
+import { availablePacks, SECRET_COACHES } from '../coach/available'
+import { rideAlongGapM } from '../coach/ride-along/race'
 import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { hogbucksCloud } from '../hogbucks/client'
 import { fullUp, setPetFed } from '../hogbucks/pets'
@@ -69,7 +70,7 @@ import { cloudStore } from '../cloud/runtime'
 import { liveStore } from '../stores/live'
 import { CUE_SHOW_MS, rideStore, riderSpeedKmh } from '../stores/ride'
 import { coachTalkStore } from '../coach/talk'
-import { PRIORITY } from '@core/persona'
+import { packById, PRIORITY } from '@core/persona'
 import { settingsStore } from '../stores/settings'
 import { community } from './client'
 import { communityStore } from './runtime'
@@ -135,6 +136,20 @@ export function compactPlan(tl: Timeline, ftpW: number): [number, number][] {
   return tl.steps.slice(0, 400).map((s) => [Math.round(s.durationS), s.ergOff || !s.from || !s.to ? 0 : Math.min(5, (share(s.from) + share(s.to)) / 2)])
 }
 
+/**
+ * The coach riding beside them now (a swapped one while the prank lasts, as hogbucks/coach-swap.ts rideCoachId says),
+ * named only when it's a coach every build ships and no secret: a custom coach of theirs, or one behind a secret, goes
+ * unnamed (null), so a friend's app draws a coach without giving either away.
+ */
+function coachOnRoad(): { id: string | null; gap: number; off3d?: boolean } {
+  const swap = watchHostStore.getState().swap
+  const id = swap && swap.until > Date.now() ? swap.personaId : settingsStore.getState().coach.personaId
+  const named = !!packById(id) && !Object.hasOwn(SECRET_COACHES, id)
+  const gap = Math.max(-COACH_GAP_MAX_M, Math.min(COACH_GAP_MAX_M, rideAlongGapM()))
+  const off3d = settingsStore.getState().coach.onRoad === 'off'
+  return { id: named ? id : null, gap: Number.isFinite(gap) ? Math.round(gap * 10) / 10 : 0, ...(off3d ? { off3d } : {}) }
+}
+
 /** The ride as it is now, before the rider's settings leave anything out; null between rides. */
 function tickNow(): WatchTick | null {
   const r = rideStore.getState()
@@ -165,6 +180,8 @@ function tickNow(): WatchTick | null {
     rest: plan?.remainingS === null || plan?.remainingS === undefined ? null : Math.max(0, plan.remainingS),
     // a shipped journey's place, never a route's (the rider's own, ridden as a journey, can start at their door)
     pos: journey && isShippedCourse(journey.courseId) ? { m: Math.max(0, journey.positionM), rev: journey.reversed } : null,
+    // their coach on the road beside them, where their own Pixel Road and 3D view put them
+    coach: coachOnRoad(),
   }
 }
 

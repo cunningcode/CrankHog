@@ -21,6 +21,8 @@ import { useTheme, type Theme } from '../../app/theme'
 import { avatarColors, monogram } from '../../coach/avatar'
 import { useFtp } from '../../db/use-athlete'
 import { rideAlongGapM } from '../../coach/ride-along/race'
+import { easeCoachGap } from '@core/community/watch'
+import { drawnCoachId } from '../watch/watched-coach'
 import { toonFor } from '../../coach/toon/heads'
 import { coachPack, useCoachPack } from '../../coach/custom'
 import { gradeLines } from '../../routes/geometry'
@@ -485,8 +487,8 @@ export interface TileMapProps {
   labels?: boolean
   onFail: () => void
   /**
-   * A friend's ride being watched (features/watch/WatchPage): them in their own look, at their power and cadence, and
-   * no coach. Left out, it's this rider's own ride.
+   * A friend's ride being watched (features/watch/WatchPage): them in their own look, at their power and cadence, with
+   * their coach where their app says. Left out, it's this rider's own ride.
    */
   watched?: WatchedRider
   /** Where the 3D view last drew the rider on screen, for the sky's flying props (hogbucks/sky-spot.ts); left out, the one SkySpotContext gives. */
@@ -502,6 +504,8 @@ export interface WatchedRider {
   moments?: () => readonly Moment[]
   /** Their wave style from the shop (core/hogbucks/flair.ts), as the database has it; left out, the plain wave. */
   waveStyle?: () => Emote | null
+  /** Their coach as their app last said (the tick's `coach`): null, or left out, rides no coach. */
+  coach?: () => { id: string | null; gap: number; off3d?: boolean } | null
 }
 
 interface Sample {
@@ -813,8 +817,12 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     const map = loaded()
     const el = box.current
     if (!map || !el || !ready || !chase) return
-    // the coach riding now (a friend's coach swap can have put another in; a friend's ride being watched has none)
-    let coachId = watchedRef.current ? settingsStore.getState().coach.personaId : rideCoachId()
+    // the coach riding now (a friend's coach swap can have put another in; a friend's ride being watched, theirs as
+    // this build draws it, features/watch/watched-coach.ts)
+    const coachNow = () => (watchedRef.current ? drawnCoachId(watchedRef.current.coach?.()?.id) : rideCoachId())
+    let coachId = coachNow()
+    // a friend's coach's gap, eased toward where their ticks put it (null until the first)
+    let watchedGap: number | null = null
     const headsOf = (id: string) => {
       const toon = toonFor(id)
       return toon && id ? { personaId: id, heads: toon.heads } : null
@@ -1007,8 +1015,10 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       }
 
       let coach: Placed | null = null
-      if (!watchedRef.current && settingsStore.getState().coach.onRoad !== 'off') {
-        const cm = m + dir * rideAlongGapM()
+      const theirs = watchedRef.current ? (watchedRef.current.coach?.() ?? null) : null
+      if (theirs) watchedGap = watchedGap === null ? theirs.gap : easeCoachGap(watchedGap, theirs.gap, dt)
+      if (watchedRef.current ? !!theirs && !theirs.off3d : settingsStore.getState().coach.onRoad !== 'off') {
+        const cm = m + dir * (watchedRef.current ? (watchedGap ?? 0) : rideAlongGapM())
         coachHeading.s ??= damped(roadHeading(cm, dir))
         const cBefore = coachHeading.s.value
         const ch = dampAngle(coachHeading.s, roadHeading(cm, dir), 0.3, dt)
@@ -1039,9 +1049,9 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         wornLook = wearing
         riders.setLook(wearing)
       }
-      // a coach swap starting or running out: only the coach is built again
-      if (!watchedRef.current) {
-        const id = rideCoachId()
+      // a coach swap starting or running out (theirs too, on a friend's ride being watched): only the coach is built again
+      {
+        const id = coachNow()
         if (id !== coachId) {
           coachId = id
           const k = coachKits(id)

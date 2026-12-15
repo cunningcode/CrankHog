@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Look } from '@core/wardrobe/look'
-import { carriedM } from '@core/community/watch'
+import { carriedM, easeCoachGap } from '@core/community/watch'
+import { coachAvatar } from '@core/avatar/coaches'
 import { FastCadence } from '@core/pixel-road/extras'
 import {
   ART_H,
@@ -33,15 +34,20 @@ import { currentPace, pixelFrameDue } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
-import { setSpot } from '../pixel-road/use-pixel-loop'
+import { COACH_RPM, setSpot } from '../pixel-road/use-pixel-loop'
+import { avatarHue } from '../../coach/avatar'
+import { drawnCoachId } from './watched-coach'
 import { waveStyleOf } from '../../hogbucks/flair'
 import { statueOn } from '../../hogbucks/big-hog-unlocks'
 import { CrownBanner } from '../wardrobe/CrownBanner'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
-// carried along between the ticks that come every two seconds. Only them on
-// the road: the coach and Sir Loin are theirs to see. What friends watching
+// carried along between the ticks that come every two seconds. Their coach
+// rides with them where their own screen puts them (the tick's `coach`: as
+// far ahead or behind as their road has them, beside them when they don't
+// share their FTP), in the coach's own look; Sir Loin is theirs to see.
+// What friends watching
 // send them (a wave back, gifts and pranks) plays on it as on their own
 // screen, and a mustache drawn on them shows while it lasts.
 
@@ -121,6 +127,11 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
     let animS = 0
     let crank = 0
     let standing = false
+    // their coach (watched-coach.ts): who, eased to where the ticks put them, pedalling at the coach's own cadence
+    let coach: { id: string; look: Look | undefined; hue: number } | null = null
+    let coachGap = 0
+    let coachCrank = 0
+    let coachStanding = false
     let last = 0
     let prev = 0
     let raf = 0
@@ -140,6 +151,7 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
         weather = weatherTimeline(seed)
         cameraM = tick.m
         cameraV = 0
+        coachGap = tick.coach?.gap ?? 0
       }
       const dt = last === 0 ? 0 : Math.min(0.5, (now - last) / 1000)
       last = now
@@ -155,12 +167,28 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
         cameraM = cam.m
         cameraV = cam.v
         animS += dt
-        if (moving) crank += ((tick.c ?? 85) / 60) * Math.PI * 2 * dt
-      } else cameraM = tick.m
+        if (moving) {
+          crank += ((tick.c ?? 85) / 60) * Math.PI * 2 * dt
+          coachCrank += (COACH_RPM / 60) * Math.PI * 2 * dt
+        }
+        coachGap = easeCoachGap(coachGap, tick.coach?.gap ?? 0, dt)
+      } else {
+        cameraM = tick.m
+        coachGap = tick.coach?.gap ?? 0
+      }
+      // an app from before says no coach, and then none rides
+      const wire = tick.coach ?? null
+      if (!wire) coach = null
+      else if (coach?.id !== drawnCoachId(wire.id)) {
+        const id = drawnCoachId(wire.id)
+        coach = { id, look: coachAvatar(id)?.look, hue: avatarHue(id) }
+      }
       // their road climbs as the grade they're on says, near enough to see; with no grade, the seed's own hills
       const road = tick.g !== null && !reduced ? reliefRoad(steadyRise(tick.g), cameraM) : hillsRoad(world!)
       const x = castScreenX(layout, 'rider', 0)
       standing = standingNext(standing, road.poseGradePct(cameraM + (x - layout.riderX) / PX_PER_M))
+      const coachX = castScreenX(layout, 'coach', coachGap)
+      if (coach) coachStanding = standingNext(coachStanding, road.poseGradePct(cameraM + (coachX - layout.riderX) / PX_PER_M))
       const photoHead = !!overlay && wantsPhotoHead(lookRef.current)
       const moments = s.moments
       if (moments.length > 0 || seenAt.size > 0) noteSeen(seenAt, moments, cameraM)
@@ -176,6 +204,21 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
           weather: weatherNow(weather!, tick.s, biomeAt(world!, cameraM)),
           night,
           cast: [
+            // the far lane first, so they ride in front of their coach
+            ...(coach
+              ? [
+                  {
+                    kind: 'coach' as const,
+                    x: coachX,
+                    crankRad: coachCrank,
+                    wheelM: cameraM + coachGap,
+                    standing: coachStanding,
+                    bob: coachStanding && !reduced && Math.sin(coachCrank * 2) > 0 ? 1 : 0,
+                    jerseyHue: coach.hue,
+                    look: coach.look,
+                  },
+                ]
+              : []),
             {
               kind: 'rider',
               x,

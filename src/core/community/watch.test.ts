@@ -13,6 +13,7 @@ import {
   GONE_MS,
   isShippedCourse,
   MAX_CLOUDS,
+  easeCoachGap,
   readSignal,
   sharedHello,
   sharedTick,
@@ -64,6 +65,8 @@ describe('the wire', () => {
   it('reads every signal the rider sends back as it went out', () => {
     for (const s of [
       { kind: 'tick' as const, tick },
+      { kind: 'tick' as const, tick: { ...tick, coach: { id: 'drill-sergeant', gap: -12.5 } } },
+      { kind: 'tick' as const, tick: { ...tick, coach: { id: null, gap: 3, off3d: true } } },
       { kind: 'hello' as const, hello },
       { kind: 'high-five' as const, to: A },
       { kind: 'boot' as const, to: B },
@@ -150,6 +153,16 @@ describe('what each setting leaves out', () => {
     expect(t).toMatchObject({ p: null, c: null, h: null, prog: null, pos: null, m: 1200, v: 9.5 })
     // the step's timing stays (how long until they ease off), not what it's called or its watts
     expect(t.step).toEqual({ i: 3, n: 9, label: '', left: 420, w: null })
+  })
+
+  it('puts the coach beside them unless their FTP goes too: a gap to a coach on the target, beside their power, gives it away', () => {
+    const coached = { ...tick, coach: { id: 'drill-sergeant', gap: -20, off3d: true } }
+    expect(sharedTick(coached, share({})).coach).toEqual({ id: 'drill-sergeant', gap: -20, off3d: true })
+    expect(sharedTick(coached, share({ power: false })).coach).toEqual({ id: 'drill-sergeant', gap: 0, off3d: true })
+    // power shared, FTP and weight not
+    const noFtp = share({}, { ftpWeight: false })
+    expect(noFtp.power && !noFtp.ftp).toBe(true)
+    expect(sharedTick(coached, noFtp).coach).toEqual({ id: 'drill-sergeant', gap: 0, off3d: true })
   })
 
   it('keeps heart rate back when the rider’s rides do', () => {
@@ -398,5 +411,32 @@ describe('boar chases on the wire', () => {
     expect(readSignal('chase', { id: U, gap: 4, trend: 'away' }, 'room')).toEqual({ kind: 'chase', id: U, gap: 4 })
     expect(readSignal('chase', { id: U }, 'room')).toBeNull()
     expect(readSignal('chase', { id: U, trend: 'sideways' }, 'room')).toBeNull()
+  })
+})
+
+describe('their coach on a watcher’s screen', () => {
+  it('leaves out a coach it can’t read, never the tick', () => {
+    for (const coach of [{ id: 'Not A Coach!', gap: 0 }, { id: 'drill-sergeant', gap: 9_999 }, { id: 'drill-sergeant' }, 'drill-sergeant']) {
+      const read = readSignal('tick', JSON.parse(JSON.stringify({ ...tick, coach })))
+      expect(read).toMatchObject({ kind: 'tick', tick: { m: 1200, p: 250 } })
+      expect((read as { tick: WatchTick }).tick.coach).toBeUndefined()
+    }
+    // an app from before sends none
+    expect((readSignal('tick', JSON.parse(JSON.stringify(tick))) as { tick: WatchTick }).tick.coach).toBeUndefined()
+  })
+
+  it('eases the coach to where the ticks put them, a frame at a time, never past it', () => {
+    let gap = 0
+    const seen: number[] = []
+    for (let i = 0; i < 120; i++) seen.push((gap = easeCoachGap(gap, 20, 1 / 60)))
+    expect(seen[0]).toBeGreaterThan(0)
+    expect(seen[0]).toBeLessThan(1)
+    expect(seen.every((g, i) => g <= 20 && (i === 0 || g >= seen[i - 1]!))).toBe(true)
+    // two seconds on, most of the way there
+    expect(gap).toBeGreaterThan(17)
+    // the same however the frames come
+    let coarse = 0
+    for (let i = 0; i < 4; i++) coarse = easeCoachGap(coarse, 20, 0.5)
+    expect(coarse).toBeCloseTo(gap, 5)
   })
 })

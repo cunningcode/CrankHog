@@ -106,7 +106,8 @@ const { hogbucksStore } = await import('../hogbucks/store')
 const { recapStore } = await import('../hogbucks/watch-recap')
 const { bannerHeld, CUE_MARGIN_MS, noteShown, NOTE_MS, startWatchHost, waveNow, watchHostStore } = await import('./watch-host')
 const { CUE_SHOW_MS } = await import('../stores/ride')
-const { GONE_MS } = await import('@core/community/watch')
+const { GONE_MS, TICK_MS } = await import('@core/community/watch')
+const { PACKS } = await import('@core/persona')
 
 const here = (from: string, on = true) => h.listener!({ role: 'rider', signal: { kind: 'here', from, on, first: on } })
 const gift = (id: string, from: string, item: string, amount: number) => h.listener!({ role: 'rider', signal: { kind: 'gift', id, from, item, amount } })
@@ -133,6 +134,35 @@ beforeEach(async () => {
   rideStore.setState({ active: true, rideId: `ride-${++ride}`, snapshot: { state: 'riding', distanceM: 0, movingS: 0, elapsedS: 0 } as never })
   await vi.advanceTimersByTimeAsync(10)
   h.listener!({ role: 'rider', status: 'joined' })
+})
+
+describe('their coach on the road', () => {
+  const coach = (patch: Partial<AppSettings['coach']>) => (settingsStore as unknown as StoreApi<AppSettings>).setState((s) => ({ coach: { ...s.coach, ...patch } }))
+  const lastCoach = async () => {
+    await vi.advanceTimersByTimeAsync(TICK_MS)
+    return (sent('tick').at(-1)?.signal as unknown as { tick: { coach?: unknown } } | undefined)?.tick.coach
+  }
+
+  it('says in every tick which coach rides beside them and where, naming only a coach every build ships', async () => {
+    here(A)
+    coach({ personaId: 'drill-sergeant', onRoad: 'alongside' })
+    expect(await lastCoach()).toEqual({ id: 'drill-sergeant', gap: 0 })
+    // a custom coach of their own, or one behind a secret, rides unnamed
+    coach({ personaId: 'custom-1234' })
+    expect(await lastCoach()).toEqual({ id: null, gap: 0 })
+    coach({ personaId: 'clav' })
+    expect(await lastCoach()).toEqual({ id: null, gap: 0 })
+    // kept off their 3D road, still on their Pixel Road
+    coach({ personaId: 'drill-sergeant', onRoad: 'off' })
+    expect(await lastCoach()).toEqual({ id: 'drill-sergeant', gap: 0, off3d: true })
+    // a friend's coach swap: the swapped coach while it lasts
+    const other = PACKS.find((p) => p.meta.id !== 'drill-sergeant' && p.meta.id !== 'clav')!.meta.id
+    coach({ onRoad: 'alongside' })
+    watchHostStore.setState({ swap: { personaId: other, until: Date.now() + 60_000, by: B } })
+    expect(await lastCoach()).toEqual({ id: other, gap: 0 })
+    watchHostStore.setState({ swap: null })
+    coach({ personaId: DEFAULT_SETTINGS.coach.personaId })
+  })
 })
 
 describe('friends arriving', () => {

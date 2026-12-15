@@ -88,7 +88,8 @@ import { statueOn } from '../../hogbucks/big-hog-unlocks'
 const NO_FRIENDS: readonly string[] = []
 /** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
 const NIGHT_CHECK_MS = 5_000
-const COACH_RPM = 88
+/** The coach's cadence on the road, rpm (and on a friend's road being watched, WatchedRoad.tsx). */
+export const COACH_RPM = 88
 const HOG_RPM = 94
 const GHOST_RPM = 90
 const TAU = Math.PI * 2

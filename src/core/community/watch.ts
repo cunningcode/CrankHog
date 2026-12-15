@@ -74,6 +74,24 @@ const Uuid = z.string().uuid()
 const Num = (min: number, max: number) => z.number().finite().min(min).max(max)
 const Int = (min: number, max: number) => z.number().int().min(min).max(max)
 
+/** How far ahead of the rider (or behind) their coach can be said to ride, m: past the road's own reach (MAX_GAP_M). */
+export const COACH_GAP_MAX_M = 200
+
+/** A shipped coach's id (core/persona), as the coach picker has them. */
+const CoachId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/)
+
+/**
+ * The coach riding with them on their road (coach/ride-along/race.ts): which (null for one not to name: a custom coach
+ * of their own, or a secret one), how far ahead, m (negative: behind), and `off3d` when they keep the coach off the 3D
+ * road (Settings → Coach → Where the coach rides: Not shown; the Pixel Road always has them). Left out by an app from
+ * before, which draws no coach; anything odd about it leaves the coach out, never the tick.
+ */
+const CoachOnWire = z
+  .object({ id: CoachId.nullable(), gap: Num(-COACH_GAP_MAX_M, COACH_GAP_MAX_M), off3d: z.boolean().optional() })
+  .nullable()
+  .optional()
+  .catch(undefined)
+
 /** The ride as it is, every TICK_MS. Short keys: it goes out every two seconds to everyone watching. */
 export const WatchTickSchema = z.object({
   /** Distance, m. */
@@ -99,6 +117,8 @@ export const WatchTickSchema = z.object({
   rest: Num(0, 1e6).nullable(),
   /** Where they are on the journey's course, m along it, and whether they're riding it back. */
   pos: z.object({ m: Num(0, 1e7), rev: z.boolean() }).nullable(),
+  /** Their coach on the road beside them (CoachOnWire). */
+  coach: CoachOnWire,
 })
 export type WatchTick = z.infer<typeof WatchTickSchema>
 
@@ -178,7 +198,7 @@ export const DareRoomSchema = z.object({
   sim: z.boolean().optional(),
   /** The rider's Dares (core/hogbucks/tray.ts DareMode), so the tray can say why: gifts and pranks only takes no dares. */
   mode: z.enum(['off', 'pranks', 'wave', 'anytime']).optional(),
-  /** The rider meets the bar for staked dares (1,000 trained; the database checks the account's age too): false, gifts and pranks only. */
+  /** The rider meets the bar for staked dares (a ride in CrankHog, `hogbucks_rode_here`; the database checks it too): false, gifts and pranks only. */
   staked: z.boolean().optional(),
 })
 export type DareRoom = z.infer<typeof DareRoomSchema>
@@ -441,6 +461,10 @@ export function sharedTick(t: WatchTick, p: WatchShare): WatchTick {
     step,
     prog: p.workout ? t.prog : null,
     pos: p.place ? t.pos : null,
+    // the coach rides beside them unless their FTP and targets go too (`ftp`: FTP and weight shared, power on): a coach
+    // riding the target (a free ride's at a share of FTP) moves by its watts against theirs, so with their power and
+    // speed the gap would give the FTP away, as a share of FTP beside a power in ERG would (sharedHello)
+    coach: t.coach ? { ...t.coach, gap: p.ftp ? t.coach.gap : 0 } : t.coach,
   }
 }
 
@@ -547,6 +571,15 @@ export class WatchRoster {
 export function carriedM(t: WatchTick, ageS: number): number {
   if (t.state !== 'riding' || t.v === null) return t.m
   return t.m + t.v * Math.min(CARRY_S, Math.max(0, ageS))
+}
+
+/** How long a watcher's screen takes to bring the coach to where the latest tick puts them, s (ticks come every two). */
+export const COACH_EASE_S = 1
+
+/** The coach's gap on a watcher's screen a frame `dtS` on, eased toward the tick's `targetM` so it never jumps. */
+export function easeCoachGap(prevM: number, targetM: number, dtS: number): number {
+  const dt = Math.min(Math.max(dtS, 0), 0.5)
+  return prevM + (targetM - prevM) * (1 - Math.exp(-dt / COACH_EASE_S))
 }
 
 /** Why a cheer can't go, said plainly, or null when it can. */

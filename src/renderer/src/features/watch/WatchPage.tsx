@@ -176,6 +176,8 @@ export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Lo
       moments: () => watchViewStore.getState().moments,
       // their wave in their style from the shop, as the database has it for a friend
       waveStyle: () => waveStyleOf(watchViewStore.getState().rider),
+      // their coach where their own road puts them
+      coach: () => watchViewStore.getState().tick?.coach ?? null,
     }),
     [look, ftpW],
   )
