@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.10',
+    title: 'Ride from an iPhone in Bluefy (beta), and import rides into Garmin Connect.',
+    points: [
+      'In Bluefy, a browser on the App Store, the web app now pairs your trainer and heart-rate strap on an iPhone or iPad. It’s new: if pairing fails, report a bug from Settings → About.',
+      'A ride’s page has Garmin Connect import: save the ride’s FIT file, then choose it there.',
+      'In a browser that won’t open a new tab, a link pressed mid-ride no longer leaves the page and ends the ride.',
+    ],
+  },
+  {
     version: '2.3.9',
     title: 'AI coaching on the web and iPhone, and try on what you own in the Trough.',
     points: [
