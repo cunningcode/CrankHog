@@ -148,9 +148,12 @@ export const RESULT_GRACE_MS = 2 * 60_000
  * dare's stakes go back instead. A transfer guard only: it never touches what riding pays.
  */
 export const DARES_WON_A_DAY = 1_500
-/** Only a sender with this much earned on their lifetime meter, and an account this many days old, may dare or chip in. */
-export const DARE_SENDER_EARNED = 1_000
-export const DARE_SENDER_DAYS = 7
+/**
+ * Staked dares (a dare, a chase, a chip into the storm) open on both sides with one CrankHog ride the database has paid
+ * for (Ray, 15 December 2026: no 1,000-Hogbucks cliff, "just make it a single ride in crankhog"; it was 1,000 earned and
+ * a week-old account before); gifts and pranks never wait for it. What the tray says to a sender without one.
+ */
+export const DARES_OPEN_WORDS = 'Dares open after your first ride in CrankHog.'
 
 // Shields ------------------------------------------------------------------------------------------------------------
 
@@ -670,7 +673,8 @@ export interface DareAsk {
   /** The rider's Dares mode, as far as the hello says: false when gifts and pranks are off. */
   takes: boolean
   balance: number | null
-  earned: number | null
+  /** Whether the sender has a paid CrankHog ride (hogbucks_me's `rode`); null or left out while not known (the database checks). */
+  rode?: boolean | null
   owed: number
   joinedAt: number
   daredAt: number
@@ -699,7 +703,7 @@ export function dareProblem(item: LineItem, stake: number, a: DareAsk): string |
   if (a.now - a.joinedAt < GRACE_MS) return `Nobody dares in their first 20 seconds.`
   if (!isPooled(item) && a.now - a.daredAt < COOLDOWN_MS) return 'One every two minutes from each of you.'
   if (!isPooled(item) && a.room.line.length >= QUEUE_MAX + 1) return `${a.name}’s queue is full.`
-  if (!gift && a.earned !== null && a.earned < DARE_SENDER_EARNED) return `Dares open once you’ve earned ${DARE_SENDER_EARNED.toLocaleString('en-US')} Hogbucks training.`
+  if (!gift && a.rode === false) return DARES_OPEN_WORDS
   if (a.owed > 0) return `You owe ${a.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
   if (a.balance === null) return 'Finding your piggy bank…'
   if (a.balance < 0) return 'You lost a dare. Earn it back before you send anything.'

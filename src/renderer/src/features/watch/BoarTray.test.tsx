@@ -27,10 +27,10 @@ const RIDER = 'bbbbbbbb-0000-4000-8000-00000000000b'
 const OFFER = ['boar-piglet', 'boar-wild', 'boar-razor', 'boar-father', 'boar-stampede']
 const room = (more: object = {}) => ({ open: true, shield: null, offer: OFFER, line: [], pool: 0, herd: 120, ...more })
 
-function watching(dares: object | null, earned = 2_000) {
+function watching(dares: object | null, rode = true, earned = 2_000) {
   act(() => {
     watchViewStore.setState({ rider: RIDER, status: 'watching', hello: { gifts: true } as never, dares: dares as never, joinedAt: Date.now() - 60_000, daredAt: 0, moments: [] })
-    hogbucksStore.setState({ me: { balance: 500, earned, owed: 0 } as never })
+    hogbucksStore.setState({ me: { balance: 500, earned, rode, owed: 0 } as never })
   })
 }
 
@@ -48,10 +48,15 @@ describe('the boar tray', () => {
     expect(screen.getByTestId('boar-boar-father').textContent).toContain('500')
     expect(screen.getByTestId('boar-stampede').textContent).toContain('120 of 300')
     cleanup()
-    // the sender's bar: 1,000 trained first
-    watching(room(), 400)
+    // the sender's bar: one ride in CrankHog, however little it earned
+    watching(room(), false)
     render(<BoarTray name="Jack" />)
-    expect(screen.getByTestId('boar-boar-wild').getAttribute('title')).toContain('earned 1,000 Hogbucks training')
+    expect(screen.getByTestId('boar-boar-wild').getAttribute('title')).toContain('Dares open after your first ride in CrankHog')
+    expect((screen.getByTestId('boar-boar-wild') as HTMLButtonElement).disabled).toBe(true)
+    cleanup()
+    watching(room(), true, 40)
+    render(<BoarTray name="Jack" />)
+    expect((screen.getByTestId('boar-boar-wild') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('waits for the rider’s wave, and holds off while shields are up', () => {

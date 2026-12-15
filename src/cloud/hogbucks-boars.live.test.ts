@@ -74,9 +74,9 @@ describe.skipIf(!LIVE)('boar chases, against a local Supabase', () => {
       await api.rider.community.addFriend(`${w}-${run}@crankhog.test`)
       await api[w].community.answerFriend(uid.rider, true)
     }
-    // everyone but the newbie trained 2,000 on an account older than a week
+    // everyone but the newbie has a ride in CrankHog that paid 2,000, on an account older than a week
     sql(`update auth.users set created_at = now() - interval '400 days' where id in ('${uid.watcher}', '${uid.rider}', '${uid.other}')`)
-    for (const w of ['rider', 'watcher', 'other'] as const) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid[w]}', 'earn', 2000, true, 'live:earned:${w}:${run}')`)
+    for (const w of ['rider', 'watcher', 'other'] as const) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid[w]}', 'earn', 2000, true, 'workout:db:rides:live-${w}-${run}')`)
     await api.rider.watch.setRoom(true, true)
     await hb('rider').watchMode('anytime')
     await api.rider.community.setRiding(true)
@@ -86,7 +86,7 @@ describe.skipIf(!LIVE)('boar chases, against a local Supabase', () => {
   }, 120_000)
 
   it('holds the dares’ rules: a sender’s bar, a chase that doesn’t fit, the budget', async () => {
-    await expect(hb('newbie').boar(uid.rider, 'boar-wild', false, 100, key('n1'))).rejects.toThrow(/earned 1,000 Hogbucks training/)
+    await expect(hb('newbie').boar(uid.rider, 'boar-wild', false, 100, key('n1'))).rejects.toThrow(/first ride in CrankHog/)
     await hb('rider').dareGate(true, false, 180, ['boar-piglet'])
     await expect(hb('watcher').boar(uid.rider, 'boar-wild', false, 100, key('fit'))).rejects.toThrow(/doesn.t fit/)
     await hb('rider').dareGate(true, false, 60, OFFER)

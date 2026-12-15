@@ -147,6 +147,24 @@ beforeEach(() => {
   liveStore.setState({ power: 200, power3s: 200, cadence: 90, hr: 140, trainer: { ...liveStore.getState().trainer, connected: true, targetW: 200 } } as never)
 })
 
+describe('the bar for staked dares', () => {
+  it('tells the room the rider takes them once they have a ride in CrankHog, however little it earned', async () => {
+    const { hogbucksStore } = await import('./store')
+    hogbucksStore.setState({ me: { balance: 40, earned: 40, rode: true, owed: 0 } as never })
+    const d = host()
+    d.tick(Date.now())
+    expect(d.room()?.staked).toBe(true)
+    // no ride yet: gifts and pranks only
+    hogbucksStore.setState({ me: { balance: 0, earned: 0, rode: false, owed: 0 } as never })
+    d.tick(Date.now())
+    expect(d.room()?.staked).toBe(false)
+    // not known (a database from before `rode`): the database says
+    hogbucksStore.setState({ me: { balance: 0, earned: 0, owed: 0 } as never })
+    d.tick(Date.now())
+    expect(d.room()?.staked).toBe(true)
+  })
+})
+
 describe('running a dare', () => {
   it('warns, raises ERG for the effort, judges it and says how it went', async () => {
     const d = host()

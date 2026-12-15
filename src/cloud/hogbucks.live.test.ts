@@ -506,10 +506,10 @@ describe.skipIf(!LIVE)('dares, against a local Supabase', () => {
       await api.rider.community.addFriend(`${w}-${run}@crankhog.test`)
       await api[w].community.answerFriend(uid.rider, true)
     }
-    // everyone but the newbie trained 1,200 on an account older than a week
+    // everyone but the newbie has a ride in CrankHog that paid 1,200, on an account older than a week
     sql(`update auth.users set created_at = now() - interval '400 days' where id in ('${uid.watcher}', '${uid.rider}', '${uid.other}')`)
     // (dated today, as a real workout's row is, so the hungry hog sleeps)
-    for (const w of ['rider', 'watcher', 'other'] as const) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, dated, ref) values ('${uid[w]}', 'earn', 1200, true, now(), 'live:earned:${w}:${run}')`)
+    for (const w of ['rider', 'watcher', 'other'] as const) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, dated, ref) values ('${uid[w]}', 'earn', 1200, true, now(), 'workout:db:rides:live-${w}-${run}')`)
     // and started earning long ago, so the rider's ride below pays
     sql(`update public.hogbucks_wallets set started_at = now() - interval '60 days' where user_id = '${uid.rider}'`)
     sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.newbie}', 'adjust', 500, 'live:give-newbie:${run}')`)
@@ -535,10 +535,20 @@ describe.skipIf(!LIVE)('dares, against a local Supabase', () => {
     sql(`update public.watch_guests set joined_at = now() - interval '30 seconds' where rider = '${uid.rider}'`)
   })
 
-  it('lets only a sender who trained 1,000 on a week-old account dare', async () => {
-    await expect(api.newbie.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('n1'))).rejects.toThrow(/earned 1,000 Hogbucks training/)
-    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.newbie}', 'earn', 1000, true, 'live:earned-newbie:${run}')`)
-    await expect(api.newbie.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('n2'))).rejects.toThrow(/account is a week old/)
+  it('lets a sender dare after one ride in CrankHog, however new their account and little it paid', async () => {
+    await expect(api.newbie.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('n1'))).rejects.toThrow(/first ride in CrankHog/)
+    expect((await api.newbie.community.hogbucks.me(false))!.rode).toBe(false)
+    // 1,000 on the meter from something else (a run) doesn't open them
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.newbie}', 'earn', 1000, true, 'workout:db:activities:live-run-${run}')`)
+    await expect(api.newbie.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('n2'))).rejects.toThrow(/first ride in CrankHog/)
+    // one ride here does, on an account minutes old (the rider's side reads the same bar)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.newbie}', 'earn', 12, true, 'workout:db:rides:live-newbie-${run}')`)
+    expect((await api.newbie.community.hogbucks.me(false))!.rode).toBe(true)
+    expect(sql(`select public.hogbucks_dare_bar('${uid.newbie}')`)).toBe('t')
+    // and a ride taken back (deleted) no longer counts
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.newbie}', 'clawback', -12, true, 'clawback:workout:db:rides:live-newbie-${run}')`)
+    expect(sql(`select public.hogbucks_dare_bar('${uid.newbie}')`)).toBe('f')
+    expect((await api.newbie.community.hogbucks.me(false))!.rode).toBe(false)
   })
 
   it('holds both stakes, plays once per tap, and pays a pass to the rider (never in the meter)', async () => {

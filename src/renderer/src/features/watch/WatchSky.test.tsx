@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_SKY, type SkyState } from '../../community/watch-sky'
 
 const { WatchSky, BOOT_HOLD_MS } = await import('./WatchSky')
+const { bubbleUnder } = await import('./bubble-side')
 
 const ray = { id: '11111111-1111-4111-8111-111111111111', name: 'Ray', avatar: null }
 const dana = { id: '22222222-2222-4222-8222-222222222222', name: 'Dana', avatar: null }
@@ -12,6 +13,40 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+})
+
+describe('a cheer by its cloud', () => {
+  it('goes over its cloud where the band has room, under it where it hasn’t', () => {
+    expect(bubbleUnder(40, { above: 60, below: 200 }, false)).toBe(false)
+    // a cloud right under the band's top (the window's interval card and controls over it)
+    expect(bubbleUnder(40, { above: 0, below: 200 }, false)).toBe(true)
+    // room on neither side: under, as what's over the band would hide it, unless that shows it and has more room
+    expect(bubbleUnder(40, { above: 20, below: 10 }, false)).toBe(true)
+    expect(bubbleUnder(40, { above: 20, below: 10 }, true)).toBe(false)
+    expect(bubbleUnder(40, { above: 0, below: 30 }, true)).toBe(true)
+  })
+
+  it('never hangs up under what’s over the sky: a friend’s first words show under their cloud', () => {
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.testid === 'watch-bubble' ? 44 : 0
+      },
+    })
+    try {
+      const host = { wave: vi.fn(), highFive: vi.fn(), boot: vi.fn(), blocked: vi.fn() }
+      // Ray's cloud sits at the band's top, right under the interval card (as in the full window's 3D view)
+      const cheer = (from: string) => sky({ cheers: [{ id: `c-${from}`, from, text: 'crank it harder', at: Date.now() }] })
+      const { rerender } = render(<WatchSky sky={cheer(ray.id)} scale={2} top={120} bottom={420} labels={false} host={host} />)
+      expect(screen.getByTestId('watch-bubble').dataset.under).toBe('true')
+      // a cloud set lower in the band, with room over it, keeps its bubble over it
+      rerender(<WatchSky sky={cheer(dana.id)} scale={4} top={120} bottom={720} labels={false} host={host} />)
+      expect(screen.getByTestId('watch-bubble').dataset.under).toBeUndefined()
+    } finally {
+      if (own) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', own)
+    }
+  })
 })
 
 describe('the sky over a watched ride', () => {

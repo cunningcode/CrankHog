@@ -35,7 +35,6 @@ import {
   fitsStep,
   modeAllows,
   SAFETY_SHIELD_MS,
-  DARE_SENDER_EARNED,
   DareJudge,
   dareDef,
   dareFits,
@@ -1011,8 +1010,9 @@ export class DareHost {
       pool: Math.min(1000, this.pool),
       herd: Math.min(1000, this.herdPool),
       mode: w.dares,
-      // the rider's own side of the bar for staked dares, as far as this app knows (the database checks the account's age)
-      staked: (hogbucksStore.getState().me?.earned ?? DARE_SENDER_EARNED) >= DARE_SENDER_EARNED,
+      // the rider's own side of the bar for staked dares (a paid CrankHog ride), as far as this app knows: not known yet,
+      // or from a database before `rode`, the database says
+      staked: hogbucksStore.getState().me?.rode !== false,
       // said only when it stops something, so an older tray never sees a field it doesn't know for nothing
       ...(this.ftpOk ? {} : { ftp: false }),
       ...(this.simOk ? {} : { sim: false }),

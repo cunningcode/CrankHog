@@ -18,7 +18,7 @@ import { LiveChip } from '../hogbucks/LiveChip'
 import { Cockpit, glass, IntervalCard, IntervalChip, RoadAhead } from './ExpandedHud'
 import { VIEW_LABELS, type PanelView } from './ride-views'
 import { PixelRoadFill } from '../pixel-road/PixelRoad'
-import { BubbleFloor } from '../pixel-road/use-bubble-place'
+import { BubbleFloor, liveFloor } from '../pixel-road/use-bubble-place'
 import { FailsQuietly } from '../../ui/FailsQuietly'
 import { MapHostSky, WatchDoor } from '../watch/HostSky'
 import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
@@ -283,7 +283,8 @@ function useSky(showing: boolean, road: boolean, shape: string) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const [roomy, setRoomy] = useState(true)
   const [compact, setCompact] = useState(false)
-  const floor = useRef(0)
+  // a ref the bubble reads each frame, which the friends' clouds also hear move
+  const floor = useMemo(() => liveFloor(), [])
   const snap = useRef<HTMLDivElement>(null)
   // the interval card's height at full size, as last seen so
   const full = useRef({ compact: false, interval: 0 })
@@ -329,7 +330,7 @@ function useSky(showing: boolean, road: boolean, shape: string) {
         }
       }
       const under = Math.max(0, ...bands.map(reach))
-      floor.current = under
+      floor.set(under)
       if (snap.current) snap.current.style.top = `${Math.max(under, ...clear.map(reach))}px`
     }
     measure()

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef } from 'react'
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from 'react'
 import { BUBBLE_GIVE, type PixelLayout } from '@core/pixel-road'
 
 /** Where the coach's head is on screen, CSS px from the panel's top-left: where the bubble's tail points (BUBBLE_TIP). */
@@ -12,7 +12,41 @@ export interface Head {
  * (features/ride/ExpandedRide). The bubble stays under them while there's room over the coach. A ref, kept up to date
  * as they come and go, so nothing is laid out again for it: the frame loop places the bubble every frame anyway.
  */
-export const BubbleFloor = createContext<{ current: number } | null>(null)
+export const BubbleFloor = createContext<Floor | null>(null)
+
+/** The floor's value now, and (the full window's own, `liveFloor`) a way to hear when it moves. */
+export interface Floor {
+  current: number
+  listen?: (heard: () => void) => () => void
+}
+
+/** A floor that says when it moves (`set`): the full window's, which the friends' clouds follow (useFloorValue). */
+export function liveFloor(): Floor & { set: (px: number) => void } {
+  const heard = new Set<() => void>()
+  const floor = {
+    current: 0,
+    listen: (fn: () => void) => {
+      heard.add(fn)
+      return () => void heard.delete(fn)
+    },
+    set: (px: number) => {
+      if (px === floor.current) return
+      floor.current = px
+      for (const fn of heard) fn()
+    },
+  }
+  return floor
+}
+
+/**
+ * The floor now, for what React lays out (never per frame): re-rendering as it moves where the floor says so, so what's
+ * placed under it follows the controls and the banner as they come and go. 0 with no floor.
+ */
+export function useFloorValue(): number {
+  const floor = useContext(BubbleFloor)
+  const subscribe = useCallback((fn: () => void) => floor?.listen?.(fn) ?? (() => undefined), [floor])
+  return useSyncExternalStore(subscribe, () => floor?.current ?? 0)
+}
 
 /** The bubble's place in the stack when it goes in front: over the full window's banner (z-10) and controls. */
 export const FRONT_Z = 20

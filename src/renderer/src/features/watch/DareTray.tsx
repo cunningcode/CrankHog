@@ -64,7 +64,7 @@ export function DareTray({ name }: { name: string }) {
     }
   }, [])
 
-  const ask = { name, room, takes, balance: me?.balance ?? null, earned: me?.earned ?? null, owed: me?.owed ?? 0, joinedAt, daredAt, now }
+  const ask = { name, room, takes, balance: me?.balance ?? null, rode: me?.rode ?? null, owed: me?.owed ?? 0, joinedAt, daredAt, now }
   const shown = DARES.filter((d) => d.ready)
 
   const dare = async (item: LineItem) => {

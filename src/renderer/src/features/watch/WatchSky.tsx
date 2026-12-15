@@ -19,10 +19,14 @@ import { paintArtWithPhotos, usePhotoHead } from '../../wardrobe/photo-head'
 import { Sticker } from '../community/crew/Sticker'
 import { SafetyMenu } from '../community/safety'
 import { openReport } from '../../community/safety'
+import { bubbleUnder } from './bubble-side'
 
 // The sky over a watched ride: each friend watching on a cloud
 // (core/community/watch-cloud.ts), their cheer in a speech bubble over it and
-// their emotes falling out of it. The same over the Pixel Road, the 3D view
+// their emotes falling out of it. The bubble stays in the band too: with no
+// room for it over the cloud (a cloud sits right under the window's interval
+// card and controls, which are drawn over the sky), it hangs under the cloud
+// instead (`bubbleUnder`). The same over the Pixel Road, the 3D view
 // and the map, on the rider's screen and on a watcher's. On the rider's
 // screen (`host`), pointing at a cloud offers a big High five and, set well
 // apart and small, a Boot that has to be held for a second, so a wobbly mouse
@@ -86,6 +90,7 @@ export function WatchSky({
   me = null,
   host,
   viewer,
+  spillUp = false,
   className,
 }: {
   sky: SkyState
@@ -94,6 +99,12 @@ export function WatchSky({
   /** The band the clouds float in, CSS px from the top of the box this fills. */
   top: number
   bottom: number
+  /**
+   * What's over the band's top is under the sky (the ride screen panel's metric boxes, part of the Pixel Road's picture),
+   * so a cheer with room on neither side may go up over it. Elsewhere it's drawn over the sky (the full window's interval
+   * card, title and controls), and a cheer that went up there would be hidden: it goes under its cloud.
+   */
+  spillUp?: boolean
   /** Names under the clouds (while the mouse moves, on the rider's screen). */
   labels: boolean
   /** This rider's own id, on a watcher's screen: their cloud says "You". */
@@ -134,6 +145,8 @@ export function WatchSky({
           scale={scale}
           left={left}
           top={cloudTop}
+          room={{ above: cloudTop - top, below: bottom - cloudTop - h }}
+          spillUp={spillUp}
           // floating in from over the top right of the sky, or by their entrance, never over the band's top
           arrivedAt={sky.arrived[watcher.id]}
           geo={size && leftPx !== null ? { boxW: size.w, left: leftPx, top: cloudTop, w, h, ceiling: top, floor: bottom } : null}
@@ -162,6 +175,8 @@ function Cloud({
   scale,
   left,
   top,
+  room,
+  spillUp,
   arrivedAt,
   geo,
   moments,
@@ -178,6 +193,9 @@ function Cloud({
   scale: number
   left: string
   top: number
+  /** The band's room over and under this cloud, CSS px: where its cheer's bubble goes. */
+  room: { above: number; below: number }
+  spillUp: boolean
   /** When this cloud came onto the sky, ms (Date.now()): it floats in (or comes by its entrance) to where `geo` lands it, CSS px. */
   arrivedAt?: number
   geo: ArrivalGeo | null
@@ -279,7 +297,9 @@ function Cloud({
       div.style.transform = `translate(${dx}px, ${dy}px)`
       div.style.opacity = p.shown >= 1 ? '' : String(p.shown)
       const cut = g.ceiling - (g.top + dy)
-      div.style.clipPath = cut > 0 ? `inset(${Math.ceil(cut)}px 0 0 0)` : ''
+      // only what's over the band's top: a polygon reaching well past the cloud's box, so the name and a cheer's bubble
+      // under it (or beside it) still show as it comes in, as an inset() would cut them to the box
+      div.style.clipPath = cut > 0 ? `polygon(-${CLIP_REACH}px ${Math.ceil(cut)}px, ${CLIP_REACH}px ${Math.ceil(cut)}px, ${CLIP_REACH}px ${CLIP_REACH}px, -${CLIP_REACH}px ${CLIP_REACH}px)` : ''
       raf = requestAnimationFrame(step)
     }
     step()
@@ -305,7 +325,8 @@ function Cloud({
   return (
     <div
       ref={el}
-      className="pointer-events-auto absolute"
+      // easing down (and back up) as a banner over the sky comes and goes
+      className="pointer-events-auto absolute transition-[top] duration-500 ease-out motion-reduce:transition-none"
       style={{ left, top, width: w, height: h }}
       data-testid="watch-cloud"
       data-watcher={watcher.id}
@@ -326,14 +347,15 @@ function Cloud({
       />
       <span
         className={cn(
-          'absolute left-1/2 top-[92%] -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 font-display text-xs font-semibold transition-opacity duration-500',
+          // over a bubble's tail when the bubble hangs under the cloud
+          'absolute left-1/2 top-[92%] z-[1] -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 font-display text-xs font-semibold transition-opacity duration-500',
           mine ? 'bg-accent text-on-accent' : 'bg-panel/85 text-ink',
           labels || mine || menu ? 'opacity-100' : 'opacity-0',
         )}
       >
         {name}
       </span>
-      {cheer && <Bubble key={cheer.id} text={cheer.text} />}
+      {cheer && <Bubble key={cheer.id} text={cheer.text} room={room} spillUp={spillUp} />}
       {emotes.map((e) => (
         <Falling key={e.key} emote={e} scale={scale} width={w} height={h} reduced={reduced} />
       ))}
@@ -365,20 +387,48 @@ function rideWords(ride: RideFrame['ride'] | null): string {
   }
 }
 
-/** A cheer over its cloud, in the Pixel Road's bubble: a square box, a notched two-pixel outline, a stepped tail. */
-function Bubble({ text }: { text: string }) {
+/** How far a cloud's arrival clip reaches past its box, px: anything under or beside the cloud stays in. */
+const CLIP_REACH = 4_000
+/**
+ * A cheer by its cloud, in the Pixel Road's bubble: a square box, a notched two-pixel outline, a stepped tail. Over the
+ * cloud, or under it (the tail pointing up) where the band has no room over it (`bubbleUnder`), laid out before it's
+ * painted so it never shows in the wrong place first.
+ */
+function Bubble({ text, room, spillUp }: { text: string; room: { above: number; below: number }; spillUp: boolean }) {
   const edge = 'var(--color-ink)'
   const fill = 'var(--color-panel)'
+  const box = useRef<HTMLDivElement>(null)
+  const [under, setUnder] = useState(false)
+  // the room by its numbers: the object is new each render
+  const { above, below } = room
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el) setUnder(bubbleUnder(el.offsetHeight, { above, below }, spillUp))
+  }, [text, above, below, spillUp])
   return (
     <div
+      ref={box}
       role="status"
-      className="absolute bottom-[calc(100%-4px)] left-1/2 w-max max-w-[15rem] -translate-x-1/3 px-2.5 py-1.5 font-display text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]"
+      className={cn(
+        'absolute left-1/2 w-max max-w-[15rem] -translate-x-1/3 px-2.5 py-1.5 font-display text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]',
+        under ? 'top-[calc(100%+16px)]' : 'bottom-[calc(100%-4px)]',
+      )}
       style={{ background: fill, boxShadow: `0 -2px 0 0 ${edge}, 0 2px 0 0 ${edge}, -2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}` }}
       data-testid="watch-bubble"
+      data-under={under || undefined}
     >
       {text}
-      <span aria-hidden className="absolute left-1/3 top-full block h-1 w-2" style={{ background: fill, boxShadow: `-2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}` }} />
-      <span aria-hidden className="absolute left-1/3 top-[calc(100%+4px)] block h-1 w-1" style={{ background: fill, boxShadow: `-2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}, 0 2px 0 0 ${edge}` }} />
+      {under ? (
+        <>
+          <span aria-hidden className="absolute bottom-full left-1/3 block h-1 w-2" style={{ background: fill, boxShadow: `-2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}` }} />
+          <span aria-hidden className="absolute bottom-[calc(100%+4px)] left-1/3 block h-1 w-1" style={{ background: fill, boxShadow: `-2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}, 0 -2px 0 0 ${edge}` }} />
+        </>
+      ) : (
+        <>
+          <span aria-hidden className="absolute left-1/3 top-full block h-1 w-2" style={{ background: fill, boxShadow: `-2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}` }} />
+          <span aria-hidden className="absolute left-1/3 top-[calc(100%+4px)] block h-1 w-1" style={{ background: fill, boxShadow: `-2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}, 0 2px 0 0 ${edge}` }} />
+        </>
+      )}
     </div>
   )
 }

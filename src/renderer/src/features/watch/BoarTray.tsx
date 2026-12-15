@@ -54,7 +54,7 @@ export function BoarTray({ name }: { name: string }) {
     }
   }, [])
 
-  const ask = { name, room, takes, balance: me?.balance ?? null, earned: me?.earned ?? null, owed: me?.owed ?? 0, joinedAt, daredAt, now }
+  const ask = { name, room, takes, balance: me?.balance ?? null, rode: me?.rode ?? null, owed: me?.owed ?? 0, joinedAt, daredAt, now }
 
   const send = async (item: ChaseItem) => {
     const stake = (prices.get(item) ?? 0) * (double ? 2 : 1)

@@ -40,7 +40,7 @@ const migration = readFileSync(new URL('../../../supabase/migrations/20261223080
 const shopSeed = readFileSync(new URL('../../../supabase/migrations/20261223010000_hogbucks_shop.sql', import.meta.url), 'utf8')
 const ITEMS: readonly ChaseItem[] = [...BOARS.map((b) => b.id), STAMPEDE_ID]
 /** A sender who can send anything: rich, long past the grace and the cooldown. */
-const SENDER: Omit<DareAsk, 'room'> = { name: 'Jack', takes: true, balance: 10_000, earned: 10_000, owed: 0, joinedAt: 0, daredAt: 0, now: 10_000_000 }
+const SENDER: Omit<DareAsk, 'room'> = { name: 'Jack', takes: true, balance: 10_000, rode: true, owed: 0, joinedAt: 0, daredAt: 0, now: 10_000_000 }
 
 describe('the boars on the tray', () => {
   it('match the database’s prices, kinds and active flags', () => {

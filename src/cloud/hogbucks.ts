@@ -44,6 +44,8 @@ export interface HogbucksMe {
   held?: number
   /** The treats each pet has had (core/wardrobe/pet-growth.ts), by its kind; the ones with none left out. */
   petFed?: Readonly<Record<string, number>>
+  /** Whether they have a CrankHog ride the database paid for: staked dares open with one (left out by a database before it). */
+  rode?: boolean
 }
 
 /** What PostgREST says for a function a database doesn't have yet (pets growing, before *_hogbucks_pet_growth.sql runs). */
@@ -255,6 +257,7 @@ export function readMe(v: unknown): HogbucksMe | null {
     ftpPerWatt: int(o.ftp_per_watt),
     held: Math.max(0, int(o.held)),
     petFed: readPetFed(o.pet_fed),
+    ...(typeof o.rode === 'boolean' ? { rode: o.rode } : {}),
   }
 }
 

@@ -20,10 +20,10 @@ const { DareTray } = await import('./DareTray')
 const RIDER = 'bbbbbbbb-0000-4000-8000-00000000000b'
 const room = (more: object = {}) => ({ open: true, shield: null, offer: ['dare-bolt', 'dare-mosquito', 'gift-tailwind', 'counter-storm'], line: [], pool: 40, ...more })
 
-function watching(dares: object | null) {
+function watching(dares: object | null, me: object = { earned: 2_000, rode: true }) {
   act(() => {
     watchViewStore.setState({ rider: RIDER, status: 'watching', hello: { gifts: true } as never, dares: dares as never, joinedAt: Date.now() - 60_000, daredAt: 0 })
-    hogbucksStore.setState({ me: { balance: 500, earned: 2_000, owed: 0 } as never })
+    hogbucksStore.setState({ me: { balance: 500, owed: 0, ...me } as never })
   })
 }
 
@@ -37,6 +37,21 @@ describe('the dare tray', () => {
     expect((screen.getByTestId('dare-dare-paparazzi') as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByTestId('dare-dare-paparazzi').getAttribute('title')).toContain('doesn’t fit how Jack is riding')
     expect(screen.getByTestId('dare-storm').textContent).toContain('40 of 200')
+  })
+
+  it('opens after the sender’s first ride in CrankHog, with no Hogbucks to earn first', () => {
+    // a first ride that paid 40: dares are open (it was 1,000 earned and a week-old account)
+    watching(room(), { earned: 40, rode: true })
+    const { unmount } = render(<DareTray name="Jack" />)
+    expect((screen.getByTestId('dare-dare-bolt') as HTMLButtonElement).disabled).toBe(false)
+    unmount()
+    // no ride yet: said, and the storm too; a gift still goes
+    watching(room(), { earned: 0, rode: false })
+    render(<DareTray name="Jack" />)
+    expect((screen.getByTestId('dare-dare-bolt') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByTestId('dare-why-dare-bolt').textContent).toBe('Dares open after your first ride in CrankHog.')
+    expect(screen.getByTestId('dare-storm').textContent).toContain('Dares open after your first ride in CrankHog.')
+    expect((screen.getByTestId('dare-gift-tailwind') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('waits for After I wave, holds off while shields are up, and says an app that can’t take dares', () => {

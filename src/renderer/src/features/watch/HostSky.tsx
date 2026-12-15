@@ -1,10 +1,10 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Eye, EyeOff } from 'lucide-react'
 import { castTopCss, type PixelLayout } from '@core/pixel-road'
 import { afterBlock, boot, highFive, setDoor, useWatchHost, waveNow } from '../../community/watch-host'
 import { SafetyDialogs } from '../community/safety'
-import { BubbleFloor } from '../pixel-road/use-bubble-place'
+import { useFloorValue } from '../pixel-road/use-bubble-place'
 import { ShieldButton } from './WatchBanner'
 import { cn } from '../../ui/cn'
 import { FailsQuietly } from '../../ui/FailsQuietly'
@@ -18,19 +18,20 @@ const actions: HostActions = { wave: () => waveNow('button'), highFive, boot, bl
 
 /** Over the Pixel Road: the clouds float between the window's controls (or the panel's top) and where the riders reach. */
 export function RoadHostSky({ layout, fill }: { layout: PixelLayout; fill: boolean }) {
-  const floor = useContext(BubbleFloor)
+  // under the window's controls and banner as they are now: a banner coming (a cue, a friend arriving) moves the clouds down
+  const floor = useFloorValue()
   const sky = useHostSky()
   // where the riders reach, down the box (the art stands on its bottom edge when it fills a window)
   const ridersTop = castTopCss(layout)
   // under the window's controls, or on the ride screen's panel under its metric boxes: nothing covers the numbers
-  const top = Math.max(8, (floor?.current ?? 0) + 8, fill ? 0 : layout.hud.h * layout.cssPerArt + 4)
+  const top = Math.max(8, floor + 8, fill ? 0 : layout.hud.h * layout.cssPerArt + 4)
   const scale = Math.max(1, Math.round(layout.cssPerArt * (fill ? 1 : 0.75) * 2) / 2)
   return (
     <>
       {sky.watchers.length > 0 && (
         // nothing optional takes the ride screen down: a cloud that fails just goes
         <FailsQuietly onFail={() => undefined}>
-          <WatchSky sky={sky} scale={scale} top={top} bottom={ridersTop - 6} labels={fill} host={actions} />
+          <WatchSky sky={sky} scale={scale} top={top} bottom={ridersTop - 6} labels={fill} host={actions} spillUp={!fill} />
         </FailsQuietly>
       )}
       {/* always there, so a report begun on a cloud stays open when its watcher leaves */}
@@ -46,7 +47,7 @@ function useHostSky() {
 
 /** Over the map and the 3D view: the clouds in the sky, under the window's controls. */
 export function MapHostSky({ labels, layered }: { labels: boolean; layered: boolean }) {
-  const floor = useContext(BubbleFloor)
+  const floor = useFloorValue()
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const sky = useHostSky()
@@ -59,7 +60,7 @@ export function MapHostSky({ labels, layered }: { labels: boolean; layered: bool
   }, [])
   // a cloud a little over a fifth of the picture's height, in half steps: small in the ride screen's panel, bigger filling a window
   const scale = Math.max(1, Math.min(3, Math.round(Math.min(size.w / 480, size.h / 210) * 2) / 2))
-  const top = Math.max(8, (floor?.current ?? 0) + 8)
+  const top = Math.max(8, floor + 8)
   return (
     <div ref={box} className="pointer-events-none absolute inset-0">
       {sky.watchers.length > 0 && size.w > 0 && (
