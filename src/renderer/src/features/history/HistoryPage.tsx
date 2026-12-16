@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type DragEvent } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Bike, CalendarDays, FileDown, FileUp, FlaskConical, Gauge, LifeBuoy, Mountain } from 'lucide-react'
 import type { RideSummary } from '@core/ride/types'
 import { db } from '../../db/db'
@@ -10,11 +10,22 @@ import { PageHeader } from '../../ui/PageHeader'
 import { cn } from '../../ui/cn'
 import { formatDate, formatDurationShort } from '../../ui/format'
 import { THIS_DEVICE } from '../../platform/where'
+import { FolderTabs } from '../workouts/WorkoutFolders'
+import { JourneysTab } from './JourneysTab'
+
+/** The list shows the newest this many, and the tab's count says what it shows. */
+const RIDES_SHOWN = 500
 
 const KIND_ICON = { free: Bike, workout: Gauge, route: Mountain, 'ftp-test': FlaskConical } as const
 
 export function HistoryPage() {
-  const rides = useLiveQuery(() => db().rides.orderBy('startedAt').reverse().limit(500).toArray(), [])
+  const rides = useLiveQuery(() => db().rides.orderBy('startedAt').reverse().limit(RIDES_SHOWN).toArray(), [])
+  const rideCount = useLiveQuery(() => db().rides.count(), [])
+  const journeyCount = useLiveQuery(() => db().journeys.count(), [])
+  // the tab follows the URL, so a link can open Journeys
+  const tab = useSearch({ from: '/history' }).tab === 'journeys' ? 'journeys' : 'rides'
+  const navigate = useNavigate()
+  const setTab = (t: 'rides' | 'journeys') => void navigate({ to: '/history', search: t === 'journeys' ? { tab: 'journeys' } : {}, replace: true })
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [report, setReport] = useState<FitImportReport | null>(null)
@@ -63,13 +74,24 @@ export function HistoryPage() {
           </>
         }
       />
+      <FolderTabs
+        label="History"
+        testIdPrefix="history-tab"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'rides', label: 'Rides', count: rideCount === undefined ? undefined : Math.min(rideCount, RIDES_SHOWN) },
+          { id: 'journeys', label: 'Journeys', count: journeyCount },
+        ]}
+      />
+      {tab === 'journeys' && <JourneysTab />}
       {report && <ImportReport report={report} onClose={() => setReport(null)} />}
-      {rides && rides.length === 0 && (
+      {tab === 'rides' && rides && rides.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line p-10 text-center text-ink-faint">
           No rides yet. Go suffer and come back, or drop old .fit files here to bring your history with you.
         </div>
       )}
-      {rides && rides.length > 0 && (
+      {tab === 'rides' && rides && rides.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-line" data-testid="ride-list">
           <table className="w-full text-sm">
             <thead className="bg-panel-2 text-left eyebrow text-ink-faint">

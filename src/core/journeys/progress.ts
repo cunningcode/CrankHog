@@ -51,11 +51,24 @@ export interface JourneyTotals {
   days: number
 }
 
-export function journeyTotals(j: Journey): JourneyTotals {
-  const first = j.rides[0]?.at
-  const last = j.rides.at(-1)?.at
-  const days = first !== undefined && last !== undefined ? Math.floor((last - first) / 86_400_000) + 1 : 0
-  return { rides: j.rides.length, distanceM: j.rides.reduce((a, r) => a + (r.toM - r.fromM), 0), days }
+/** A moment's calendar day on the device's own clock, as a whole number (days since 1970 by the local date). */
+export const localDay = (t: number): number => {
+  const d = new Date(t)
+  return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000)
+}
+
+/**
+ * Calendar days from the first moment to the last, both counted: a ride at 18:00 and one at 08:00 the next morning
+ * are 2 days, two rides on one day are 1. The finish card, Settings and the journey page all count with this.
+ */
+export function calendarDays(times: readonly number[], dayOf: (t: number) => number = localDay): number {
+  if (times.length === 0) return 0
+  const days = times.map(dayOf)
+  return Math.max(...days) - Math.min(...days) + 1
+}
+
+export function journeyTotals(j: Journey, dayOf?: (t: number) => number): JourneyTotals {
+  return { rides: j.rides.length, distanceM: j.rides.reduce((a, r) => a + (r.toM - r.fromM), 0), days: calendarDays(j.rides.map((r) => r.at), dayOf) }
 }
 
 /** The Strava title suffix and description lines for a ride on a journey. */

@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Flag, MapPinned } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Link } from '@tanstack/react-router'
+import { ArrowRight, Flag, MapPinned } from 'lucide-react'
 import type { JourneyCourse } from '@core/journeys/course'
 import { mapFrame } from '@core/journeys/map'
 import { journeyTotals, type Journey } from '@core/journeys/progress'
-import { distanceUnit, formatLongDistance } from '@core/units'
+import { journeyStats } from '@core/journeys/totals'
+import { distanceUnit, formatElevation, formatLongDistance } from '@core/units'
+import { db } from '../../db/db'
+import { Button } from '../../ui/Button'
+import { formatDurationShort } from '../../ui/format'
 import type { SavedJourney } from '../../journeys/ride'
 import { loadCourse } from '../../journeys/catalogue'
 import { useSettings } from '../../stores/settings'
@@ -38,7 +44,9 @@ export function JourneyFinishCard({ journey }: { journey: Journey }) {
     }
   }, [journey.courseId])
   const t = journeyTotals(journey)
-  const km = (m: number) => `${formatLongDistance(m, units, 0)} ${distanceUnit(units)}`
+  const rides = useLiveQuery(async () => (await db().rides.bulkGet(journey.rides.map((r) => r.rideId))).filter((r) => r !== undefined), [journey.id])
+  const s = rides ? journeyStats(journey, rides) : null
+  const km = (m: number) => `${formatLongDistance(m, units, m < 100_000 ? 1 : 0)} ${distanceUnit(units)}`
   const W = 640
   const H = 220
   const frame = course ? mapFrame(course.route.points, 0, course.lengthM, W, H, 16) : null
@@ -57,6 +65,21 @@ export function JourneyFinishCard({ journey }: { journey: Journey }) {
         <span>
           <b className="text-ink">{t.days}</b> {t.days === 1 ? 'day' : 'days'}
         </span>
+        {s && s.movingS > 0 && (
+          <span>
+            <b className="text-ink">{formatDurationShort(s.movingS)}</b> on the bike
+          </span>
+        )}
+        {s && s.climbM !== null && (
+          <span>
+            <b className="text-ink">{formatElevation(s.climbM, units)}</b> climbed
+          </span>
+        )}
+        {s && s.kj > 0 && (
+          <span>
+            <b className="text-ink">{s.kj.toLocaleString()}</b> kJ
+          </span>
+        )}
       </div>
       {frame && course && (
         <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full" role="img" aria-label={`The whole of ${journey.name}`}>
@@ -78,6 +101,11 @@ export function JourneyFinishCard({ journey }: { journey: Journey }) {
           </text>
         </svg>
       )}
+      <Button size="sm" className="mt-3" asChild>
+        <Link to="/history/journey/$journeyId" params={{ journeyId: journey.id }} data-testid="journey-finished-open">
+          See the whole journey <ArrowRight className="size-3.5" />
+        </Link>
+      </Button>
     </section>
   )
 }

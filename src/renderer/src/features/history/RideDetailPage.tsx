@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import type uPlot from 'uplot'
 import { ArrowLeft, ExternalLink, FolderOpen, Trash2 } from 'lucide-react'
 import { normalizeRide } from '@core/ride/normalize'
@@ -38,6 +38,8 @@ const SYNC_KEY = 'ride-detail'
 
 export function RideDetailPage() {
   const { rideId } = useParams({ from: '/history/$rideId' })
+  // opened from a journey's page: back goes to the journey (no browser back button in a Home Screen app)
+  const fromJourney = useSearch({ from: '/history/$rideId' }).journey
   // Dexie resolves a missing row as undefined, which useLiveQuery also means "loading": map it to null
   const ride = useLiveQuery(() => db().rides.get(rideId).then((r) => (r ? normalizeRide(r) : null)), [rideId])
   // a ride with no streams comes back null, not undefined, so the zones card knows loading from none
@@ -62,9 +64,15 @@ export function RideDetailPage() {
         actions={
           <>
             <Button asChild size="sm" variant="ghost">
-              <Link to="/history">
-                <ArrowLeft className="size-3.5" /> History
-              </Link>
+              {fromJourney ? (
+                <Link to="/history/journey/$journeyId" params={{ journeyId: fromJourney }} data-testid="ride-back">
+                  <ArrowLeft className="size-3.5" /> Journey
+                </Link>
+              ) : (
+                <Link to="/history" data-testid="ride-back">
+                  <ArrowLeft className="size-3.5" /> History
+                </Link>
+              )}
             </Button>
             {ride.fit?.path && !fitGone && (
               <Button size="sm" onClick={() => void bridge().invoke('files.reveal', { path: ride.fit!.path! })}>

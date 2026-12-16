@@ -8,6 +8,7 @@ import { WorkoutsPage } from '../features/workouts/WorkoutsPage'
 import { BuilderPage } from '../features/builder/BuilderPage'
 import { parseBuilderSearch } from '../features/builder/search'
 import { HistoryPage } from '../features/history/HistoryPage'
+import { JourneyPage } from '../features/history/JourneyPage'
 import { RideDetailPage } from '../features/history/RideDetailPage'
 import { GarminActivityPage } from '../features/garmin/GarminActivityPage'
 import { SettingsPage } from '../features/settings/SettingsPage'
@@ -56,8 +57,21 @@ const routesRoute = createRoute({
   component: RoutesPage,
 })
 const devicesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/devices', component: DevicesPage })
-const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history', component: HistoryPage })
-const rideDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/$rideId', component: RideDetailPage })
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history',
+  validateSearch: (s: Record<string, unknown>): { tab?: 'journeys' } => (s.tab === 'journeys' ? { tab: 'journeys' } : {}),
+  component: HistoryPage,
+})
+const rideDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history/$rideId',
+  // `journey`: opened from that journey's page, so its back link goes there
+  validateSearch: (s: Record<string, unknown>): { journey?: string } => (typeof s.journey === 'string' ? { journey: s.journey } : {}),
+  component: RideDetailPage,
+})
+// a journey from start to wherever it's got: its totals and rides
+const journeyDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/journey/$journeyId', component: JourneyPage })
 // a Garmin Connect activity's page: its charts, route, laps and zones
 const activityDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/activity/$activityId', component: GarminActivityPage })
 const settingsRoute = createRoute({
@@ -164,6 +178,7 @@ const routeTree = rootRoute.addChildren([
   devicesRoute,
   historyRoute,
   rideDetailRoute,
+  journeyDetailRoute,
   activityDetailRoute,
   settingsRoute,
   fitnessRoute,
