@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CLEAR, createWorld, Raster, renderFrame, seedFromId, SpriteCache, type SceneInput } from '@core/pixel-road'
+import { resolveLook } from '@core/wardrobe'
 import { HOLD_MS, holdRoadForMoment, roadCanvases, roadHeld, roadSource } from './moment-frames'
 
 // The Pixel Road's frames for a ride moment: held still while the window is taken, and drawn again with no road packs.
@@ -67,6 +68,29 @@ describe('the Pixel Road for a ride moment', () => {
     const frames = holdRoadForMoment(el, 0)!
     const plain = new Raster(300, 216)
     renderFrame(plain, { ...shown, silly: null, billboards: { set: 'all', onTheClock: false, friends: [] } }, caches)
+    expect(frames.plain).toEqual(plain.px)
+    expect(frames.plain).not.toEqual(frames.shown)
+    frames.release()
+    forget()
+  })
+
+  it('holds the road with friends riding alongside, and leaves them, and their tags, out of the moment', () => {
+    const el = document.createElement('canvas')
+    const caches = { sprites: new SpriteCache(), sky: new Map() }
+    const raster = new Raster(300, 216)
+    const { source, forget } = roadSource(el, raster, caches)
+    const hide = vi.fn()
+    source.onHold = hide
+    const alone = scene(null)
+    const withFriend: SceneInput = { ...alone, cast: [{ kind: 'friend', x: 72, crankRad: 0, wheelM: 893, standing: false, look: resolveLook({}, '#d7263d') }, ...alone.cast] }
+    renderFrame(raster, withFriend, caches)
+    source.scene = withFriend
+    source.natural = CLEAR
+    const frames = holdRoadForMoment(el, 0)!
+    expect(frames).not.toBeNull()
+    expect(hide).toHaveBeenCalledOnce()
+    const plain = new Raster(300, 216)
+    renderFrame(plain, alone, caches)
     expect(frames.plain).toEqual(plain.px)
     expect(frames.plain).not.toEqual(frames.shown)
     frames.release()

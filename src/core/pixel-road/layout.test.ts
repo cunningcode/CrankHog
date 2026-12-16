@@ -144,12 +144,12 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
     expect(BUBBLE_TIP - BUBBLE_GIVE).toBeGreaterThan(coach)
   })
 
-  it('puts the top of every rider, Sir Loin and a ghost under castTopCss, on the highest road, in any window', () => {
+  it('puts the top of every rider, friend, Sir Loin and a ghost under castTopCss, on the highest road, in any window', () => {
     // every item the rider can wear, one at a time (but the minutes ladder's extras, which go round the sprite: a hat's
     // tip or a dragon in the sky can go under the banner)
     const inSprite = SLOTS.filter((s) => !(EXTRA_SLOTS as readonly string[]).includes(s))
     const wardrobe = [undefined, ...inSprite.flatMap((slot) => itemsFor(slot).map((item) => resolveLook({ [slot]: item.id }, '#77c3ff')))]
-    const reach = Math.max(...CAST_KINDS.map((kind) => tallest(kind, kind === 'rider' ? wardrobe : [undefined])))
+    const reach = Math.max(...CAST_KINDS.map((kind) => tallest(kind, kind === 'rider' || kind === 'friend' ? wardrobe : [undefined])))
     expect(reach).toBe(CAST_REACH)
     // in pixels on the screen: a phone held sideways, and a laptop's window
     const phone = pixelFillLayout(844, 186, 3)

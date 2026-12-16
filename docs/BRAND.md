@@ -295,7 +295,9 @@ like CrankHog's instrument panel. These are its rules.
   passers-by. The one exception is what a rider buys for their own road in the
   Hogbucks shop (Your road): fans on the steep bits holding up their friends'
   first names, and a mariachi band at the summits, all behind the riders. A friend's ghost, when you race one, is the rider's sprite in
-  colourless greys, see-through, never a face or a name in the scene. A coach rides in a jersey in their own hue, or, for the
+  colourless greys, see-through, never a face or a name in the scene. Friends riding at the same time ride beside you in their own
+  looks, solid, as on their profile; their first name and watts ("Will · 250 W") go in a chip over their head, laid over the
+  picture like the 3D coach's name tag, never drawn into it. A coach rides in a jersey in their own hue, or, for the
   coaches drawn as avatars, in their own look. Either way it's kept clear of his rose and
   magenta and of the rider's Stayer Blue (`colour-rules.ts`; a test checks every coach).
   On the road the coach is a sprite the size of the rider's. Their pixel faces, with

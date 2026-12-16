@@ -18,6 +18,7 @@ import { RideViews } from './RideViews'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
 import { FriendGhostReadout } from './FriendGhostReadout'
+import { RidingWithFriends } from './RidingWithFriends'
 import { NowPlaying } from './NowPlaying'
 import { RecordingBar } from './RecordingBar'
 import { RescueBanner } from './RescueBanner'
@@ -72,6 +73,7 @@ export function WorkoutRideView() {
       <CueBanner />
       <RideViews />
       <FriendGhostReadout />
+      <RidingWithFriends />
       <RescueBanner />
       <FinishedBanner />
 

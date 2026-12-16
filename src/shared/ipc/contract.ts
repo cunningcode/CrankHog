@@ -345,6 +345,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     }),
   }),
   z.object({ op: z.literal('setRiding'), on: z.boolean() }),
+  z.object({ op: z.literal('rideWithFriends'), on: z.boolean(), watts: z.number().int().min(0).max(3000).nullable(), paused: z.boolean() }),
+  z.object({ op: z.literal('friendsRidingWithFriends') }),
   z.object({ op: z.literal('markSeen'), on: z.boolean() }),
   z.object({ op: z.literal('riderProfile'), userId: Uuid }),
   z.object({ op: z.literal('riderAvatar'), userId: Uuid }),

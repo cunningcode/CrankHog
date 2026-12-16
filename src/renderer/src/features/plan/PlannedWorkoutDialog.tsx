@@ -17,6 +17,7 @@ import { Field, Input } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { getWorkout } from '../../workouts/library'
 import { startWorkout } from '../workouts/start'
+import { RideWithFriendsLine } from '../ride/RidingWithFriends'
 
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 const STATUS: Record<Exclude<ScheduleStatus, 'done'>, string> = { planned: 'Planned', today: 'Planned for today', missed: 'Missed' }
@@ -165,6 +166,8 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
     >
       <div className="space-y-4">
         {!bike && <SessionDetails entry={entry} />}
+        {/* who's out riding now, and this ride's switch, as on the Ride page (Ride it now starts it) */}
+        {bike && !riding && <RideWithFriendsLine className="bg-panel-2" />}
         <Field label="Move to">
           <div className="flex gap-2">
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Move to day" className="max-w-48" data-testid="planned-date" />

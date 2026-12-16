@@ -94,6 +94,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.markSeen(op.on)
     case 'setRiding':
       return api.setRiding(op.on)
+    case 'rideWithFriends':
+      return api.rideWithFriends(op.on, op.watts, op.paused)
+    case 'friendsRidingWithFriends':
+      return api.friendsRidingWithFriends()
     case 'riderProfile':
       return api.riderProfile(op.userId)
     case 'riderAvatar':

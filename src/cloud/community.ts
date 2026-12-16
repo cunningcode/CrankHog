@@ -12,6 +12,7 @@ import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
+import { readFriends, readFriendsOut, type FriendOut, type LiveFriend } from '@core/community/ride-with-friends'
 import { readFlair, type Flair } from '@core/hogbucks/flair'
 import { giftTexts } from '@core/community/gift'
 import { readAvatar, type AvatarCard } from '@core/avatar/card'
@@ -514,6 +515,21 @@ export class CommunityApi {
   async setRiding(on: boolean): Promise<void> {
     const uid = await this.userId()
     await this.check(this.client.from('profiles').update({ riding_at: on ? new Date().toISOString() : null }).eq('user_id', uid))
+  }
+
+  /**
+   * Ride with friends (*_ride_with_friends.sql): says this rider is out riding at `watts` (null: not shared, or no
+   * reading), paused or not, and hears back the friends out now; `on` false says they aren't any more, and hears nobody.
+   */
+  async rideWithFriends(on: boolean, watts: number | null, paused: boolean): Promise<LiveFriend[]> {
+    const rows = (await this.check(this.client.rpc('ride_with_friends', { p_on: on, p_watts: watts, p_paused: paused }))) as unknown[] | null
+    return readFriends(rows, Date.now()).map((g) => ({ ...g, name: cleanText(g.name) }))
+  }
+
+  /** Who of this rider's friends is out riding with friends now, by name only (*_ride_with_friends.sql). */
+  async friendsRidingWithFriends(): Promise<FriendOut[]> {
+    const rows = (await this.check(this.client.rpc('friends_riding_with_friends'))) as unknown[] | null
+    return readFriendsOut(rows).map((f) => ({ ...f, name: cleanText(f.name) }))
   }
 
   /** Stamps this rider as on CrankHog now, by the database's clock, or clears it (*_on_crankhog.sql). */

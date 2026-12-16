@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AlertTriangle, Bike, CalendarPlus, Copy, Download, PencilLine, Star, Trash2 } from 'lucide-react'
+import { DropdownMenu } from 'radix-ui'
+import { AlertTriangle, Bike, CalendarPlus, ChevronDown, Copy, Download, ListPlus, PencilLine, Send, Star, Trash2 } from 'lucide-react'
 import { WorkoutChart } from '../../charts/WorkoutChart'
 import { dateKey, dateKeyToMs, isDateKey } from '@core/workout/schedule'
 import { scheduleWorkout } from '../../plan/schedule-repo'
@@ -20,6 +21,7 @@ import { SendToGarmin } from '../garmin/SendToGarmin'
 import { removeLibraryFromGarmin } from '../../plan/garmin-library'
 import type { Levels } from '@core/progression/bands'
 import { WorkoutLevelsPanel } from '../progression/WorkoutLevelsPanel'
+import { RideWithFriendsLine } from '../ride/RidingWithFriends'
 
 const SCHEDULE_DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -41,7 +43,6 @@ export function WorkoutDetailDialog({
   const riding = useRide((s) => s.active)
   const trainer = useDevices((s) => s.devices.some((d) => d.role === 'trainer' && d.state === 'connected'))
   const blocks = useMemo(() => profileBlocks(timeline, ftpW), [timeline, ftpW])
-  const [format, setFormat] = useState<ExportFormat>('zwo')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [scheduleDate, setScheduleDate] = useState(() => dateKey(Date.now()))
@@ -135,89 +136,78 @@ export function WorkoutDetailDialog({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-          <Button variant="primary" disabled={busy || riding} onClick={() => void ride()} title={riding ? 'Finish the ride in progress first' : undefined} data-testid="ride-workout">
-            <Bike className="size-4" /> Ride it
-          </Button>
-          <Button disabled={busy} onClick={() => void edit()}>
-            {entry.builtin ? <Copy className="size-4" /> : <PencilLine className="size-4" />}
-            {entry.builtin ? 'Copy to builder' : 'Edit'}
-          </Button>
-          <AddToPlan
-            disabled={busy}
-            onPick={(planId) =>
-              void run(async () => {
-                const plan = planId ? await addToPlan(planId, w.id) : await createPlan({ name: 'Training plan' }).then((p) => addToPlan(p.id, w.id))
-                onNotice({ tone: 'good', text: `Added ${w.name} to ${plan.name}.` })
-              })
-            }
-          />
-          <div className="flex items-center">
-            <select
-              value={format}
-              onChange={(e) => setFormat(e.target.value as ExportFormat)}
-              aria-label="Export format"
-              className="h-10 rounded-l-xl border border-line-strong bg-panel-2 px-2 text-sm text-ink"
-            >
-              {EXPORT_FORMATS.map((f) => (
-                <option key={f.id} value={f.id} title={f.hint}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+        {/* Ray's pick (December 2026, mockup "Buttons A"): what you came for on top, keeping and sending it quieter below */}
+        <div className="space-y-3 border-t border-line pt-4">
+          {!riding && <RideWithFriendsLine className="bg-panel-2" />}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" disabled={busy || riding} onClick={() => void ride()} title={riding ? 'Finish the ride in progress first' : undefined} data-testid="ride-workout">
+              <Bike className="size-4" /> Ride it
+            </Button>
+            <Input type="date" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} aria-label="Day to ride it" className="h-10 w-44" data-testid="schedule-date" />
             <Button
-              className="rounded-l-none border-l-0"
+              disabled={busy || !isDateKey(scheduleDate)}
+              onClick={() =>
+                void run(async () => {
+                  await scheduleWorkout(scheduleDate, { id: w.id, name: w.name })
+                  onNotice({ tone: 'good', text: `Planned ${w.name} for ${SCHEDULE_DAY.format(dateKeyToMs(scheduleDate))}. It's on your Calendar.` })
+                  onClose()
+                })
+              }
+              data-testid="schedule-workout"
+            >
+              <CalendarPlus className="size-4" /> Add to calendar
+            </Button>
+            <div className="ml-auto flex items-center gap-1">
+              <Button size="icon" variant="ghost" aria-pressed={entry.favorite} aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void setFavorite(entry, !entry.favorite)}>
+                <Star className={entry.favorite ? 'size-4 fill-current text-warn' : 'size-4'} />
+              </Button>
+              {!entry.builtin && (
+                <Button size="icon" variant="ghost" className="hover:text-bad" aria-label="Delete workout" onClick={() => setConfirmDelete(true)}>
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="-ml-3 flex flex-wrap items-center gap-1" data-testid="workout-more">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void edit()}>
+              {entry.builtin ? <Copy className="size-4" /> : <PencilLine className="size-4" />}
+              {entry.builtin ? 'Copy to builder' : 'Edit'}
+            </Button>
+            <AddToPlan
+              disabled={busy}
+              onPick={(planId) =>
+                void run(async () => {
+                  const plan = planId ? await addToPlan(planId, w.id) : await createPlan({ name: 'Training plan' }).then((p) => addToPlan(p.id, w.id))
+                  onNotice({ tone: 'good', text: `Added ${w.name} to ${plan.name}.` })
+                })
+              }
+            />
+            <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+            <Button
+              size="sm"
+              variant="ghost"
               disabled={busy}
               onClick={() =>
+                void run(async () => {
+                  const r = await exportToZwift(w, ftpW)
+                  onNotice(r.error ? { tone: 'bad', text: r.error } : { tone: 'good', text: r.paths.length ? `In Zwift under Custom Workouts (${r.paths.length} account${r.paths.length > 1 ? 's' : ''}).` : 'Downloaded the .zwo file.' })
+                })
+              }
+              title="Puts it in Zwift's Custom Workouts (~/Documents/Zwift/Workouts); in a browser, downloads the .zwo"
+              data-testid="send-to-zwift"
+            >
+              <Send className="size-4" /> Send to Zwift
+            </Button>
+            <DownloadAs
+              disabled={busy}
+              onPick={(format) =>
                 void run(async () => {
                   const path = await exportWorkout(w, format, ftpW)
                   if (path) onNotice({ tone: 'good', text: `Saved ${path}` })
                 })
               }
-            >
-              <Download className="size-4" /> Export
-            </Button>
+            />
           </div>
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const r = await exportToZwift(w, ftpW)
-                onNotice(r.error ? { tone: 'bad', text: r.error } : { tone: 'good', text: r.paths.length ? `In Zwift under Custom Workouts (${r.paths.length} account${r.paths.length > 1 ? 's' : ''}).` : 'Downloaded the .zwo file.' })
-              })
-            }
-            title="Copies the .zwo into ~/Documents/Zwift/Workouts"
-          >
-            Export to Zwift
-          </Button>
-          <div className="ml-auto flex items-center gap-2">
-            <Button size="icon" variant="ghost" aria-pressed={entry.favorite} aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void setFavorite(entry, !entry.favorite)}>
-              <Star className={entry.favorite ? 'size-4 fill-current text-warn' : 'size-4'} />
-            </Button>
-            {!entry.builtin && (
-              <Button size="icon" variant="danger" aria-label="Delete workout" onClick={() => setConfirmDelete(true)}>
-                <Trash2 className="size-4" />
-              </Button>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="eyebrow text-ink-faint">Schedule</span>
-          <Input type="date" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} aria-label="Day to ride it" className="h-9 w-44" data-testid="schedule-date" />
-          <Button
-            size="sm"
-            disabled={busy || !isDateKey(scheduleDate)}
-            onClick={() =>
-              void run(async () => {
-                await scheduleWorkout(scheduleDate, { id: w.id, name: w.name })
-                onNotice({ tone: 'good', text: `Planned ${w.name} for ${SCHEDULE_DAY.format(dateKeyToMs(scheduleDate))}. It's on your Calendar.` })
-                onClose()
-              })
-            }
-            data-testid="schedule-workout"
-          >
-            <CalendarPlus className="size-4" /> Add to calendar
-          </Button>
         </div>
         <SendToGarmin target={garminTarget} revision={w} ftpW={ftpW} layout="row" deletable={!entry.builtin} />
         {confirmDelete && (
@@ -249,25 +239,55 @@ export function WorkoutDetailDialog({
   )
 }
 
+const MENU = 'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-56 overflow-y-auto rounded-xl border border-line-strong bg-panel p-1 shadow-xl'
+const ITEM = 'flex cursor-pointer select-none flex-col gap-0.5 rounded-lg px-3 py-2 text-sm font-semibold text-ink outline-none data-[highlighted]:bg-panel-2'
+
 /** Adds the workout at the end of one of the rider's plans (or a new "Training plan"). */
 function AddToPlan({ disabled, onPick }: { disabled: boolean; onPick: (planId: string | null) => void }) {
   const plans = useLiveQuery(() => listPlans(), []) ?? []
   return (
-    <select
-      value=""
-      disabled={disabled}
-      onChange={(e) => e.target.value && onPick(e.target.value === 'new' ? null : e.target.value)}
-      aria-label="Add to a plan"
-      className="no-drag h-10 rounded-lg border border-line bg-panel-2 px-3 text-sm font-semibold text-ink hover:border-line-strong"
-      data-testid="add-to-plan"
-    >
-      <option value="">Add to plan…</option>
-      {plans.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-      <option value="new">New plan: Training plan</option>
-    </select>
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <Button size="sm" variant="ghost" disabled={disabled} data-testid="add-to-plan">
+          <ListPlus className="size-4" /> Add to plan <ChevronDown className="size-3.5" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="start" sideOffset={4} className={MENU}>
+          {plans.map((p) => (
+            <DropdownMenu.Item key={p.id} className={ITEM} onSelect={() => onPick(p.id)}>
+              {p.name}
+            </DropdownMenu.Item>
+          ))}
+          {plans.length > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}
+          <DropdownMenu.Item className={ITEM} onSelect={() => onPick(null)} data-testid="add-to-new-plan">
+            New plan: Training plan
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+/** Downloads the workout as a file in one of the formats, each with what it's for. */
+function DownloadAs({ disabled, onPick }: { disabled: boolean; onPick: (format: ExportFormat) => void }) {
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <Button size="sm" variant="ghost" disabled={disabled} data-testid="download-workout">
+          <Download className="size-4" /> Download <ChevronDown className="size-3.5" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="start" sideOffset={4} className={MENU}>
+          {EXPORT_FORMATS.map((f) => (
+            <DropdownMenu.Item key={f.id} className={ITEM} onSelect={() => onPick(f.id)} data-testid={`download-${f.id}`}>
+              {f.label}
+              <span className="text-xs font-normal text-ink-dim">{f.hint}</span>
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }

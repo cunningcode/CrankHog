@@ -15,6 +15,7 @@ import { isNative } from '../platform/native'
 import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { wardrobeStore } from '../wardrobe/store'
+import { rideWithFriendsStore } from '../community/ride-with-friends'
 import { UsageTracker } from './tracker'
 
 const FLUSH_MS = 30_000
@@ -179,6 +180,14 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
     if (!saved || s.lastSaved === prev.lastSaved || saved.id === savedId || saved.simulated) return
     savedId = saved.id
     tracker.track('ride.end', { min: Math.round(saved.movingS / 60) })
+  })
+
+  // friends riding beside a ride as ghosts: once a ride, as the first of them shows up
+  let friendsRide: string | null = null
+  rideWithFriendsStore.subscribe((s) => {
+    if (s.friends.length === 0 || s.rideId === null || s.rideId === friendsRide) return
+    friendsRide = s.rideId
+    tracker.track('ride.friends', { n: s.friends.length })
   })
 
   settingsStore.subscribe((s, prev) => {

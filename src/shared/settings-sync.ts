@@ -132,10 +132,11 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * (community.watchers.dareBudgetS, shieldMin). 17: Garmin activities' routes for friends (community.garminShare: Show my
  * routes to friends, Hide where I start and finish). 18: the journey's line in uploaded rides' descriptions
  * (rideDescription.journey). 19: which rides that went up as totals only a profile's Activities tab lists
- * (community.activityList). Letting the coach see Garmin data isn't a setting: it's consent the rider can take
+ * (community.activityList). 20: friends riding at the same time, beside you (community.rideWithFriends). Letting the
+ * coach see Garmin data isn't a setting: it's consent the rider can take
  * back, so it's a record of its own (renderer plan/garmin-consent.ts), out of reach of a push-back.
  */
-export const RIDER_SETTINGS_VERSION = 19
+export const RIDER_SETTINGS_VERSION = 20
 
 /** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
 const SHAPE_KEY = '#version'

@@ -78,9 +78,26 @@ export type RiderLayerPacks = () => { packs: RoadPacks; names: readonly string[]
  */
 export type RiderLayerSilly = () => { petAct: PetAct | null; course: SillyCourse | null } | null
 
+/** A friend riding at the same time (Ride with friends), in their own look, where they ride beside the rider. */
+export interface FriendOnRoad {
+  id: string
+  look: Look
+  kit: Kit
+  placed: Placed
+}
+
+/** Where a friend's name tag goes on the map's canvas, px from its top left. */
+export interface FriendTagPx {
+  id: string
+  x: number
+  y: number
+}
+
 export interface RiderLayerFrame {
   rider: Placed
   coach: Placed | null
+  /** Friends riding at the same time, beside the rider (community/ride-with-friends.ts); left out, none. */
+  friends?: readonly FriendOnRoad[]
   /** Where the rider is along the course, m, and which way they're going: the scenery is laid along the road from here. */
   atM: number
   dir: 1 | -1
@@ -236,6 +253,40 @@ export function riderLayer(
   let townFrom: { lon: number; lat: number; ele: number } | null = null
   let rider: RiderRig | null = null
   let coach: RiderRig | null = null
+  // friends riding at the same time, each in their own look (a rig built once a look), with their wardrobe's extras
+  type FriendRig = { look: Look; rig: RiderRig | null; extras: Extras3D | null }
+  const friendRigs = new Map<string, FriendRig>()
+  let friendTags: FriendTagPx[] = []
+  const dropFriend = (id: string) => {
+    const e = friendRigs.get(id)
+    if (!e) return
+    friendRigs.delete(id)
+    e.extras?.dispose()
+    e.rig?.dispose()
+  }
+  /** Builds a rig for each friend newly out (or in a new look), and lets go of those gone. */
+  const syncFriends = (list: readonly FriendOnRoad[]) => {
+    for (const id of [...friendRigs.keys()]) if (!list.some((f) => f.id === id)) dropFriend(id)
+    for (const f of list) {
+      if (friendRigs.get(f.id)?.look === f.look) continue
+      dropFriend(f.id)
+      const entry: FriendRig = { look: f.look, rig: null, extras: null }
+      friendRigs.set(f.id, entry)
+      RiderRig.create(f.kit, f.look)
+        .then((r) => {
+          if (removed || friendRigs.get(f.id) !== entry) return r.dispose()
+          r.root.visible = false
+          scene.add(r.root)
+          entry.rig = r
+          if (needsExtras(f.look)) {
+            entry.extras = new Extras3D(r)
+            scene.add(entry.extras.group)
+            entry.extras.wear(f.look)
+          }
+        })
+        .catch((e: unknown) => console.error('[riders] a friend could not be built', e))
+    }
+  }
   // the rider's wardrobe extras (a hat, a pet, a trail), when they wear any
   let riderExtras: Extras3D | null = null
   // what they wear now: a mustache can be drawn on mid-ride (a friend's prank), and shaved off
@@ -886,6 +937,7 @@ export function riderLayer(
       for (const b of bridgesBuilt) b.dispose()
       riderExtras?.dispose()
       riderExtras = null
+      for (const id of [...friendRigs.keys()]) dropFriend(id)
       silly3d?.dispose()
       silly3d = null
       packs3d?.dispose()
@@ -919,12 +971,15 @@ export function riderLayer(
         packs3d?.again()
         statues3d?.again()
         // the road the rider has ridden, which their trail follows, moves over with everything else
-        if (was)
-          riderExtras?.rebase((p) => {
+        if (was) {
+          const move = (p: THREE.Vector3) => {
             const lat = was.lat - p.z / M_PER_DEG
             const lon = was.lon + p.x / (M_PER_DEG * Math.cos((was.lat * Math.PI) / 180))
             local(lon, lat, p.y + was.ele, p)
-          })
+          }
+          riderExtras?.rebase(move)
+          for (const f of friendRigs.values()) f.extras?.rebase(move)
+        }
       }
       // the terrain loads after the first frames, so the trees are grown again until they all have somewhere to stand
       if (now > groundCheckAt) {
@@ -955,6 +1010,16 @@ export function riderLayer(
       if (coach) {
         coach.root.visible = !!frame.coach
         if (frame.coach) place(coach, frame.coach, dt)
+      }
+      // friends riding at the same time, beside the rider
+      const friendsHere = frame.friends ?? []
+      syncFriends(friendsHere)
+      for (const f of friendsHere) {
+        const e = friendRigs.get(f.id)
+        if (!e?.rig) continue
+        e.rig.root.visible = true
+        place(e.rig, f.placed, dt)
+        e.extras?.update(dt, { speedMps: f.placed.speedMps, effort: f.placed.effort, gradePct: f.placed.gradePct, moving: f.placed.speedMps > 0.2, still })
       }
       const at = rider?.root.position ?? local(r.lon, r.lat, r.ele)
       for (const g of grounds) g.update(pointAt(points, frame.atM + frame.dir * g.level.aheadM), r.ele, local, at)
@@ -1054,6 +1119,17 @@ export function riderLayer(
           coachTag = { x: ((tagClip.x / tagClip.w + 1) / 2) * c.clientWidth, y: ((1 - tagClip.y / tagClip.w) / 2) * c.clientHeight }
         }
       }
+      // each friend's name tag over their head, as the coach's is
+      friendTags = []
+      if (map && friendRigs.size > 0) {
+        const c = map.getCanvas()
+        for (const [id, e] of friendRigs) {
+          if (!e.rig?.root.visible) continue
+          e.rig.overHead(tagAt)
+          tagClip.set(tagAt.x, tagAt.y, tagAt.z, 1).applyMatrix4(camera.projectionMatrix)
+          if (tagClip.w > 0) friendTags.push({ id, x: ((tagClip.x / tagClip.w + 1) / 2) * c.clientWidth, y: ((1 - tagClip.y / tagClip.w) / 2) * c.clientHeight })
+        }
+      }
       // the rider on the canvas, for the sky's bottle, coins and peel to land on
       riderSpot = null
       // only while something's playing (a bottle or coins in the air, a peel on its way): nothing to aim at otherwise
@@ -1084,6 +1160,8 @@ export function riderLayer(
     id: ID,
     /** Where the coach's name tag goes, px from the map's top left, as of the last frame drawn; null when they're not in it. */
     coachTag: () => coachTag,
+    /** Where each friend's name tag goes, px from the map's top left, as of the last frame drawn (those in front of the camera). */
+    friendTags: (): readonly FriendTagPx[] => friendTags,
     /** Where the rider is on the map's canvas as of the last frame drawn (null before one, or behind the camera). */
     riderSpot: () => riderSpot,
     /** How thick the fog prank is, 0 to 1, as of the last frame drawn (the map's own sky fogs over with it). */

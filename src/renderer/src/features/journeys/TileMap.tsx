@@ -37,7 +37,11 @@ import { addPhotoLayers, regionalPhotosCover } from './photos'
 import { removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
-import { riderLayer, type Placed } from './rider/rider-layer'
+import { riderLayer, type FriendOnRoad, type Placed } from './rider/rider-layer'
+import { friendLookOf, friendsOutWith } from '../../community/ride-with-friends'
+import { friendSpot3d, MAX_ON_ROAD } from '@core/community/ride-with-friends'
+import { rideStore } from '../../stores/ride'
+import { useFriendTags } from '../pixel-road/FriendTags'
 import { courseSummits } from '@core/hogbucks/road'
 import { burstsNow, crowdNames, roadPacksNow, useRoadPacks } from '../../hogbucks/road'
 import { roadPetAct } from '../../hogbucks/pets'
@@ -143,6 +147,12 @@ const ROAD_M = 5
 /** Where the rider and the coach ride across it: right of the centre line, the coach on their left, m. */
 const RIDER_LINE_M = 1
 const COACH_LINE_M = -0.3
+/**
+ * How far from the rider's line friends riding at the same time ride, m (friendSpot3d): a metre to their right, and on
+ * the left well past the coach's line (1.2 m past it), so a coach at any gap never rides through one.
+ */
+const FRIEND_RIGHT_M = 1
+const FRIEND_LEFT_M = RIDER_LINE_M - COACH_LINE_M + 1.2
 const M_PER_DEG = 111_319.49
 /** Metres per CSS pixel at zoom 0 on MapLibre's 512 px tiles, at the equator. */
 const M_PER_PX_Z0 = 78_271.517
@@ -432,23 +442,16 @@ function coachKits(personaId: string): { coach: Kit; coachLook?: Look } {
   }
 }
 
+/** A rider's kit for their look: the rig draws the look, and the kit's colours are left to looks made from a kit. */
+const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: SKIN, helmet: look.helmet.shell, frame: look.bike.colour })
+
 /** The rider's kit and look, and the coach riding now's (a friend's coach swap can have put another in). */
 function kits(personaId: string, watched?: Look): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
   // the rider wears their wardrobe and their own body (skin, hair), the same look the Pixel Road draws; the kit's
   // colours are left to looks made from a kit (the coach's)
   // a friend's ride being watched (features/watch): them in their own look
   const look = watched ?? wardrobeStore.getState().look
-  return {
-    look,
-    ...coachKits(personaId),
-    rider: {
-      jersey: look.jersey.base,
-      shorts: look.pants.base,
-      skin: SKIN,
-      helmet: look.helmet.shell,
-      frame: look.bike.colour,
-    },
-  }
+  return { look, ...coachKits(personaId), rider: kitOf(look) }
 }
 
 /** The map's sky fogged over by the fog prank (amount 0 to 1), from the sky it has (the road packs', or the everyday one). */
@@ -521,6 +524,9 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   const ownPet = useWardrobe((w) => w.look.pet)
   // the coach's name tag, moved over their head every frame
   const tag = useRef<HTMLDivElement>(null)
+  // and each friend riding at the same time's, with their watts (Ride with friends)
+  const { tags: friendTags, onFriendHeads } = useFriendTags()
+  const friendHeads = useRef(onFriendHeads)
   // the coach riding now: a friend's coach swap puts another in for a while
   const personaId = useRideCoachId()
   const coachName = useCoachPack(personaId).meta.name
@@ -1043,7 +1049,27 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       const moments = watchedRef.current ? (watchedRef.current.moments?.() ?? []) : watchHostStore.getState().moments
       // the wave in its style from the shop: the friend's being watched, or the rider's own
       const waveStyle = watchedRef.current ? (watchedRef.current.waveStyle?.() ?? null) : hogbucksStore.getState().flair.wave
-      riders.set({ rider: placed, coach, atM: m, dir, moments, waveStyle })
+      // friends riding at the same time, beside the rider in their own looks once their avatar cards are in (never on
+      // a friend's ride being watched): the first on the rider's right, then in pairs a bike ahead (friendSpot3d)
+      const friends: FriendOnRoad[] = []
+      if (!watchedRef.current) {
+        let k = 0
+        for (const g of friendsOutWith(rideStore.getState().rideId).slice(0, MAX_ON_ROAD)) {
+          const look = friendLookOf(g.userId)
+          if (!look) continue
+          const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
+          const fm = m + dir * spot.alongM
+          const p = along(pointAt(points, fm), heading + 90, RIDER_LINE_M + spot.sideM)
+          const rolling = !g.paused && g.watts !== 0
+          friends.push({
+            id: g.userId,
+            look,
+            kit: kitOf(look),
+            placed: { lon: p[0], lat: p[1], ele: height(fm, p), heading, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: !!bridgeAt(course.bridges, fm) },
+          })
+        }
+      }
+      riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle })
       const wearing = watchedRef.current?.look ?? wardrobeStore.getState().look
       if (wearing !== wornLook) {
         wornLook = wearing
@@ -1071,6 +1097,8 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         const r = map.getCanvas().getBoundingClientRect()
         spotRef.current.set({ hands: { x: r.left + at.hands.x, y: r.top + at.hands.y }, head: { x: r.left + at.head.x, y: r.top + at.head.y }, ahead: { x: r.left + at.ahead.x, y: r.top + at.ahead.y } })
       }
+      // friends' name tags over their heads, where the last frame drew them
+      friendHeads.current(riders.friendTags().map((f) => ({ id: f.id, x: f.x, top: f.y })))
       // the coach's name tag over their head, where the last frame drew them
       const t = riders.coachTag()
       if (tag.current) {
@@ -1188,6 +1216,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
           </div>
         </div>
       )}
+      {chase && friendTags}
       {/* in the whole window: under the title chip, clear of the controls and the road ahead on the right (on a phone, under the interval too) */}
       {showPhotoNote && (
         <div

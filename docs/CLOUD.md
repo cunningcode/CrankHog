@@ -77,6 +77,17 @@ Friends can watch a ride as it happens (`src/core/community/watch.ts`, `src/clou
 - **Free tier:** Realtime counts a broadcast once sent and once per watcher who gets it. A watched hour is about 3,600 messages with one watcher, 5,400 with two, so the free 2 million a month cover about 550 watched hours. Over the quota on Free, Supabase emails and gives a grace period; nothing is billed. 200 connections at once: each rider being watched and each watcher is one.
 - **Realtime settings:** in the dashboard, **Realtime → Settings → Allow public access** should be off, so every channel goes through the policies above. The room names are unguessable, so rooms stay private even while it's on, but nothing in CrankHog uses a public channel.
 
+### Riding with friends
+
+Friends riding at the same time show up beside each other, as their own avatars on the Pixel Road and in 3D, with their first name and watts over their heads (`src/core/community/ride-with-friends.ts`, migration `*_ride_with_friends.sql`), unless the rider turns off **Ride with friends** in Settings → Community (it starts on, and needs Share my rides and the terms agreed) or turns this ride's switch off before it (the Ride page, a workout's dialog) or during it (Ride solo). **Show my watts** (on) leaves the watts out, showing just the name.
+
+- While a ride records, the app calls `ride_with_friends(on, watts, paused)` every 3 seconds. It writes the rider's one row in `ride_ghosts` (watts, paused, when) and answers, in the same call, with the friends whose row is under 15 seconds old: at most twelve, friends only (`are_friends`, so nobody kept apart or banned), a rider a report holds back as "Rider". Only a rider who is out themselves hears anyone.
+- Before a ride, `friends_riding_with_friends()` names the friends out now (fresh rows, friends only, names only, never watts or paused), for the line on the Ride page and a workout's dialog; any friend may ask, as with "Riding now", and the app asks every 15 s while that line shows.
+- `on` false (the ride's end, the ride's switch off, Settings' switch off, or three minutes paused, as for "Riding now") deletes the row.
+- Watts go only with **Show my watts** on and **Power and cadence** on under Watching you ride, so power a rider keeps from watchers stays kept here too. A row an app never got to delete stops counting after 15 seconds and is deleted within the hour. The table has no policies; only the function reads or writes it. At most a beat a second is written.
+- Simulated rides go out only in a development build. Nothing is kept beyond the one row.
+- **Free tier:** a riding app makes one small database call every 3 seconds, about 1,200 an hour. That's API requests and a little Postgres time, not Realtime messages, so it doesn't count towards the 2 million.
+
 ### Hogbucks
 
 Hogbucks are an earned currency (December 2026, Ray's design; migration `*_hogbucks.sql`, `src/cloud/hogbucks.ts`, `src/core/hogbucks/`). They live only in the database, so nobody can edit their own balance: an append-only ledger (`hogbucks_ledger`) whose rows add up to the piggy bank, with the rows from minutes (`earned`) adding up to the lifetime meter that spending never touches. Every table is read and written only through security-definer functions.

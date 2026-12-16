@@ -23,6 +23,7 @@ import { HogRaceReadout } from '../../brand/hog/HogRaceReadout'
 import { hogRaceState } from '../../brand/hog/useHogRace'
 import { useFtp } from '../../db/use-athlete'
 import { RideViews } from './RideViews'
+import { RidingWithFriends } from './RidingWithFriends'
 import { sharedTrackForRoute, type SharedTrack } from '@core/openbikenet/tracks'
 import { positionNow } from '@core/openbikenet/standings'
 import { sampleAt } from '@core/routes/lookup'
@@ -103,6 +104,7 @@ export function RouteRideView() {
       <GuardBanner />
       <CueBanner />
       <RideViews />
+      <RidingWithFriends />
       {r.finished && (
         <div className="flex items-center gap-3 rounded-2xl border border-good/40 bg-good/5 px-5 py-3 text-sm" role="status" data-testid="route-complete">
           <CheckCircle2 className="size-4 text-good" /> Route complete. The trainer is on a flat road now: spin easy as long as you like, then press Finish to save.

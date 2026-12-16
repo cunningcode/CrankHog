@@ -5,7 +5,8 @@
 // a frame comes once a second, for the riders, numbers, sky and weather; and
 // nothing at all while nobody can see the window. It never touches the trainer.
 // A friend's ghost, when one races the ride (community/ghost.ts), rides along
-// see-through at its gap.
+// see-through at its gap; friends out riding now (community/ride-with-friends.ts)
+// ride beside you in their own looks, their names over them (FriendTags.tsx).
 import { useEffect, type RefObject } from 'react'
 import {
   ART_H,
@@ -69,6 +70,8 @@ import { pixelSilly } from '../../hogbucks/silly'
 import { roadHeld, roadSource } from './moment-frames'
 import { advanceHogRace, hogIsOut } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
+import { friendLookOf, friendsOutWith } from '../../community/ride-with-friends'
+import { friendOffsetPx, MAX_ON_ROAD } from '@core/community/ride-with-friends'
 import { isNative } from '../../platform/native'
 import { currentPace, pixelFrameDue } from '../journeys/frame-pace'
 import { advanceRideAlong } from '../../coach/ride-along/race'
@@ -86,6 +89,8 @@ import { statueOn } from '../../hogbucks/big-hog-unlocks'
 
 /** No friends' boards on the road. */
 const NO_FRIENDS: readonly string[] = []
+/** No friends riding beside you. */
+const NO_FRIENDS_OUT: readonly never[] = []
 /** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
 const NIGHT_CHECK_MS = 5_000
 /** The coach's cadence on the road, rpm (and on a friend's road being watched, WatchedRoad.tsx). */
@@ -93,6 +98,13 @@ export const COACH_RPM = 88
 const HOG_RPM = 94
 const GHOST_RPM = 90
 const TAU = Math.PI * 2
+
+/** Where a friend riding beside you is on screen, CSS px from the art's top left: their middle, and the top of their head. */
+export interface FriendHead {
+  id: string
+  x: number
+  top: number
+}
 
 export interface Place {
   biome: string
@@ -113,8 +125,8 @@ const view = {
   /** How fast the camera is rolling, m/s (core/pixel-road/camera.ts): its pace eases, so the road never lurches. */
   cameraV: 0,
   animS: 0,
-  crank: { rider: 0, coach: 0, hog: 0, ghost: 0 } as Record<CastKind, number>,
-  standing: { rider: false, coach: false, hog: false, ghost: false } as Record<CastKind, boolean>,
+  crank: { rider: 0, coach: 0, hog: 0, ghost: 0, friend: 0 } as Record<CastKind, number>,
+  standing: { rider: false, coach: false, hog: false, ghost: false, friend: false } as Record<CastKind, boolean>,
   caches: { sprites: new SpriteCache(), sky: new Map<string, Uint32Array>() } as FrameCaches,
   /** A hog rider's board being smoked (`@core/pixel-road/smoker`). */
   smoker: SMOKER_IDLE as Smoker,
@@ -127,6 +139,8 @@ const view = {
   weatherAt: 0,
   /** Where each of friends' moments was first drawn (core/pixel-road/moments.ts `seenAt`): a peel stays where it fell. */
   seenAt: new Map<string, number>(),
+  /** Friends riding beside you (Ride with friends): each one's cranks and whether they stand, by user id. */
+  friends: new Map<string, { crank: number; standing: boolean }>(),
 }
 
 /**
@@ -177,6 +191,7 @@ function forRide(rideId: string, distanceM: number): void {
   view.kept = new Map()
   view.weatherShown = null
   view.seenAt = new Map()
+  view.friends = new Map()
 }
 
 /** Where the frame drew the rider (art px), in the viewport, for the sky's flying props. */
@@ -238,9 +253,11 @@ export function usePixelLoop(
     photo?: RefObject<HTMLCanvasElement | null>
     /** Where the rider is on screen, set every frame for the sky's flying props. */
     spot?: SkySpot | null
+    /** Where each friend riding beside you is on screen, every frame (none when nobody is), for their tags. */
+    onFriendHeads?: (heads: readonly FriendHead[]) => void
   },
 ): void {
-  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot } = o
+  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot, onFriendHeads } = o
   useEffect(() => {
     const el = canvas.current
     if (!el || !layout) return
@@ -254,6 +271,8 @@ export function usePixelLoop(
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
     // for ride moments: the frame on the canvas, held still while one is taken, and drawn again with no road packs
     const { source, forget } = roadSource(el, raster, view.caches)
+    // a ride moment being taken: friends' names and watts come off the page with them (moment-frames.ts)
+    source.onHold = () => onFriendHeads?.([])
     // the road packs' part of the scene, one object filled in again each frame
     const scenePacks: ScenePacks = {}
     const eased: WeatherNow = { ...CLEAR }
@@ -398,6 +417,25 @@ export function usePixelLoop(
       // (never while he rides in the rider's rickshaw: one Sir Loin on screen)
       if (Math.abs(hogGap) <= HOG_IN_SHOT_M && hogIsOut()) add('hog', hogGap)
       if (ghostGap !== null && Math.abs(ghostGap) <= GHOST_IN_SHOT_M) add('ghost', ghostGap)
+      // friends out riding now, beside you in their own looks (once their avatar card is in): level with you for now,
+      // a bike apart behind your shoulder (friendOffsetPx), each pedalling while they do, with their own cranks so
+      // they never pedal in step
+      const friends = ride.active ? friendsOutWith(ride.rideId).slice(0, MAX_ON_ROAD) : NO_FRIENDS_OUT
+      const friendAt: { id: string; i: number }[] = []
+      let k = 0
+      for (const g of friends) {
+        const look = friendLookOf(g.userId)
+        if (!look) continue
+        const x = layout.riderX + friendOffsetPx(k)
+        const m = view.cameraM + (x - layout.riderX) / PX_PER_M
+        const f = view.friends.get(g.userId) ?? { crank: k * 1.7, standing: false }
+        f.standing = standingNext(f.standing, road.poseGradePct(m))
+        if (!reduced && !g.paused && g.watts !== 0) f.crank += (GHOST_RPM / 60) * TAU * dt
+        view.friends.set(g.userId, f)
+        friendAt.push({ id: g.userId, i: cast.length })
+        cast.push({ kind: 'friend', x, crankRad: f.crank, wheelM: m, standing: f.standing, bob: f.standing && !reduced && Math.sin(f.crank * 2) > 0 ? 1 : 0, look })
+        k++
+      }
       add('rider', 0)
 
       const imperial = settingsStore.getState().units === 'imperial'
@@ -428,6 +466,8 @@ export function usePixelLoop(
           // the golden hog statue, once the community has fed the Big Hog that far (read as the frame is made)
           statue: statueOn(),
         }
+      // room for every rider on the road (friends riding along), so a sprite is never drawn again every frame
+      view.caches.sprites.fit(cast.length)
       const shown = renderFrame(raster, scene, view.caches)
       source.scene = scene
       source.natural = natural
@@ -436,6 +476,19 @@ export function usePixelLoop(
       view.kept = new Map(shown.boards.map((b) => [b.n, keptOf(b)]))
       ctx.putImageData(image, 0, 0)
       overlay?.show(photoHead ? shown.photos?.[0] : null, layout.cssPerArt * dpr, layout.offsetX, 0, dpr)
+
+      // where each friend's head is, in CSS px, for the tag with their name and watts over it
+      if (onFriendHeads) {
+        const s = layout.cssPerArt
+        // the frame leaves out only Sir Loin, who's before them in the cast, while he hitches a ride (a dare)
+        const skipped = cast.length - shown.cast.length
+        onFriendHeads(
+          friendAt.flatMap(({ id, i }) => {
+            const box = shown.cast[i - skipped]
+            return box ? [{ id, x: layout.offsetX + (box.x + box.w / 2) * s, top: box.y * s }] : []
+          }),
+        )
+      }
 
       // where the coach's head is on screen, in CSS px, for their speech bubble to ride over
       const coach = cast.find((c) => c.kind === 'coach')
@@ -487,7 +540,7 @@ export function usePixelLoop(
       overlay?.hide()
       forget()
     }
-  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot])
+  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot, onFriendHeads])
 
   // the view closing lets its drawn sprites and skies go
   useEffect(() => releasePixelCaches, [])

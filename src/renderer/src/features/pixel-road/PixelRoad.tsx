@@ -27,6 +27,7 @@ import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 import { useCoachDress } from '../../hogbucks/coach'
 import { useWardrobe } from '../../wardrobe/store'
 import { CrownBanner } from '../wardrobe/CrownBanner'
+import { useFriendTags } from './FriendTags'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
@@ -170,7 +171,9 @@ function Scene({
   }, [personaId, outfit, ownCoach])
   // where the rider is on screen, for what friends watching throw from their clouds (the sky's props aim there)
   const [spot] = useState(() => createSkySpot())
-  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot })
+  // friends out riding now, beside you, with their names and watts over them (Ride with friends)
+  const { tags: friendTags, onFriendHeads } = useFriendTags()
+  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot, onFriendHeads })
   const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (
@@ -201,6 +204,7 @@ function Scene({
           />
           {/* the secret rider's photo head, over the art and under everything else on it (the loop moves it) */}
           <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden data-testid="pixel-road-photo" />
+          {friendTags}
           {!fill && <PixelHud layout={layout} place={place} />}
           {fill && place && <PlaceTag place={place} />}
           {bubble && <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />}

@@ -217,6 +217,16 @@ export const WatchPrefsSchema = z.object({
 })
 
 /**
+ * Ride with friends (core/community/ride-with-friends.ts): friends riding at the same time show up beside you in their
+ * own looks, and you beside them, with your watts over your head unless `watts` is off (or Power and cadence is off
+ * under Watching you ride). On, as Ray chose: an opt-out.
+ */
+export const RideWithFriendsPrefsSchema = z.object({
+  on: z.boolean().default(true),
+  watts: z.boolean().default(true),
+})
+
+/**
  * Garmin activities' routes for friends (core/community/garmin-share.ts): Show my routes to friends (on), and Hide where
  * I start and finish (off, Ray's call: the first and last 500 m of the track, and what's near where it started and
  * ended, cut off before it goes up), whose default is one constant.
@@ -383,6 +393,12 @@ export const CommunityPrefsSchema = z.object({
    * (RIDER_SETTINGS_VERSION 14).
    */
   watchers: WatchersPrefsSchema.default(WatchersPrefsSchema.parse({})),
+  /**
+   * Ride with friends: friends riding at the same time, beside you (RideWithFriendsPrefsSchema). A group of its
+   * own, two levels deep, so an older version that drops it gets it put back (RIDER_SETTINGS_VERSION 20) rather than
+   * turning it back on.
+   */
+  rideWithFriends: RideWithFriendsPrefsSchema.default(RideWithFriendsPrefsSchema.parse({})),
   /** What this rider ticked off on a crew race's race week and packing lists, by race (core/crew-race/lists.ts keys). */
   raceTicks: z.record(z.string().max(40), z.array(z.string().max(80)).max(300)).default({}),
   /** The wire across the top of a crew's page: the latest from the crew, on a loop. */

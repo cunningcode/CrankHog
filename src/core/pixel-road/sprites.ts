@@ -8,7 +8,8 @@
 //
 // A friend's ghost (a shared ride raced again) is the rider's own figure in
 // greys with no hue to speak of, so it is never his pink, the coach's colours
-// or your blue; the frame lays it over the road see-through (frame.ts).
+// or your blue; the frame lays it over the road see-through (frame.ts). A friend
+// riding at the same time (Ride with friends) rides in their own look.
 import { BRAND } from './palettes'
 import { alpha, hex, hsl, type Pixel } from './color'
 import { clamp, mod } from './noise'
@@ -19,8 +20,8 @@ import { SHOP_SPRITES, type Skeleton } from './sprites-shop'
 import { rocketPack } from './sprites-shop-more'
 import { photoOver, type PhotoBox } from './clav-head'
 
-export type CastKind = 'rider' | 'coach' | 'hog' | 'ghost'
-export const CAST_KINDS: readonly CastKind[] = ['rider', 'coach', 'hog', 'ghost']
+export type CastKind = 'rider' | 'coach' | 'hog' | 'ghost' | 'friend'
+export const CAST_KINDS: readonly CastKind[] = ['rider', 'coach', 'hog', 'ghost', 'friend']
 
 export const PEDAL_FRAMES = 8
 export const SPOKE_FRAMES = 3
@@ -216,7 +217,7 @@ export interface SpriteKey {
   standing: boolean
   /** The coach's jersey, from the persona's hue. */
   jerseyHue?: number
-  /** The rider's wardrobe (core/wardrobe), or a drawn coach's (core/avatar/coaches.ts); Sir Loin and the ghost ignore it. */
+  /** The rider's wardrobe (core/wardrobe), a friend's, or a drawn coach's (core/avatar/coaches.ts); Sir Loin and the ghost ignore it. */
   look?: Look
   /**
    * What a shop bike moves with time rather than the pedals (extras/bikes.ts `bikePhase`): the cruiser's basket
@@ -291,8 +292,8 @@ export const GHOST_KIT = {
   stripe: '#babdc2',
 } as const
 
-/** Who rides in a look: the rider, and a coach drawn as an avatar. */
-const wearsLook = (kind: CastKind): boolean => kind === 'rider' || kind === 'coach'
+/** Who rides in a look: the rider, a friend riding beside them, and a coach drawn as an avatar. */
+const wearsLook = (kind: CastKind): boolean => kind === 'rider' || kind === 'coach' || kind === 'friend'
 
 function kit(k: SpriteKey): Kit {
   if (k.kind === 'ghost') {
@@ -305,7 +306,8 @@ function kit(k: SpriteKey): Kit {
   if (wearsLook(k.kind) && k.look) return Wd.lookKit(k.look)
   if (k.kind === 'rider')
     return { ...BASE, jersey: hex(BRAND.stayer), jerseyShade: hex('#153f99'), skin: hex('#efb98f'), skinFar: hex('#c9906a'), shoe: hex('#1a2034'), frame: hex('#dfe5ee'), frameFar: hex('#9aa6b8'), helmet: hex('#f2f6fb'), stripe: hex(BRAND.azure), head: 'human' }
-  if (k.kind === 'coach') {
+  // a coach, or a friend whose look hasn't come: a jersey of their hue
+  if (k.kind === 'coach' || k.kind === 'friend') {
     const { jersey, shade } = coachJersey(k.jerseyHue ?? 40)
     return { ...BASE, jersey, jerseyShade: shade, skin: hex('#a8754f'), skinFar: hex('#865a3a'), shoe: hex('#f2f6fb'), frame: hex('#2a2f3c'), frameFar: hex('#1b1f29'), helmet: hex('#1a2034'), stripe: jersey, head: 'human' }
   }
@@ -629,11 +631,21 @@ function turnAbout(px: Uint32Array, part: Uint8Array, axis: number, angle: numbe
 }
 
 /** Sprites by pose, oldest dropped first once it holds `max`. A ride uses a few dozen. */
+/** Sprites one rider cycles through on a stretch of road: eight pedal frames by three spoke frames, at two tilts. */
+export const SPRITES_PER_RIDER = 48
+
 export class SpriteCache {
   private readonly map = new Map<string, Sprite>()
-  constructor(private readonly max = 256) {}
+  private max: number
+  constructor(private readonly least = 256) {
+    this.max = least
+  }
   get size(): number {
     return this.map.size
+  }
+  /** Room for a cast of `riders` (friends riding along make it bigger), never under what it started with. */
+  fit(riders: number): void {
+    this.max = Math.max(this.least, riders * SPRITES_PER_RIDER)
   }
   /** Lets every sprite go, for when the view closes or the ride ends. */
   clear(): void {

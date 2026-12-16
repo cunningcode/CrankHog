@@ -29,6 +29,7 @@ import { SavedRideCard } from './SavedRideCard'
 import { setDemoMode } from '../../platform/demo'
 import { getRuntime } from '../../runtime/composition'
 import { chooseRide, type RideChoice } from './setup'
+import { RideWithFriendsLine } from './RidingWithFriends'
 
 const CHOICES: { id: RideChoice; title: string; text: string; icon: LucideIcon }[] = [
   { id: 'time', title: 'Ride for time', text: 'Pick how long. The trainer holds your watts, or you set the pace.', icon: Timer },
@@ -74,6 +75,7 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
         <FtpResultCard />
         <SavedRideCard />
         <Readiness />
+        <RideWithFriendsLine />
       </div>
       {(choice === 'time' || choice === 'workout') && (
         <div className="mb-4">

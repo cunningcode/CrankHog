@@ -243,6 +243,26 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
   )
 }
 
+/** Ride with friends (core/community/ride-with-friends.ts): on, with watts, unless the rider says not. */
+function RideWithFriendsSection() {
+  const prefs = useSettings((s) => s.community)
+  const r = prefs.rideWithFriends
+  const set = (patch: Partial<typeof r>) => void patchSettings({ community: { rideWithFriends: { ...r, ...patch } } })
+  return (
+    <Section
+      title="Ride with friends"
+      description="Friends riding at the same time as you show up beside you on the Pixel Road and in 3D, as their own avatars, with their name and watts over their heads, and you beside them, whatever each of you is riding. Only friends, only while you’re both riding, and only if you’re showing up for them too. Untick Ride with friends on the Ride page to ride one alone."
+    >
+      <Field label="Ride with friends" hint={prefs.shareRides ? 'Off: friends never see you riding beside them, and you don’t see them, from any of your devices.' : 'Needs Share my rides with friends on.'}>
+        <Switch checked={r.on && prefs.shareRides} disabled={!prefs.shareRides} onChange={(v) => set({ on: v })} label={r.on && prefs.shareRides ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Show my watts" hint={prefs.watch.power ? 'Your watts over your head. Off: just your name.' : 'Off while Power and cadence is off under Watching you ride: your power stays with you.'}>
+        <Switch checked={r.watts && prefs.watch.power} disabled={!r.on || !prefs.shareRides || !prefs.watch.power} onChange={(v) => set({ watts: v })} label={r.watts && prefs.watch.power ? 'On' : 'Off'} />
+      </Field>
+    </Section>
+  )
+}
+
 /** What each "Watching you ride" switch leaves out (core/community/watch.ts WatchPrefs). */
 const WATCH_OPTIONS: { key: 'power' | 'heartRate' | 'workout' | 'place' | 'cheers'; label: string; hint: string }[] = [
   { key: 'power', label: 'Power and cadence', hint: 'Off: they see your speed, distance and time.' },
@@ -425,6 +445,7 @@ export function CommunitySection() {
           </div>
         )}
       </Section>
+      <RideWithFriendsSection />
       <WatchingSection />
       {signedIn && <YourCloudSection />}
       <ProfileSection save={save} signedIn={signedIn} />

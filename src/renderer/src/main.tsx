@@ -23,6 +23,7 @@ import { startCommunity } from './community/runtime'
 import { startUsage } from './usage/track'
 import { startHogbucks } from './hogbucks/runtime'
 import { startWatchHost } from './community/watch-host'
+import { startRideWithFriends } from './community/ride-with-friends'
 import { startCoursePrep } from './routes/course-prep'
 import './brand/fonts'
 import { isNative, stopFocusZoom } from './platform/native'
@@ -63,6 +64,7 @@ startCommunity({ simulated: info.sim })
 startUsage(router, { simulated: info.sim })
 startHogbucks({ simulated: info.sim })
 startWatchHost({ simulated: info.sim })
+startRideWithFriends({ simulated: info.sim })
 startRot()
 startCoursePrep()
 // The one-time settings changes run once cloud sync is listening, so each counts as the rider's newest change and
