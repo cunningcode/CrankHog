@@ -29,6 +29,12 @@ export interface CloudState {
   lastError: string | null
   /** Deletes held back for the rider to decide: too many at once. */
   held: HeldDelete[]
+  /**
+   * Something changed here that no pass has taken up yet: the few seconds before the pass a change asks for
+   * (AFTER_CHANGE_MS), a ride holding it back, or a pass that failed. Until one does, the change is only on
+   * this device.
+   */
+  pending: boolean
 }
 
 export const cloudStore = createStore<CloudState>(() => ({
@@ -37,6 +43,7 @@ export const cloudStore = createStore<CloudState>(() => ({
   lastSyncAt: null,
   lastError: null,
   held: [],
+  pending: false,
 }))
 
 export const useCloud = <T>(selector: (s: CloudState) => T): T => useStore(cloudStore, selector)
@@ -115,7 +122,8 @@ export async function runNow(): Promise<void> {
   dirty.clear()
   allow = new Set()
   running = (async () => {
-    cloudStore.setState({ syncing: true })
+    // what changed before now goes in this pass; a change while it runs sets this again
+    cloudStore.setState({ syncing: true, pending: false })
     try {
       await s.ensureAccount(email)
       await ok(bridge().invoke('cloud.syncMain', { allowDeletes: [...allowed] }))
@@ -127,7 +135,7 @@ export async function runNow(): Promise<void> {
       for (const fn of after) await fn().catch((e: unknown) => console.warn('[cloud] after sync', e))
     } catch (e) {
       full = true // try everything next time
-      cloudStore.setState({ syncing: false, lastError: e instanceof Error ? e.message : String(e) })
+      cloudStore.setState({ syncing: false, pending: true, lastError: e instanceof Error ? e.message : String(e) })
     } finally {
       running = null
       // what changed while it ran (a race ride's summary read in a hook) goes up now, not at the next tick
@@ -159,6 +167,12 @@ export async function bringBack(held: readonly HeldDelete[]): Promise<void> {
   await syncNow()
 }
 
+/** A change here: up in the next pass, a few seconds from now. */
+function changed(): void {
+  if (!cloudStore.getState().pending) cloudStore.setState({ pending: true })
+  schedule(AFTER_CHANGE_MS)
+}
+
 /** Starts cloud sync for the life of the page. Does nothing in a build without a cloud project. */
 export async function startCloudSync(): Promise<void> {
   const set = (status: CloudStatus) => {
@@ -183,7 +197,7 @@ export async function startCloudSync(): Promise<void> {
       dirty.add(m[2]!)
       any = true
     }
-    if (any) schedule(AFTER_CHANGE_MS)
+    if (any) changed()
   })
   // in place before startCloudSync resolves: the one-time settings upgrades run then (main.tsx) and count on it
   let riderHash = hashValue(riderSettings(storedSettings.getState()))
@@ -192,7 +206,7 @@ export async function startCloudSync(): Promise<void> {
     if (h === riderHash) return
     riderHash = h
     if (!applyingSettings) void sync?.touchSettings()
-    schedule(AFTER_CHANGE_MS)
+    changed()
   })
   window.addEventListener('focus', () => {
     const last = cloudStore.getState().lastSyncAt

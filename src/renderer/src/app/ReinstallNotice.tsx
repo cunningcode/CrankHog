@@ -4,30 +4,42 @@ import { bridge } from '../platform/bridge'
 import { X } from 'lucide-react'
 import { useCloud } from '../cloud/runtime'
 import { useRide } from '../stores/ride'
-import { addedUnderOldStatusBar, dismissReinstallNotice, nothingOnlyHere, readInstallFacts, reinstallNoticeDismissed, syncedForReinstall } from './old-install'
+import { addedUnderOldStatusBar, dismissReinstallNotice, readInstallFacts, reinstallNoticeDismissed, reinstallNoticeShows, syncedForReinstall } from './old-install'
+
+/** Where this install was added from, to open in Safari: the web app's own address, as the address bar shows it. */
+const webAppAddress = (): string => `${location.host}${location.pathname}`.replace(/\/(index\.html)?$/, '')
 
 /**
  * Over the page in a Home Screen app added before the status bar fix (old-install.ts), where iOS blurs
  * the top bar and nothing the page does can stop it. Removing the icon removes the install's storage, so
- * only for a rider signed in, once a sync has gone through with nothing held (their rides are in the
- * account), and nothing is held only here (`nothingOnlyHere`: a ride to recover, an upload on its way, another
- * profile). It still says what doesn't come back: anything changed since. Never over a ride.
+ * only for a rider signed in, once every change here is in the account (synced, nothing held, nothing
+ * waiting for the next pass), and nothing is held only here (`nothingOnlyHere`: a ride to recover, an upload
+ * on its way, another profile). It says what doesn't come back: the browser's copies of the last 30 days'
+ * FIT files (fit-stash.ts), which FIT file and Send to Strava read. Never over a ride.
  */
 export function ReinstallNotice() {
-  const synced = useCloud((s) => syncedForReinstall({ signedIn: s.status.signedIn, syncing: s.syncing, lastSyncAt: s.lastSyncAt, lastError: s.lastError, held: s.held }))
-  const riding = useRide((s) => s.active)
-  const [shown, setShown] = useState(() => !reinstallNoticeDismissed() && addedUnderOldStatusBar(readInstallFacts()))
+  const synced = useCloud((s) =>
+    syncedForReinstall({ signedIn: s.status.signedIn, syncing: s.syncing, lastSyncAt: s.lastSyncAt, lastError: s.lastError, held: s.held, pending: s.pending }),
+  )
+  const riding = useRide((s) => s.active || s.saving)
+  const [oldInstall, setOldInstall] = useState(() => !reinstallNoticeDismissed() && addedUnderOldStatusBar(readInstallFacts()))
   const recoveries = useRide((s) => s.recoveries.length)
-  const uploadsWaiting = useUploadsWaiting(shown)
-  const profiles = useProfileCount(shown)
-  if (!shown || !synced || riding || !nothingOnlyHere({ recoveries, uploadsWaiting, profiles })) return null
+  const uploadsWaiting = useUploadsWaiting(oldInstall)
+  const profiles = useProfileCount(oldInstall)
+  if (!reinstallNoticeShows({ oldInstall, synced, riding, recoveries, uploadsWaiting, profiles })) return null
   return (
-    <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-line bg-panel px-4 py-3 text-sm md:hidden" role="note">
-      <div className="flex-1">
+    <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-line bg-panel px-4 py-3 text-sm md:hidden" role="note" data-testid="reinstall-notice">
+      <div className="flex-1 space-y-1.5">
         <div className="font-semibold">Add CrankHog to your Home Screen again</div>
-        <div className="text-ink-dim">
-          This icon was added before an iPhone fix, so iOS blurs the top of the app. Remove it, then open CrankHog in Safari and add it from the Share menu. You'll sign in again, and your rides come back from your account. Anything changed since the last sync doesn't.
-        </div>
+        <p className="text-ink-dim">
+          This icon was added before CrankHog fixed its top bar, so iOS blurs the top of the app. Remove the icon, then open{' '}
+          <span className="font-semibold text-ink select-all">{webAppAddress()}</span> in Safari. Tap ••• beside the address bar, then Share, then Add to
+          Home Screen, and leave Open as Web App on.
+        </p>
+        <p className="text-ink-dim">
+          You'll sign in again, and your rides come back from your account, but not their FIT files. Rides from the last 30 days lose FIT file and Send to
+          Strava, so save or send any you need first.
+        </p>
       </div>
       <button
         type="button"
@@ -35,7 +47,7 @@ export function ReinstallNotice() {
         className="-m-1 p-1 text-ink-dim"
         onClick={() => {
           dismissReinstallNotice()
-          setShown(false)
+          setOldInstall(false)
         }}
       >
         <X className="size-4" />
@@ -44,23 +56,36 @@ export function ReinstallNotice() {
   )
 }
 
-/** Rides in the upload queue not yet done (queued, going, or stopped on an error the rider may still retry). */
-function useUploadsWaiting(on: boolean): number {
-  const [items, setItems] = useState<ReadonlyMap<string, OutboxItemDto>>(new Map())
+/**
+ * Rides on their way to Strava from here, queued or going; null until the queue's been read, and when it can't
+ * be (which holds the note off). One stopped on an error doesn't count: the rider sees it on the ride, and the
+ * note says Send to Strava doesn't come back. Every account's rides count, as the list doesn't say whose each is.
+ */
+function useUploadsWaiting(on: boolean): number | null {
+  const [queue, setQueue] = useState<{ listed: boolean; items: ReadonlyMap<string, OutboxItemDto> }>({ listed: false, items: new Map() })
   useEffect(() => {
     if (!on) return
-    const take = (item: OutboxItemDto) =>
-      setItems((prev) => {
-        const was = prev.get(item.id)
-        return was && was.updatedAt > item.updatedAt ? prev : new Map(prev).set(item.id, item)
-      })
+    let live = true
+    const merge = (items: ReadonlyMap<string, OutboxItemDto>, more: readonly OutboxItemDto[]) => {
+      const next = new Map(items)
+      for (const item of more) {
+        const was = next.get(item.id)
+        if (!was || was.updatedAt <= item.updatedAt) next.set(item.id, item)
+      }
+      return next
+    }
+    const off = bridge().on('uploads.changed', (item) => setQueue((q) => ({ ...q, items: merge(q.items, [item]) })))
     void bridge()
       .invoke('uploads.list', {})
-      .then((r) => r.items.forEach(take))
-      .catch(() => setItems(new Map([['?', { status: 'queued' } as OutboxItemDto]]))) // unknown: hold off
-    return bridge().on('uploads.changed', take)
+      .then((r) => live && setQueue((q) => ({ listed: true, items: merge(q.items, r.items) })))
+      .catch(() => undefined) // never listed: held off
+    return () => {
+      live = false
+      off()
+    }
   }, [on])
-  return [...items.values()].filter((i) => i.status !== 'done').length
+  if (!queue.listed) return null
+  return [...queue.items.values()].filter((i) => i.status === 'queued' || i.status === 'uploading').length
 }
 
 /** How many profiles this device has; null until known (or when it can't be read, which holds the note off). */
