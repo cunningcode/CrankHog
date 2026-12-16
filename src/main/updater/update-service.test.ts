@@ -53,7 +53,7 @@ class MemoryAttempts implements InstallAttempts {
   }
 }
 
-function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | null; version?: string; attempts?: MemoryAttempts } = {}) {
+function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | null; version?: string; attempts?: MemoryAttempts; beforeInstall?: () => Promise<boolean>; installOnQuit?: boolean } = {}) {
   const updater = opts.updater === undefined ? new FakeUpdater() : opts.updater
   const prefs: UpdatePrefs = { auto: true, prereleases: true, ...opts.prefs }
   const statuses: UpdateStatus[] = []
@@ -65,6 +65,8 @@ function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | nul
     onStatus: (s) => statuses.push(s),
     version: opts.version ?? '0.4.0',
     attempts: opts.attempts,
+    beforeInstall: opts.beforeInstall,
+    installOnQuit: opts.installOnQuit,
     now: () => 1_000,
     setTimer: (fn, ms) => timers.push({ fn, ms, repeat: false }),
     setRepeat: (fn, ms) => timers.push({ fn, ms, repeat: true }),
@@ -79,7 +81,7 @@ describe('UpdateService', () => {
     service.start()
     expect(timers).toHaveLength(0)
     expect(await service.check()).toEqual({ state: 'unsupported', reason: 'unsigned' })
-    expect(service.install()).toBe(false)
+    expect(await service.install()).toBe(false)
   })
 
   it('installs on quit, never downgrades, and follows the prerelease setting', async () => {
@@ -121,7 +123,7 @@ describe('UpdateService', () => {
       { state: 'downloading', version: '0.5.0', percent: 42 },
       { state: 'ready', version: '0.5.0' },
     ])
-    expect(service.install()).toBe(true)
+    expect(await service.install()).toBe(true)
     expect(updater?.installs).toBe(1)
   })
 
@@ -145,7 +147,7 @@ describe('UpdateService', () => {
 
   it("won't install until an update is downloaded, or start a second check mid-download", async () => {
     const { service, updater } = setup()
-    expect(service.install()).toBe(false)
+    expect(await service.install()).toBe(false)
     await service.check()
     updater?.fire('update-available', { version: '0.5.0' })
     await service.check()
@@ -160,7 +162,7 @@ describe('UpdateService', () => {
     // nothing checks while one is ready, so this is Squirrel failing to install it
     updater?.fire('error', new Error('Could not locate update bundle'))
     expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', installFailed: true })
-    expect(service.install()).toBe(true)
+    expect(await service.install()).toBe(true)
     expect(updater?.installs).toBe(1)
   })
 
@@ -169,7 +171,7 @@ describe('UpdateService', () => {
     const { service, updater } = setup({ attempts })
     await service.check()
     updater?.fire('update-downloaded', { version: '0.5.0' })
-    service.install()
+    await service.install()
     expect(attempts.saved).toEqual({ version: '0.5.0', at: 1_000 })
   })
 
@@ -198,6 +200,108 @@ describe('UpdateService', () => {
     expect(attempts.saved).toBeNull()
   })
 
+  it('clears the way before Restart to update installs, and installs once it is clear', async () => {
+    const order: string[] = []
+    const attempts = new MemoryAttempts()
+    const { service, updater } = setup({
+      attempts,
+      beforeInstall: async () => {
+        order.push(`ask, ${attempts.saved ? 'noted' : 'not noted'}`)
+        return true
+      },
+    })
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await service.install()).toBe(true)
+    expect(order).toEqual(['ask, not noted'])
+    expect(attempts.saved).toEqual({ version: '0.5.0', at: 1_000 })
+    expect(updater?.installs).toBe(1)
+  })
+
+  it('where the rider says no to the password, installs nothing and stops holding rides up, but the same button tries again', async () => {
+    let answer: boolean | Error = false
+    let asks = 0
+    const attempts = new MemoryAttempts()
+    const { service, updater } = setup({
+      attempts,
+      beforeInstall: async () => {
+        asks++
+        if (answer instanceof Error) throw answer
+        return answer
+      },
+    })
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await service.install()).toBe(false)
+    expect(updater?.installs).toBe(0)
+    expect(attempts.saved).toBeNull()
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', installFailed: true })
+
+    answer = new Error('osascript went missing')
+    expect(await service.install()).toBe(false)
+
+    answer = true
+    expect(await service.install()).toBe(true)
+    expect(asks).toBe(3)
+    expect(updater?.installs).toBe(1)
+  })
+
+  it('where installing needs a password, keeps the update from Squirrel until Restart to update, and says so', async () => {
+    let letGo: (ok: boolean) => void = () => {}
+    const { service, updater, statuses } = setup({ installOnQuit: false, beforeInstall: () => new Promise<boolean>((done) => (letGo = done)) })
+    // Squirrel settles on root, and asks, the moment it's handed an update: never at the download here
+    expect(updater?.autoInstallOnAppQuit).toBe(false)
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false })
+    const pressed = service.install()
+    // the button says it's working from the press, through the password, until the app quits
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, installing: true })
+    letGo(true)
+    expect(await pressed).toBe(true)
+    expect(updater?.installs).toBe(1)
+    // Squirrel failing after the press puts the button back, out of the way of rides
+    updater?.fire('error', new Error('Code signature at URL did not pass validation'))
+    expect(statuses.at(-1)).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, installFailed: true })
+  })
+
+  it('switching profiles installs only where no password is needed, so it never asks', async () => {
+    let asks = 0
+    const beforeInstall = async () => (asks++, true)
+    const locked = setup({ installOnQuit: false, beforeInstall })
+    await locked.service.check()
+    locked.updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await locked.service.install({ ask: false })).toBe(false)
+    expect(asks).toBe(0)
+    expect(locked.updater?.installs).toBe(0)
+    expect(locked.service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false })
+
+    const open = setup({ beforeInstall })
+    await open.service.check()
+    open.updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await open.service.install({ ask: false })).toBe(true)
+    expect(open.updater?.installs).toBe(1)
+  })
+
+  it('asks for the password once however many times Restart to update is pressed meanwhile', async () => {
+    let letGo: (ok: boolean) => void = () => {}
+    let asks = 0
+    const { service, updater } = setup({
+      beforeInstall: () => {
+        asks++
+        return new Promise<boolean>((done) => (letGo = done))
+      },
+    })
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    const first = service.install()
+    const second = service.install()
+    letGo(true)
+    expect(await Promise.all([first, second])).toEqual([true, true])
+    expect(asks).toBe(1)
+    expect(updater?.installs).toBe(1)
+  })
+
   it('says how big the download is, from the zip or the download itself', async () => {
     const { service, updater } = setup()
     await service.check()
@@ -222,17 +326,15 @@ describe('UpdateService', () => {
 })
 
 describe('whyNoUpdater', () => {
-  const mac = { platform: 'darwin', packaged: true, signed: async () => true, inApplications: () => true, replaceable: async () => true }
+  const mac = { platform: 'darwin', packaged: true, signed: async () => true, inApplications: () => true }
 
-  it('updates a signed app in an Applications folder this user can replace', async () => {
+  it('updates a signed app in an Applications folder, whoever owns it (Restart to update makes it the rider’s)', async () => {
     expect(await whyNoUpdater(mac)).toBeNull()
   })
 
   it('has no updater, so nothing waits for one, where Squirrel couldn’t install it', async () => {
     // the DMG, a translocated copy, the Desktop
     expect(await whyNoUpdater({ ...mac, inApplications: () => false })).toBe('location')
-    // a Mac where this user can't write to the app or Applications
-    expect(await whyNoUpdater({ ...mac, replaceable: async () => false })).toBe('readonly')
   })
 
   it('checks the signature first, and dev and test builds before that', async () => {

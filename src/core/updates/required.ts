@@ -11,7 +11,7 @@ export type UpdaterState =
   | { state: 'idle'; checkedAt: number | null }
   | { state: 'up-to-date'; checkedAt: number }
   | { state: 'available'; version: string; bytes?: number; installFailed?: boolean }
-  | { state: 'ready'; version: string; installFailed?: boolean }
+  | { state: 'ready'; version: string; installFailed?: boolean; installing?: boolean }
   | { state: 'downloading'; version: string; percent: number; bytes?: number; installFailed?: boolean }
 
 /** What the rider has to do: download it (automatic updates are off), wait for it, or restart into it. */
@@ -24,6 +24,8 @@ export interface RequiredUpdate {
   percent: number
   /** The download's size, when the updater knows it. */
   bytes: number | null
+  /** "Restart to update" was pressed; the app quits in a moment (after a password, maybe). */
+  installing?: true
 }
 
 /** A download with no progress for this long no longer holds anything up (a stalled connection fails open). */
@@ -49,7 +51,7 @@ export function requiredUpdate(s: UpdaterState, opts: { riding: boolean; progres
     case 'ready':
       // an install of it was tried and didn't take: still offered, never in the way (it could be for good)
       if (s.installFailed) return null
-      return { version: s.version, step: 'restart', percent: 100, bytes: null }
+      return { version: s.version, step: 'restart', percent: 100, bytes: null, ...(s.installing ? { installing: true as const } : {}) }
     default:
       return null
   }

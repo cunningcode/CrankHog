@@ -15,7 +15,10 @@ const refused = (r: Extract<RegistryChange, { ok: false }>) => ({ ok: false, pro
 export function registerProfileHandlers(deps: {
   settings: SettingsStore
   riding: () => boolean
-  /** Installs an update that's downloaded and waiting (quitAndInstall, which starts the new version); false if there's none. */
+  /**
+   * Installs an update that's downloaded and waiting (quitAndInstall, which starts the new version); false if there's
+   * none, or it would need a password (it waits for Restart to update, and nothing installs on the relaunch).
+   */
   installUpdate: () => Promise<boolean>
 }): void {
   const base = profilesBase()

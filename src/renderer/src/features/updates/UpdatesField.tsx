@@ -22,7 +22,7 @@ export function UpdatesField() {
   const supported = status.state !== 'unsupported'
   return (
     <>
-      <Field label="Updates" hint={status.state === 'ready' && riding ? 'Finish your ride first. The update also installs when you quit.' : undefined}>
+      <Field label="Updates" hint={status.state === 'ready' && riding ? (status.onQuit === false ? 'Finish your ride first.' : 'Finish your ride first. The update also installs when you quit.') : undefined}>
         <div className="flex flex-col items-start gap-2 pt-2">
           <p className="text-sm text-ink-dim" data-testid="update-status" aria-live="polite">
             {updateStatusText(status)}
@@ -30,8 +30,8 @@ export function UpdatesField() {
           {supported && (
             <div className="flex flex-wrap gap-2">
               {status.state === 'ready' ? (
-                <Button size="sm" variant="primary" disabled={riding} onClick={() => run(installUpdate)} data-testid="update-install">
-                  Restart to update
+                <Button size="sm" variant="primary" disabled={riding || busy || status.installing} onClick={() => run(installUpdate)} data-testid="update-install">
+                  {status.installing ? 'Installing…' : 'Restart to update'}
                 </Button>
               ) : status.state === 'available' ? (
                 <Button size="sm" variant="primary" disabled={busy} onClick={() => run(downloadUpdate)}>
@@ -73,6 +73,7 @@ export function UpdateReadyLink() {
   return (
     <button
       type="button"
+      disabled={status.installing}
       onClick={() => void installUpdate()}
       className="no-drag mx-2 mb-1 flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-accent hover:bg-panel-2"
       data-testid="update-ready"
@@ -81,7 +82,7 @@ export function UpdateReadyLink() {
       <span>
         CrankHog {status.version} is ready.
         <br />
-        Restart to update
+        {status.installing ? 'Installing…' : 'Restart to update'}
       </span>
     </button>
   )

@@ -52,8 +52,8 @@ function Step({ update, compact }: { update: RequiredUpdate; compact?: boolean }
     )
   }
   return (
-    <Button variant="primary" size={compact ? 'sm' : undefined} disabled={busy} onClick={() => run(installUpdate)} data-testid="update-gate-restart">
-      Restart to update
+    <Button variant="primary" size={compact ? 'sm' : undefined} disabled={busy || update.installing} onClick={() => run(installUpdate)} data-testid="update-gate-restart">
+      {update.installing ? 'Installing…' : 'Restart to update'}
     </Button>
   )
 }
@@ -63,6 +63,7 @@ function nextWords(update: RequiredUpdate): string {
   const size = update.bytes === null ? '' : ` (${formatBytes(update.bytes)})`
   if (update.step === 'download') return `Automatic updates are off, so it hasn’t downloaded yet${size}.`
   if (update.step === 'downloading') return `It’s downloading${size}. Restart when it’s done; it takes a few seconds.`
+  if (update.installing) return 'Installing. CrankHog quits and opens again in a moment.'
   return 'It’s downloaded. CrankHog quits, installs it and opens again.'
 }
 

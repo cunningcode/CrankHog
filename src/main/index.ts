@@ -113,9 +113,9 @@ void app.whenReady().then(() => {
   const updates = loadUpdater()
     .catch((err: unknown) => {
       console.error('[update] the updater failed to start', err)
-      return { updater: null, reason: 'failed' as const }
+      return { updater: null, reason: 'failed' as const, beforeInstall: undefined, installOnQuit: undefined }
     })
-    .then(({ updater, reason }) => {
+    .then(({ updater, reason, beforeInstall, installOnQuit }) => {
       const service = new UpdateService({
         updater,
         unsupportedReason: reason,
@@ -124,12 +124,14 @@ void app.whenReady().then(() => {
         version: app.getVersion(),
         // the app is the same for every profile, so is whether its last install took
         attempts: fileInstallAttempts(profilesBase()),
+        beforeInstall,
+        installOnQuit,
       })
       service.start()
       return service
     })
   registerUpdateHandlers(updates)
-  registerProfileHandlers({ settings, riding: () => journal.riding, installUpdate: () => updates.then((u) => u.install()) })
+  registerProfileHandlers({ settings, riding: () => journal.riding, installUpdate: () => updates.then((u) => u.install({ ask: false })) })
   registerVoiceHandlers({
     // one download for every profile on this Mac
     userData: profilesBase(),

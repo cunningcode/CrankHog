@@ -6,5 +6,5 @@ export function registerUpdateHandlers(service: Promise<UpdateService>): void {
   handle('update.status', async () => (await service).get())
   handle('update.check', async () => (await service).check())
   handle('update.download', async () => (await service).download())
-  handle('update.install', async () => ({ ok: (await service).install() }))
+  handle('update.install', async () => ({ ok: await (await service).install() }))
 }

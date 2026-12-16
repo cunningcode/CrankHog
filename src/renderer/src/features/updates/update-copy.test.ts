@@ -18,10 +18,14 @@ describe('updateStatusText', () => {
     expect(updateStatusText({ state: 'available', version: '0.5.0', bytes: 182_400_000 })).toBe('CrankHog 0.5.0 is available (182 MB).')
     expect(formatBytes(1_250_000_000)).toBe('1.3 GB')
   })
-  it('sends a rider whose install didn’t take, or whose app can’t update where it is, to the site or Applications', () => {
+  it('sends a rider whose install didn’t take, or whose app isn’t in Applications, to the site or Applications', () => {
     expect(updateStatusText({ state: 'ready', version: '0.5.0', installFailed: true })).toBe('Couldn’t install CrankHog 0.5.0. Download it from crankhog.app.')
     expect(updateStatusText({ state: 'unsupported', reason: 'location' })).toMatch(/^Move CrankHog to your Applications folder to get updates/)
-    expect(updateStatusText({ state: 'unsupported', reason: 'readonly' })).toMatch(/crankhog\.app/)
+  })
+  it('says when only Restart to update installs it, and that it’s installing once pressed', () => {
+    expect(updateStatusText({ state: 'ready', version: '0.5.0' })).toBe('CrankHog 0.5.0 is ready. It installs when you restart CrankHog or quit it.')
+    expect(updateStatusText({ state: 'ready', version: '0.5.0', onQuit: false })).toBe('CrankHog 0.5.0 is ready. Restart to update installs it.')
+    expect(updateStatusText({ state: 'ready', version: '0.5.0', onQuit: false, installing: true, installFailed: true })).toBe('Installing CrankHog 0.5.0. CrankHog quits and opens again in a moment.')
   })
   it('never uses an exclamation mark', () => {
     const all = [
@@ -29,7 +33,7 @@ describe('updateStatusText', () => {
       updateStatusText({ state: 'checking' }),
       updateStatusText({ state: 'up-to-date', checkedAt: 0 }),
       updateStatusText({ state: 'available', version: '0.5.0' }),
-      ...(['dev', 'web', 'app-store', 'unsigned', 'platform', 'failed', 'location', 'readonly'] as const).map((reason) => updateStatusText({ state: 'unsupported', reason })),
+      ...(['dev', 'web', 'app-store', 'unsigned', 'platform', 'failed', 'location'] as const).map((reason) => updateStatusText({ state: 'unsupported', reason })),
     ]
     for (const line of all) expect(line).not.toContain('!')
   })

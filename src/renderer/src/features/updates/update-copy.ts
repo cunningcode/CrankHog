@@ -14,7 +14,6 @@ export function updateStatusText(s: UpdateStatus): string {
         platform: 'In-app updates are for the Mac app.',
         failed: "The updater couldn't start. Download new versions from crankhog.app.",
         location: 'Move CrankHog to your Applications folder to get updates. It can’t update itself from where it is.',
-        readonly: 'CrankHog can’t replace itself where it is on this Mac, so it can’t update itself. Download new versions from crankhog.app.',
       }[s.reason]
     case 'idle':
       return s.checkedAt ? `Last checked at ${time(s.checkedAt)}.` : 'Not checked yet.'
@@ -29,7 +28,9 @@ export function updateStatusText(s: UpdateStatus): string {
       if (s.installFailed) return couldNotInstall(s.version)
       return `Downloading CrankHog ${s.version}… ${s.percent} %${s.bytes ? ` of ${formatBytes(s.bytes)}` : ''}`
     case 'ready':
+      if (s.installing) return `Installing CrankHog ${s.version}. CrankHog quits and opens again in a moment.`
       if (s.installFailed) return couldNotInstall(s.version)
+      if (s.onQuit === false) return `CrankHog ${s.version} is ready. Restart to update installs it.`
       return `CrankHog ${s.version} is ready. It installs when you restart CrankHog or quit it.`
     case 'error':
       return s.message

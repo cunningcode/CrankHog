@@ -1,26 +1,29 @@
 import { app } from 'electron'
 import { execFile } from 'node:child_process'
-import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { env } from '../env'
+import { makeReplaceable, replaceAccess } from './hand-over'
 import { whyNoUpdater, type Unsupported, type Updater } from './update-service'
 
 /** Releases come from this repo; electron-builder's `publish` config writes the matching latest-mac.yml. */
 const FEED = { provider: 'github', owner: 'raytfitzgerald', repo: 'CrankHog' } as const
+/** electron-builder.yml's appId, which never changes (CLAUDE.md); Squirrel keeps its cache under it. */
+const APP_ID = 'io.github.raytfitzgerald.freegaz'
 
 /**
  * The real updater, or why this build can't have one. Squirrel.Mac only
  * accepts an update signed by the same Developer ID as the running app, so
- * dev, test and ad-hoc (`npm run dist`) builds never check.
+ * dev, test and ad-hoc (`npm run dist`) builds never check. `beforeInstall`
+ * makes the app the rider's to replace, when it isn't, just before installing;
+ * `installOnQuit` is false then (hand-over.ts says why).
  */
-export async function loadUpdater(): Promise<{ updater: Updater | null; reason: Unsupported }> {
+export async function loadUpdater(): Promise<{ updater: Updater | null; reason: Unsupported; beforeInstall?: () => Promise<boolean>; installOnQuit?: boolean }> {
   const reason = await whyNoUpdater({
     platform: process.platform,
     packaged: app.isPackaged && !env.isTest,
     signed: () => isDeveloperIdSigned(appBundlePath()),
     inApplications: () => app.isInApplicationsFolder(),
-    replaceable: () => canReplace(appBundlePath()),
   })
   if (reason) return { updater: null, reason }
   const { autoUpdater } = await import('electron-updater')
@@ -31,22 +34,17 @@ export async function loadUpdater(): Promise<{ updater: Updater | null; reason: 
     debug: () => {},
   }
   autoUpdater.setFeedURL(FEED)
-  return { updater: autoUpdater as unknown as Updater, reason: 'dev' }
+  return {
+    updater: autoUpdater as unknown as Updater,
+    reason: 'dev',
+    beforeInstall: () => makeReplaceable(appBundlePath(), join(homedir(), 'Library', 'Caches', `${APP_ID}.ShipIt`)),
+    installOnQuit: (await replaceAccess(appBundlePath())) === 'mine',
+  }
 }
 
 /** …/CrankHog.app from …/CrankHog.app/Contents/MacOS/CrankHog. */
 function appBundlePath(): string {
   return resolve(dirname(process.execPath), '..', '..')
-}
-
-/** Whether this user can move the bundle out and a new one in: write access to it and to the folder holding it. */
-async function canReplace(bundle: string): Promise<boolean> {
-  try {
-    await Promise.all([access(bundle, constants.W_OK), access(dirname(bundle), constants.W_OK)])
-    return true
-  } catch {
-    return false
-  }
 }
 
 function isDeveloperIdSigned(bundle: string): Promise<boolean> {

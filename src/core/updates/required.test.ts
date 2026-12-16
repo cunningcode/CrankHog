@@ -9,6 +9,8 @@ describe('requiredUpdate', () => {
     expect(requiredUpdate({ state: 'available', version: '2.3.5' }, off)).toEqual({ version: '2.3.5', step: 'download', percent: 0, bytes: null })
     expect(requiredUpdate({ state: 'downloading', version: '2.3.5', percent: 41 }, { ...off, progressAt: T })).toEqual({ version: '2.3.5', step: 'downloading', percent: 41, bytes: null })
     expect(requiredUpdate({ state: 'ready', version: '2.3.5' }, off)).toEqual({ version: '2.3.5', step: 'restart', percent: 100, bytes: null })
+    // the button says it's working once pressed
+    expect(requiredUpdate({ state: 'ready', version: '2.3.5', installing: true }, off)).toEqual({ version: '2.3.5', step: 'restart', percent: 100, bytes: null, installing: true })
   })
 
   it('never holds anything up without a newer version known', () => {
