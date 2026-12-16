@@ -6,7 +6,7 @@
 // same picture. Under Reduce Motion (`still`), a still picture: the ride, or
 // the cloud with its entrance's still picture beside it.
 import { AvatarClock } from '../avatar/animate'
-import { figureTop, LOUNGE, watcherCloudScene } from '../community/watch-cloud'
+import { cloudHead, LOUNGE, watcherCloudScene, type CloudHead } from '../community/watch-cloud'
 import { RIDE_H, rideW, RUMBLE_MS, type SkyRide } from '../community/watch-rides'
 import { alpha, pack } from '../pixel-road/color'
 import { arrivalPose, ENTRANCE_MS } from '../pixel-road/sky-entrances'
@@ -42,12 +42,12 @@ const ENTRANCE_REST_MS = 1_400
 const SHOW_EVERY_MS = 3_200
 
 const POSE = { ...new AvatarClock(1, 0.7).pose(0, true), ...LOUNGE }
-const tops = new WeakMap<Look, number>()
-const topOf = (look: Look): number => {
-  let t = tops.get(look)
+const heads = new WeakMap<Look, CloudHead>()
+const headOf = (look: Look): CloudHead => {
+  let t = heads.get(look)
   if (t === undefined) {
-    t = figureTop(look, POSE)
-    tops.set(look, t)
+    t = cloudHead(look, POSE)
+    heads.set(look, t)
   }
   return t
 }
@@ -66,7 +66,9 @@ export function drawSkyPreview(px: Uint32Array, p: SkyPreviewInput): void {
   const entrance = entranceOf(p.item)
   const bw = rideW(ride)
   const homeX = Math.round((w - bw) / 2)
-  const homeY = CEILING
+  // down far enough for what's on their head over the cloud, if the picture has room
+  const head = headOf(p.look)
+  const homeY = Math.max(CEILING, Math.min(h - RIDE_H, head.over))
   const ms = p.t * 1000
   // a clock of its own, far from zero, so a moment "at" a time is always in the past
   const now = 1e9 + ms
@@ -83,9 +85,9 @@ export function drawSkyPreview(px: Uint32Array, p: SkyPreviewInput): void {
   over(px, scratch, w, h, 0, 0, w, h, 0)
   if (pose.shown < 0.5) return
   const r = rumbleAt === null ? null : (now - rumbleAt) / RUMBLE_MS
-  const { art } = watcherCloudScene(p.look, POSE, topOf(p.look), 0, false, ride ? { ride, t: p.still ? 0 : p.t, still: p.still, rumble: r !== null && r >= 0 && r < 1 ? r : null, name: p.name, colour: p.look.jersey.base } : null)
-  // nothing over the band's top, as over a ride: a cloud coming down comes out of it
-  over(px, art.px, art.w, art.h, Math.round(cloud.x), Math.round(cloud.y), w, h, CEILING)
+  const { art } = watcherCloudScene(p.look, POSE, head, 0, false, ride ? { ride, t: p.still ? 0 : p.t, still: p.still, rumble: r !== null && r >= 0 && r < 1 ? r : null, name: p.name, colour: p.look.jersey.base } : null)
+  // nothing over the band's top, as over a ride: a cloud coming down comes out of it (landed, a tall hat may go over it)
+  over(px, art.px, art.w, art.h, Math.round(cloud.x), Math.round(cloud.y) - head.over, w, h, pose.landed ? 0 : CEILING)
 }
 
 /** Lays `src` (sw × sh) over `dst` (dw × dh) at (ox, oy), blending what's see-through, never above row `top`. */

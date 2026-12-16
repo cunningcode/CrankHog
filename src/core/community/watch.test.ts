@@ -24,7 +24,8 @@ import {
   type WatchHello,
   type WatchTick,
 } from './watch'
-import { CLOUD_H, CLOUD_W, drawWatcherCloud, figureTop, watcherCloud, watcherCloudScene } from './watch-cloud'
+import { CATALOG } from '../wardrobe/catalog'
+import { CLOUD_H, CLOUD_W, cloudHead, drawWatcherCloud, watcherCloud, watcherCloudScene } from './watch-cloud'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -299,41 +300,62 @@ describe('emotes and clouds', () => {
   it("draws a watcher's head over a cloud, the head staying put when their arms go up", () => {
     const look = resolveLook({}, '#2456c9')
     const pose = new AvatarClock(1, 0.5).pose(0, true)
-    const top = figureTop(look, pose)
-    const lounging = drawWatcherCloud(look, { ...pose, armL: 'hip', armR: 'chin' }, top, 0)
-    const cheering = drawWatcherCloud(look, { ...pose, armL: 'up', armR: 'up' }, top, 0)
-    expect([lounging.w, lounging.h]).toEqual([CLOUD_W, CLOUD_H])
+    const head = cloudHead(look, pose)
+    const lounging = drawWatcherCloud(look, { ...pose, armL: 'hip', armR: 'chin' }, head, 0)
+    const cheering = drawWatcherCloud(look, { ...pose, armL: 'up', armR: 'up' }, head, 0)
+    // the cloud's box, and the helmet's top over it
+    expect(head.over).toBeGreaterThan(0)
+    expect([lounging.w, lounging.h]).toEqual([CLOUD_W, CLOUD_H + head.over])
     const solid = (a: typeof lounging, y: number) => [...a.px.slice(y * CLOUD_W, (y + 1) * CLOUD_W)].filter((p) => p >>> 24 > 0).length
-    // the helmet at the top, the cloud across the bottom
-    expect(solid(lounging, 3)).toBe(0)
-    expect(solid(lounging, 9)).toBeGreaterThan(0)
-    expect(solid(lounging, 46)).toBeGreaterThan(30)
+    // the helmet at the top, a clear row over it, the cloud across the bottom
+    expect(solid(lounging, 0)).toBe(0)
+    expect(solid(lounging, 4)).toBeGreaterThan(0)
+    expect(solid(lounging, head.over + 46)).toBeGreaterThan(30)
     // in their own colours, solid: no ghostly wash
-    expect([...lounging.px.slice(0, 36 * CLOUD_W)].filter((p) => p >>> 24 > 0).every((p) => p >>> 24 === 255)).toBe(true)
+    expect([...lounging.px.slice(0, (head.over + 36) * CLOUD_W)].filter((p) => p >>> 24 > 0).every((p) => p >>> 24 === 255)).toBe(true)
     // the face rows are the same with arms up or down
-    expect(lounging.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32)).toEqual(
-      cheering.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32),
-    )
+    const face = (a: typeof lounging) => a.px.slice((head.over + 4) * CLOUD_W, (head.over + 16) * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32)
+    expect(face(lounging)).toEqual(face(cheering))
   })
 
-  it('puts the secret rider’s photo head at the top of the cloud, whole across it, for the page to lay the cloud back over', () => {
+  it('keeps every watcher’s whole head over the cloud, whatever they wear (Ray: "some heads are being obscured by their clouds")', () => {
+    const pose = new AvatarClock(1, 0.5).pose(0, true)
+    const cloud = new Set([...watcherCloud(0).px].filter((p) => p >>> 24 > 0))
+    for (const item of CATALOG) {
+      if (item.slot !== 'hat' && item.slot !== 'helmet' && item.slot !== 'jersey' && item.slot !== 'face') continue
+      const look = resolveLook({ [item.slot]: item.id }, '#2456c9')
+      const head = cloudHead(look, pose)
+      for (const bob of [0, 1] as const) {
+        const art = drawWatcherCloud(look, { ...pose, armL: 'hip', armR: 'chin' }, head, bob)
+        // nothing cut off over the top
+        expect([...art.px.slice(0, art.w)].some((p) => p >>> 24 > 0), item.id).toBe(false)
+        // the chin is out of the cloud: down the middle, from the top of the head to the chin, never the cloud
+        for (let y = 0; y <= head.over + 21 + bob; y++) expect(cloud.has(art.px[y * art.w + (art.w >> 1)]!), `${item.id} row ${y}`).toBe(false)
+        // and the cloud is where it always was, at the bottom
+        expect(cloud.has(art.px[(head.over + 40 + bob) * art.w + (art.w >> 1)]!), item.id).toBe(true)
+      }
+    }
+  })
+
+  it('puts the secret rider’s photo head over the cloud, whole across it, for the page to lay the cloud back over', () => {
     const look = resolveLook({ jersey: 'jersey.clav' }, '#2456c9')
     const pose = new AvatarClock(1, 0.5).pose(0, true)
-    const top = figureTop(look, pose, true)
+    const head = cloudHead(look, pose)
     for (const bob of [0, 1] as const) {
-      const { photo } = watcherCloudScene(look, pose, top, bob, true)
+      const { photo, art, front } = watcherCloudScene(look, pose, head, bob, true)
       expect(photo).not.toBeNull()
-      expect(photo!.y).toBeGreaterThanOrEqual(0)
-      expect(photo!.y).toBeLessThan(2 + bob)
+      expect(photo!.y).toBeGreaterThanOrEqual(1)
+      // its chin on the cloud's chin row
+      expect(photo!.y + photo!.h).toBeLessThanOrEqual(head.over + 22 + bob + 1)
       expect(photo!.x).toBeGreaterThanOrEqual(0)
       expect(photo!.x + photo!.w).toBeLessThanOrEqual(CLOUD_W)
-      // the cloud alone is the scene's cloud: laid over the photo, it hides the chin as it hides a pixel head's
-      const art = watcherCloud(bob)
-      expect(art.px.slice(46 * CLOUD_W, 47 * CLOUD_W).filter((p) => p >>> 24 > 0).length).toBeGreaterThan(30)
+      // the cloud laid back over it is the scene's cloud, the scene's size
+      expect([front.w, front.h]).toEqual([art.w, art.h])
+      expect(front.px.slice((head.over + 46) * CLOUD_W, (head.over + 47) * CLOUD_W).filter((p) => p >>> 24 > 0).length).toBeGreaterThan(30)
     }
     // nobody else, and not without the photo
-    expect(watcherCloudScene(resolveLook({}, '#2456c9'), pose, top, 0, true).photo).toBeNull()
-    expect(watcherCloudScene(look, pose, figureTop(look, pose), 0).photo).toBeNull()
+    expect(watcherCloudScene(resolveLook({}, '#2456c9'), pose, head, 0, true).photo).toBeNull()
+    expect(watcherCloudScene(look, pose, head, 0).photo).toBeNull()
   })
 })
 

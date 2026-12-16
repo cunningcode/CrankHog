@@ -8,7 +8,7 @@ import { SkySpotContext } from '../../hogbucks/sky-spot'
 import { currentPace } from '../journeys/frame-pace'
 import { AvatarClock, type ArmPose, type Pose } from '@core/avatar/animate'
 import { cloudSpots, MAX_CLOUDS } from '@core/community/watch'
-import { CLOUD_H, figureTop, LOUNGE, watcherCloudScene } from '@core/community/watch-cloud'
+import { CLOUD_H, cloudHead, LOUNGE, watcherCloudScene, type CloudHead } from '@core/community/watch-cloud'
 import type { SkyCheer, SkyEmote, SkyState, SkyWatcher } from '../../community/watch-sky'
 import { EMOTE_MS } from '../../community/watch-sky'
 import { friendLook } from '../../wardrobe/friend-look'
@@ -58,6 +58,20 @@ import { bubbleUnder } from './bubble-side'
 
 /** How long the Boot button has to be held, ms. */
 export const BOOT_HOLD_MS = 1_000
+
+const HEAD_POSE = new AvatarClock(1, 0.7).pose(0, true)
+const heads = new WeakMap<object, CloudHead>()
+let plainHead: CloudHead | null = null
+/** Where a watcher's figure goes on their cloud (watch-cloud.ts cloudHead), worked out once for each avatar card. */
+function headOf(card: SkyWatcher['avatar']): CloudHead {
+  if (!card) return (plainHead ??= cloudHead(friendLook(null), HEAD_POSE))
+  let head = heads.get(card)
+  if (!head) {
+    head = cloudHead(friendLook(card), HEAD_POSE)
+    heads.set(card, head)
+  }
+  return head
+}
 
 /** Arms up for a while: a cheer, an emote, a high five. */
 interface Moment {
@@ -123,7 +137,10 @@ export function WatchSky({
   // wider than a cloud, never taller
   const placed = shown.map((watcher, i) => {
     const w = rideW(watcher.ride) * scale
-    return { watcher, w, leftPx: size ? spots[i]!.x * size.w - w / 2 : null, left: `calc(${spots[i]!.x * 100}% - ${w / 2}px)`, top: top + (i % 2 === 1 ? Math.min(room, h * 0.4) : 0) }
+    // what's on their head goes up over the cloud's box: down far enough that it stays in the band, if there's room
+    const head = headOf(watcher.avatar)
+    const drop = Math.min(room, Math.max(head.over * scale, i % 2 === 1 ? h * 0.4 : 0))
+    return { watcher, w, head, leftPx: size ? spots[i]!.x * size.w - w / 2 : null, left: `calc(${spots[i]!.x * 100}% - ${w / 2}px)`, top: top + drop }
   })
   return (
     <div ref={box} className={cn('pointer-events-none absolute inset-0', className)} data-testid="watch-sky" aria-label={`${sky.watchers.length} watching`}>
@@ -138,14 +155,15 @@ export function WatchSky({
           box={box}
         />
       )}
-      {placed.map(({ watcher, w, left, leftPx, top: cloudTop }) => (
+      {placed.map(({ watcher, w, head, left, leftPx, top: cloudTop }) => (
         <Cloud
           key={watcher.id}
           watcher={watcher}
+          head={head}
           scale={scale}
           left={left}
           top={cloudTop}
-          room={{ above: cloudTop - top, below: bottom - cloudTop - h }}
+          room={{ above: Math.max(0, cloudTop - head.over * scale - top), below: bottom - cloudTop - h }}
           spillUp={spillUp}
           // floating in from over the top right of the sky, or by their entrance, never over the band's top
           arrivedAt={sky.arrived[watcher.id]}
@@ -172,6 +190,7 @@ export function WatchSky({
 
 function Cloud({
   watcher,
+  head,
   scale,
   left,
   top,
@@ -190,6 +209,8 @@ function Cloud({
   viewer,
 }: {
   watcher: SkyWatcher
+  /** Where their figure goes on the cloud, and how far their head reaches over its box (watch-cloud.ts cloudHead). */
+  head: CloudHead
   scale: number
   left: string
   top: number
@@ -215,9 +236,7 @@ function Cloud({
   const reduced = useReducedMotion()
   const look = useMemo(() => friendLook(watcher.avatar), [watcher.avatar])
   const clock = useMemo(() => new AvatarClock(seedOf(watcher.id), 0.7), [watcher.id])
-  // the secret rider's photo head stands taller, so it starts higher (watch-cloud.ts figureTop)
   const photoHead = usePhotoHead(look)
-  const headTop = useMemo(() => figureTop(look, clock.pose(0, true), photoHead), [look, clock, photoHead])
   const moment = useRef<Moment | null>(null)
   /** When they last cheered or sent an emote (Date.now()): a storm cloud rumbles. */
   const rumbleAt = useRef<number | null>(null)
@@ -261,13 +280,13 @@ function Cloud({
         const r = rumbleAt.current === null ? 1 : (Date.now() - rumbleAt.current) / RUMBLE_MS
         frame.rumble = r >= 0 && r < 1 ? r : null
       }
-      const { art, photo, front } = watcherCloudScene(look, { ...pose, ...arms }, headTop, bob, photoHead, frame)
+      const { art, photo, front } = watcherCloudScene(look, { ...pose, ...arms }, head, bob, photoHead, frame)
       // a photo head sharp over the figure, and the cloud (or the front of their ride) laid back over it so the head comes out of it
       paintArtWithPhotos(canvas.current, art.px, art.w, art.h, photo ? [photo] : [], photo ? front.px : undefined)
     }
     draw(performance.now())
     return onFrame(draw)
-  }, [look, clock, headTop, reduced, watcher.id, photoHead, ride, sign])
+  }, [look, clock, head, reduced, watcher.id, photoHead, ride, sign])
 
   // arriving: floating in from over the top right (or by their entrance), eased to where it lands, with the sky's props
   // drawing what goes with it; anything of it over the band's top is cut off there
@@ -338,8 +357,10 @@ function Cloud({
       <canvas
         ref={canvas}
         width={artW}
-        height={CLOUD_H}
-        className="block size-full [image-rendering:pixelated]"
+        height={CLOUD_H + head.over}
+        // what's on their head goes up over the cloud's box
+        className="absolute left-0 block w-full [image-rendering:pixelated]"
+        style={{ top: -head.over * scale, height: (CLOUD_H + head.over) * scale }}
         role="img"
         aria-label={mine ? `You, watching from ${rideWords(ride)}` : `${watcher.name}, watching from ${rideWords(ride)}`}
         // a tap on a phone opens the buttons, as pointing does with a mouse

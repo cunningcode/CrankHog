@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AvatarClock } from '../avatar/animate'
 import { resolveLook } from '../wardrobe'
-import { CLOUD_H, CLOUD_W, figureTop, LOUNGE, watcherCloudScene } from './watch-cloud'
+import { CLOUD_H, CLOUD_W, cloudHead, LOUNGE, watcherCloudScene } from './watch-cloud'
 import { BLIMP_NAME_MAX, rideW, RIDE_H, RUMBLE_MS, SKY_RIDE_KINDS, skyName, THRONE_GLINT_S, UFO_LIGHT_S, type RideFrame, type SkyRide } from './watch-rides'
 
 // What a watcher sits in (Hogbucks' Your cloud): each ride round their figure, the cloud's height so it fits the
@@ -9,9 +9,9 @@ import { BLIMP_NAME_MAX, rideW, RIDE_H, RUMBLE_MS, SKY_RIDE_KINDS, skyName, THRO
 
 const look = resolveLook({}, '#2456c9')
 const pose = { ...new AvatarClock(1, 0.7).pose(0, true), ...LOUNGE }
-const top = figureTop(look, pose)
+const head = cloudHead(look, pose)
 const frame = (ride: SkyRide, over: Partial<RideFrame> = {}): RideFrame => ({ ride, t: 1.3, still: false, rumble: null, name: 'DANA', colour: '#2456c9', ...over })
-const scene = (ride: SkyRide | null, over: Partial<RideFrame> = {}, bob: 0 | 1 = 0) => watcherCloudScene(look, pose, top, bob, false, ride ? frame(ride, over) : null)
+const scene = (ride: SkyRide | null, over: Partial<RideFrame> = {}, bob: 0 | 1 = 0) => watcherCloudScene(look, pose, head, bob, false, ride ? frame(ride, over) : null)
 const colours = (px: Uint32Array) => new Set([...px].filter((c) => c >>> 24 > 0).map((c) => c & 0xffffff))
 
 /** Sir Loin's pink, as the wardrobe's extras test reads it: a light, saturated rose. */
@@ -33,7 +33,7 @@ describe('the rides a watcher sits in', () => {
     expect(rideW(null)).toBe(CLOUD_W)
     for (const ride of SKY_RIDE_KINDS) {
       const { art, front } = scene(ride)
-      expect([art.w, art.h], ride).toEqual([rideW(ride), CLOUD_H])
+      expect([art.w, art.h], ride).toEqual([rideW(ride), CLOUD_H + head.over])
       expect(rideW(ride), ride).toBeGreaterThanOrEqual(CLOUD_W)
       expect(rideW(ride), ride).toBeLessThanOrEqual(CLOUD_W * 1.5)
       expect(front.w, ride).toBe(CLOUD_W)
@@ -42,11 +42,12 @@ describe('the rides a watcher sits in', () => {
 
   it('never cover the watcher’s face: their head shows as it does on a plain cloud', () => {
     const plain = scene(null).art
-    // the helmet and eyes, in the middle columns, pixel for pixel (a see-through dome may tint what's round them)
+    // the helmet and the whole face down to the chin, in the middle columns, pixel for pixel (a see-through dome may
+    // tint what's round them)
     for (const ride of SKY_RIDE_KINDS) {
       const art = scene(ride).art
       const dx = (art.w >> 1) - (plain.w >> 1)
-      for (let y = 6; y < 22; y++)
+      for (let y = 0; y < head.over + 22; y++)
         for (let x = (plain.w >> 1) - 9; x < (plain.w >> 1) + 9; x++) {
           const c = plain.px[y * plain.w + x]!
           if (c >>> 24 > 0) expect(art.px[y * art.w + x + dx], `${ride} ${x},${y}`).toBe(c)
@@ -62,7 +63,7 @@ describe('the rides a watcher sits in', () => {
       const jersey = look.jersey.base
       const n = parseInt(jersey.slice(1), 16)
       const packed = ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)
-      for (let y = 36; y < CLOUD_H; y++) expect((art.px[y * art.w + cx]! & 0xffffff) === packed && ride !== 'blimp', `${ride} row ${y}`).toBe(false)
+      for (let y = head.over + 36; y < art.h; y++) expect((art.px[y * art.w + cx]! & 0xffffff) === packed && ride !== 'blimp', `${ride} row ${y}`).toBe(false)
     }
   })
 
@@ -102,11 +103,11 @@ describe('the rides a watcher sits in', () => {
 
   it('lays the ride’s front back over a photo head, the ride’s width', () => {
     const clav = resolveLook({ jersey: 'jersey.clav' }, '#2456c9')
-    const t = figureTop(clav, pose, true)
+    const h = cloudHead(clav, pose)
     for (const ride of SKY_RIDE_KINDS) {
-      const s = watcherCloudScene(clav, pose, t, 0, true, frame(ride))
+      const s = watcherCloudScene(clav, pose, h, 0, true, frame(ride))
       if (!s.photo) continue
-      expect(s.front.w, ride).toBe(rideW(ride))
+      expect([s.front.w, s.front.h], ride).toEqual([rideW(ride), s.art.h])
       expect(s.photo.x + s.photo.w, ride).toBeLessThanOrEqual(rideW(ride))
     }
   })

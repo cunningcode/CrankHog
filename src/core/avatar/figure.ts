@@ -527,8 +527,8 @@ function cuirass(body: Art, j: JerseyLook, cx: number, U: (o: number) => number,
   body.dot(cx - 5, U(44), shine)
 }
 
-/** The head's middle: across the figure (with its sway), and 60 up from the feet (with the breath, and a slump's nod). */
-function headAt(pose: Pose, g: number): { hx: number; hy: number } {
+/** The head's middle: across the figure (with its sway), and 60 up from the feet (with the breath, and a slump's nod). The chin is 11 under it. */
+export function headAt(pose: Pose, g: number): { hx: number; hy: number } {
   return { hx: CX + pose.sway, hy: g - 60 - pose.breath + (pose.slump ? 1 : 0) }
 }
 
