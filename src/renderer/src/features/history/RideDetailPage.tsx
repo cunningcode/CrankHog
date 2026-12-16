@@ -23,7 +23,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { formatDateTime, formatDuration } from '../../ui/format'
 import { displaySpeedKmh, distanceUnit, formatLongDistance, speedUnit } from '@core/units'
 import { useSettings } from '../../stores/settings'
-import { HR_ZONE_LABELS, POWER_ZONE_LABELS, zoneVar } from '../../ui/zones'
+import { HR_ZONE_LABELS, POWER_ZONE_LABELS, hrZoneVar, zoneVar } from '../../ui/zones'
 import { DebriefCard } from '../ai/DebriefCard'
 import { isNative } from '../../platform/native'
 import { FIT_STASH_KEEP_MS } from '../../platform/fit-stash'
@@ -289,7 +289,7 @@ export function HrZonesCard({ r, hr, now, friend = false }: { r: Pick<RideSummar
           <div key={i} className="flex items-center gap-3 text-sm">
             <div className="w-36 shrink-0 text-ink-dim">{HR_ZONE_LABELS[i]}</div>
             <div className="h-3 flex-1 rounded-full bg-panel-3">
-              <div className="h-3 rounded-full" style={{ width: `${(s / total) * 100}%`, background: zoneVar(i) }} />
+              <div className="h-3 rounded-full" style={{ width: `${(s / total) * 100}%`, background: hrZoneVar(i) }} />
             </div>
             <div className="tabular w-24 text-right">
               {formatDuration(s)} <span className="text-ink-faint">{Math.round((s / total) * 100)}%</span>

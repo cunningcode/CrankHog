@@ -10,7 +10,7 @@ import { hrZonesChoiceNow } from '../../db/athlete-repo'
 import { setOwnMaxFirst, type HrZonesChoice } from '../../db/hr-zones'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/form'
-import { HR_ZONE_LABELS, zoneVar } from '../../ui/zones'
+import { HR_ZONE_LABELS, hrZoneVar } from '../../ui/zones'
 
 export function HrZonesField() {
   const choice = useLiveQuery(() => hrZonesChoiceNow(), [])
@@ -29,7 +29,7 @@ export function HrZonesTable({ zones, choice }: { zones: HrZones; choice?: HrZon
             <tr key={i} className="border-b border-line/50 last:border-0">
               <td className="py-1.5">
                 <span className="inline-flex items-center gap-2">
-                  <span className="size-2.5 rounded-sm" style={{ background: zoneVar(i) }} aria-hidden />
+                  <span className="size-2.5 rounded-sm" style={{ background: hrZoneVar(i) }} aria-hidden />
                   {HR_ZONE_LABELS[i]}
                 </span>
               </td>

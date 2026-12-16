@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { POWER_ZONE_EDGES, POWER_ZONE_SHORT, zoneIndexForFraction, zoneVar } from '../ui/zones'
+import { HR_ZONE_NAMES, hrZoneNow } from '@core/metrics/hr-zones5'
+import { hrZoneVar, POWER_ZONE_EDGES, POWER_ZONE_SHORT, zoneIndexForFraction, zoneVar } from '../ui/zones'
 import { formatDuration } from '../ui/format'
 
 /** One drawable step of a workout profile (from a compiled timeline). */
@@ -19,6 +20,14 @@ export interface WorkoutChartProps {
   ftpW: number
   /** Actual power per second of workout time (null = missing). */
   actual?: ArrayLike<number | null>
+  /**
+   * Heart rate per second of workout time (null = missing), drawn over the workout as a line in its zones' colours, on
+   * a scale of its own (Ray, December 2026): the full chart gives the scale on the right, ticked where Zones 2 to 5
+   * start; the compact one has no room for it, and hovering gives the number.
+   */
+  hr?: ArrayLike<number | null>
+  /** Where the rider's five heart-rate zones start, bpm: the line's colours and the scale's ticks (red without). */
+  hrBottoms?: readonly number[] | null
   cursorS?: number | null
   height?: number
   /** A slim strip (the full-window view's cockpit): the blocks get the height, the labels shrink or go. */
@@ -30,6 +39,13 @@ export interface WorkoutChartProps {
 }
 
 const FULL_PAD = { top: 12, right: 12, bottom: 22, left: 40 }
+/** Room on the right of the full chart for the heart-rate scale. */
+const HR_SCALE_W = 40
+/**
+ * The heart-rate scale, bpm, bottom to top: riding heart rates sit in the chart's upper half, mostly over the target
+ * blocks and clear of the power line. The compact strip, a few dozen pixels high, spreads them wider.
+ */
+const HR_SCALE = { full: [40, 200], compact: [60, 195] } as const
 /** For a strip a few dozen pixels high: no %-of-FTP labels down the side, small time labels under it. */
 const COMPACT_PAD = { top: 3, right: 4, bottom: 11, left: 4 }
 const FREE_FRAC = 0.6
@@ -41,8 +57,13 @@ const ROUND = 4
  * both labelled on hover), the FTP reference line, and the actual power line
  * on the same watts axis. SVG so it's crisp, themeable and hoverable.
  */
-export function WorkoutChart({ blocks, durationS, ftpW, actual, cursorS, height = 180, selected, onSelect, title, compact = false }: WorkoutChartProps) {
-  const PAD = compact ? COMPACT_PAD : FULL_PAD
+export function WorkoutChart({ blocks, durationS, ftpW, actual, hr, hrBottoms, cursorS, height = 180, selected, onSelect, title, compact = false }: WorkoutChartProps) {
+  const hasHr = useMemo(() => {
+    if (!hr) return false
+    for (let i = 0; i < hr.length; i++) if (validBpm(hr[i])) return true
+    return false
+  }, [hr])
+  const PAD = compact ? COMPACT_PAD : hasHr ? { ...FULL_PAD, right: HR_SCALE_W } : FULL_PAD
   const ref = useRef<SVGSVGElement>(null)
   const [width, setWidth] = useState(900)
   const [hover, setHover] = useState<{ x: number; s: number } | null>(null)
@@ -124,6 +145,49 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, cursorS, height 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actual, actual?.length, width, height, maxFrac, durationS, ftpW])
 
+  const [hrLo, hrHi] = compact ? HR_SCALE.compact : HR_SCALE.full
+  const yHr = (bpm: number) => PAD.top + innerH - ((Math.max(hrLo, Math.min(hrHi, bpm)) - hrLo) / (hrHi - hrLo)) * innerH
+
+  // heart rate as runs of one zone each (a reading every few seconds at this width), broken where it's missing
+  const hrRuns = useMemo(() => {
+    if (!hr || !hasHr) return { all: '', runs: [] as { d: string; zone: number | null }[] }
+    const step = Math.max(1, Math.round(durationS / Math.max(1, innerW) / 1.5))
+    const runs: { d: string; zone: number | null }[] = []
+    let all = ''
+    let run = ''
+    let runZone: number | null = null
+    let last: string | null = null
+    for (let i = 0; i < hr.length; i += step) {
+      const v = hr[i]
+      if (!validBpm(v)) {
+        if (run) runs.push({ d: run, zone: runZone })
+        run = ''
+        last = null
+        continue
+      }
+      const pt = `${x(i + 0.5).toFixed(1)},${yHr(v).toFixed(1)}`
+      const zone = hrZoneNow(v, hrBottoms)
+      all += `${last ? 'L' : 'M'}${pt}`
+      if (!run) {
+        run = `M${pt}`
+        runZone = zone
+      } else if (zone !== runZone) {
+        // a new zone starts where the last one ended, so the line has no gap
+        runs.push({ d: `${run}L${pt}`, zone: runZone })
+        run = `M${last}L${pt}`
+        runZone = zone
+      } else run += `L${pt}`
+      last = pt
+    }
+    if (run) runs.push({ d: run, zone: runZone })
+    return { all, runs }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hr, hr?.length, hasHr, hrBottoms, width, height, durationS, compact])
+  const hrScale = useMemo(() => {
+    const b = hrBottoms && hrBottoms.length === 5 ? hrBottoms : null
+    return b ? b.slice(1).map((bpm, i) => ({ bpm, zone: i + 1 })) : []
+  }, [hrBottoms])
+
   const ticks = useMemo(() => timeTicks(durationS), [durationS])
   const blockAt = (s: number) => blocks.findIndex((b) => s >= b.startS && s < b.endS)
 
@@ -137,6 +201,8 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, cursorS, height 
   const hb = hover ? blocks[blockAt(hover.s)] : undefined
   const hFrac = hb && hb.from !== null && hb.to !== null ? hb.from + (hb.to - hb.from) * ((hover!.s - hb.startS) / Math.max(1, hb.endS - hb.startS)) : null
   const hActual = hover && actual ? actual[Math.floor(hover.s)] : undefined
+  const hHr = hover && hr && hasHr ? hr[Math.floor(hover.s)] : undefined
+  const hHrZone = validBpm(hHr) ? hrZoneNow(hHr, hrBottoms) : null
 
   return (
     <div className="relative w-full select-none" style={{ height }}>
@@ -182,6 +248,39 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, cursorS, height 
             <path d={actualPath} fill="none" stroke="var(--color-ink)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" data-testid="actual-power-line" />
           </>
         )}
+        {hrRuns.all && (
+          <g data-testid="actual-hr-line">
+            <path d={hrRuns.all} fill="none" stroke="var(--color-panel)" strokeWidth={compact ? 4.5 : 5.5} strokeLinejoin="round" strokeLinecap="round" />
+            {hrRuns.runs.map((r, i) => (
+              <path
+                key={i}
+                d={r.d}
+                fill="none"
+                stroke={r.zone === null ? 'var(--color-hr)' : hrZoneVar(r.zone)}
+                strokeWidth={compact ? 1.75 : 2.25}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                data-zone={r.zone === null ? undefined : r.zone + 1}
+              />
+            ))}
+          </g>
+        )}
+        {hasHr && !compact && (
+          // the heart-rate scale: where Zones 2 to 5 start, in their colours
+          <g data-testid="hr-scale">
+            <text x={width - PAD.right + 6} y={PAD.top + 2} fontSize={9.5} fill="var(--color-ink-faint)">
+              bpm
+            </text>
+            {hrScale.map((t) => (
+              <g key={t.zone}>
+                <line x1={width - PAD.right + 1} x2={width - PAD.right + 5} y1={yHr(t.bpm)} y2={yHr(t.bpm)} stroke={hrZoneVar(t.zone)} strokeWidth={2} />
+                <text x={width - PAD.right + 7} y={yHr(t.bpm) + 3.5} fontSize={10} fill="var(--color-ink-faint)">
+                  {t.bpm}
+                </text>
+              </g>
+            ))}
+          </g>
+        )}
         <line x1={PAD.left} x2={width - PAD.right} y1={baseY} y2={baseY} stroke="var(--color-line-strong)" strokeWidth={1} />
         {ticks.map((t) => (
           <text key={t} x={x(t)} y={height - (compact ? 1 : 6)} textAnchor="middle" fontSize={compact ? 8 : 10} fill="var(--color-ink-faint)">
@@ -217,10 +316,26 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, cursorS, height 
               <span className="text-ink-dim">actual</span>
             </div>
           )}
+          {hHr !== undefined && (
+            <div className="mt-1 flex items-center gap-2">
+              <span className="h-[3px] w-3 rounded" style={{ background: hHrZone === null ? 'var(--color-hr)' : hrZoneVar(hHrZone) }} />
+              <span className="tabular font-semibold text-ink">{validBpm(hHr) ? `${Math.round(hHr)} bpm` : '—'}</span>
+              {hHrZone !== null && (
+                <span className="text-ink-dim">
+                  Z{hHrZone + 1} {HR_ZONE_NAMES[hHrZone]}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
   )
+}
+
+/** A heart rate worth drawing: a number over 0 (a strap that lost contact sends 0). */
+function validBpm(v: number | null | undefined): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0
 }
 
 function roundedTop(x0: number, x1: number, top: number, base: number): string {

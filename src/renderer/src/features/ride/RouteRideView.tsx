@@ -31,6 +31,7 @@ import { TrackRidersPanel } from '../../group-ride/TrackRiders'
 import { useGroupRide } from '../../group-ride/runtime'
 import { useNow } from '../../ui/useNow'
 import { CueBanner } from './CueBanner'
+import { HeartRateTile } from './HeartRateTile'
 import { GuardBanner } from './GuardBanner'
 import { RecordingBar } from './RecordingBar'
 
@@ -249,7 +250,6 @@ function PowerTile() {
 }
 
 function SecondaryTiles({ r, plan }: { r: RouteProgress; plan: RoutePlan }) {
-  const hr = useLive((f) => f.hr)
   const cadence = useLive((f) => f.cadence)
   const units = useSettings((s) => s.units)
   return (
@@ -264,7 +264,7 @@ function SecondaryTiles({ r, plan }: { r: RouteProgress; plan: RoutePlan }) {
         sub={r.mode === 'steady' ? 'At the route’s pace' : 'At your last 30 s of power'}
       />
       <GhostTile r={r} plan={plan} />
-      <MetricTile label="Heart rate" value={hr} unit="bpm" size="md" accent="var(--color-hr)" testId="hr" />
+      <HeartRateTile size="md" testId="hr" />
       <MetricTile label="Cadence" value={cadence === null ? null : Math.round(cadence)} unit="rpm" size="md" accent="var(--color-cadence)" testId="cadence" />
     </div>
   )

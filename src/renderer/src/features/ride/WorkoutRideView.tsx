@@ -12,11 +12,14 @@ import { MetricTile } from '../../ui/MetricTile'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { formatDuration } from '../../ui/format'
+import { hrZoneVar } from '../../ui/zones'
+import { useHrBottoms } from '../../db/use-athlete'
 import { profileBlocks } from '../../workouts/profile'
 import { HudGrid } from '../../hud/HudGrid'
 import { RideViews } from './RideViews'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
+import { HeartRateTile } from './HeartRateTile'
 import { FriendGhostReadout } from './FriendGhostReadout'
 import { RidingWithFriends } from './RidingWithFriends'
 import { NowPlaying } from './NowPlaying'
@@ -81,7 +84,7 @@ export function WorkoutRideView() {
         <IntervalTile />
         <PowerTile />
         <CadenceTile />
-        <HeartRateTile />
+        <HeartRateTile size="lg" testId="heart-rate" />
       </div>
       <EffortRow />
 
@@ -217,11 +220,6 @@ function CadenceTile() {
   return <MetricTile label="Cadence" value={cadence === null ? null : Math.round(cadence)} unit="rpm" size="lg" accent="var(--color-cadence)" testId="cadence" sub={sub} />
 }
 
-function HeartRateTile() {
-  const hr = useLive((f) => f.hr)
-  return <MetricTile label="Heart rate" value={hr === null ? null : Math.round(hr)} unit="bpm" size="lg" accent="var(--color-hr)" testId="heart-rate" />
-}
-
 /** FTP tests: the effort's average and projection, in its own row during the effort. */
 function EffortRow() {
   const effort = useRide((s) => !!s.plan?.effort)
@@ -278,12 +276,26 @@ function Compliance({ power, target }: { power: number | null; target: number })
 function ChartWithControls() {
   const workout = useRide((s) => s.workout)!
   const actual = useRide((s) => s.actual)
+  const actualHr = useRide((s) => s.actualHr)
+  const hasHr = useRide((s) => !!s.actualHr?.some((v) => v !== null && v > 0))
+  const hrBottoms = useHrBottoms()
   const cursor = useRide((s) => s.plan?.positionS ?? null)
   const ftpW = useRide((s) => s.workout?.plan.ftpW ?? 0)
   const blocks = useMemo(() => profileBlocks(workout.plan.timeline, ftpW), [workout, ftpW])
   return (
     <div>
-      <WorkoutChart blocks={blocks} durationS={workout.plan.timeline.durationS} ftpW={ftpW} actual={actual ?? undefined} cursorS={cursor} height={170} title="Workout profile with your power" />
+      {hasHr && <ChartKey />}
+      <WorkoutChart
+        blocks={blocks}
+        durationS={workout.plan.timeline.durationS}
+        ftpW={ftpW}
+        actual={actual ?? undefined}
+        hr={actualHr ?? undefined}
+        hrBottoms={hrBottoms}
+        cursorS={cursor}
+        height={170}
+        title={hasHr ? 'Workout profile with your power and heart rate' : 'Workout profile with your power'}
+      />
       <div className="mt-2 flex flex-wrap items-center gap-2" data-snap-hide>
         <Button size="sm" variant="ghost" onClick={() => command({ type: 'back' })} title="Back: restart this interval, or go to the previous one (B)">
           <RotateCcw className="size-3.5" /> Back
@@ -296,6 +308,25 @@ function ChartWithControls() {
         </Button>
         <span className="ml-auto text-xs text-ink-faint">Space pause · Tab skip · B back · E +30 s · ↑/↓ intensity · M mode · L lap</span>
       </div>
+    </div>
+  )
+}
+
+/** What the chart's two lines are, once heart rate is on it: power in ink, heart rate in its zones' colours. */
+function ChartKey() {
+  return (
+    <div className="mb-1 flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs text-ink-dim" data-testid="chart-key">
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden className="h-0.5 w-4 rounded-full bg-ink" /> Your power
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden className="flex gap-px">
+          {[0, 1, 2, 3, 4].map((z) => (
+            <span key={z} className="h-0.5 w-1 rounded-full" style={{ background: hrZoneVar(z) }} />
+          ))}
+        </span>
+        Heart rate in its zones, bpm on the right
+      </span>
     </div>
   )
 }

@@ -29,6 +29,21 @@ describe('the Pixel Road boxes', () => {
     expect(screen.getByTestId('pixel-hud-power3s').dataset.zone).toBeUndefined()
   })
 
+  it('colour the heart rate by its zone, Garmin’s, and name the zone beside it', () => {
+    const zoned = { ...athlete, hrZones: { maxHr: 199, bottoms: [102, 120, 140, 164, 180], source: 'garmin' as const } }
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: 166 }))
+    render(<PixelHud layout={pixelLayout(1000, 1)} place={null} athlete={zoned} />)
+    const box = screen.getByTestId('pixel-hud-hr')
+    expect(box.dataset.zone).toBe('Z4')
+    expect(box.textContent).toContain('Z4')
+    expect(screen.getByTestId('pixel-value-hr').getAttribute('style')).toContain('var(--color-z5)')
+    // the box itself stays a plain panel: only the number and the zone's name take the colour
+    expect(box.getAttribute('style')).not.toContain('--color-z')
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: null }))
+    expect(screen.getByTestId('pixel-hud-hr').dataset.zone).toBeUndefined()
+    expect(screen.getByTestId('pixel-value-hr').getAttribute('style')).toBeNull()
+  })
+
   it('drop boxes from the end on a narrow panel, never wrapping', () => {
     render(<PixelHud layout={pixelLayout(360, 3)} place={{ biome: 'City', weather: 'rain', sky: '#5d6b7c' }} athlete={athlete} />)
     const hud = screen.getByTestId('pixel-hud')

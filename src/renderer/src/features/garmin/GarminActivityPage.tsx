@@ -32,7 +32,7 @@ import { FailsQuietly } from '../../ui/FailsQuietly'
 import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { formatDateTime, formatDuration } from '../../ui/format'
-import { HR_ZONE_LABELS, zoneVar } from '../../ui/zones'
+import { HR_ZONE_LABELS, hrZoneVar } from '../../ui/zones'
 import { RouteOutline } from '../routes/RouteOutline'
 import { realMapAllowed } from '../ride/ride-views'
 
@@ -379,7 +379,7 @@ function ActivityZones({ a, fit, friend }: { a: OtherActivity; fit: GarminFitDet
               {r.label} <span className="tabular text-[11px] text-ink-faint">{r.range}</span>
             </div>
             <div className="h-3 flex-1 rounded-full bg-panel-3">
-              <div className="h-3 rounded-full" style={{ width: `${(r.s / total) * 100}%`, background: zoneVar(which === 'garmin' ? Math.max(0, i - (theirs && theirs[0]?.label === 'Under Z1' ? 1 : 0)) : i) }} />
+              <div className="h-3 rounded-full" style={{ width: `${(r.s / total) * 100}%`, background: hrZoneVar(which === 'garmin' ? Math.max(0, i - (theirs && theirs[0]?.label === 'Under Z1' ? 1 : 0)) : i) }} />
             </div>
             <div className="tabular w-24 text-right">
               {formatDuration(r.s)} <span className="text-ink-faint">{Math.round((r.s / total) * 100)}%</span>

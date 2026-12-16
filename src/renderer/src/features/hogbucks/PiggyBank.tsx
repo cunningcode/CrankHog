@@ -32,6 +32,7 @@ import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
 import { BetsCard } from './Bets'
 import { HogAmount, HogCoin, Odometer, RankLine } from './HogCoin'
+import { hrZoneVar } from '../../ui/zones'
 
 // The piggy bank (You → Piggy bank): what the rider can spend, the lifetime
 // meter (earned from minutes, never what was spent), their rank, the zones
@@ -213,7 +214,7 @@ function Zones() {
               <tr key={r.i} className="border-t border-line">
                 <td className="py-1">
                   <span className="inline-flex items-center gap-2">
-                    <span className="size-2.5 rounded-sm" style={{ background: `var(--color-z${r.i + 1})` }} aria-hidden />
+                    <span className="size-2.5 rounded-sm" style={{ background: hrZoneVar(r.i) }} aria-hidden />
                     {r.short}
                   </span>
                 </td>

@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { IDLE_TICK } from '@core/ride/plan'
 import { WorkoutPlan } from '@core/ride/workout-plan'
 import { EIGHT_MIN_TEST } from '@core/workout/ftp-tests'
+import { GUESS_MAX_HR, hrZoneNow, zoneBottoms } from '@core/metrics/hr-zones5'
+import { liveStore } from '../../stores/live'
 import { rideStore } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
 import { Cockpit, IntervalCard, IntervalChip } from './ExpandedHud'
@@ -68,6 +70,21 @@ describe('the interval’s chip, for in the banner over the card', () => {
     act(() => rideStore.setState({ snapshot: { state: 'riding' } as never }))
     rerender(<IntervalChip />)
     expect(screen.queryByTestId('banner-interval')).toBeNull()
+  })
+})
+
+describe('the full-window cockpit’s heart rate', () => {
+  it('wears its zone’s colour, Garmin’s, with the zone named under it, by the rider’s zones', async () => {
+    settingsStore.setState({ hud: { ...SETTINGS.hud, cockpit: { ...SETTINGS.hud.cockpit, left: ['speed'], right: ['hr'] } } })
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: 150 }))
+    render(<Cockpit idle={false} />)
+    // nothing stored: the zones hang on the starting guess's max, 185 (Z4 from 148)
+    expect(hrZoneNow(150, zoneBottoms(GUESS_MAX_HR))).toBe(3)
+    await waitFor(() => expect(screen.getByTestId('cockpit-hr-value').getAttribute('style')).toContain('var(--color-z5)'))
+    expect(screen.getByTestId('cockpit-hr').textContent).toContain('Z4 Threshold')
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: null }))
+    expect(screen.getByTestId('cockpit-hr-value').textContent).toBe('—')
+    expect(screen.getByTestId('cockpit-hr').textContent).not.toContain('Z4')
   })
 })
 

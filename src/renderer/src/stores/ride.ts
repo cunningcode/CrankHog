@@ -69,6 +69,8 @@ interface RideStoreState {
   journeyCourse: JourneyCourse | null
   /** Recorded power per second of workout timeline (for the chart overlay). */
   actual: (number | null)[] | null
+  /** Recorded heart rate per second of workout timeline, beside `actual` (the chart's heart-rate line). */
+  actualHr: (number | null)[] | null
   rescue: (RescueOffer & { at: number }) | null
   planFinished: boolean
   ftpTest: FtpTestOutcome | null
@@ -89,6 +91,7 @@ export const rideStore = createStore<RideStoreState>(() => ({
   workout: null,
   journeyCourse: null,
   actual: null,
+  actualHr: null,
   rescue: null,
   planFinished: false,
   ftpTest: null,

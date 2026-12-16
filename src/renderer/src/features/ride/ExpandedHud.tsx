@@ -18,6 +18,7 @@ import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { formatDuration } from '../../ui/format'
+import { useHrBottoms } from '../../db/use-athlete'
 import { profileBlocks } from '../../workouts/profile'
 
 // The full-window ride view's instruments. A cockpit along the bottom, where the
@@ -32,17 +33,32 @@ export const glass = 'rounded-xl border border-line/70 bg-panel/85 shadow-lg bac
 
 const FALLBACK: AthleteSnapshot = { ftpW: DEFAULT_FTP_W, weightKg: DEFAULT_WEIGHT_KG }
 
-/** One number in the cockpit: a small label over it, a short rule in the metric's colour, the unit beside it. */
-function Readout({ label, value, unit, sub, colour, testId }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; colour?: string; testId?: string }) {
+/**
+ * One number in the cockpit: a small label over it, a short rule in the metric's colour, the unit beside it. `tone` is
+ * the colour the number itself wears (a heart rate's zone), with a swatch of it leading the caption that names it.
+ */
+function Readout({ label, value, unit, sub, colour, tone, testId }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; colour?: string; tone?: string; testId?: string }) {
+  const shown = value !== null && value !== undefined
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center px-1.5 py-1.5" data-testid={testId}>
       <div className="eyebrow truncate text-[10px] text-ink-faint">{label}</div>
       <div className="mt-0.5 h-0.5 w-5 rounded-full" style={{ background: colour ?? 'var(--color-line)' }} aria-hidden />
       <div className="mt-0.5 flex items-baseline gap-0.5">
-        <span className="tabular font-display text-xl font-bold leading-none lg:text-2xl">{value ?? '—'}</span>
+        <span
+          className="tabular font-display text-xl font-bold leading-none transition-colors duration-300 lg:text-2xl"
+          style={tone && shown ? { color: tone } : undefined}
+          data-testid={testId ? `${testId}-value` : undefined}
+        >
+          {value ?? '—'}
+        </span>
         {unit && <span className="text-[10px] text-ink-dim">{unit}</span>}
       </div>
-      {sub && <div className="tabular mt-0.5 truncate text-[10px] text-ink-dim">{sub}</div>}
+      {sub && (
+        <div className="tabular mt-0.5 truncate text-[10px] text-ink-dim">
+          {tone && shown && <span aria-hidden className="mr-1 inline-block size-[7px] rounded-[2px]" style={{ background: tone }} />}
+          {sub}
+        </div>
+      )}
     </div>
   )
 }
@@ -92,8 +108,8 @@ function PowerPod({ centre, athlete }: { centre: string; athlete: AthleteSnapsho
 
 /** Any metric from the HUD's catalogue, as the rider chose it for a cockpit slot. */
 const WidgetReadout = memo(function WidgetReadout({ def, athlete }: { def: WidgetDef; athlete: AthleteSnapshot }) {
-  const { value, sub, unit } = useWidget(def, athlete)
-  return <Readout label={def.label} value={value} unit={unit} sub={sub} colour={def.accent} testId={`cockpit-${def.id}`} />
+  const { value, sub, unit, tone } = useWidget(def, athlete)
+  return <Readout label={def.label} value={value} unit={unit} sub={sub} colour={def.accent} tone={tone} testId={`cockpit-${def.id}`} />
 })
 
 /** Whether the journey's road is the one the rider rides right now (see shownGrade): not scenery, nor under a slope of the trainer's own. */
@@ -179,12 +195,25 @@ function WorkoutTrack({ idle }: { idle: boolean }) {
   // with a journey, its line goes beside the buttons, so a ride moment paints them out rather than cutting the row off
   const beside = useRide((s) => courseTickOf(s) !== null)
   const actual = useRide((s) => s.actual)
+  const actualHr = useRide((s) => s.actualHr)
+  const hrBottoms = useHrBottoms()
   const cursor = useRide((s) => s.plan?.positionS ?? null)
   const ftpW = useRide((s) => s.workout?.plan.ftpW ?? 0)
   const blocks = useMemo(() => profileBlocks(workout.plan.timeline, ftpW), [workout, ftpW])
   return (
     <div data-testid="expanded-workout">
-      <WorkoutChart blocks={blocks} durationS={workout.plan.timeline.durationS} ftpW={ftpW} actual={actual ?? undefined} cursorS={cursor} height={44} compact title="Workout profile with your power" />
+      <WorkoutChart
+        blocks={blocks}
+        durationS={workout.plan.timeline.durationS}
+        ftpW={ftpW}
+        actual={actual ?? undefined}
+        hr={actualHr ?? undefined}
+        hrBottoms={hrBottoms}
+        cursorS={cursor}
+        height={44}
+        compact
+        title="Workout profile with your power and heart rate"
+      />
       <div className="flex flex-wrap items-center gap-1">
         {/* buttons, left out of a ride moment's picture of the cockpit: cut off, or painted out beside the journey line */}
         <div className={cn('flex items-center gap-1 transition-opacity duration-500', idle && 'opacity-0')} data-snap-hide={beside ? 'cover' : 'trim'} data-testid="expanded-track-buttons">

@@ -110,8 +110,8 @@ function SortableTile(props: { def: WidgetDef; athlete: AthleteSnapshot; editing
 
 /** One metric tile. Memoised on its definition, so only its own value re-renders it. */
 export const HudTile = memo(function HudTile({ def, athlete }: { def: WidgetDef; athlete: AthleteSnapshot }) {
-  const { value, sub, unit } = useWidget(def, athlete)
-  return <MetricTile label={def.label} value={value} unit={unit} size="md" accent={def.accent} sub={sub} testId={`hud-${def.id}`} unitAction={def.id === 'speed' ? SPEED_FLIP : undefined} />
+  const { value, sub, unit, tone } = useWidget(def, athlete)
+  return <MetricTile label={def.label} value={value} unit={unit} size="md" accent={def.accent} tone={tone} sub={sub} testId={`hud-${def.id}`} unitAction={def.id === 'speed' ? SPEED_FLIP : undefined} />
 })
 
 function WidgetPicker({ label, exclude, onPick, icon, compact }: { label: string; exclude: string[]; onPick: (id: string) => void; icon?: ReactNode; compact?: boolean }) {

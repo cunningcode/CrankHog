@@ -107,12 +107,14 @@ Each theme has its own steps, checked with the dataviz validator: colour-blind s
   - Track day: `#848d98 #1f6fca #399d57 #cbae31 #bb7234 #c01323 #8652b9`.
   - Z1 is neutral by design. Z4 is a bright true yellow, so colour-blind riders can tell it from Z5.
   - Zones are always labelled and drawn at their height.
-- **Heart-rate zones (Garmin's Z1–Z5):** the first five zone colours, grey, blue, green, yellow, orange (`--color-z1` to `--color-z5`), as Hogbucks' zones wear them. The seven were validated together, so any five of them stay apart in both themes.
+- **Heart-rate zones (Garmin's Z1–Z5):** Garmin's own colours, grey, blue, green, orange, red (December 2026, Ray's call), so a zone looks as it does on the rider's watch. They are zone tokens the app already has, `--color-z1`, `z2`, `z3`, `z5` and `z6` (`hrZoneVar` in `ui/zones.ts`), used everywhere a heart-rate zone is drawn: Settings, History, a Garmin activity, Hogbucks. The seven were validated together, so any five of them stay apart in both themes, and all five hold 3:1 as large numbers on both panels in both themes.
   - Always named beside the colour: Z1 Warm up, Z2 Easy, Z3 Aerobic, Z4 Threshold, Z5 Maximum (Garmin's names, in sentence case).
+  - On the ride screen the live heart rate's number wears its zone's colour, the zone named under or beside it. It's the one number that takes a colour; power's zone tints the watts box instead.
+  - Orange is heart-rate Z4 and power Z5, red heart-rate Z5 and power Z6. The names, and the workout chart's separate heart-rate scale, keep them apart.
 - **Series (power, HR, cadence, speed, W′bal):**
   - Night: `#cf8020 #dc374f #348dd7 #2f9e71 #8c69c5`.
   - Track day: `#c3760a #c23246 #1274bd #0c8a5e #7347af`.
-  - One metric per chart.
+  - One metric per chart, except the workout chart while riding: your power, and over it your heart rate on a scale of its own, in its zones' colours, with a key.
 - **Route grade:** a single-hue ramp in six classes, always with a legend and the grade as a number. Steeper is brighter at night and darker by day.
 
 ## Typography

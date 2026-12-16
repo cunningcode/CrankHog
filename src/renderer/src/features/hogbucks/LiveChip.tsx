@@ -7,6 +7,7 @@ import { useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 import { useIdle } from '../../ui/use-idle'
 import { HogCoin } from './HogCoin'
+import { hrZoneVar } from '../../ui/zones'
 
 /**
  * The ride screen's Hogbucks counter: this ride's so far and what a minute pays now, tinted by the zone. Low key, as
@@ -41,7 +42,7 @@ export function LiveChip({ idle: idleFromParent, className }: { idle?: boolean; 
       <span className="font-display font-semibold tabular-nums">+{so}</span>
       {zone !== null && (
         <span className="inline-flex items-center gap-1 text-ink-dim">
-          <span className="size-2 rounded-sm" style={{ background: `var(--color-z${zone + 1})` }} aria-hidden />+{rates[zone]}/min · {ZONE_SHORT[zone]}
+          <span className="size-2 rounded-sm" style={{ background: hrZoneVar(zone) }} aria-hidden />+{rates[zone]}/min · {ZONE_SHORT[zone]}
         </span>
       )}
     </div>

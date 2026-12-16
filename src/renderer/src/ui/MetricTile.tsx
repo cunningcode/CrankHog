@@ -5,8 +5,13 @@ export interface MetricTileProps {
   label: string
   value: number | string | null
   unit?: string
-  /** Series colour for the line-key beside the label (identity never rides on the text). */
+  /** Series colour for the line-key beside the label. */
   accent?: string
+  /**
+   * The colour the number wears, and a swatch of it leading the caption, which names what the colour means: only a
+   * heart rate's zone (Ray, December 2026). Never on a missing value.
+   */
+  tone?: string
   sub?: ReactNode
   size?: 'md' | 'lg' | 'xl'
   className?: string
@@ -28,7 +33,7 @@ const SIZES = {
  * Values use tabular figures on purpose: they update several times a second,
  * and proportional digits would make the number jitter in width.
  */
-export function MetricTile({ label, value, unit, accent, sub, size = 'lg', className, testId, status, unitAction }: MetricTileProps) {
+export function MetricTile({ label, value, unit, accent, tone, sub, size = 'lg', className, testId, status, unitAction }: MetricTileProps) {
   const missing = value === null || value === undefined
   return (
     <div className={cn('flex flex-col rounded-2xl border border-line bg-panel px-5 py-4', className)} data-testid={testId}>
@@ -41,7 +46,8 @@ export function MetricTile({ label, value, unit, accent, sub, size = 'lg', class
       </div>
       <div className="mt-1 flex items-baseline gap-2">
         <span
-          className={cn('tabular font-display font-bold leading-none tracking-tight text-ink', SIZES[size], missing && 'text-ink-faint')}
+          className={cn('tabular font-display font-bold leading-none tracking-tight text-ink transition-colors duration-300', SIZES[size], missing && 'text-ink-faint')}
+          style={tone && !missing ? { color: tone } : undefined}
           data-testid={testId ? `${testId}-value` : undefined}
         >
           {missing ? '—' : value}
@@ -62,7 +68,12 @@ export function MetricTile({ label, value, unit, accent, sub, size = 'lg', class
             <span className="text-sm font-medium text-ink-dim">{unit}</span>
           ))}
       </div>
-      {sub && <div className="mt-2 text-xs text-ink-dim">{sub}</div>}
+      {sub && (
+        <div className="mt-2 text-xs text-ink-dim" data-testid={testId ? `${testId}-sub` : undefined}>
+          {tone && !missing && <span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-sm align-[-1px]" style={{ background: tone }} />}
+          {sub}
+        </div>
+      )}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { useCloud } from '../../cloud/runtime'
 import { earnedFor, knownPaid } from '../../hogbucks/earn-pass'
 import { useHogbucks } from '../../hogbucks/store'
 import { HogAmount } from './HogCoin'
+import { hrZoneVar } from '../../ui/zones'
 
 /**
  * On the saved ride's card: what the ride earns in Hogbucks, its minutes in each zone as one stacked bar, and how they
@@ -49,7 +50,7 @@ export function HogbucksLine({ rideId }: { rideId: string }) {
         </span>
       </div>
       <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-panel-3" role="img" aria-label={earned.zoneS.map((s, i) => (s >= 60 ? `${ZONE_SHORT[i]} ${Math.round(s / 60)} min` : '')).filter(Boolean).join(', ')}>
-        {earned.zoneS.map((s, i) => (s > 0 ? <div key={i} style={{ width: `${(s / total) * 100}%`, background: `var(--color-z${i + 1})` }} /> : null))}
+        {earned.zoneS.map((s, i) => (s > 0 ? <div key={i} style={{ width: `${(s / total) * 100}%`, background: hrZoneVar(i) }} /> : null))}
       </div>
       <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-faint">
         {earned.zoneS.map((s, i) => (s >= 60 ? <span key={i}>{`${ZONE_SHORT[i]} ${Math.round(s / 60)} min`}</span> : null))}

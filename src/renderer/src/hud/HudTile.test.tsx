@@ -1,5 +1,5 @@
 import { Profiler } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { liveStore } from '../stores/live'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -34,6 +34,42 @@ describe('HUD tiles', () => {
     act(() => liveStore.setState({ ...liveStore.getState(), hr: 152 }))
     expect(renders).toBe(afterHrSet + 1)
     expect(screen.getByTestId('hud-hr-value').textContent).toBe('152')
+  })
+
+  it('show a heart rate in its zone’s colour, Garmin’s, with the zone named under it', () => {
+    cleanup()
+    const zoned = { ...athlete, hrZones: { maxHr: 199, bottoms: [102, 120, 140, 164, 180], source: 'garmin' as const } }
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: 166 }))
+    render(<HudTile def={WIDGET_BY_ID.get('hr')!} athlete={zoned} />)
+    // Garmin's Z4 is orange: power's Z5 token
+    expect(screen.getByTestId('hud-hr-value').getAttribute('style')).toContain('var(--color-z5)')
+    expect(screen.getByTestId('hud-hr-sub').textContent).toBe('Z4 Threshold')
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: 185 }))
+    expect(screen.getByTestId('hud-hr-value').getAttribute('style')).toContain('var(--color-z6)')
+    expect(screen.getByTestId('hud-hr-sub').textContent).toBe('Z5 Maximum')
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: 110 }))
+    expect(screen.getByTestId('hud-hr-value').getAttribute('style')).toContain('var(--color-z1)')
+    expect(screen.getByTestId('hud-hr-sub').textContent).toBe('Z1 Warm up')
+    // no reading: a dash, no colour, no zone
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: null }))
+    expect(screen.getByTestId('hud-hr-value').textContent).toBe('—')
+    expect(screen.getByTestId('hud-hr-value').getAttribute('style')).toBeNull()
+    expect(screen.queryByTestId('hud-hr-sub')).toBeNull()
+    cleanup()
+  })
+
+  it('show the HR zone tile in the zone’s colour, and a heart rate with no zones known in ink', () => {
+    const zoned = { ...athlete, hrZones: { maxHr: 199, bottoms: [102, 120, 140, 164, 180], source: 'garmin' as const } }
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: 150 }))
+    render(<HudTile def={WIDGET_BY_ID.get('hrZone')!} athlete={zoned} />)
+    expect(screen.getByTestId('hud-hrZone-value').textContent).toBe('Z3 Aerobic')
+    expect(screen.getByTestId('hud-hrZone-value').getAttribute('style')).toContain('var(--color-z3)')
+    cleanup()
+    render(<HudTile def={WIDGET_BY_ID.get('hr')!} athlete={athlete} />)
+    expect(screen.getByTestId('hud-hr-value').textContent).toBe('150')
+    expect(screen.getByTestId('hud-hr-value').getAttribute('style')).toBeNull()
+    act(() => liveStore.setState({ ...liveStore.getState(), hr: null }))
+    cleanup()
   })
 
   it('show missing values as an em dash, never 0', () => {

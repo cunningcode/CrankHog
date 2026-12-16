@@ -186,6 +186,7 @@ export class RideRunner {
       plan: session.liveTick,
       workout: workout ? { plan: workout, rev: workout.revision } : null,
       actual: workout ? new Array<number | null>(Math.ceil(workout.timeline.durationS)).fill(null) : null,
+      actualHr: workout ? new Array<number | null>(Math.ceil(workout.timeline.durationS)).fill(null) : null,
       rescue: null,
       planFinished: false,
       ftpTest: null,
@@ -213,24 +214,31 @@ export class RideRunner {
     if (this.session) rideStore.setState({ snapshot: this.session.snapshot(), plan: this.session.liveTick })
   }
 
-  /** Keeps the chart's actual-power trace aligned with the (possibly edited) workout timeline. */
+  /** Keeps the chart's actual-power and heart-rate traces aligned with the (possibly edited) workout timeline. */
   private trackActual(session: RideSession, plan: WorkoutPlan): void {
     const records = session.records
     if (plan.revision !== this.actualRev) {
       this.actualRev = plan.revision
       this.actualSeen = records.length
-      rideStore.setState({ workout: { plan, rev: plan.revision }, actual: plan.alignToTimeline(records, (r: RideRecord) => r.power) })
+      rideStore.setState({
+        workout: { plan, rev: plan.revision },
+        actual: plan.alignToTimeline(records, (r: RideRecord) => r.power),
+        actualHr: plan.alignToTimeline(records, (r: RideRecord) => r.hr),
+      })
       return
     }
     if (records.length === this.actualSeen) return
-    const actual = [...(rideStore.getState().actual ?? [])]
+    const state = rideStore.getState()
+    const actual = [...(state.actual ?? [])]
+    const actualHr = [...(state.actualHr ?? [])]
     for (let i = this.actualSeen; i < records.length; i++) {
       const r = records[i]!
       const k = Math.floor(plan.positionAt(r.t + 0.5))
       if (k >= 0 && k < actual.length) actual[k] = r.power
+      if (k >= 0 && k < actualHr.length) actualHr[k] = r.hr
     }
     this.actualSeen = records.length
-    rideStore.setState({ actual })
+    rideStore.setState({ actual, actualHr })
   }
 
   /** Stops, saves (Dexie + FIT + uploads) and resets. */
@@ -423,7 +431,7 @@ async function recordTestOnRide(rideId: string): Promise<void> {
   })
 }
 
-const ENDED = { plan: null, workout: null, actual: null, rescue: null, planFinished: false, journeyCourse: null } as const
+const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, planFinished: false, journeyCourse: null } as const
 
 async function saveTestFtp(session: RideSession, plan: WorkoutPlan, ftpW: number, basisW: number): Promise<number> {
   return recordFtp({

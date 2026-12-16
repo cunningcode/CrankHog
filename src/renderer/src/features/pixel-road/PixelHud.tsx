@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { hrZoneNow } from '@core/metrics/hr-zones5'
 import { COGGAN_POWER, zoneFor } from '@core/metrics/zones'
 import type { AthleteSnapshot } from '@core/ride/types'
 import type { PixelLayout } from '@core/pixel-road'
@@ -11,7 +12,8 @@ import type { Place } from './use-pixel-loop'
 // riders (core's layout test proves it). They are solid panel boxes in the
 // theme's tokens, like the rest of the ride screen. The watts box takes the
 // colour of the rider's power zone; the number stays in ink and the zone is
-// named beside it, so colour is never the only cue.
+// named beside it, so colour is never the only cue. The heart rate's number
+// wears its own zone's colour, Garmin's, with that zone named beside it too.
 
 const FALLBACK: AthleteSnapshot = { ftpW: DEFAULT_FTP_W, weightKg: DEFAULT_WEIGHT_KG }
 /** In order of priority: boxes drop from the end when the panel is narrow. */
@@ -55,11 +57,13 @@ export function PixelHud({ layout, place, athlete: given }: { layout: PixelLayou
 const BOX = 'overflow-hidden rounded-lg border border-line bg-panel'
 
 function Box({ def, label, athlete, height, narrow }: { def: WidgetDef; label: string; athlete: AthleteSnapshot; height: number; narrow: boolean }) {
-  const { value, unit } = useWidget(def, athlete)
+  const { value, unit, tone } = useWidget(def, athlete)
   const watts = def.id === 'power3s'
   const zone = watts && typeof value === 'number' && athlete.ftpW > 0 ? zoneFor(value, COGGAN_POWER, athlete.ftpW) : null
   const zc = zone ? `var(--color-z${zone.id})` : null
   const caption = [label || unit, zone?.short].filter(Boolean).join(' · ')
+  // a heart rate's zone, named in the caption in the colour its number wears
+  const hrZone = tone && typeof value === 'number' ? hrZoneNow(value, athlete.hrZones?.bottoms) : null
   return (
     <div
       className={`${BOX} grid shrink-0 content-center gap-0.5 ${narrow ? 'min-w-[3.25rem] px-1.5' : 'min-w-[4.5rem] px-2.5'}`}
@@ -69,10 +73,24 @@ function Box({ def, label, athlete, height, narrow }: { def: WidgetDef; label: s
         ...(zc ? { borderColor: zc, background: `color-mix(in srgb, ${zc} 22%, var(--color-panel))`, boxShadow: `inset 4px 0 0 ${zc}`, paddingLeft: narrow ? 9 : 13 } : {}),
       }}
       data-testid={`pixel-hud-${def.id}`}
-      data-zone={zone?.short}
+      data-zone={zone?.short ?? (hrZone === null ? undefined : `Z${hrZone + 1}`)}
     >
-      <span className={`font-display font-bold leading-none tabular-nums text-ink ${narrow ? 'text-base' : 'text-[1.35rem]'}`}>{value ?? '–'}</span>
-      <span className={`font-display uppercase leading-none tracking-[0.1em] ${zc ? 'text-ink' : 'text-ink-faint'} ${narrow ? 'text-[0.55rem]' : 'text-[0.68rem]'}`}>{caption}</span>
+      <span
+        className={`font-display font-bold leading-none tabular-nums text-ink ${narrow ? 'text-base' : 'text-[1.35rem]'}`}
+        style={tone && value !== null ? { color: tone } : undefined}
+        data-testid={`pixel-value-${def.id}`}
+      >
+        {value ?? '–'}
+      </span>
+      <span className={`font-display uppercase leading-none tracking-[0.1em] ${zc ? 'text-ink' : 'text-ink-faint'} ${narrow ? 'text-[0.55rem]' : 'text-[0.68rem]'}`}>
+        {caption}
+        {hrZone !== null && (
+          <>
+            {' · '}
+            <span style={{ color: tone }}>Z{hrZone + 1}</span>
+          </>
+        )}
+      </span>
     </div>
   )
 }

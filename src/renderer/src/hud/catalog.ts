@@ -5,13 +5,14 @@ import type { LiveFrame } from '@shared/live'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { kcalShown } from '@core/metrics/energy'
-import { hrZoneLabel } from '@core/metrics/hr-zones5'
+import { HR_ZONE_NAMES, hrZoneLabel, hrZoneNow } from '@core/metrics/hr-zones5'
 import { COGGAN_POWER } from '@core/metrics/zones'
 import { shownTargetW } from '@core/ride/plan'
 import { isRouteTick } from '@core/ride/route-plan'
 import { displayElevation, distanceUnit, elevationUnit, formatLongDistanceFixed, formatSpeedKmh, formatTempC, speedUnit, tempUnit, type SpeedUnitSetting, type UnitSystem } from '@core/units'
 import { courseTickOf, riderSpeedKmh, type rideStore } from '../stores/ride'
 import { formatDuration } from '../ui/format'
+import { hrZoneVar } from '../ui/zones'
 
 export interface HudState {
   frame: LiveFrame
@@ -31,11 +32,24 @@ export interface WidgetDef {
   label: string
   group: WidgetGroup
   unit?: string | ((s: HudState) => string)
-  /** Series colour for the line-key (never the text). */
+  /** Series colour for the line-key. */
   accent?: string
   read: (s: HudState) => number | string | null
   /** Small caption under the number (must also be a primitive). */
   sub?: (s: HudState) => string | undefined
+  /**
+   * The colour the number itself wears, a CSS colour (a primitive too). Only heart rate has one: its zone's, Garmin's
+   * colours (Ray, December 2026), always with the zone named beside it, so colour is never the only cue.
+   */
+  tone?: (s: HudState) => string | undefined
+}
+
+/** The zone the live heart rate is in, by the rider's zones (null without a reading or zones). */
+const hrZoneLive = (s: HudState) => hrZoneNow(s.frame.hr, s.athlete.hrZones?.bottoms)
+/** The live heart rate's zone colour. */
+export const hrTone = (s: HudState): string | undefined => {
+  const z = hrZoneLive(s)
+  return z === null ? undefined : hrZoneVar(z)
 }
 
 const POWER = 'var(--color-power)'
@@ -112,14 +126,27 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: 'wbal', label: 'W′ balance', group: 'Power', unit: '%', accent: WBAL, read: (s) => s.ride.snapshot?.wbalPct ?? null, sub: (s) => (s.ride.metrics ? `${(s.ride.metrics.wbalJ / 1000).toFixed(1)} kJ left` : undefined) },
   { id: 'balance', label: 'L/R balance', group: 'Power', read: (s) => (s.frame.lrBalance === null ? null : `${Math.round(s.frame.lrBalance)} / ${Math.round(100 - s.frame.lrBalance)}`) },
   // ---- heart rate
-  { id: 'hr', label: 'Heart rate', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.frame.hr },
+  {
+    id: 'hr',
+    label: 'Heart rate',
+    group: 'Heart rate',
+    unit: 'bpm',
+    accent: HR,
+    read: (s) => s.frame.hr,
+    // the zone it's in, named under it and worn as its colour
+    sub: (s) => {
+      const z = hrZoneLive(s)
+      return z === null ? undefined : `Z${z + 1} ${HR_ZONE_NAMES[z]}`
+    },
+    tone: hrTone,
+  },
   { id: 'lapHr', label: 'Interval avg HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.lap.avgHr ?? null },
   { id: 'avgHr', label: 'Ride avg HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.avgHr ?? null },
   { id: 'maxHr', label: 'Max HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.maxHr ?? null },
   { id: 'pctMaxHr', label: '% max HR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.hrZones?.maxHr ?? s.athlete.maxHr) },
   { id: 'pctLthr', label: '% LTHR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.lthr) },
   // Garmin's five zones, from the rider's zones as athleteSnapshot reads them (core/metrics/hr-zones5.ts)
-  { id: 'hrZone', label: 'HR zone', group: 'Heart rate', read: (s) => hrZoneLabel(s.frame.hr, s.athlete.hrZones?.bottoms) },
+  { id: 'hrZone', label: 'HR zone', group: 'Heart rate', read: (s) => hrZoneLabel(s.frame.hr, s.athlete.hrZones?.bottoms), tone: hrTone },
   { id: 'dfa', label: 'DFA α1', group: 'Heart rate', read: (s) => (s.frame.dfaA1 === null ? null : s.frame.dfaA1.toFixed(2)), sub: () => 'Experimental · ~0.75 at aerobic threshold' },
   { id: 'rmssd', label: 'HRV (RMSSD)', group: 'Heart rate', unit: 'ms', read: (s) => s.frame.rmssd },
   { id: 'decoupling', label: 'Decoupling (Pa:HR)', group: 'Heart rate', unit: '%', read: (s) => (s.ride.metrics?.decouplingPct === null || s.ride.metrics?.decouplingPct === undefined ? null : s.ride.metrics.decouplingPct.toFixed(1)) },

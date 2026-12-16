@@ -3,6 +3,8 @@ import * as hogbucks from '../hogbucks/zones'
 import {
   HR_ZONE_NAMES,
   hrZoneLabel,
+  hrZoneNow,
+  hrZoneRangeWords,
   hrZoneRanges,
   hrZoneSeconds,
   readHrZones,
@@ -68,6 +70,23 @@ describe('the ride screen’s HR zone field', () => {
 
   it('counts a heart rate under Zone 1 as Zone 1, as Hogbucks does', () => {
     expect(hrZoneLabel(70, bottoms)).toBe('Z1 Warm up')
+  })
+
+  it('gives the ride screen the zone a heart rate is in, and nothing without a reading or zones', () => {
+    const ray = [102, 120, 140, 164, 180]
+    expect([90, 119, 120, 139, 140, 163, 164, 179, 180, 205].map((bpm) => hrZoneNow(bpm, ray))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+    expect(hrZoneNow(null, ray)).toBeNull()
+    expect(hrZoneNow(0, ray)).toBeNull()
+    expect(hrZoneNow(Number.NaN, ray)).toBeNull()
+    expect(hrZoneNow(150, null)).toBeNull()
+    expect(hrZoneNow(150, [140, 120, 100, 90, 80])).toBeNull()
+  })
+
+  it('says each zone’s heart rates in words: Zone 1 as everything under Zone 2, the top zone open', () => {
+    const ray = [102, 120, 140, 164, 180]
+    expect([0, 1, 2, 3, 4].map((z) => hrZoneRangeWords(z, ray))).toEqual(['under 120 bpm', '120–139 bpm', '140–163 bpm', '164–179 bpm', '180+ bpm'])
+    expect(hrZoneRangeWords(5, ray)).toBeNull()
+    expect(hrZoneRangeWords(2, null)).toBeNull()
   })
 
   it('follows a Garmin’s own edges as they are', () => {

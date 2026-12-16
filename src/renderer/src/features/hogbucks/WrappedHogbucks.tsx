@@ -10,6 +10,7 @@ import { hogbucks } from '@core/hogbucks/ranks'
 import { dumbestBuy, topZone, yearHasHogbucks, type Dumbest } from '@core/hogbucks/social'
 import { useHogYear } from '../../hogbucks/social'
 import { HogAmount, HogCoin, PixelArt } from './HogCoin'
+import { hrZoneVar } from '../../ui/zones'
 
 const hours = (s: number) => (s >= 36_000 ? Math.round(s / 3600).toLocaleString('en-US') : String(Math.round(s / 360) / 10))
 
@@ -42,7 +43,7 @@ export function WrappedHogbucks({ userId, year }: { userId: string | null; year:
       {top && (
         <div className="mt-5">
           <div className="flex h-2 overflow-hidden rounded-full bg-panel-3" role="img" aria-label={y.zoneS.map((s, i) => (s >= 60 ? `${ZONE_SHORT[i]} ${hours(s)} h` : '')).filter(Boolean).join(', ')}>
-            {y.zoneS.map((s, i) => (s > 0 ? <div key={i} style={{ width: `${(s / total) * 100}%`, background: `var(--color-z${i + 1})` }} /> : null))}
+            {y.zoneS.map((s, i) => (s > 0 ? <div key={i} style={{ width: `${(s / total) * 100}%`, background: hrZoneVar(i) }} /> : null))}
           </div>
           <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-faint">
             {y.zoneS.map((s, i) => (s >= 360 ? <span key={i} className={i === top.index ? 'font-semibold text-ink' : undefined}>{`${ZONE_SHORT[i]} ${hours(s)} h`}</span> : null))}

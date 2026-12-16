@@ -203,12 +203,32 @@ export const ZONE_SOURCE_WORDS: Record<ZoneSource, string> = {
   guess: 'A starting guess',
 }
 
-/** "Z2 Easy": the ride screen's HR zone for a heart rate, or null without a reading or zones. */
-export function hrZoneLabel(bpm: number | null | undefined, bottoms: readonly number[] | null | undefined): string | null {
+/**
+ * The zone (0–4) a heart rate on the ride screen is in, or null without a reading (null, NaN, or 0 from a strap that
+ * lost contact) or without zones: what its number is coloured by and named with (Ray, December 2026).
+ */
+export function hrZoneNow(bpm: number | null | undefined, bottoms: readonly number[] | null | undefined): number | null {
   const b = readBottoms(bottoms)
   if (typeof bpm !== 'number' || !Number.isFinite(bpm) || bpm <= 0 || !b) return null
-  const z = hrZoneOf(bpm, b)
-  return `Z${z + 1} ${HR_ZONE_NAMES[z]}`
+  return hrZoneOf(bpm, b)
+}
+
+/** "Z2 Easy": the ride screen's HR zone for a heart rate, or null without a reading or zones. */
+export function hrZoneLabel(bpm: number | null | undefined, bottoms: readonly number[] | null | undefined): string | null {
+  const z = hrZoneNow(bpm, bottoms)
+  return z === null ? null : `Z${z + 1} ${HR_ZONE_NAMES[z]}`
+}
+
+/**
+ * A zone's heart rates in words, "140–163 bpm": Zone 1 as everything under Zone 2 ("under 120 bpm"), since anything
+ * under Zone 1 counts as Zone 1, and the top zone open ("180+ bpm"). Null without zones.
+ */
+export function hrZoneRangeWords(z: number, bottoms: readonly number[] | null | undefined): string | null {
+  const b = readBottoms(bottoms)
+  if (!b || !Number.isInteger(z) || z < 0 || z >= HR_ZONE_COUNT) return null
+  if (z === 0) return `under ${b[1]} bpm`
+  if (z === HR_ZONE_COUNT - 1) return `${b[z]}+ bpm`
+  return `${b[z]}–${b[z + 1]! - 1} bpm`
 }
 
 /**
