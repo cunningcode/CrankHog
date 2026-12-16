@@ -17,6 +17,7 @@ import { RACE_CARD_DB_BYTES } from '@core/crew-race/card'
 import { COURSE_DB_BYTES } from '@core/crew-race/course'
 import { RACE_INFO_DB_BYTES } from '@core/crew-race/info'
 import { REPORT_NOTE_MAX } from '@core/community/safety'
+import { ACTIVITY_FILTERS, TOTALS_KINDS } from '@core/community/rider-activities'
 import { MAX_PROFILE_NAME } from '@core/profiles/registry'
 import { BATCH_MAX, USAGE_EVENTS, type UsageName } from '@core/usage/usage-events'
 import { AppSettingsPatchSchema, AppSettingsSchema, DeviceRoleSchema, type AppSettings } from '../settings'
@@ -496,6 +497,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('garminShare'), id: Uuid, from: z.enum(['ride', 'sport']) }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),
   z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional() }),
+  // a rider's profile's Activities tab (core/community/rider-activities.ts)
+  z.object({ op: z.literal('riderActivities'), userId: Uuid, filter: z.enum(ACTIVITY_FILTERS), limit: z.number().int().min(1).max(50), before: z.number().optional(), hide: z.array(z.enum(TOTALS_KINDS)).max(2).optional() }),
   z.object({ op: z.literal('ride'), activityId: Uuid }),
   z.object({ op: z.literal('rideStreams'), activityId: Uuid }),
   z.object({ op: z.literal('kudos'), activityId: Uuid, on: z.boolean() }),

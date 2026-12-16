@@ -1,8 +1,9 @@
 // A rider's profile: a friend's, from the card their own device put up, or
 // your own, worked out here (with what's left to earn, pins and your status).
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { ArrowLeft, Coffee, Flag, Gift, Megaphone, Settings2, Shirt, Sparkles, Swords } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { Tabs } from 'radix-ui'
+import { ArrowLeft, Coffee, Flag, Gift, LayoutGrid, ListOrdered, Megaphone, Settings2, Shirt, Sparkles, Swords } from 'lucide-react'
 import type { FriendNow, KudosCounts, RiderProfile } from '@cloud/community'
 import type { AwardStatus } from '@core/awards/evaluate'
 import type { Levels } from '@core/progression/bands'
@@ -13,6 +14,7 @@ import { moodFromForm } from '@core/avatar/animate'
 import { type AvatarCard } from '@core/avatar/card'
 import { petCalled } from '@core/wardrobe'
 import { CURVE_DURATIONS, formWord, type ProfileCard } from '@core/community/profile-card'
+import { hiddenKinds } from '@core/community/rider-activities'
 import { METRIC_LABEL, coffeeOwed, currentDuel, duelOutcome, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
 import { distanceUnit, displayElevation, elevationUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { WORDS_REFUSED } from '@cloud/community'
@@ -47,6 +49,7 @@ import { WatchButton } from '../watch/WatchButton'
 import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
 import { HogbucksMeter } from '../hogbucks/HogbucksMeter'
 import { CurveCompare, HeaderTotals, OtherSports, Passport, RecentRides, YearSquares } from './profile/sections'
+import { ActivitiesTab } from './profile/ActivitiesTab'
 import { FrontMedals, TrophyCase } from './profile/TrophyCase'
 import { SafetyDialogs, SafetyMenu } from './safety'
 import { ShopShelf, ShopShelfCard } from '../hogbucks/Silly'
@@ -74,10 +77,17 @@ function BackLink() {
 
 export function RiderProfilePage() {
   const { userId } = useParams({ from: '/community/rider/$userId' })
+  const { view } = useSearch({ from: '/community/rider/$userId' })
+  const navigate = useNavigate()
   return (
     <TermsGate back={<BackLink />}>
       {/* a new rider starts the page afresh */}
-      <Profile key={userId} userId={userId} />
+      <Profile
+        key={userId}
+        userId={userId}
+        view={view ?? 'overview'}
+        onView={(v) => void navigate({ to: '/community/rider/$userId', params: { userId }, search: v === 'activities' ? { view: v } : {}, replace: true })}
+      />
       <SafetyDialogs />
     </TermsGate>
   )
@@ -96,8 +106,14 @@ interface Shown {
   friendsSince: number | null
 }
 
-/** A rider's profile; `embedded` (your own, on the You page) leaves out the way back to Community and the page's margins. */
-export function Profile({ userId, embedded = false }: { userId: string; embedded?: boolean }) {
+/** A profile's two tabs: everything about the rider, and every activity they've shared (as Strava's profile has). */
+export type ProfileView = 'overview' | 'activities'
+
+/**
+ * A rider's profile; `embedded` (your own, on the You page) leaves out the way back to Community and the page's margins.
+ * The tab is the page's to keep (in its URL), `view` and `onView`.
+ */
+export function Profile({ userId, embedded = false, view, onView }: { userId: string; embedded?: boolean; view: ProfileView; onView: (v: ProfileView) => void }) {
   const state = useCommunity((s) => s)
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = state.profile?.userId ?? null
@@ -107,6 +123,7 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
   const cardOn = useSettings((s) => s.community.awards)
   const pinned = useSettings((s) => s.community.pinned)
   const myStatus = useSettings((s) => s.community.status)
+  const activityList = useSettings((s) => s.community.activityList)
   const [friend, setFriend] = useState<RiderProfile | null | undefined>(undefined)
   // undefined while it's being worked out; null when there isn't one
   const [mineCard, setMineCard] = useState<ProfileCard | null | undefined>(undefined)
@@ -217,49 +234,72 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
   return (
     <Page back={back}>
       <Header shown={shown} mine={mine} now={now} meId={p.userId} avatar={mine ? undefined : avatar} statuses={mine ? statuses : null} pinned={mine ? pinned : (card?.pinned ?? [])} />
-      <div className="mt-4 space-y-4">
-        {mine && !cardOn && (
-          <Empty title="Your profile card is off">
-            Turn on “Show my awards and totals” in{' '}
-            <Link to="/settings" search={{ tab: 'community' }} className="text-accent underline underline-offset-2">
-              Settings → Community
-            </Link>{' '}
-            for friends to see your trophy case.
-          </Empty>
-        )}
-        {!mine && !card && <Empty title={`${shown.name} keeps their awards and totals to themselves`}>Their rides still show in the feed.</Empty>}
-        {!mine && <Versus me={p.userId} them={shown} rides={rides} duels={state.duels} scores={state.scores} kudos={kudos} units={units} now={now} />}
-        {card?.year && <YearSquares year={card.year} />}
-        <HogbucksMeter userId={shown.userId} mine={mine} name={shown.name} />
-        {/* Garmin's brand rules: a card that counted Garmin Connect's activities credits Garmin and the device */}
-        {card?.garmin && (
-          <p className="text-xs text-ink-dim" data-testid="card-garmin-credit">
-            {card.garmin}
-          </p>
-        )}
-        {/* the totals and form are up in the header, beside the avatar; training levels and the power curve side by side */}
-        <div className={cn('grid gap-4', card?.levels && card.curve && card.curve.length > 1 && 'lg:grid-cols-2')}>
-          {card?.levels && (
-            <Card>
-              <CardHeader title="Training levels" subtitle={mine ? 'From the rides you’ve done' : 'From the rides they’ve done'} />
-              <CardBody>
-                <LevelBars levels={card.levels as Levels} compact />
-              </CardBody>
-            </Card>
+      <ProfileTabs view={view} onView={onView} />
+      {view === 'activities' ? (
+        // what the rider keeps off it: your own as you set it now, a friend's from their card
+        <ActivitiesTab userId={shown.userId} mine={mine} name={shown.name} hide={hiddenKinds(mine ? (cardOn ? { list: activityList } : null) : card)} />
+      ) : (
+        <div className="space-y-4">
+          {mine && !cardOn && (
+            <Empty title="Your profile card is off">
+              Turn on “Show my awards and totals” in{' '}
+              <Link to="/settings" search={{ tab: 'community' }} className="text-accent underline underline-offset-2">
+                Settings → Community
+              </Link>{' '}
+              for friends to see your trophy case.
+            </Empty>
           )}
-          {card?.curve && card.curve.length > 1 && <CurveCompare theirs={card.curve} mine={mine ? null : myCurve} name={mine ? 'You' : shown.name} />}
+          {!mine && !card && <Empty title={`${shown.name} keeps their awards and totals to themselves`}>Their rides still show in the feed.</Empty>}
+          {!mine && <Versus me={p.userId} them={shown} rides={rides} duels={state.duels} scores={state.scores} kudos={kudos} units={units} now={now} />}
+          {card?.year && <YearSquares year={card.year} />}
+          <HogbucksMeter userId={shown.userId} mine={mine} name={shown.name} />
+          {/* Garmin's brand rules: a card that counted Garmin Connect's activities credits Garmin and the device */}
+          {card?.garmin && (
+            <p className="text-xs text-ink-dim" data-testid="card-garmin-credit">
+              {card.garmin}
+            </p>
+          )}
+          {/* the totals and form are up in the header, beside the avatar; training levels and the power curve side by side */}
+          <div className={cn('grid gap-4', card?.levels && card.curve && card.curve.length > 1 && 'lg:grid-cols-2')}>
+            {card?.levels && (
+              <Card>
+                <CardHeader title="Training levels" subtitle={mine ? 'From the rides you’ve done' : 'From the rides they’ve done'} />
+                <CardBody>
+                  <LevelBars levels={card.levels as Levels} compact />
+                </CardBody>
+              </Card>
+            )}
+            {card?.curve && card.curve.length > 1 && <CurveCompare theirs={card.curve} mine={mine ? null : myCurve} name={mine ? 'You' : shown.name} />}
+          </div>
+          {card && card.passport.length > 0 && <Passport entries={card.passport} units={units} />}
+          <HillsHeld userId={shown.userId} name={mine ? 'You' : shown.name} card={card} now={state.now} />
+          {card?.wrapped && <WrappedCard summary={card.wrapped} own={card.wrappedOwn ?? null} name={shown.name} mine={mine} userId={shown.userId} />}
+          {!mine && <RecentRides rides={theirRides} onAll={() => onView('activities')} />}
+          {!mine && <OtherSports shares={sports.filter((x) => x.userId === shown.userId)} />}
+          {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} shelf={<ShopShelf userId={shown.userId} mine name={shown.name} look={shopLook} />} />}
+          {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} shelf={<ShopShelf userId={shown.userId} mine={false} name={shown.name} look={shopLook} />} />}
+          {/* the shop's golden toilet, statue and named star and hill, where there's no trophy case to put them in */}
+          {((mine && !statuses) || (!mine && !card)) && <ShopShelfCard userId={shown.userId} mine={mine} name={shown.name} look={shopLook} />}
         </div>
-        {card && card.passport.length > 0 && <Passport entries={card.passport} units={units} />}
-        <HillsHeld userId={shown.userId} name={mine ? 'You' : shown.name} card={card} now={state.now} />
-        {card?.wrapped && <WrappedCard summary={card.wrapped} own={card.wrappedOwn ?? null} name={shown.name} mine={mine} userId={shown.userId} />}
-        {!mine && <RecentRides rides={theirRides} />}
-        {!mine && <OtherSports shares={sports.filter((x) => x.userId === shown.userId)} />}
-        {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} shelf={<ShopShelf userId={shown.userId} mine name={shown.name} look={shopLook} />} />}
-        {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} shelf={<ShopShelf userId={shown.userId} mine={false} name={shown.name} look={shopLook} />} />}
-        {/* the shop's golden toilet, statue and named star and hill, where there's no trophy case to put them in */}
-        {((mine && !statuses) || (!mine && !card)) && <ShopShelfCard userId={shown.userId} mine={mine} name={shown.name} look={shopLook} />}
-      </div>
+      )}
     </Page>
+  )
+}
+
+/** Overview or Activities, under the profile's header. */
+function ProfileTabs({ view, onView }: { view: ProfileView; onView: (v: ProfileView) => void }) {
+  const trigger = 'no-drag flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-dim hover:bg-panel-2 hover:text-ink data-[state=active]:bg-panel-3 data-[state=active]:text-ink'
+  return (
+    <Tabs.Root value={view} onValueChange={(v) => onView(v as ProfileView)}>
+      <Tabs.List className="my-4 flex gap-1" aria-label="Profile" data-testid="profile-tabs">
+        <Tabs.Trigger value="overview" className={trigger}>
+          <LayoutGrid className="size-4" /> Overview
+        </Tabs.Trigger>
+        <Tabs.Trigger value="activities" className={trigger} data-testid="profile-activities-tab">
+          <ListOrdered className="size-4" /> Activities
+        </Tabs.Trigger>
+      </Tabs.List>
+    </Tabs.Root>
   )
 }
 

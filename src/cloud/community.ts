@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity, GARMIN_RIDE_PREFIX } from '@core/community/activity'
 import { GARMIN_KIND, type SportShare, type SportSharePush } from '@core/community/garmin-share'
+import { pageAsk, pageOf, readsRides, readsSports, rideLine, sportLine, type ActivitiesPage, type ActivityFilter, type TotalsKind } from '@core/community/rider-activities'
 import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
@@ -882,6 +883,50 @@ export class CommunityApi {
       this.client.from('activities').select(ACTIVITY_COLUMNS).gte('started_at', new Date(from).toISOString()).lt('started_at', new Date(to).toISOString()).order('started_at', { ascending: false }).limit(limit),
     )
     return (rows as ActivityRow[]).map(fromActivity)
+  }
+
+  /**
+   * One rider's activities, as their profile's Activities tab lists them (core/community/rider-activities.ts): every ride
+   * they've shared, but for the totals-only kinds in `hide` (the rider's choice, `hiddenKinds`), and every Garmin run,
+   * swim and the rest, newest first, `limit` at a time from `before`. Row-level security decides what comes back, as for
+   * the feed: a friend's rides while they share them, never one a report holds back; nothing of a stranger's.
+   */
+  async riderActivities(userId: string, filter: ActivityFilter, limit: number, before?: number, hide: readonly TotalsKind[] = []): Promise<ActivitiesPage> {
+    const uid = await this.userId()
+    const ask = pageAsk(limit)
+    let rides: FeedActivity[] = []
+    if (readsRides(filter)) {
+      let q = this.client.from('activities').select(ACTIVITY_COLUMNS).eq('user_id', userId)
+      if (hide.length > 0) q = q.not('kind', 'in', `(${hide.join(',')})`)
+      if (before !== undefined) q = q.lt('started_at', iso(before))
+      rides = ((await this.check(q.order('started_at', { ascending: false }).limit(ask))) as ActivityRow[]).map(fromActivity)
+    }
+    let sports: SportShare[] = []
+    if (readsSports(filter)) {
+      let q = this.client.from('sport_shares').select(SPORT_COLUMNS).eq('user_id', userId)
+      if (filter !== 'all') q = q.eq('sport', filter)
+      if (before !== undefined) q = q.lt('started_at', iso(before))
+      // a database from before sport_shares has none
+      sports = ((await sportSharesOr(this.check, q.order('started_at', { ascending: false }).limit(ask), [])) as SportRow[]).map(fromSport)
+    }
+    // kudos and comments on the rides that can have them (totals have no card to give them on)
+    const social = new Map<string, { kudos: number; comments: number }>()
+    const carded = rides.filter((r) => !TOTALS_ONLY_KINDS.includes(r.kind)).map((r) => r.id)
+    if (carded.length > 0) {
+      const [kudos, comments] = await Promise.all([
+        this.check(this.client.from('kudos').select('activity_id').in('activity_id', carded)),
+        this.check(this.client.from('comments').select('activity_id').in('activity_id', carded)),
+      ])
+      const add = (id: string, k: 'kudos' | 'comments') => {
+        const c = social.get(id) ?? { kudos: 0, comments: 0 }
+        c[k] += 1
+        social.set(id, c)
+      }
+      for (const k of kudos as { activity_id: string }[]) add(k.activity_id, 'kudos')
+      for (const c of comments as { activity_id: string }[]) add(c.activity_id, 'comments')
+    }
+    const mine = userId === uid
+    return pageOf([...rides.map((r) => rideLine(r, mine, social.get(r.id))), ...sports.map(sportLine)], limit)
   }
 
   /** One ride with its page, the rider's own or a friend's; null when it isn't there or isn't yours to see. */

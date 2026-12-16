@@ -82,6 +82,11 @@ export interface ProfileCard {
    * Connect (Garmin's brand rules: credit Garmin and the device wherever its data shows). Missing when none.
    */
   garmin?: string
+  /**
+   * Which rides that went up as totals only the profile's Activities tab lists (Settings → Community, `activityList`):
+   * missing on cards from before the tab, which list both.
+   */
+  list?: { synced: boolean; older: boolean }
 }
 
 export interface CardRide {
@@ -344,5 +349,7 @@ export function readCard(raw: unknown): ProfileCard | null {
     wrapped: c.wrapped && typeof c.wrapped === 'object' ? cleanWrapped(c.wrapped) : null,
     wrappedOwn: c.wrapped && c.wrappedOwn && typeof c.wrappedOwn === 'object' ? cleanWrapped(c.wrappedOwn) : null,
     ...(typeof c.garmin === 'string' && /^Includes data from Garmin/.test(c.garmin) ? { garmin: cleanText(c.garmin.slice(0, 120)) } : { garmin: undefined }),
+    // only ever two switches, whatever else a card carries there
+    list: c.list && typeof c.list === 'object' ? { synced: c.list.synced !== false, older: c.list.older !== false } : undefined,
   }
 }

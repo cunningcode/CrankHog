@@ -43,7 +43,13 @@ const GARMIN_ROUTES_HINT =
 const GARMIN_ENDS_HINT = `Leaves the first and last ${HIDE_ENDS_M} m off every route before it leaves this device, so a ride from your door doesn’t show where you live. A route under ${(HIDE_ENDS_M * 2) / 1000} km doesn’t go at all.`
 
 const SYNCED_RIDES_HINT =
-  'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Connections). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
+  'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Connections). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review, and each is listed on your profile’s Activities tab unless you turn that off under Your profile. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
+
+const LIST_SYNCED_HINT =
+  'Rides intervals.icu or Garmin Connect brought in that went up as totals only, each listed on your profile’s Activities tab: when it was, its time, distance and climbing, under its kind of ride (“Gravel ride”). Off, they still count on boards and in crew hours, but aren’t listed.'
+
+const LIST_OLDER_HINT =
+  'Your rides from 5 to 13 weeks before you made your account, which went up as totals only, listed the same way. Off, they still count in your crew’s race hours, but aren’t listed.'
 
 /** The riders you blocked, each with Unblock. */
 function BlockedRiders() {
@@ -168,6 +174,23 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
       </Field>
       <Field label="My next race" hint="Your next A race (or the nearest race) from the calendar, with a countdown, on your profile. Friends can send you a cheer for it, which waits on your Home screen.">
         <Switch checked={prefs.shareRace} disabled={!prefs.awards} onChange={(v) => void saveProfile({ shareRace: v })} label={prefs.shareRace ? 'On' : 'Off'} />
+      </Field>
+      {/* the profile's Activities tab: everything shared is listed; these two are the rides that went up as totals only */}
+      <Field label="List my rides from elsewhere" hint={prefs.awards ? LIST_SYNCED_HINT : 'Needs Show my awards and totals on.'}>
+        <Switch
+          checked={prefs.activityList.synced}
+          disabled={!prefs.awards}
+          onChange={(v) => void saveProfile({ activityList: { ...prefs.activityList, synced: v } })}
+          label={prefs.activityList.synced ? 'On' : 'Off'}
+        />
+      </Field>
+      <Field label="List my older rides" hint={prefs.awards ? LIST_OLDER_HINT : 'Needs Show my awards and totals on.'}>
+        <Switch
+          checked={prefs.activityList.older}
+          disabled={!prefs.awards}
+          onChange={(v) => void saveProfile({ activityList: { ...prefs.activityList, older: v } })}
+          label={prefs.activityList.older ? 'On' : 'Off'}
+        />
       </Field>
       <Field label="Status line" hint="A few words under your name: what you’re training for, or why you’re quiet.">
         <div className="flex max-w-md gap-2 pt-1">
@@ -340,7 +363,7 @@ export function CommunitySection() {
     <>
       <Section
         title="Sharing with friends"
-        description="What your friends see of your rides on the Community page. Only friends, and never simulated rides; where you rode only from Garmin, as Show my routes to friends says. Rides from the last five weeks go up; your rides from 5 to 13 weeks back that you did before you made your account go up too, as totals only (time, distance and climbing), so your hours count in a crew race from the start. Rides already shared stay shared after that. Changes reach your rides already shared within a minute."
+        description="What your friends see of your rides on the Community page. Only friends, and never simulated rides; where you rode only from Garmin, as Show my routes to friends says. Rides from the last five weeks go up; your rides from 5 to 13 weeks back that you did before you made your account go up too, as totals only (time, distance and climbing), so your hours count in a crew race from the start, and they’re listed on your profile’s Activities tab unless you turn that off under Your profile. Rides already shared stay shared after that. Changes reach your rides already shared within a minute."
       >
         <Field
           label="Share my rides with friends"

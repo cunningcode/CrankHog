@@ -80,9 +80,11 @@ const coachRoute = createRoute({ getParentRoute: () => rootRoute, path: '/coach'
 const youRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/you',
-  validateSearch: (s: Record<string, unknown>): { tab?: YouTab; slot?: TroughPart } => ({
+  validateSearch: (s: Record<string, unknown>): { tab?: YouTab; slot?: TroughPart; view?: 'activities' } => ({
     ...(s.tab === 'profile' || s.tab === 'locker' || s.tab === 'wardrobe' || s.tab === 'hogbucks' || s.tab === 'shop' ? { tab: s.tab } : {}),
     ...parseTroughSearch(s),
+    // the profile's Activities tab
+    ...(s.view === 'activities' ? { view: 'activities' as const } : {}),
   }),
   // the Wardrobe is the Locker now, and the shop the Trough, a tab of its own; old links still get there
   beforeLoad: ({ search }) => {
@@ -119,7 +121,13 @@ const friendGarminRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): { t?: 'sport' } => (s.t === 'sport' ? { t: 'sport' } : {}),
   component: FriendGarminPage,
 })
-const riderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/rider/$userId', component: RiderProfilePage })
+// a rider's profile: its overview, or (`view=activities`) everything they've shared
+const riderRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/community/rider/$userId',
+  validateSearch: (s: Record<string, unknown>): { view?: 'activities' } => (s.view === 'activities' ? { view: 'activities' } : {}),
+  component: RiderProfilePage,
+})
 const watchRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/watch/$userId', component: WatchPage })
 const crewRoute = createRoute({
   getParentRoute: () => rootRoute,

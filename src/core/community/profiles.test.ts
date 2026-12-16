@@ -88,6 +88,14 @@ describe('buildProfileCard', () => {
     expect(readCard({ ...c, garmin: 'Visit my site' })!.garmin).toBeUndefined()
   })
 
+  it('reads which totals-only rides the Activities tab lists, only ever as two switches', () => {
+    const c = buildProfileCard(base())
+    expect(readCard({ ...c, list: { synced: false, older: true } })!.list).toEqual({ synced: false, older: true })
+    // a card from before the switches lists both (rider-activities.ts hiddenKinds)
+    expect(readCard(c)!.list).toBeUndefined()
+    expect(readCard({ ...c, list: { synced: 'no', extra: 1 } })!.list).toEqual({ synced: true, older: true })
+  })
+
   it('totals the whole History and the last year by sport', () => {
     const c = buildProfileCard(base())
     expect(c.totals).toEqual({ rides: 3, distanceM: 110_000, climbM: 1100, movingS: 13_800, kj: 2700, longestM: 60_000, longestS: 7200 })

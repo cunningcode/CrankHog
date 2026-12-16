@@ -2,6 +2,7 @@
 // page makes them itself on the web and iPhone (platform/web-cloud.ts).
 import type { ActivityPush, FeedActivity, PublishHow, SharedActivity } from '@core/community/activity'
 import type { SportShare, SportSharePush } from '@core/community/garmin-share'
+import { ACTIVITIES_PAGE, type ActivitiesPage, type ActivityFilter, type TotalsKind } from '@core/community/rider-activities'
 import type {
   AddFriendResult,
   BlockedRider,
@@ -117,6 +118,8 @@ export const community = {
   garminShare: (id: string, from: 'ride' | 'sport') => call<{ ride: FeedActivity | null; sport: SportShare | null; bytes: Uint8Array | null } | null>({ op: 'garminShare', id, from }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),
   feed: (limit = 30, before?: number) => call<Feed>({ op: 'feed', limit, ...(before !== undefined ? { before } : {}) }),
+  riderActivities: (userId: string, filter: ActivityFilter, limit = ACTIVITIES_PAGE, before?: number | null, hide: readonly TotalsKind[] = []) =>
+    call<ActivitiesPage>({ op: 'riderActivities', userId, filter, limit, ...(before != null ? { before } : {}), ...(hide.length > 0 ? { hide: [...hide] } : {}) }),
   ride: (activityId: string) => call<SharedActivity | null>({ op: 'ride', activityId }),
   rideStreams: (activityId: string) => call<Uint8Array | null>({ op: 'rideStreams', activityId }),
   kudos: (activityId: string, on: boolean) => call<void>({ op: 'kudos', activityId, on }),

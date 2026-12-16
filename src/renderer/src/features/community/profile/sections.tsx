@@ -13,6 +13,7 @@ import { distanceUnit, elevationUnit, displayElevation, formatLongDistance, type
 import { useCourseOutline } from '../../../community/course-outline'
 import { CATALOGUE } from '../../../journeys/catalogue'
 import { useSettings } from '../../../stores/settings'
+import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { formatDurationShort } from '../../../ui/format'
 import { cn } from '../../../ui/cn'
@@ -425,13 +426,23 @@ export function OtherSports({ shares }: { shares: SportShare[] }) {
   )
 }
 
-/** A friend's rides from the last five weeks, newest first. */
-export function RecentRides({ rides }: { rides: FeedActivity[] }) {
+/** A friend's rides from the last five weeks, newest first; `onAll` opens the profile's Activities tab, with everything. */
+export function RecentRides({ rides, onAll }: { rides: FeedActivity[]; onAll?: () => void }) {
   const units = useSettings((s) => s.units)
   const now = useNow()
   return (
     <Card>
-      <CardHeader title="Recent rides" subtitle="The last five weeks" />
+      <CardHeader
+        title="Recent rides"
+        subtitle="The last five weeks"
+        actions={
+          onAll && (
+            <Button size="sm" variant="ghost" onClick={onAll} data-testid="recent-see-all">
+              See all activities
+            </Button>
+          )
+        }
+      />
       <CardBody>
         {rides.length === 0 ? (
           <p className="text-sm text-ink-dim">No shared rides in the last five weeks.</p>

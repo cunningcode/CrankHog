@@ -80,3 +80,114 @@ describe('the Garmin rows a switch reaches', () => {
     await expect(apiWith({ sport_shares: { data: null, error: { code: '57014', message: 'timeout' } } }).dropGarminCopies(['garmin-2'], 0x1ff, false)).rejects.toThrow()
   })
 })
+
+describe('a rider’s activities, for their profile', () => {
+  /** A client answering each table with what's given, writing down how each query was built. */
+  function recording(answers: Record<string, { data: unknown; error: unknown }>, me = 'me') {
+    const calls: Record<string, [string, unknown[]][]> = {}
+    const chain = (table: string, answer: { data: unknown; error: unknown }): unknown => {
+      const p = Promise.resolve(answer)
+      const h: unknown = new Proxy(() => undefined, {
+        get: (_, k) =>
+          k === 'then'
+            ? p.then.bind(p)
+            : (...args: unknown[]) => {
+                ;(calls[table] ??= []).push([String(k), args])
+                return h
+              },
+      })
+      return h
+    }
+    const client = { from: (t: string) => chain(t, answers[t] ?? { data: [], error: null }) } as unknown as SupabaseClient
+    const check = async <T,>(p: PromiseLike<{ data: T; error: unknown }>) => {
+      const r = await p
+      if (r.error) throw toCloudError(r.error)
+      return r.data
+    }
+    return { api: new CommunityApi(client, async () => me, check), calls }
+  }
+  const row = (id: string, t: string, over: Record<string, unknown> = {}) => ({
+    id,
+    user_id: '11111111-1111-4111-8111-111111111111',
+    ride_id: `r-${id}`,
+    started_at: t,
+    name: 'Tempo',
+    kind: 'ride',
+    moving_s: 3600,
+    distance_m: 30_000,
+    climb_m: 200,
+    kj: 700,
+    tss: 70,
+    avg_power: 190,
+    np: 200,
+    avg_hr: null,
+    ftp_w: null,
+    weight_kg: null,
+    power_trace: null,
+    has_detail: true,
+    streams_path: null,
+    extras: null,
+    ...over,
+  })
+  const run = { id: 's1', user_id: '11111111-1111-4111-8111-111111111111', share_id: 'garmin-1', started_at: '2026-12-08T07:00:00Z', name: 'Run · Garmin Forerunner 265', sport: 'run', moving_s: 1800, distance_m: 6000, climb_m: 40, path: 'x/community/garmin-1.json.gz' }
+  const friend = '11111111-1111-4111-8111-111111111111'
+
+  it('lists rides and other sports together, newest first, with kudos and comments on the rides', async () => {
+    const { api, calls } = recording({
+      activities: { data: [row('a2', '2026-12-09T08:00:00Z'), row('a1', '2026-12-01T08:00:00Z', { kind: 'garmin', name: 'Ride · Garmin Edge 840', streams_path: 'x/community/garmin-2.json.gz' })], error: null },
+      sport_shares: { data: [run], error: null },
+      kudos: { data: [{ activity_id: 'a2' }, { activity_id: 'a2' }], error: null },
+      comments: { data: [{ activity_id: 'a2' }], error: null },
+    })
+    const page = await api.riderActivities(friend, 'all', 30)
+    expect(page.items.map((x) => x.key)).toEqual(['ride:a2', 'sport:s1', 'ride:a1'])
+    expect(page.items[0]).toMatchObject({ kudos: 2, comments: 1, page: { to: 'ride', activityId: 'a2' } })
+    expect(page.items[1]).toMatchObject({ name: 'Run', credit: 'Garmin Forerunner 265' })
+    expect(page.items[2]).toMatchObject({ name: 'Ride', credit: 'Garmin Edge 840', page: { to: 'garmin', activityId: 'a1', sport: false } })
+    expect(page.before).toBeNull()
+    // one rider's, each table asked for a page and one more
+    expect(calls.activities).toContainEqual(['eq', ['user_id', friend]])
+    expect(calls.activities).toContainEqual(['limit', [31]])
+    expect(calls.sport_shares).toContainEqual(['eq', ['user_id', friend]])
+    expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a2', 'a1']]])
+  })
+
+  it('leaves out only the totals the rider keeps off their list', async () => {
+    const all = recording({})
+    await all.api.riderActivities(friend, 'ride', 30)
+    expect(all.calls.activities?.some(([m]) => m === 'not')).toBe(false)
+    const some = recording({})
+    await some.api.riderActivities(friend, 'ride', 30, undefined, ['synced'])
+    expect(some.calls.activities).toContainEqual(['not', ['kind', 'in', '(synced)']])
+  })
+
+  it('lists totals with no page or kudos, and asks about kudos only on rides with a card', async () => {
+    const { api, calls } = recording({ activities: { data: [row('a2', '2026-12-09T08:00:00Z'), row('a1', '2026-12-01T08:00:00Z', { kind: 'synced', name: 'Gravel ride', ride_id: 'synced-1' })], error: null } })
+    const page = await api.riderActivities(friend, 'ride', 30)
+    expect(page.items[1]).toMatchObject({ name: 'Gravel ride', totalsOnly: true, page: null, kudos: null })
+    expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a2']]])
+  })
+
+  it('reads only the table a sport is in, from the cursor on', async () => {
+    const before = Date.UTC(2026, 10, 1)
+    const swims = recording({})
+    await swims.api.riderActivities(friend, 'swim', 30, before)
+    expect(swims.calls.activities).toBeUndefined()
+    expect(swims.calls.sport_shares).toContainEqual(['eq', ['sport', 'swim']])
+    expect(swims.calls.sport_shares).toContainEqual(['lt', ['started_at', new Date(before).toISOString()]])
+    const rides = recording({})
+    await rides.api.riderActivities(friend, 'ride', 30, before)
+    expect(rides.calls.sport_shares).toBeUndefined()
+    expect(rides.calls.activities).toContainEqual(['lt', ['started_at', new Date(before).toISOString()]])
+  })
+
+  it('opens the rider’s own rides in History', async () => {
+    const { api } = recording({ activities: { data: [row('a2', '2026-12-09T08:00:00Z')], error: null } }, friend)
+    expect((await api.riderActivities(friend, 'ride', 30)).items[0]!.page).toEqual({ to: 'history', rideId: 'r-a2' })
+  })
+
+  it('a database from before sport_shares lists the rides', async () => {
+    const { api } = recording({ activities: { data: [row('a2', '2026-12-09T08:00:00Z')], error: null }, sport_shares: { data: null, error: { code: '42P01', message: 'no such table' } } })
+    expect((await api.riderActivities(friend, 'all', 30)).items).toHaveLength(1)
+  })
+})

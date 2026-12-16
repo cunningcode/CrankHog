@@ -70,6 +70,8 @@ export function YouPage() {
  * and the way to put it up for friends.
  */
 function MyProfile() {
+  const { view } = useSearch({ from: '/you' })
+  const navigate = useNavigate()
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useCommunity((s) => s.profile?.userId ?? null)
   const loaded = useCommunity((s) => s.loaded)
@@ -78,7 +80,7 @@ function MyProfile() {
     return (
       <div className="max-w-5xl">
         <TermsGate>
-          <Profile userId={me} embedded />
+          <Profile userId={me} embedded view={view ?? 'overview'} onView={(v) => void navigate({ to: '/you', search: { tab: 'profile', ...(v === 'activities' ? { view: v } : {}) }, replace: true })} />
         </TermsGate>
       </div>
     )

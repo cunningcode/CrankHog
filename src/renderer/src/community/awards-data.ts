@@ -189,7 +189,7 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
     .filter((a) => sharesSynced(a, prefs))
     .map((a) => ({ startedAt: a.startedAt, movingS: a.movingS, distanceM: a.distanceM ?? 0, elevationGainM: a.climbM ?? null, kj: 0, mmp: [] }))
   const joinedAt = await community.joinedAt().catch(() => null)
-  return buildProfileCard({
+  const card = buildProfileCard({
     now,
     joinedAt,
     rides: [...rides.filter((r) => !r.simulated), ...synced],
@@ -208,4 +208,6 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
     shareHeartRate: prefs.share.heartRate,
     ...(garminRows.length > 0 ? { garmin: garminDataLine(garminRows.sort((a, b) => b.startedAt - a.startedAt).map((a) => a.device ?? '')) } : {}),
   })
+  // which totals-only rides the profile's Activities tab lists (Settings → Community → Your profile)
+  return { ...card, list: { synced: prefs.activityList.synced, older: prefs.activityList.older } }
 }
