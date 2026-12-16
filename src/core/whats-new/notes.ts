@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.5.0',
+    title: 'Shift virtual gears with a Zwift Click, and AI set up for you.',
+    points: [
+      'Pair a Zwift Click in Devices → Shifter. With ERG off, + and − shift through 24 virtual gears, gear 12 feeling like your bike’s own. In ERG they do what ↑ and ↓ do.',
+      'Riders without an AI account or key can have CrankHog run the coach’s AI for them, from Settings → AI.',
+      'The packet capture card on Devices no longer looks cut off when it’s empty.',
+    ],
+  },
+  {
     version: '2.3.13',
     title: 'CrankHog updates itself wherever you keep it.',
     points: [
