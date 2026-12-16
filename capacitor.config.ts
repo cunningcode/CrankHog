@@ -14,6 +14,8 @@ const config: CapacitorConfig = {
     scheme: 'CrankHog',
   },
   plugins: {
+    // alerts when friends ride: shown even with the app open
+    PushNotifications: { presentationOptions: ['banner', 'sound'] },
     BluetoothLe: {
       displayStrings: {
         scanning: 'Looking for trainers and sensors…',

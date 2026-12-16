@@ -23,6 +23,7 @@ import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@c
 import { HogbucksApi } from './hogbucks'
 import { HogbucksSocialApi } from './hogbucks-social'
 import { UsageApi } from './usage'
+import { RideTextsApi } from './ride-texts'
 import { CrewRaceApi } from './crew-race'
 
 export interface MyProfile {
@@ -453,6 +454,8 @@ export class CommunityApi {
   readonly hogbucksSocial: HogbucksSocialApi
   /** Usage stats: the rider's own events and their switch (usage.ts). */
   readonly usage: UsageApi
+  /** Texts when friends ride: the rider's number and switches (ride-texts.ts). */
+  readonly texts: RideTextsApi
 
   constructor(
     private readonly client: SupabaseClient,
@@ -463,6 +466,7 @@ export class CommunityApi {
     this.hogbucks = new HogbucksApi(client, check)
     this.hogbucksSocial = new HogbucksSocialApi(client, check)
     this.usage = new UsageApi(client, check)
+    this.texts = new RideTextsApi(client, check)
   }
 
   /** This rider's own profile, or null before the app first made one. */

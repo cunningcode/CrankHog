@@ -21,6 +21,7 @@ import { startClaudeTools } from './mcp/listen'
 import { startCloudSync } from './cloud/runtime'
 import { runSettingsUpgrades } from './stores/settings-upgrades'
 import { startCommunity } from './community/runtime'
+import { startFriendAlerts } from './community/friend-alerts'
 import { startUsage } from './usage/track'
 import { startHogbucks } from './hogbucks/runtime'
 import { startWatchHost } from './community/watch-host'
@@ -63,6 +64,7 @@ void startWhatsNew(info)
 startActivitySync()
 startGoogleMirror()
 startCommunity({ simulated: info.sim })
+startFriendAlerts((path) => void router.navigate({ to: path }))
 startUsage(router, { simulated: info.sim })
 startHogbucks({ simulated: info.sim })
 startWatchHost({ simulated: info.sim })

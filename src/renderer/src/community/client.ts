@@ -28,6 +28,7 @@ import type {
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
 import type { FriendOut, LiveFriend } from '@core/community/ride-with-friends'
+import type { AlertsAvailable, RideTexts } from '@core/community/ride-texts'
 import type { Flair } from '@core/hogbucks/flair'
 import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, RaceField, Square } from '@cloud/crew-race'
 import type { CrewLine, ListName } from '@core/crew-race/lists'
@@ -56,6 +57,17 @@ export const community = {
   setRiding: (on: boolean) => call<void>({ op: 'setRiding', on }),
   rideWithFriends: (on: boolean, watts: number | null, paused: boolean) => call<LiveFriend[]>({ op: 'rideWithFriends', on, watts, paused }),
   friendsRidingWithFriends: () => call<FriendOut[]>({ op: 'friendsRidingWithFriends' }),
+  rideTextsAvailable: () => call<AlertsAvailable>({ op: 'rideTextsAvailable' }),
+  rideTexts: () => call<RideTexts>({ op: 'rideTexts' }),
+  rideTextsSet: (on: boolean | null, tellFriends: boolean | null, zone: string | null) => call<RideTexts>({ op: 'rideTextsSet', on, tellFriends, zone }),
+  rideTextsForget: () => call<RideTexts>({ op: 'rideTextsForget' }),
+  rideTextsCode: (phone: string) => call<void>({ op: 'rideTextsCode', phone }),
+  rideTextsVerify: (code: string, zone: string | null) => call<RideTexts>({ op: 'rideTextsVerify', code, zone }),
+  pushRegister: (kind: 'web' | 'apns', endpoint: string, p256dh: string | null, auth: string | null, zone: string | null) =>
+    call<void>({ op: 'pushRegister', kind, endpoint, p256dh, auth, zone }),
+  pushUnregister: (endpoint: string) => call<void>({ op: 'pushUnregister', endpoint }),
+  pushRegistered: (endpoint: string) => call<boolean>({ op: 'pushRegistered', endpoint }),
+  alertClaim: (riders: string[], zone: string | null) => call<{ userId: string; name: string }[]>({ op: 'alertClaim', riders, zone }),
   markSeen: (on: boolean) => call<void>({ op: 'markSeen', on }),
   riderProfile: (userId: string) => call<RiderProfile | null>({ op: 'riderProfile', userId }),
   riderAvatar: (userId: string) => call<AvatarCard | null>({ op: 'riderAvatar', userId }),

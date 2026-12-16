@@ -11,6 +11,7 @@ import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { windowShown } from '../stores/window-shown'
 import { community } from './client'
+import { dropAlertsHere } from './friend-alerts'
 
 const BACK_OFF_MS = 30 * 60_000
 const RETRY_MS = 60_000
@@ -76,6 +77,8 @@ export function startPresence(): void {
  * whatever happens.
  */
 export async function clearPresence(): Promise<void> {
+  // this device's alerts when friends ride go too, so the next person here never gets this account's friends
+  await dropAlertsHere()
   if (!cloudStore.getState().status.signedIn) return
   told = null
   await Promise.race([community.markSeen(false).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 3000))])

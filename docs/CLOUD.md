@@ -88,6 +88,54 @@ Friends riding at the same time show up beside each other, as their own avatars 
 - Simulated rides go out only in a development build. Nothing is kept beyond the one row.
 - **Free tier:** a riding app makes one small database call every 3 seconds, about 1,200 an hour. That's API requests and a little Postgres time, not Realtime messages, so it doesn't count towards the 2 million.
 
+### Texts when friends ride
+
+A rider can hear when a friend starts riding (December 2026, migration `*_friend_ride_texts.sql`, the `texts` Edge Function, `src/core/community/ride-texts.ts`; Settings → Community → Alerts when friends ride, shown only while signed in): a free notification on each device that turns it on (below, "Notifications"), and a text once Twilio is set up.
+
+- **Proving the number.** The rider types a mobile number (US and Canadian only, held to it in the app, the function and `ride_texts_code_begin`, since the toll-free number texts nowhere else and codes to numbers abroad are how SMS pumping runs up a bill; the app writes it in full, `phoneE164`) and the function texts it a 6-digit code, kept only as a SHA-256 of the user id and the code for 10 minutes, 5 tries. The right code proves the number and turns texts on. 5 codes a rider a day, one a minute. The app only ever reads back the last four digits (`ride_texts_me`); no app can read the table.
+- **The text.** When a rider's "Riding now" stamp (`profiles.riding_at`) goes on after being off or stale (25 minutes), a trigger calls the function's `/ride/<TEXTS_SECRET>` with the rider's id only, through `texts.ride_url` in Vault. The function asks `ride_texts_due`, which records each text as it hands it out, so nothing goes twice: "CrankHog: Jo just started riding. Open CrankHog to ride along or watch. Reply STOP to stop these texts." The first name goes through the word filter (`supabase/functions/texts/filter.ts`, a copy of `src/core/community/filter.ts` that a test keeps identical), and a held-back or unnamed rider is "A friend".
+- **Who gets one.** Friends only (`are_friends`: nobody kept apart or banned), with a proven number and texts on, about a rider who shares rides, isn't held back or banned, and hasn't turned off **Tell my friends when I start** (on by default). Never 9 PM to 7 AM on the friend's own clock (the zone the app gives), one about the same rider every 6 hours, 10 a day to anyone.
+- **STOP.** Twilio handles STOP and START on the toll-free number itself. A send Twilio refuses with 21610 (the number replied STOP) switches that rider's texts off here too. **Forget my number** deletes the number; deleting the account deletes the row.
+- **Cost.** About $0.013 a text in the US (Twilio's $0.0083 plus carrier fees) and $2.15 a month for the toll-free number. `texts.daily_cap` in Vault (default 300) caps every text in any 24 hours, codes included. `ride_texts_sent` keeps a week of sends for the limits (pg_cron `ride-texts-sweep`).
+
+**Setting it up (Ray, once):**
+
+1. In Twilio, buy a toll-free number and submit its **toll-free verification** (Messaging → Regulatory Compliance; free, a few days). Use case: account notifications; opt-in: riders add their number in the app's settings and confirm it with a code; sample message: the text above. Texts to US numbers from an unverified toll-free number are blocked.
+2. In Twilio, keep texts to North America and turn on its fraud guard: Messaging → Settings → **Geo permissions**, only the United States and Canada ticked; and Messaging → Settings → **SMS Pumping Protection**, on (it applies to every Messaging Service and number on the account).
+3. Pick a long random secret (`openssl rand -hex 24`) and set the function's secrets (Edge Functions → Secrets): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (the toll-free number, `+1…`, or a Messaging Service `MG…` holding it) and `TEXTS_SECRET`.
+4. Run the migration and deploy the function:
+
+   ```bash
+   npx supabase@3.4.0 db push
+   npx supabase@3.4.0 functions deploy texts --no-verify-jwt
+   ```
+
+5. Point the trigger at it, in the SQL editor:
+
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/texts/ride/<TEXTS_SECRET>', 'texts.ride_url');
+   -- optional: a different daily ceiling
+   select vault.create_secret('300', 'texts.daily_cap');
+   ```
+
+Until all of that is in, the app offers no texts and the trigger calls nothing.
+
+**Notifications** (free; Ray, 16 December 2026: "add the push notifications for now"). Each device turns them on for itself under **Notify me when friends ride** (`src/renderer/src/community/friend-alerts.ts`):
+
+- **Web app:** Web Push. The page subscribes through its service worker with the function's VAPID public key and registers the subscription (`push_register`; `push_devices`, one row per device, 10 a rider, endpoints only on the browsers' own push services). The function encrypts each note (RFC 8291) and signs it (VAPID, RFC 8292) itself, no library; `sw.js` shows it, and a tap opens the friend's profile. On an iPhone, Safari offers push only to the web app added to the Home Screen; the setting says so.
+- **iPhone app:** Apple's push (APNs) through `@capacitor/push-notifications`; the device token is registered the same way. The function signs with the APNs key and tries Apple's sandbox once when production calls the token bad (a build from Xcode), remembering it (`push_sandbox`).
+- **Mac app:** no push service reaches it, so while it's open it reads friends' "Riding now" every minute and, for the friends it sees start, asks the database which it may tell the rider about (`ride_alert_claim`: the same rules below, on the Mac's clock, each recorded like a phone's note, so the Mac, the phone and texts share the limits and one start is told once). It shows those itself (not during its own ride). Nothing to set up.
+- **Signing out** takes the device off first (`dropAlertsHere`, with the presence stamp): the subscription or token is deleted from the account and the browser's subscription ended, and another account signing in on a device whose alerts were turned on by someone else does the same, so a shared device never shows the last account's friends. In the web app every profile shares the browser's one subscription: turning them on in one profile moves it there, and the other profile's switch reads off.
+- **Who gets one:** the same rules as a text (`ride_push_due`): friends only, quiet hours, one about a rider every 6 hours, 10 a day, and a friend already texted about that ride isn't sent a note too. Notes don't count toward `texts.daily_cap`. A subscription the push service says is gone (404, 410, Unregistered) is deleted (`push_gone`).
+
+**Setting up notifications (Ray, once):** the function's secrets need `TEXTS_SECRET` (step 3 above) and `texts.ride_url` in Vault (step 5) even with no Twilio, plus:
+
+1. Web Push: `npx web-push generate-vapid-keys --json`, then set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (and optionally `VAPID_SUBJECT`, default `mailto:crankhogapp@gmail.com`).
+2. iPhone: in the Apple Developer account, Keys → + → Apple Push Notifications service (APNs), download the `.p8`; set `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_KEY` (the `.p8`'s whole text). `APNS_TOPIC` defaults to the bundle id. In Xcode, App target → Signing & Capabilities → + Capability → Push Notifications, then `npm run ios:sync`.
+3. Deploy the function again (`functions deploy texts --no-verify-jwt`).
+
+With only some of it, the app offers what's there: Web Push with the VAPID keys, the iPhone with the APNs key, texts with Twilio.
+
 ### Hogbucks
 
 Hogbucks are an earned currency (December 2026, Ray's design; migration `*_hogbucks.sql`, `src/cloud/hogbucks.ts`, `src/core/hogbucks/`). They live only in the database, so nobody can edit their own balance: an append-only ledger (`hogbucks_ledger`) whose rows add up to the piggy bank, with the rows from minutes (`earned`) adding up to the lifetime meter that spending never touches. Every table is read and written only through security-definer functions.

@@ -98,6 +98,26 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.rideWithFriends(op.on, op.watts, op.paused)
     case 'friendsRidingWithFriends':
       return api.friendsRidingWithFriends()
+    case 'rideTextsAvailable':
+      return api.texts.available()
+    case 'rideTexts':
+      return api.texts.me()
+    case 'rideTextsSet':
+      return api.texts.set(op.on, op.tellFriends, op.zone)
+    case 'rideTextsForget':
+      return api.texts.forget()
+    case 'rideTextsCode':
+      return api.texts.sendCode(op.phone)
+    case 'rideTextsVerify':
+      return api.texts.verify(op.code, op.zone)
+    case 'pushRegister':
+      return api.texts.pushRegister(op.kind, op.endpoint, op.p256dh, op.auth, op.zone)
+    case 'pushUnregister':
+      return api.texts.pushUnregister(op.endpoint)
+    case 'alertClaim':
+      return api.texts.alertClaim(op.riders, op.zone)
+    case 'pushRegistered':
+      return api.texts.pushRegistered(op.endpoint)
     case 'riderProfile':
       return api.riderProfile(op.userId)
     case 'riderAvatar':
