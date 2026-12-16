@@ -22,6 +22,7 @@ import { removeLibraryFromGarmin } from '../../plan/garmin-library'
 import type { Levels } from '@core/progression/bands'
 import { WorkoutLevelsPanel } from '../progression/WorkoutLevelsPanel'
 import { RideWithFriendsLine } from '../ride/RidingWithFriends'
+import { RouteCard } from '../journeys/RouteCard'
 
 const SCHEDULE_DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -138,6 +139,7 @@ export function WorkoutDetailDialog({
 
         {/* Ray's pick (December 2026, mockup "Buttons A"): what you came for on top, keeping and sending it quieter below */}
         <div className="space-y-3 border-t border-line pt-4">
+          {!riding && <RouteCard className="bg-panel-2" />}
           {!riding && <RideWithFriendsLine className="bg-panel-2" />}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" disabled={busy || riding} onClick={() => void ride()} title={riding ? 'Finish the ride in progress first' : undefined} data-testid="ride-workout">

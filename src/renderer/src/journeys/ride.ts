@@ -44,9 +44,19 @@ const MIN_RIDE_M = 100
 let lastDrop: string | null = null
 
 export function defaultChoice(prefs: JourneyPrefs): JourneyChoice {
-  if (prefs.mode === 'continue' && prefs.activeId) return { kind: 'continue', journeyId: prefs.activeId }
+  // Ray's order (December 2026): your journey if you have one going, else somewhere random; a route only when chosen
   if (prefs.mode === 'none') return { kind: 'none' }
+  if (prefs.activeId) return { kind: 'continue', journeyId: prefs.activeId }
   return { kind: 'drop', courseId: null }
+}
+
+/**
+ * The default as a picker shows it: a journey it doesn't offer (finished, deleted, or its road gone) is somewhere random,
+ * which is where the ride would go (`resolve`). "Where to?" and the route card both show this, so they agree.
+ */
+export function shownDefault(prefs: JourneyPrefs, offered: readonly { id: string }[]): JourneyChoice {
+  const d = defaultChoice(prefs)
+  return d.kind === 'continue' && !offered.some((j) => j.id === d.journeyId) ? { kind: 'drop', courseId: null } : d
 }
 
 async function resolve(choice: JourneyChoice): Promise<{ course: JourneyCourse; journey: Journey | null; startM: number } | null> {
@@ -62,10 +72,14 @@ async function resolve(choice: JourneyChoice): Promise<{ course: JourneyCourse; 
       const journey = await getJourney(choice.journeyId)
       // a journey that's gone or done: somewhere new instead
       if (!journey || journey.finishedAt !== null) return resolve({ kind: 'drop', courseId: null })
-      return { course: await loadCourse(journey.courseId), journey, startM: journey.progressM }
+      // a journey whose road is gone (its route deleted): somewhere new, not a flat ride with no map
+      const course = await loadCourse(journey.courseId).catch(() => null)
+      if (!course) return resolve({ kind: 'drop', courseId: null })
+      return { course, journey, startM: journey.progressM }
     }
     case 'start': {
-      const course = await loadCourse(choice.courseId)
+      const course = await loadCourse(choice.courseId).catch(() => null)
+      if (!course) return resolve({ kind: 'drop', courseId: null })
       const journey = await startJourney(course)
       await patchSettings({ journeys: { ...settingsStore.getState().journeys, activeId: journey.id } })
       return { course, journey, startM: 0 }

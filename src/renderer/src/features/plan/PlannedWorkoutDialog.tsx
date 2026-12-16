@@ -17,6 +17,7 @@ import { Field, Input } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { getWorkout } from '../../workouts/library'
 import { startWorkout } from '../workouts/start'
+import { RouteCard } from '../journeys/RouteCard'
 import { RideWithFriendsLine } from '../ride/RidingWithFriends'
 
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
@@ -167,6 +168,7 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
       <div className="space-y-4">
         {!bike && <SessionDetails entry={entry} />}
         {/* who's out riding now, and this ride's switch, as on the Ride page (Ride it now starts it) */}
+        {bike && !riding && <RouteCard className="bg-panel-2" />}
         {bike && !riding && <RideWithFriendsLine className="bg-panel-2" />}
         <Field label="Move to">
           <div className="flex gap-2">

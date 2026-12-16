@@ -798,14 +798,14 @@ test('a second profile, at real speed, for the road and the track', async () => 
 
 test('a workout across the Golden Gate in 3D, the whole window, and the map', async () => {
   const { page } = live
-  // Where to? sits on the workout step; the choice holds for the next ride
+  // the route card sits in the workout's dialog, by Ride it; the choice holds for the next ride
   await ridePicker(page)
   await page.getByTestId('ride-choice-workout').click()
-  await page.getByTestId('where-to-select').selectOption('drop:golden-gate')
-  await expect(page.getByTestId('where-to')).toContainText('Point Reyes')
-  await nav(page, 'Workouts')
   await page.getByPlaceholder('Search workouts').fill('Race Openers')
   await page.getByTestId('workout-card').filter({ hasText: 'Race Openers' }).first().click()
+  await page.getByTestId('route-change').click()
+  await page.getByTestId('route-chooser').getByText('Golden Gate Bridge to Point Reyes').click()
+  await expect(page.getByTestId('route-card')).toContainText('Point Reyes')
   await page.getByTestId('ride-workout').click()
   await expect(page.getByTestId('interval-remaining')).toBeVisible()
   await expect(page.getByTestId('journey-tiles')).toBeVisible({ timeout: 30_000 })

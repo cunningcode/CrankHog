@@ -17,11 +17,11 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('JourneysSection', () => {
-  it('starts on, dropping a ride nobody chose for somewhere famous', () => {
+  it('starts on, carrying on a journey or else dropping a ride nobody chose somewhere famous', () => {
     expect(settingsStore.getState().journeys).toMatchObject({ enabled: true, mode: 'drop' })
     render(<JourneysSection />)
     expect(screen.getByTestId<HTMLSelectElement>('journey-mode').value).toBe('drop')
-    expect(options()).toEqual(['Drop me somewhere famous', 'Carry on my journey', 'No journey'])
+    expect(options()).toEqual(['Carry on my journey, else somewhere famous', 'No journey'])
   })
 
   it('lets a rider with Journeys off keep every ride map-free, and back', async () => {
@@ -39,10 +39,10 @@ describe('JourneysSection', () => {
     expect(settingsStore.getState().journeys.mode).toBe('drop')
   })
 
-  it('offers the journeys’ own choices with Journeys on', async () => {
+  it('shows an older build’s “carry on” as the one journey-first choice', async () => {
     settingsStore.setState({ ...DEFAULT_SETTINGS, journeys: { ...DEFAULT_SETTINGS.journeys, enabled: true, mode: 'continue' } }, true)
     render(<JourneysSection />)
-    expect(options()).toEqual(['Drop me somewhere famous', 'Carry on my journey', 'No journey'])
-    expect(screen.getByTestId<HTMLSelectElement>('journey-mode').value).toBe('continue')
+    expect(options()).toEqual(['Carry on my journey, else somewhere famous', 'No journey'])
+    expect(screen.getByTestId<HTMLSelectElement>('journey-mode').value).toBe('drop')
   })
 })

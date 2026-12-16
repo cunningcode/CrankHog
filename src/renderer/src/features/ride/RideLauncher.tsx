@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Bike, CircleCheck, CircleDashed, ListChecks, Mountain, Play, Search, Star, Timer, type LucideIcon } from 'lucide-react'
 import { asksForPulledPork } from '@core/pixel-road'
 import { TIME_RIDE_MINUTES, TIME_RIDE_MAX, TIME_RIDE_MIN, timeRideWorkout, type TimeRideEffort } from '@core/workout/time-ride'
@@ -44,6 +44,13 @@ const CHOICES: { id: RideChoice; title: string; text: string; icon: LucideIcon }
  */
 export function RideLauncher({ choice }: { choice: RideChoice | null }) {
   const current = CHOICES.find((c) => c.id === choice) ?? null
+  const navigate = useNavigate()
+  // Ray (December 2026): Workout and Route open their own pages, where the whole library is; time and free ride set up here
+  const pick = (id: RideChoice) => {
+    if (id === 'workout') void navigate({ to: '/workouts' })
+    else if (id === 'route') void navigate({ to: '/routes' })
+    else chooseRide(id)
+  }
   // a newer version waits: the last ride's cards stay, the update goes where the ride would be set up
   const update = useRequiredUpdate({ check: true })
   if (update) {
@@ -77,7 +84,8 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
         <Readiness />
         <RideWithFriendsLine />
       </div>
-      {(choice === 'time' || choice === 'workout') && (
+      {/* a workout's route is chosen in its dialog, by Ride it (RouteCard) */}
+      {choice === 'time' && (
         <div className="mb-4">
           <WhereTo />
         </div>
@@ -94,7 +102,7 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
             <button
               key={id}
               type="button"
-              onClick={() => chooseRide(id)}
+              onClick={() => pick(id)}
               data-testid={`ride-choice-${id}`}
               className="no-drag group flex items-start gap-4 rounded-2xl border border-line bg-panel p-5 text-left transition-colors hover:border-accent hover:bg-panel-2"
             >

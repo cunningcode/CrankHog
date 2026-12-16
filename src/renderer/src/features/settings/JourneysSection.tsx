@@ -47,17 +47,17 @@ export function JourneysSection() {
           <Switch checked={prefs.enabled} onChange={(v) => setPrefs({ enabled: v })} label={prefs.enabled ? 'On' : 'Off'} />
         </Field>
         {prefs.enabled ? (
-          <Field label="Unless I pick" hint="What a ride does when you don't choose under Where to? on the ride screen.">
-            <Select value={prefs.mode} onChange={(e) => setPrefs({ mode: e.target.value as typeof prefs.mode })} data-testid="journey-mode">
-              <option value="drop">Drop me somewhere famous</option>
-              <option value="continue">Carry on my journey</option>
+          <Field label="Unless I pick" hint="What a ride does when you don't pick a route (a workout's Route card, or Where to? on the ride screen).">
+            {/* Ray's order (December 2026): your journey if one is going, else somewhere random; 'drop' and 'continue' both mean that now */}
+            <Select value={prefs.mode === 'none' ? 'none' : 'drop'} onChange={(e) => setPrefs({ mode: e.target.value === 'none' ? 'none' : 'drop' })} data-testid="journey-mode">
+              <option value="drop">Carry on my journey, else somewhere famous</option>
               <option value="none">No journey</option>
             </Select>
           </Field>
         ) : (
           <Field
             label="Unless I pick"
-            hint="With Journeys off, what a ride shows when you don't choose under Where to?: a famous road picked at random, just to look at, or no map. The road's map and photos come from the services under Real map; with no map, nothing is downloaded."
+            hint="With Journeys off, what a ride shows when you don't pick a route: a famous road picked at random, just to look at, or no map. The road's map and photos come from the services under Real map; with no map, nothing is downloaded."
           >
             {/* the journeys' own "no journey" is this "no map": the other choices only mean something with Journeys on */}
             <Select value={prefs.mode === 'none' ? 'none' : 'drop'} onChange={(e) => setPrefs({ mode: e.target.value === 'none' ? 'none' : 'drop' })} data-testid="journey-mode">

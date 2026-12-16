@@ -2,10 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
 import { MapPinned } from 'lucide-react'
 import { distanceUnit, formatLongDistance } from '@core/units'
-import { db } from '../../db/db'
 import { CATALOGUE, DROPS, GRAND, routeJourneys } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
+import { shownDefault } from '../../journeys/ride'
 import { useSettings } from '../../stores/settings'
+import { useRideableJourneys } from './rideable'
 import { Select } from '../../ui/form'
 
 // "Where to?" on the ride setup screens: send this ride somewhere (a famous
@@ -28,7 +29,7 @@ export function WhereTo() {
   const prefs = useSettings((s) => s.journeys)
   const units = useSettings((s) => s.units)
   const chosen = useJourneyChoice()
-  const journeys = useLiveQuery(async () => (await db().journeys.toArray()).filter((j) => j.finishedAt === null).sort((a, b) => b.updatedAt - a.updatedAt), [], [])
+  const journeys = useRideableJourneys()
   const routes = useLiveQuery(() => routeJourneys().catch(() => []), [], [])
   if (!prefs.enabled) {
     const nowhere = (chosen ?? (prefs.mode === 'none' ? { kind: 'none' } : null))?.kind === 'none'
@@ -58,10 +59,8 @@ export function WhereTo() {
       </div>
     )
   }
-  const active = journeys.find((j) => j.id === prefs.activeId)
-  const fallback: JourneyChoice =
-    prefs.mode === 'none' ? { kind: 'none' } : prefs.mode === 'continue' && active ? { kind: 'continue', journeyId: active.id } : { kind: 'drop', courseId: null }
-  const value = encode(chosen ?? fallback)
+  // the same default the route card shows and the ride takes (journeys/ride.ts)
+  const value = encode(chosen ?? shownDefault(prefs, journeys))
   const km = (m: number) => `${formatLongDistance(m, units, 0)} ${distanceUnit(units)}`
   const meta = (() => {
     const c = decode(value)
