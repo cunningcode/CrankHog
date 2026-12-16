@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.6.0',
+    title: 'Know when friends start riding.',
+    points: [
+      'While CrankHog is open on your Mac, it tells you when a friend starts riding, so you can ride along or watch. Turn it off in Settings → Community → Alerts when friends ride.',
+      'Watchers’ heads sit whole over their clouds, whatever they wear on them.',
+    ],
+  },
+  {
     version: '2.5.1',
     title: 'Zwift Click gears keep to your Grade limit, and choose your route in the workout dialog.',
     points: [
