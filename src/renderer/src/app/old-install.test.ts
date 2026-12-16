@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedUnderOldStatusBar, syncedForReinstall } from './old-install'
+import { addedUnderOldStatusBar, nothingOnlyHere, syncedForReinstall } from './old-install'
 
 describe('addedUnderOldStatusBar', () => {
   it('is an upright Home Screen app with a top inset', () => {
@@ -24,5 +24,16 @@ describe('syncedForReinstall', () => {
     expect(syncedForReinstall({ ...done, lastError: 'offline' })).toBe(false)
     expect(syncedForReinstall({ ...done, held: [{}] })).toBe(false)
     expect(syncedForReinstall({ ...done, signedIn: false })).toBe(false)
+  })
+})
+
+describe('nothingOnlyHere', () => {
+  const clear = { recoveries: 0, uploadsWaiting: 0, profiles: 1 }
+  it('holds off for a ride to recover, an upload on its way or another profile', () => {
+    expect(nothingOnlyHere(clear)).toBe(true)
+    expect(nothingOnlyHere({ ...clear, recoveries: 1 })).toBe(false)
+    expect(nothingOnlyHere({ ...clear, uploadsWaiting: 1 })).toBe(false)
+    expect(nothingOnlyHere({ ...clear, profiles: 2 })).toBe(false)
+    expect(nothingOnlyHere({ ...clear, profiles: null })).toBe(false)
   })
 })

@@ -59,3 +59,15 @@ export const dismissReinstallNotice = (): void => {
     // private mode: it shows again next launch
   }
 }
+
+/** What lives only in this install and would go with the icon, whatever the last sync says: a ride left to
+ *  recover (never synced: it was never finished), a ride still on its way to Strava (the queue and its FIT
+ *  copy are the install's), and another profile on the device (signed out, or its own account unsynced). */
+export interface OnlyHere {
+  recoveries: number
+  uploadsWaiting: number
+  /** null until known */
+  profiles: number | null
+}
+
+export const nothingOnlyHere = (h: OnlyHere): boolean => h.recoveries === 0 && h.uploadsWaiting === 0 && h.profiles === 1
