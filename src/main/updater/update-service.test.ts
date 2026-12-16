@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import type { UpdateStatus } from '@shared/ipc/contract'
 import type { UpdatePrefs } from '@shared/settings'
-import { describeError, FIRST_CHECK_DELAY_MS, RECHECK_EVERY_MS, UpdateService, whyNoUpdater, type InstallAttempt, type InstallAttempts, type Updater } from './update-service'
+import {
+  AFTER_MOVE_CHECK_MS,
+  describeError,
+  FIRST_CHECK_DELAY_MS,
+  INSTALL_WATCHDOG_MS,
+  MOVE_FRESH_MS,
+  RECHECK_EVERY_MS,
+  UpdateService,
+  whyNoUpdater,
+  type InstallAttempt,
+  type InstallAttempts,
+  type Updater,
+} from './update-service'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one store for listeners of every event shape
 type Listener = (arg: any) => void
@@ -53,7 +65,20 @@ class MemoryAttempts implements InstallAttempts {
   }
 }
 
-function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | null; version?: string; attempts?: MemoryAttempts; beforeInstall?: () => Promise<boolean>; installOnQuit?: boolean } = {}) {
+function setup(
+  opts: {
+    prefs?: Partial<UpdatePrefs>
+    updater?: FakeUpdater | null
+    version?: string
+    attempts?: MemoryAttempts
+    beforeInstall?: (version: string) => Promise<boolean | 'moving'>
+    installOnQuit?: boolean
+    moves?: boolean
+    afterMove?: MemoryAttempts
+    riding?: () => boolean
+    now?: number
+  } = {},
+) {
   const updater = opts.updater === undefined ? new FakeUpdater() : opts.updater
   const prefs: UpdatePrefs = { auto: true, prereleases: true, ...opts.prefs }
   const statuses: UpdateStatus[] = []
@@ -67,7 +92,10 @@ function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | nul
     attempts: opts.attempts,
     beforeInstall: opts.beforeInstall,
     installOnQuit: opts.installOnQuit,
-    now: () => 1_000,
+    moves: opts.moves,
+    afterMove: opts.afterMove,
+    riding: opts.riding,
+    now: () => opts.now ?? 1_000,
     setTimer: (fn, ms) => timers.push({ fn, ms, repeat: false }),
     setRepeat: (fn, ms) => timers.push({ fn, ms, repeat: true }),
   })
@@ -283,6 +311,95 @@ describe('UpdateService', () => {
     expect(open.updater?.installs).toBe(1)
   })
 
+  it('gives the button back, out of the way of rides, when the app is still here two minutes after the press', async () => {
+    const { service, updater, timers } = setup()
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await service.install()).toBe(true)
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', installing: true })
+    const watchdog = timers.find((t) => t.ms === INSTALL_WATCHDOG_MS)
+    watchdog?.fn()
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', installFailed: true })
+  })
+
+  it('on a disk image or a translocated download, moves into Applications first and notes what that copy installs', async () => {
+    const afterMove = new MemoryAttempts()
+    const attempts = new MemoryAttempts()
+    const asked: string[] = []
+    const { service, updater, timers } = setup({
+      installOnQuit: false,
+      moves: true,
+      afterMove,
+      attempts,
+      beforeInstall: async (version) => {
+        // noted before the move starts, as the move quits the app
+        asked.push(`${version}, ${afterMove.saved ? 'noted' : 'not noted'}`)
+        return 'moving'
+      },
+    })
+    expect(updater?.autoInstallOnAppQuit).toBe(false)
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, moves: true })
+    expect(await service.install()).toBe(true)
+    expect(asked).toEqual(['0.5.0, noted'])
+    expect(afterMove.saved).toEqual({ version: '0.5.0', at: 1_000 })
+    // Squirrel can't swap the app where it is: the copy in Applications installs it
+    expect(updater?.installs).toBe(0)
+    expect(attempts.saved).toBeNull()
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, moves: true, installing: true })
+    // a move that never quit lets go, and the copy that opens next doesn't install by itself
+    timers.find((t) => t.ms === INSTALL_WATCHDOG_MS)?.fn()
+    expect(afterMove.saved).toBeNull()
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, moves: true, installFailed: true })
+  })
+
+  it('forgets the note when the move is cancelled', async () => {
+    const afterMove = new MemoryAttempts()
+    const { service, updater } = setup({ installOnQuit: false, moves: true, afterMove, beforeInstall: async () => false })
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await service.install()).toBe(false)
+    expect(afterMove.saved).toBeNull()
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, moves: true, installFailed: true })
+  })
+
+  it('opened in Applications by the move, checks at once and installs the update the rider asked for, with no second press', async () => {
+    const afterMove = new MemoryAttempts({ version: '0.5.0', at: 500 })
+    // automatic updates off: the rider asked for this one
+    const { service, updater, timers } = setup({ afterMove, prefs: { auto: false } })
+    expect(afterMove.saved).toBeNull()
+    service.start()
+    const soon = timers.find((t) => !t.repeat)
+    expect(soon?.ms).toBe(AFTER_MOVE_CHECK_MS)
+    soon?.fn()
+    await Promise.resolve()
+    expect(updater?.checks).toBe(1)
+    expect(updater?.autoDownload).toBe(true)
+    updater?.fire('update-available', { version: '0.5.0' })
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(updater?.installs).toBe(1)
+  })
+
+  it('after a move, leaves the install to the button when a ride is on, and ignores an old or spent note', async () => {
+    const riding = setup({ afterMove: new MemoryAttempts({ version: '0.5.0', at: 500 }), riding: () => true })
+    await riding.service.check()
+    riding.updater?.fire('update-downloaded', { version: '0.5.0' })
+    await Promise.resolve()
+    expect(riding.updater?.installs).toBe(0)
+
+    const stale = setup({ afterMove: new MemoryAttempts({ version: '0.5.0', at: 0 }), now: MOVE_FRESH_MS + 1 })
+    stale.service.start()
+    expect(stale.timers.find((t) => !t.repeat)?.ms).toBe(FIRST_CHECK_DELAY_MS)
+
+    // the version it was moving to is already here
+    const done = setup({ afterMove: new MemoryAttempts({ version: '0.5.0', at: 500 }), version: '0.5.0' })
+    done.service.start()
+    expect(done.timers.find((t) => !t.repeat)?.ms).toBe(FIRST_CHECK_DELAY_MS)
+  })
+
   it('asks for the password once however many times Restart to update is pressed meanwhile', async () => {
     let letGo: (ok: boolean) => void = () => {}
     let asks = 0
@@ -326,19 +443,14 @@ describe('UpdateService', () => {
 })
 
 describe('whyNoUpdater', () => {
-  const mac = { platform: 'darwin', packaged: true, signed: async () => true, inApplications: () => true }
+  const mac = { platform: 'darwin', packaged: true, signed: async () => true }
 
-  it('updates a signed app in an Applications folder, whoever owns it (Restart to update makes it the rider’s)', async () => {
+  it('updates a signed app wherever it is and whoever owns it (Restart to update moves it or makes it the rider’s)', async () => {
     expect(await whyNoUpdater(mac)).toBeNull()
   })
 
-  it('has no updater, so nothing waits for one, where Squirrel couldn’t install it', async () => {
-    // the DMG, a translocated copy, the Desktop
-    expect(await whyNoUpdater({ ...mac, inApplications: () => false })).toBe('location')
-  })
-
   it('checks the signature first, and dev and test builds before that', async () => {
-    expect(await whyNoUpdater({ ...mac, signed: async () => false, inApplications: () => false })).toBe('unsigned')
+    expect(await whyNoUpdater({ ...mac, signed: async () => false })).toBe('unsigned')
     expect(await whyNoUpdater({ ...mac, packaged: false })).toBe('dev')
     expect(await whyNoUpdater({ ...mac, platform: 'linux' })).toBe('platform')
   })

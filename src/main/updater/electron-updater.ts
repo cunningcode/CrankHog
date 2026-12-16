@@ -14,16 +14,22 @@ const APP_ID = 'io.github.raytfitzgerald.freegaz'
 /**
  * The real updater, or why this build can't have one. Squirrel.Mac only
  * accepts an update signed by the same Developer ID as the running app, so
- * dev, test and ad-hoc (`npm run dist`) builds never check. `beforeInstall`
- * makes the app the rider's to replace, when it isn't, just before installing;
- * `installOnQuit` is false then (hand-over.ts says why).
+ * dev, test and ad-hoc (`npm run dist`) builds never check. Anywhere else it
+ * runs (hand-over.ts `replaceAccess` says how it installs): `beforeInstall`
+ * makes the app the rider's to replace, or moves it into Applications, just
+ * before installing, and `installOnQuit` is false wherever it has to.
  */
-export async function loadUpdater(): Promise<{ updater: Updater | null; reason: Unsupported; beforeInstall?: () => Promise<boolean>; installOnQuit?: boolean }> {
+export async function loadUpdater(): Promise<{
+  updater: Updater | null
+  reason: Unsupported
+  beforeInstall?: (version: string) => Promise<boolean | 'moving'>
+  installOnQuit?: boolean
+  moves?: boolean
+}> {
   const reason = await whyNoUpdater({
     platform: process.platform,
     packaged: app.isPackaged && !env.isTest,
     signed: () => isDeveloperIdSigned(appBundlePath()),
-    inApplications: () => app.isInApplicationsFolder(),
   })
   if (reason) return { updater: null, reason }
   const { autoUpdater } = await import('electron-updater')
@@ -34,11 +40,29 @@ export async function loadUpdater(): Promise<{ updater: Updater | null; reason: 
     debug: () => {},
   }
   autoUpdater.setFeedURL(FEED)
+  const bundle = appBundlePath()
+  const access = await replaceAccess(bundle, app.isInApplicationsFolder())
   return {
     updater: autoUpdater as unknown as Updater,
     reason: 'dev',
-    beforeInstall: () => makeReplaceable(appBundlePath(), join(homedir(), 'Library', 'Caches', `${APP_ID}.ShipIt`)),
-    installOnQuit: (await replaceAccess(appBundlePath())) === 'mine',
+    beforeInstall: async () =>
+      (await replaceAccess(bundle, app.isInApplicationsFolder())) === 'move' ? moveIntoApplications() : makeReplaceable(bundle, join(homedir(), 'Library', 'Caches', `${APP_ID}.ShipIt`)),
+    installOnQuit: access === 'mine',
+    moves: access === 'move',
+  }
+}
+
+/**
+ * Moves the app into Applications and opens it from there (Electron's own move: from a disk image it copies, from a
+ * translocated download it moves the original, asking for an admin's password only where Applications needs one; an
+ * older copy there that isn't running goes to the Trash). `moving` once it's under way: the app quits by itself.
+ */
+function moveIntoApplications(): 'moving' | false {
+  try {
+    return app.moveToApplicationsFolder() ? 'moving' : false
+  } catch (err) {
+    console.warn('[update] couldn’t move CrankHog into Applications', err)
+    return false
   }
 }
 

@@ -34,39 +34,48 @@ export interface UpdateServiceDeps {
   /**
    * Clears the way for Squirrel just before "Restart to update" hands it the install: where the app isn't this user's
    * to replace, macOS asks for the password once and makes it theirs (`hand-over.ts`). False when the rider
-   * said no or it couldn't, and nothing installs.
+   * said no or it couldn't, and nothing installs. `moving` where the app is moving into Applications (`moves`): it
+   * quits and opens from there, and that copy installs `version` as it opens.
    */
-  beforeInstall?: () => Promise<boolean>
+  beforeInstall?: (version: string) => Promise<boolean | 'moving'>
   /**
    * Whether a downloaded update also installs when the app quits (default true). False where installing needs a
    * password (hand-over.ts `replaceAccess`): Squirrel then gets the update only from "Restart to update", after
    * `beforeInstall`, since it settles on root, and asks, the moment it's handed one.
    */
   installOnQuit?: boolean
+  /**
+   * The app is somewhere Squirrel can't swap it (a disk image, or macOS's translocated copy of a download opened where
+   * it landed): "Restart to update" moves it into Applications first, and the copy there installs the update as it
+   * opens (`afterMove`).
+   */
+  moves?: boolean
+  /** Where a move notes the version it's installing, across the relaunch (one file for the Mac's every profile). */
+  afterMove?: InstallAttempts
+  /** A ride recording: an install the app starts by itself, after a move, waits for "Restart to update" instead. */
+  riding?: () => boolean
 }
 
 export type Unsupported = Extract<UpdateStatus, { state: 'unsupported' }>['reason']
 
 /**
- * Why this Mac app can't update itself, or null when it can. Squirrel.Mac only takes an update signed by the same
- * Developer ID, and swaps the bundle in place: never from the DMG, a translocated copy (quarantined, run from
- * Downloads) or anywhere else outside an Applications folder. An update it can't install would hold rides and
- * Community up for good (src/core/updates/required.ts), so there's no updater there at all. An app in Applications
- * that this user can't replace (another account's, or root's after Squirrel's own admin installs) still updates:
- * "Restart to update" puts that right first (`beforeInstall`), so pressing it is all the rider does (and, that once,
- * typing their Mac password, which macOS asks for itself).
+ * Why this Mac app can't update itself, or null when it can: only Squirrel.Mac's own limits, since it only takes an
+ * update signed by the same Developer ID. Wherever a signed app is, it updates, and pressing "Restart to update" is
+ * all the rider ever does (Ray, December 2026: "we need to make sure 0 users have to redownload from the internet"):
+ * an app this user can't replace is made theirs first (and macOS asks for the password that once), and one Squirrel
+ * can't swap where it is (a disk image, a translocated download) moves into Applications first (hand-over.ts
+ * `replaceAccess`). 2.3.6 to 2.3.12 had no updater outside Applications, and 2.3.6 and 2.3.7 none for an app the
+ * user couldn't write to, so those copies can only be put right by hand.
  */
 export async function whyNoUpdater(probe: {
   platform: string
   /** Packaged, and not a test run. */
   packaged: boolean
   signed: () => Promise<boolean>
-  inApplications: () => boolean
 }): Promise<Unsupported | null> {
   if (probe.platform !== 'darwin') return 'platform'
   if (!probe.packaged) return 'dev'
   if (!(await probe.signed())) return 'unsigned'
-  if (!probe.inApplications()) return 'location'
   return null
 }
 
@@ -85,6 +94,16 @@ export interface InstallAttempts {
 
 /** First check a little after launch, so it never competes with device reconnects. */
 export const FIRST_CHECK_DELAY_MS = 20_000
+/** After a move into Applications, the copy there checks (and installs) almost at once: the rider pressed the button. */
+export const AFTER_MOVE_CHECK_MS = 2_000
+/** A move older than this when the app opens is left alone (the rider opened some other copy days later). */
+export const MOVE_FRESH_MS = 15 * 60_000
+/**
+ * "Restart to update" pressed and the app still running this long after: the install hung somewhere (Squirrel's
+ * fetch, a move), so the button comes back and the version stops holding rides up, rather than "Installing…" until a
+ * relaunch.
+ */
+export const INSTALL_WATCHDOG_MS = 2 * 60_000
 export const RECHECK_EVERY_MS = 6 * 60 * 60 * 1000
 
 /**
@@ -104,6 +123,8 @@ export class UpdateService {
   private failedVersion: string | null = null
   /** "Restart to update" under way: a second press waits for it rather than asking for the password again. */
   private installing: Promise<boolean> | null = null
+  /** Opened in Applications by a move "Restart to update" started: the version to install as soon as it's here. */
+  private installAfterMove: string | null = null
   private readonly now: () => number
 
   constructor(private readonly deps: UpdateServiceDeps) {
@@ -115,6 +136,15 @@ export class UpdateService {
         this.failedVersion = tried.version
         console.warn(`[update] installing ${tried.version} didn't take: still on ${deps.version}`)
       } else deps.attempts?.clear()
+    }
+    const moved = deps.afterMove?.read() ?? null
+    if (moved) {
+      deps.afterMove?.clear()
+      const fresh = this.now() - moved.at < MOVE_FRESH_MS
+      if (fresh && deps.updater && !deps.moves && deps.version !== undefined && compareVersions(deps.version, moved.version) < 0) {
+        this.installAfterMove = moved.version
+        console.info(`[update] moved into Applications to install ${moved.version}`)
+      }
     }
     const u = deps.updater
     if (!u) return
@@ -139,14 +169,21 @@ export class UpdateService {
       const bytes = this.bytes === undefined ? {} : { bytes: this.bytes }
       this.set({ state: 'downloading', version, percent: Math.max(0, Math.min(100, Math.round(percent))), ...bytes })
     })
-    u.on('update-downloaded', ({ version }) => this.set(this.ready(version)))
+    u.on('update-downloaded', ({ version }) => {
+      this.set(this.ready(version))
+      // the rider pressed "Restart to update" before the move: carry on with it, unless a ride started meanwhile
+      const after = this.installAfterMove
+      if (after && compareVersions(version, after) >= 0 && !this.deps.riding?.()) {
+        this.installAfterMove = null
+        void this.install()
+      }
+    })
     u.on('error', (err) => {
       // A downloaded update stays installable (no check runs while one is ready, so this is Squirrel failing to
       // install it), but it no longer holds rides and Community up: the rider may never get past it.
       if (this.status.state === 'ready') {
         console.warn(`[update] ${this.status.version} is downloaded but didn't install`, err)
-        this.failedVersion = this.status.version
-        this.set(this.ready(this.status.version))
+        this.fail(this.status.version)
         return
       }
       this.set({ state: 'error', message: describeError(err) })
@@ -162,7 +199,8 @@ export class UpdateService {
     if (!this.deps.updater) return
     const setTimer = this.deps.setTimer ?? setTimeout
     const setRepeat = this.deps.setRepeat ?? setInterval
-    setTimer(() => void this.autoCheck(), FIRST_CHECK_DELAY_MS)
+    if (this.installAfterMove) setTimer(() => void this.check(), AFTER_MOVE_CHECK_MS)
+    else setTimer(() => void this.autoCheck(), FIRST_CHECK_DELAY_MS)
     setRepeat(() => void this.autoCheck(), RECHECK_EVERY_MS)
   }
 
@@ -172,6 +210,8 @@ export class UpdateService {
     if (!u) return this.status
     if (this.status.state === 'checking' || this.status.state === 'downloading' || this.status.state === 'ready') return this.status
     this.applyPrefs(u)
+    // after a move the rider has already asked for it: download whether or not automatic updates are on
+    if (this.installAfterMove) u.autoDownload = true
     try {
       await u.checkForUpdates()
     } catch (err) {
@@ -210,21 +250,45 @@ export class UpdateService {
     const u = this.deps.updater
     if (!u || this.status.state !== 'ready') return false
     const version = this.status.version
-    // shown from the press until the app quits: a password, then Squirrel's fetch and check, can take a while
+    // shown from the press until the app quits: a password, a move, then Squirrel's fetch and check, can take a while
     this.set({ ...this.ready(version), installing: true })
-    const clear = await (this.deps.beforeInstall?.() ?? Promise.resolve(true)).catch((err: unknown) => {
+    // noted before the move, which quits the app as it finishes
+    if (this.deps.moves) this.deps.afterMove?.write({ version, at: this.now() })
+    const clear = await (this.deps.beforeInstall?.(version) ?? Promise.resolve(true)).catch((err: unknown) => {
       console.warn('[update] couldn’t clear the way to install', err)
-      return false
+      return false as const
     })
+    if (clear === 'moving') {
+      this.watch(version)
+      return true
+    }
+    if (this.deps.moves) this.deps.afterMove?.clear()
     if (!clear) {
-      this.failedVersion = version
-      if (this.status.state === 'ready') this.set(this.ready(this.status.version))
+      this.fail(version)
       return false
     }
     // noted before quitting, so the next launch can tell whether it took
     this.deps.attempts?.write({ version, at: this.now() })
     u.quitAndInstall()
+    this.watch(version)
     return true
+  }
+
+  /** Stops holding rides up for `version`, which stays installable from the same button. */
+  private fail(version: string): void {
+    this.failedVersion = version
+    if (this.status.state === 'ready') this.set(this.ready(this.status.version))
+  }
+
+  /** The app should be quitting: if it's still here after `INSTALL_WATCHDOG_MS`, the install hung. */
+  private watch(version: string): void {
+    const setTimer = this.deps.setTimer ?? setTimeout
+    setTimer(() => {
+      if (this.status.state !== 'ready' || !this.status.installing || this.status.version !== version) return
+      console.warn(`[update] still running ${INSTALL_WATCHDOG_MS / 1000} s after starting to install ${version}`)
+      this.deps.afterMove?.clear()
+      this.fail(version)
+    }, INSTALL_WATCHDOG_MS)
   }
 
   private async autoCheck(): Promise<void> {
@@ -238,9 +302,9 @@ export class UpdateService {
     u.allowPrerelease = prefs.prereleases
   }
 
-  /** A downloaded update, saying when quitting won't install it. */
+  /** A downloaded update, saying when quitting won't install it and when the button moves the app first. */
   private ready(version: string): Extract<UpdateStatus, { state: 'ready' }> {
-    return this.deps.installOnQuit === false ? { state: 'ready', version, onQuit: false } : { state: 'ready', version }
+    return { state: 'ready', version, ...(this.deps.installOnQuit === false ? { onQuit: false } : {}), ...(this.deps.moves ? { moves: true } : {}) }
   }
 
   private set(status: UpdateStatus): void {

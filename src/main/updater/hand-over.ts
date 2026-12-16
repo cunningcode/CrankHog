@@ -9,6 +9,13 @@ const writable = (path: string): Promise<boolean> =>
     () => false,
   )
 
+/** On a read-only volume: a disk image, or the read-only mount macOS runs a fresh download's translocated copy from. */
+const readOnly = (path: string): Promise<boolean> =>
+  access(path, constants.W_OK).then(
+    () => false,
+    (err: unknown) => (err as { code?: string } | null)?.code === 'EROFS',
+  )
+
 /**
  * How Squirrel can replace the app as things stand. `mine`: the app and the folder holding it are this user's to
  * write, so it swaps the app as them, and an update downloaded also installs on quit. `handOver`: only the app is in
@@ -16,12 +23,18 @@ const writable = (path: string): Promise<boolean> =>
  * write, as Applications is an admin's), so "Restart to update" first makes it theirs (`makeReplaceable`). `admin`: the
  * folder isn't theirs either (a standard account), so Squirrel installs as root after asking for an admin's password.
  *
+ * `move`: outside an Applications folder where Squirrel can't swap it at all (a disk image, or macOS's translocated
+ * copy of a download opened where it landed), so "Restart to update" moves it into Applications first
+ * (`app.moveToApplicationsFolder`) and the copy there installs the update as it opens. Anywhere else outside
+ * Applications (the Desktop, a folder of the rider's) it updates where it is, as it did up to 2.3.5.
+ *
  * Anything but `mine` keeps the download from Squirrel until "Restart to update" (no install on quit,
  * `UpdateServiceDeps.installOnQuit`): Squirrel decides whether to run as root, and asks, the moment it's handed the
  * update (SQRLUpdater's shipItLauncher), so handing it over at the download would ask out of nowhere, and before the
- * app was made the rider's.
+ * app was made the rider's; and it can't install a moving app at all.
  */
-export async function replaceAccess(bundle: string): Promise<'mine' | 'handOver' | 'admin'> {
+export async function replaceAccess(bundle: string, inApplications = true): Promise<'mine' | 'handOver' | 'admin' | 'move'> {
+  if (!inApplications && (bundle.includes('/AppTranslocation/') || (await readOnly(dirname(bundle))))) return 'move'
   const [app, folder] = await Promise.all([writable(bundle), writable(dirname(bundle))])
   return !folder ? 'admin' : app ? 'mine' : 'handOver'
 }

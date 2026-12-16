@@ -7,10 +7,11 @@ const AttemptSchema = z.object({ version: z.string().min(1), at: z.number() })
 
 /**
  * The install "Restart to update" started, kept in `dir` across the restart it causes: the Mac's own folder, not a
- * profile's, since the app the update replaces is the same for every profile.
+ * profile's, since the app the update replaces is the same for every profile. `name` keeps another note the same way
+ * (`update-after-move.json`: the version a move into Applications is installing).
  */
-export function fileInstallAttempts(dir: string): InstallAttempts {
-  const path = join(dir, 'update-install.json')
+export function fileInstallAttempts(dir: string, name = 'update-install.json'): InstallAttempts {
+  const path = join(dir, name)
   return {
     read: (): InstallAttempt | null => {
       try {

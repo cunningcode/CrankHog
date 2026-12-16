@@ -13,7 +13,6 @@ export function updateStatusText(s: UpdateStatus): string {
         unsigned: "This build isn't signed with a Developer ID, so it can't update itself. Download new versions from crankhog.app.",
         platform: 'In-app updates are for the Mac app.',
         failed: "The updater couldn't start. Download new versions from crankhog.app.",
-        location: 'Move CrankHog to your Applications folder to get updates. It can’t update itself from where it is.',
       }[s.reason]
     case 'idle':
       return s.checkedAt ? `Last checked at ${time(s.checkedAt)}.` : 'Not checked yet.'
@@ -30,6 +29,7 @@ export function updateStatusText(s: UpdateStatus): string {
     case 'ready':
       if (s.installing) return `Installing CrankHog ${s.version}. CrankHog quits and opens again in a moment.`
       if (s.installFailed) return couldNotInstall(s.version)
+      if (s.moves) return `CrankHog ${s.version} is ready. Restart to update moves CrankHog into your Applications folder and installs it.`
       if (s.onQuit === false) return `CrankHog ${s.version} is ready. Restart to update installs it.`
       return `CrankHog ${s.version} is ready. It installs when you restart CrankHog or quit it.`
     case 'error':

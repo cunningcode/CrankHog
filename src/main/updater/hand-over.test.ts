@@ -32,6 +32,16 @@ describe.skipIf(process.getuid?.() === 0)('replaceAccess', () => {
     expect(await replaceAccess(applications({ folderWritable: false }).bundle)).toBe('admin')
     expect(await replaceAccess(applications({ appWritable: true, folderWritable: false }).bundle)).toBe('admin')
   })
+
+  it('moves a translocated download into Applications, and updates one kept anywhere writable where it is', async () => {
+    const { folder } = applications({ appWritable: true })
+    const translocated = join(folder, 'AppTranslocation', 'ABCD-1234', 'd', 'CrankHog.app')
+    mkdirSync(translocated, { recursive: true })
+    expect(await replaceAccess(translocated, false)).toBe('move')
+    // the Desktop, a folder of the rider's: Squirrel swaps it where it is, as up to 2.3.5
+    expect(await replaceAccess(applications({ appWritable: true }).bundle, false)).toBe('mine')
+    expect(await replaceAccess(applications().bundle, false)).toBe('handOver')
+  })
 })
 
 describe.skipIf(process.getuid?.() === 0)('makeReplaceable', () => {

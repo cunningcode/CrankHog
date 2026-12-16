@@ -113,9 +113,9 @@ void app.whenReady().then(() => {
   const updates = loadUpdater()
     .catch((err: unknown) => {
       console.error('[update] the updater failed to start', err)
-      return { updater: null, reason: 'failed' as const, beforeInstall: undefined, installOnQuit: undefined }
+      return { updater: null, reason: 'failed' as const, beforeInstall: undefined, installOnQuit: undefined, moves: undefined }
     })
-    .then(({ updater, reason, beforeInstall, installOnQuit }) => {
+    .then(({ updater, reason, beforeInstall, installOnQuit, moves }) => {
       const service = new UpdateService({
         updater,
         unsupportedReason: reason,
@@ -126,6 +126,9 @@ void app.whenReady().then(() => {
         attempts: fileInstallAttempts(profilesBase()),
         beforeInstall,
         installOnQuit,
+        moves,
+        afterMove: fileInstallAttempts(profilesBase(), 'update-after-move.json'),
+        riding: () => journal.riding,
       })
       service.start()
       return service

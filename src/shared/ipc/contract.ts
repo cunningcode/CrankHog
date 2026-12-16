@@ -62,8 +62,8 @@ const RemoteStatusSchema = z.object({
 /**
  * Where the in-app updater is. `unsupported` covers dev, test, web and
  * ad-hoc signed builds, which can't update themselves; `reason` says which
- * (`app-store`: the iPhone app, which the App Store updates;
- * `location`: not in an Applications folder, translocated or on the DMG).
+ * (`app-store`: the iPhone app, which the App Store updates).
+ * A signed Mac app updates wherever it is (src/main/updater/hand-over.ts).
  * An app in Applications this user can't replace still updates: "Restart to update" makes it theirs first.
  * `installFailed`: an install of this version was tried and didn't take
  * (the app came back older, or Squirrel said why), so a new ride and
@@ -71,15 +71,16 @@ const RemoteStatusSchema = z.object({
  * `bytes`: the download's size, once the updater knows it.
  * `onQuit` false: quitting won't install it, only "Restart to update" (where installing needs a password).
  * `installing`: "Restart to update" was pressed and the app is about to quit (a password first, maybe).
+ * `moves`: "Restart to update" moves the app into Applications first (it's on a disk image or a translocated download).
  */
 export const UpdateStatusSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('unsupported'), reason: z.enum(['dev', 'web', 'app-store', 'unsigned', 'platform', 'failed', 'location']) }),
+  z.object({ state: z.literal('unsupported'), reason: z.enum(['dev', 'web', 'app-store', 'unsigned', 'platform', 'failed']) }),
   z.object({ state: z.literal('idle'), checkedAt: z.number().nullable() }),
   z.object({ state: z.literal('checking') }),
   z.object({ state: z.literal('up-to-date'), checkedAt: z.number() }),
   z.object({ state: z.literal('available'), version: z.string(), bytes: z.number().optional(), installFailed: z.boolean().optional() }),
   z.object({ state: z.literal('downloading'), version: z.string(), percent: z.number().min(0).max(100), bytes: z.number().optional(), installFailed: z.boolean().optional() }),
-  z.object({ state: z.literal('ready'), version: z.string(), installFailed: z.boolean().optional(), onQuit: z.boolean().optional(), installing: z.boolean().optional() }),
+  z.object({ state: z.literal('ready'), version: z.string(), installFailed: z.boolean().optional(), onQuit: z.boolean().optional(), installing: z.boolean().optional(), moves: z.boolean().optional() }),
   z.object({ state: z.literal('error'), message: z.string() }),
 ])
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>
