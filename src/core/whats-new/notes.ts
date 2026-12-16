@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.13',
+    title: 'CrankHog updates itself wherever you keep it.',
+    points: [
+      'Kept on the Desktop or in a folder of yours, CrankHog updates where it is again.',
+      'Opened from the disk image, Restart to update moves CrankHog into your Applications folder first, then installs the update.',
+      'If an update hasn’t installed two minutes after you press Restart to update, the button comes back and rides aren’t held up.',
+    ],
+  },
+  {
     version: '2.3.12',
     title: 'Ride beside friends who are out riding now, and an Activities tab on every profile.',
     points: [

@@ -1,7 +1,7 @@
 {
   "name": "crankhog",
   "productName": "CrankHog",
-  "version": "2.3.12",
+  "version": "2.3.13",
   "description": "A data-obsessed indoor cycling trainer for macOS: ERG/SIM control, workout builder, FTP tests, FIT export, Strava upload, and optional AI coaching.",
   "author": "Ray Fitzgerald (https://github.com/raytfitzgerald)",
   "license": "MIT",
