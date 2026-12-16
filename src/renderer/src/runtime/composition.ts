@@ -216,7 +216,8 @@ export function initRuntime(info: AppInfo): Runtime {
         try {
           await connect(role)
         } catch (e) {
-          pushNotice(role, `Auto-connect failed: ${e instanceof Error ? e.message : String(e)}`)
+          // a shifter asleep at launch is the usual case, not a fault
+          if (role !== 'shifter') pushNotice(role, `Auto-connect failed: ${e instanceof Error ? e.message : String(e)}`)
         }
       }
     },

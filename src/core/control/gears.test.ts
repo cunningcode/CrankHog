@@ -59,9 +59,16 @@ describe('the controller in a virtual gear', () => {
     expect(hard.kind === 'sim' && hard.gradePct).toBeGreaterThan(5)
   })
 
-  it('never asks past the geared limit', () => {
+  it('never asks past the rider’s Grade limit (20 % by default)', () => {
     const top = run({ mode: 'sim', gradePct: 18 }, GEAR_COUNT, 10)
-    expect(top.kind === 'sim' && top.gradePct).toBe(25)
+    expect(top.kind === 'sim' && top.gradePct).toBe(20)
+  })
+
+  it('holds a lower Grade limit in any gear', () => {
+    const settings: ControllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, gear: NEUTRAL_GEAR + 6, slope: { ...DEFAULT_CONTROLLER_SETTINGS.slope, limitPct: 8 } }
+    const s = setDesired(initialControllerState(), { mode: 'sim', gradePct: 0 })
+    const e = decide(s, { now: 10_000, cadence: 90, power: 200, hr: null, paused: false, speedMps: 8 }, { settings }).state.effective
+    expect(e.kind === 'sim' && e.gradePct).toBe(8)
   })
 
   it('scales the brake on Level', () => {
@@ -77,14 +84,26 @@ describe('the controller in a virtual gear', () => {
 
 describe('a gear and a dare', () => {
   it('gears only the ride’s own grade, the dare’s extra on top as it is', () => {
-    const gear = NEUTRAL_GEAR + 6
+    const gear = NEUTRAL_GEAR + 2
     const settings: ControllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, gear }
     const plain = setDesired(initialControllerState(), { mode: 'sim', gradePct: 2 })
     const dared = setOverlay(plain, { until: 60_000, ergScale: 1, ergFloorW: 0, gradeAdd: 10, gradeFloor: -100, levelScale: 1, levelAdd: 0 })
-    const input = { now: 10_000, cadence: 90, power: 200, hr: null, paused: false, speedMps: 8 }
+    const input = { now: 10_000, cadence: 90, power: 200, hr: null, paused: false, speedMps: 5 }
     const a = decide(plain, input, { settings }).state.effective
     const b = decide(dared, input, { settings }).state.effective
+    // well under the limit both ways, so the extra is all that differs
+    expect(a.kind === 'sim' && a.gradePct).toBeGreaterThan(2)
     expect(a.kind === 'sim' && b.kind === 'sim' && b.gradePct - a.gradePct).toBeCloseTo(10, 1)
+  })
+})
+
+describe('a gear, a dare and the limit', () => {
+  it('a wall dare on a climb in the top gear stays within the limit', () => {
+    const settings: ControllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, gear: GEAR_COUNT }
+    const plain = setDesired(initialControllerState(), { mode: 'sim', gradePct: 10 })
+    const dared = setOverlay(plain, { until: 60_000, ergScale: 1, ergFloorW: 0, gradeAdd: 10, gradeFloor: -100, levelScale: 1, levelAdd: 0 })
+    const e = decide(dared, { now: 10_000, cadence: 90, power: 200, hr: null, paused: false, speedMps: 6 }, { settings }).state.effective
+    expect(e.kind === 'sim' && e.gradePct).toBe(20)
   })
 })
 
@@ -104,5 +123,41 @@ describe('a shift', () => {
     expect(half).toBeGreaterThan(0)
     expect(half).toBeLessThan(target)
     expect(tick(1000)).toBeCloseTo(target, 2)
+  })
+})
+
+describe('several clicks', () => {
+  it('ease in together over about a second', () => {
+    const c = new TrainerController()
+    c.setDesired({ mode: 'resistance', pct: 30 })
+    const tick = (now: number) => {
+      c.tick({ now, cadence: 90, power: 200, hr: null, paused: false, speedMps: 0 })
+      const e = c.snapshot.effective
+      return e.kind === 'resistance' ? e.pct : NaN
+    }
+    tick(0)
+    c.updateSettings({ gear: NEUTRAL_GEAR + 4 })
+    const target = Math.min(100, Math.round(30 * gearRatio(NEUTRAL_GEAR + 4) * 10) / 10)
+    expect(tick(500)).toBeLessThan(target)
+    expect(tick(1000)).toBeCloseTo(target, 1)
+  })
+
+  it('reach the trainer as a ramp, several commands a second', async () => {
+    const sent: number[] = []
+    const c = new TrainerController()
+    c.bind({ send: async (cmd) => (cmd.kind === 'sim' && sent.push(cmd.gradePct), 'ok') })
+    c.setDesired({ mode: 'sim', gradePct: 2 })
+    let now = 0
+    const step = async () => {
+      c.tick({ now, cadence: 90, power: 200, hr: null, paused: false, speedMps: 6 })
+      await Promise.resolve()
+      await Promise.resolve()
+      now += 250
+    }
+    for (let i = 0; i < 8; i++) await step()
+    const before = sent.length
+    c.updateSettings({ gear: NEUTRAL_GEAR + 1 })
+    for (let i = 0; i < 4; i++) await step()
+    expect(sent.length - before).toBeGreaterThanOrEqual(3)
   })
 })

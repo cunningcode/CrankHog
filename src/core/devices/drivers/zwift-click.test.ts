@@ -51,6 +51,41 @@ describe('ZwiftClickDriver', () => {
     ])
   })
 
+  it('writes with a response when the Click refuses one without', async () => {
+    const f = fakeSession()
+    const sent: string[] = []
+    f.session.write = async (_s, _c, d, o) => {
+      if (o?.withResponse === false) throw new Error('not supported')
+      sent.push(toHex(d))
+    }
+    await new ZwiftClickDriver().attach(f.session, f.ctx)
+    expect(sent).toEqual(['52 69 64 65 4f 6e 02 03'])
+  })
+
+  it('still hears the buttons with no reply channel', async () => {
+    const f = fakeSession()
+    const subscribe = f.session.subscribe
+    f.session.subscribe = async (s, c, l) => {
+      if (c === CHAR.zwiftSyncTx) throw new Error('no indicate')
+      return subscribe(s, c, l)
+    }
+    const d = new ZwiftClickDriver()
+    await d.attach(f.session, f.ctx)
+    const got: string[] = []
+    d.onPress((p) => got.push(p.button))
+    f.send(CHAR.zwiftAsync, '23 08 ff df ff ff 0f')
+    expect(got).toEqual(['plus'])
+  })
+
+  it('uses the short FC82 service where the Click puts it there', async () => {
+    const f = fakeSession()
+    const services: string[] = []
+    const subscribe = f.session.subscribe
+    f.session.subscribe = async (s, c, l) => (services.push(s), subscribe(s, c, l))
+    await new ZwiftClickDriver(SERVICE.zwiftRideShort).attach(f.session, f.ctx)
+    expect(new Set(services)).toEqual(new Set([SERVICE.zwiftRideShort]))
+  })
+
   it('lets go of everything on detach', async () => {
     const f = fakeSession()
     const d = new ZwiftClickDriver()

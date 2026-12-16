@@ -47,9 +47,17 @@ describe('other Zwift frames', () => {
     expect(frame('')).toBeNull()
   })
 
-  it('maps shift buttons to directions', () => {
+  it('maps shift buttons to directions: right harder, left easier', () => {
     expect(shiftFor('plus')).toBe('up')
     expect(shiftFor('minus')).toBe('down')
+    expect(shiftFor('rightLower')).toBe('up')
+    expect(shiftFor('leftLower')).toBe('down')
     expect(shiftFor('a')).toBeNull()
+  })
+
+  it('reads a Ride’s lower shift buttons', () => {
+    // 0x0200 clear: the left pod's lower shift; 0x2000 clear: the right pod's
+    expect(frame('23 08 ff fb ff ff 0f')).toMatchObject({ pressed: ['leftLower'] })
+    expect(frame('23 08 ff bf ff ff 0f')).toMatchObject({ pressed: ['rightLower'] })
   })
 })

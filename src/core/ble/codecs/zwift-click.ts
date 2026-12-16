@@ -27,12 +27,13 @@ export function isZwiftRideOn(dv: DataView): boolean {
   return RIDE_ON.every((b, i) => dv.getUint8(i) === b)
 }
 
-export type ZwiftButton = 'plus' | 'minus' | 'a' | 'b' | 'y' | 'z' | 'left' | 'up' | 'right' | 'down' | 'shiftUpLeft' | 'shiftDownRight'
+export type ZwiftButton = 'plus' | 'minus' | 'a' | 'b' | 'y' | 'z' | 'left' | 'up' | 'right' | 'down' | 'leftLower' | 'rightLower'
 
 /**
  * The v2 button map: each button's bit in field 1 of a 0x23 frame. The right
- * pod's shift button is + (bit 12), the left pod's is − (bit 8). The other
- * bits belong to the Zwift Ride's bigger pods and are named for the capture log.
+ * pod's shift button is + (bit 12), the left pod's is − (bit 8). A Zwift Ride
+ * has a second, lower shift button on each side: the left one easier, the right
+ * one harder, as its upper ones.
  */
 export const ZWIFT_V2_BITS: Readonly<Record<ZwiftButton, number>> = {
   left: 0x0001,
@@ -44,9 +45,9 @@ export const ZWIFT_V2_BITS: Readonly<Record<ZwiftButton, number>> = {
   y: 0x0040,
   z: 0x0080,
   minus: 0x0100,
-  shiftUpLeft: 0x0200,
-  shiftDownRight: 0x2000,
+  leftLower: 0x0200,
   plus: 0x1000,
+  rightLower: 0x2000,
 }
 
 export type ZwiftFrame =
@@ -126,9 +127,9 @@ export function parseZwiftFrame(dv: DataView): ZwiftFrame | null {
 /** What a shifter press asks the ride to do. */
 export type ShiftDirection = 'up' | 'down'
 
-/** The buttons that shift: + and the Ride's right-hand shift-up are harder, − and its left-hand shift-down easier. */
+/** The buttons that shift: the right-hand ones (+, and a Ride's lower right) harder, the left-hand ones easier. */
 export function shiftFor(button: ZwiftButton): ShiftDirection | null {
-  if (button === 'plus' || button === 'shiftUpLeft') return 'up'
-  if (button === 'minus' || button === 'shiftDownRight') return 'down'
+  if (button === 'plus' || button === 'rightLower') return 'up'
+  if (button === 'minus' || button === 'leftLower') return 'down'
   return null
 }

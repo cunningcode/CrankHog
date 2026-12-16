@@ -41,8 +41,11 @@ export function resetGear(controller: Runtime['controller']): void {
 export function handlePress(rt: Pick<Runtime, 'controller'>, press: ShifterPress): void {
   for (const l of pressListeners) l(press)
   if (!press.direction) return
-  const kind = rt.controller.snapshot.effective.kind
-  if (kind === 'sim' || kind === 'resistance') shiftGear(rt, press.direction)
+  // by what the ride wants, not what the trainer is sent: ERG sends a Level while paused or let go at low cadence, and
+  // that's just when the rider wants ERG easier
+  const mode = rt.controller.snapshot.desired.mode
+  if (mode === 'idle') return
+  if (mode === 'sim' || mode === 'resistance') shiftGear(rt, press.direction)
   else for (const l of listeners) l(press.direction)
 }
 

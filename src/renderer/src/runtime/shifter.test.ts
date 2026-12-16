@@ -33,6 +33,30 @@ describe('shifter presses', () => {
     }
   })
 
+  it('stay ERG’s ↑ / ↓ while ERG is paused or let go at low cadence', () => {
+    const controller = new TrainerController()
+    controller.setDesired({ mode: 'erg', watts: 200 })
+    controller.tick({ now: 1000, cadence: 90, power: 200, hr: null, paused: false })
+    controller.tick({ now: 2000, cadence: 90, power: 200, hr: null, paused: true })
+    expect(controller.snapshot.effective.kind).toBe('resistance')
+    const heard: string[] = []
+    const off = onShift((d) => heard.push(d))
+    handlePress({ controller }, press('down'))
+    off()
+    expect(heard).toEqual(['down'])
+    expect(gearStore.getState().gear).toBe(NEUTRAL_GEAR)
+  })
+
+  it('do nothing with no ride', () => {
+    const controller = new TrainerController()
+    const heard: string[] = []
+    const off = onShift((d) => heard.push(d))
+    handlePress({ controller }, press('up'))
+    off()
+    expect(heard).toEqual([])
+    expect(gearStore.getState().gear).toBe(NEUTRAL_GEAR)
+  })
+
   it('are the ride screen’s ↑ / ↓ in ERG', () => {
     const controller = controllerIn('erg')
     const heard: string[] = []
