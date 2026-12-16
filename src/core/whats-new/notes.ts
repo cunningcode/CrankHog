@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.12',
+    title: 'Ride beside friends who are out riding now, and an Activities tab on every profile.',
+    points: [
+      'Friends riding at the same time ride beside you as their avatars, with name and watts, on the Pixel Road and in 3D. Press Ride solo, or turn it off in Settings → Community.',
+      'A rider’s profile has an Activities tab with everything they’ve shared. Settings → Community chooses whether your rides from elsewhere and your older rides are listed.',
+      'Heart rate shows in Garmin’s zone colours on the ride screen and everywhere zones appear, and rides along on the workout chart.',
+      'Macs where CrankHog couldn’t replace itself update again. Restart to update asks for your Mac password once, then never again.',
+    ],
+  },
+  {
     version: '2.3.11',
     title: 'A smoother Pixel Road, and friends’ words you can read.',
     points: [
