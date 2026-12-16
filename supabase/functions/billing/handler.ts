@@ -60,6 +60,8 @@ export interface Deps {
   paddle: Paddle | null
   fetch?: typeof fetch
   now?: () => number
+  /** A wait (tests pass one that doesn't). */
+  sleep?: (ms: number) => Promise<void>
 }
 
 const API = { live: 'https://api.paddle.com', sandbox: 'https://sandbox-api.paddle.com' }
@@ -386,11 +388,22 @@ async function subscriptionStatus(paddle: Paddle, deps: Deps, subscription: stri
   return typeof out?.data?.status === 'string' ? out.data.status : ''
 }
 
-/** A second subscription's end, in words for the log: cancelled now, cancelled already, or Paddle's refusal. */
+/** How long to wait before looking again at a subscription Paddle was busy changing (409). */
+const BUSY_LOOK_MS = 1_000
+
+/**
+ * A second subscription's end, in words for the log: cancelled now, cancelled already, or Paddle's refusal. Paddle
+ * answers 409 while another delivery's cancel of the same subscription is going through (subscription.created and
+ * .activated come close together), so a 409 looks again a second later before asking for it to be done by hand.
+ */
 async function endWords(paddle: Paddle, deps: Deps, subscription: string): Promise<string> {
   const done = await cancelSubscription(paddle, deps, subscription)
   if (done === 'cancelled') return 'cancelled'
-  return (await subscriptionStatus(paddle, deps, subscription)) === 'canceled' ? 'cancelled already' : `Paddle wouldn't cancel it (${done}): cancel it in Paddle`
+  if ((await subscriptionStatus(paddle, deps, subscription)) === 'canceled') return 'cancelled already'
+  if (done !== 409) return `Paddle wouldn't cancel it (${done}): cancel it in Paddle`
+  await (deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(BUSY_LOOK_MS)
+  if ((await subscriptionStatus(paddle, deps, subscription)) === 'canceled') return 'cancelled already'
+  return `Paddle was busy with it (409), likely being cancelled by another delivery: check it's cancelled in Paddle`
 }
 
 /**

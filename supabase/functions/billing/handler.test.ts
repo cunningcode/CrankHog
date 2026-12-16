@@ -429,11 +429,48 @@ describe('billing: Paddle’s events', () => {
 
   it('says so when Paddle won’t cancel a second subscription, rather than that it did, and tries again when Paddle can’t answer', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const locked = fakePaddle(() => ({ error: { code: 'subscription_locked' } }), 409)
-    expect((await handle(hook(event({ event_id: 'evt_26' }, { id: 'sub_03' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: locked.fetchImpl }))).status).toBe(200)
-    expect(String(said.mock.calls[0]?.[0])).toMatch(/sub_03 .*wouldn't cancel it \(409\): cancel it in Paddle; Paddle wouldn't refund it \(409\)/)
+    const waits: number[] = []
+    const sleep = async (ms: number) => void waits.push(ms)
+    const refused = fakePaddle(() => ({ error: { code: 'not_cancellable' } }), 422)
+    expect((await handle(hook(event({ event_id: 'evt_26' }, { id: 'sub_03' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: refused.fetchImpl, sleep }))).status).toBe(200)
+    expect(String(said.mock.calls.at(-1)?.[0])).toMatch(/sub_03 .*wouldn't cancel it \(422\): cancel it in Paddle; Paddle wouldn't refund it \(422\)/)
+    // only a 409 (busy) is looked at again
+    expect(waits).toEqual([])
     const down = fakePaddle(() => ({ error: {} }), 503)
     expect((await handle(hook(event({ event_id: 'evt_27' }, { id: 'sub_04' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: down.fetchImpl }))).status).toBe(500)
+  })
+
+  it('looks again a second after Paddle answers a cancel with 409 (another delivery cancelling it), before asking for it by hand', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const waits: number[] = []
+    const sleep = async (ms: number) => void waits.push(ms)
+    // busy with another delivery's cancel: active at first, cancelled a second later
+    let looks = 0
+    const busy = fakePaddle(
+      (url) => (url.includes('/transactions?') ? { data: [] } : url.endsWith('/cancel') ? { error: { code: 'subscription_locked_processing' } } : { data: { id: 'sub_05', status: looks++ === 0 ? 'active' : 'canceled' } }),
+      (url) => (url.endsWith('/cancel') ? 409 : 200),
+    )
+    expect((await handle(hook(event({ event_id: 'evt_26c' }, { id: 'sub_05' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: busy.fetchImpl, sleep }))).status).toBe(200)
+    expect(waits).toEqual([1000])
+    expect(String(said.mock.calls.at(-1)?.[0])).toMatch(/sub_05 .*; cancelled already;/)
+    // still not cancelled after the second look: says Paddle was busy with it, never that Paddle wouldn't cancel it
+    const stuck = fakePaddle(
+      (url) => (url.includes('/transactions?') ? { data: [] } : url.endsWith('/cancel') ? { error: { code: 'subscription_locked_processing' } } : { data: { id: 'sub_06', status: 'active' } }),
+      (url) => (url.endsWith('/cancel') ? 409 : 200),
+    )
+    await handle(hook(event({ event_id: 'evt_26d' }, { id: 'sub_06' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: stuck.fetchImpl, sleep }))
+    expect(waits).toEqual([1000, 1000])
+    const words = String(said.mock.calls.at(-1)?.[0])
+    expect(words).toMatch(/sub_06 .*Paddle was busy with it \(409\), likely being cancelled by another delivery: check it's cancelled in Paddle/)
+    expect(words).not.toMatch(/wouldn't cancel/)
+    // a 409 that's cancelled at the first look waits for nothing
+    const done = fakePaddle(
+      (url) => (url.includes('/transactions?') ? { data: [] } : url.endsWith('/cancel') ? { error: { code: 'subscription_locked_canceled' } } : { data: { id: 'sub_07', status: 'canceled' } }),
+      (url) => (url.endsWith('/cancel') ? 409 : 200),
+    )
+    await handle(hook(event({ event_id: 'evt_26e' }, { id: 'sub_07' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: done.fetchImpl, sleep }))
+    expect(waits).toEqual([1000, 1000])
+    expect(String(said.mock.calls.at(-1)?.[0])).toMatch(/sub_07 .*; cancelled already;/)
   })
 
   /** Paddle for a second subscription: its cancel, its payments, and any refunds already asked for. */
