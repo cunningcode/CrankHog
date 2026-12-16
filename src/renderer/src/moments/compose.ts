@@ -1,9 +1,10 @@
 // A ride moment as an image: the window is captured as it looks right now,
 // then the parts of the ride screen marked data-snap (the Pixel Road with the
-// coach's bubble, the big tiles, the chart) are cut out and stacked under a
-// title, leaving out banners and the small tiles. A caricature coach says their
-// lines in the banner instead, with their talking head, so their line's moment
-// takes that banner too (data-snap-toon). Sections go in the order they're
+// coach's bubble, the map or 3D view, the big tiles, the chart) are cut out and
+// stacked under a title, leaving out banners and the small tiles. Where the coach
+// says a line in the banner (a caricature coach with their talking head, or any
+// coach on the map, in 3D, or with no room for the bubble), that line's moment
+// takes the banner too (data-snap-toon). Sections go in the order they're
 // seen, top to bottom. Controls inside a section (data-snap-hide) are trimmed
 // off when they sit along its bottom edge, or painted over with the panel
 // colour; controls with other things beside them (data-snap-hide="cover") are
@@ -15,7 +16,8 @@
 // for their own screen only: the Pixel Road holds still while the window is
 // taken, and the picture gets the same frame with no packs painted back over it
 // wherever the packs changed it and the road shows (scrubRoad). The map and 3D
-// views are never in a moment: they mark no sections.
+// can't be drawn again without them, so while they show anything of the kind
+// they mark themselves private and are left out (privateRects).
 import { scrubMask } from '@core/pixel-road/scrub'
 import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
 import { holdRoadForMoment, roadCanvases, type RoadMomentFrames } from '../features/pixel-road/moment-frames'
@@ -49,6 +51,7 @@ export interface Section {
  * coach's banner is over the picture, though it comes after it in the page.
  */
 export function visibleSections(selector: string): Section[] {
+  const hidden = privateRects()
   return [...document.querySelectorAll<HTMLElement>(selector)]
     .map((el) => {
       const rect = el.getBoundingClientRect()
@@ -68,12 +71,28 @@ export function visibleSections(selector: string): Section[] {
       return { rect, height, cover, cut }
     })
     .filter(({ rect: r }) => r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)
+    .filter(({ rect: r }) => !hidden.some((p) => overlaps(p, r)))
+    .filter((s, i, all) => !all.some((o, j) => j !== i && contains(o.rect, s.rect) && (!contains(s.rect, o.rect) || j < i)))
     .sort((a, b) => a.rect.top - b.rect.top)
 }
 
 /**
+ * What can't go in a moment, where it's on screen: the map and 3D mark themselves (data-snap-private, TileMap) while
+ * they show the rider's road packs, the shop's statues and signs, friends riding alongside, or the real map of a route
+ * of the rider's own. A section over any of it is left out.
+ */
+const privateRects = (): DOMRect[] =>
+  // in the full window, only its own: the ride screen's views under it aren't in the picture
+  [...(document.querySelector('[data-testid="ride-expanded"]') ?? document).querySelectorAll<HTMLElement>('[data-snap-private]')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+
+const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+/** `outer` holds `inner` whole: a banner over the full window's map is already in its picture. */
+const contains = (outer: DOMRect, inner: DOMRect) => inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom
+
+/**
  * The sections a moment is made of: the full-window view's own while it's up, never the ride screen's under it, which
- * a picture of the window would show the full window over. The map and 3D mark none there, so take no moments.
+ * a picture of the window would show the full window over.
  */
 export function snapSelector(toonBanner = false): string {
   const within = document.querySelector('[data-testid="ride-expanded"]') ? '[data-testid="ride-expanded"] ' : ''
@@ -108,7 +127,20 @@ function besideColour(ctx: CanvasRenderingContext2D, x: number, y: number): stri
   return `rgb(${r ?? 0} ${g ?? 0} ${b ?? 0})`
 }
 
-const capture = () => bridge().invoke('ride.capture', {})
+/**
+ * The longest a window capture may take. macOS can leave one unanswered (a window behind another app's, or one that
+ * stopped painting), and a moment still waiting on it would hold every later moment of the ride back.
+ */
+export const CAPTURE_TIMEOUT_MS = 5_000
+
+const NO_SHOT = { image: null, width: 0, height: 0 } as const
+
+/** The window as it looks now, or no picture when the capture doesn't come back in time. */
+export function capture(timeoutMs = CAPTURE_TIMEOUT_MS): Promise<{ image: Uint8Array | null; width: number; height: number }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<typeof NO_SHOT>((resolve) => (timer = setTimeout(() => resolve(NO_SHOT), timeoutMs)))
+  return Promise.race([bridge().invoke('ride.capture', {}), late]).finally(() => clearTimeout(timer))
+}
 
 /** Whether a computed colour shows at all (not transparent). */
 const shows = (colour: string) => colour !== '' && colour !== 'transparent' && !/rgba?\([^)]*,\s*0\s*\)$/.test(colour) && !/\/\s*0\s*\)$/.test(colour)
@@ -176,7 +208,7 @@ export function scrubRoad(ctx: CanvasRenderingContext2D, road: RoadMomentFrames,
   ctx.restore()
 }
 
-/** The moment's picture; `toonBanner` takes a caricature coach's banner with the rest. */
+/** The moment's picture; `toonBanner` takes the banner saying the coach's line with the rest. */
 export async function composeMoment(title: string, caption: string, o: { toonBanner?: boolean } = {}): Promise<Uint8Array | null> {
   if (document.hidden) return null
   const selector = snapSelector(o.toonBanner)

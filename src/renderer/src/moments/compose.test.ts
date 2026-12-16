@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { overlayRects, paintOver, snapSelector, visibleSections } from './compose'
+import { bridge } from '../platform/bridge'
+import { capture, CAPTURE_TIMEOUT_MS, overlayRects, paintOver, snapSelector, visibleSections } from './compose'
+
+vi.mock('../platform/bridge', () => ({ bridge: vi.fn() }))
 
 // What a ride moment is cut from: the ride screen's marked sections, or the full window's own while it's up.
 
@@ -90,9 +93,29 @@ describe('a ride moment’s sections', () => {
     expect(paintOver(cockpit!)).toEqual([{ x: 10, y: 156, w: 160, h: 14, beside: true }])
   })
 
-  it('are none in a full window that marks none, the map’s and 3D’s', () => {
-    document.body.innerHTML = '<section data-snap data-name="panel"></section><div data-testid="ride-expanded"><div data-testid="tiles"></div></div>'
-    expect(picked()).toEqual([])
+  it('take the full window’s map or 3D as one picture, the banner over it already in it', () => {
+    document.body.innerHTML =
+      '<section data-snap data-name="panel" data-box="0 0 1100 300"></section>' +
+      '<div data-testid="ride-expanded"><div data-testid="journey-tiles" data-box="0 0 1100 700"></div>' +
+      '<div data-snap data-name="scene" data-box="0 80 1100 620"></div>' +
+      '<div data-snap-toon data-name="toon" data-box="166 480 768 60"></div></div>'
+    boxes()
+    expect(visibleSections(snapSelector(true)).map((s) => s.rect.top)).toEqual([80])
+  })
+
+  it('leave out a map or 3D view showing what can’t go in a moment, and keep the rest', () => {
+    document.body.innerHTML =
+      '<section data-snap data-name="map" data-box="0 0 1100 300"><div data-snap-private="true" data-box="16 40 1068 240"></div></section>' +
+      '<section data-snap data-name="tiles" data-box="0 320 1100 140"></section>'
+    boxes()
+    expect(visibleSections(snapSelector()).map((s) => s.rect.top)).toEqual([320])
+    // in the full window, only its own view counts: the ride screen's under it isn't in the picture
+    document.body.innerHTML =
+      '<section data-snap data-box="0 0 1100 300"><div data-snap-private="true" data-box="16 40 1068 240"></div></section>' +
+      '<div data-testid="ride-expanded"><div data-testid="journey-tiles" data-box="0 0 1100 700"></div><div data-snap data-box="0 80 1100 620"></div></div>'
+    expect(visibleSections(snapSelector()).map((s) => s.rect.top)).toEqual([80])
+    document.querySelector('[data-testid="journey-tiles"]')!.setAttribute('data-snap-private', 'true')
+    expect(visibleSections(snapSelector())).toEqual([])
   })
 })
 
@@ -112,5 +135,25 @@ describe('a ride moment without the road packs', () => {
     const canvas = document.querySelector('canvas')!
     const found = overlayRects(document.querySelector('section')!, canvas).map((r) => `${r.left} ${r.top}`)
     expect(found.sort()).toEqual(['10 10', '300 20', '600 270'])
+  })
+})
+
+describe('a ride moment’s window capture', () => {
+  it('comes back with no picture when the capture is never answered, rather than waiting for good', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(bridge).mockReturnValue({ invoke: () => new Promise(() => undefined) } as unknown as ReturnType<typeof bridge>)
+      const shot = capture()
+      await vi.advanceTimersByTimeAsync(CAPTURE_TIMEOUT_MS)
+      await expect(shot).resolves.toEqual({ image: null, width: 0, height: 0 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hands on the picture when it comes back in time', async () => {
+    const image = new Uint8Array([1, 2, 3])
+    vi.mocked(bridge).mockReturnValue({ invoke: async () => ({ image, width: 10, height: 5 }) } as unknown as ReturnType<typeof bridge>)
+    await expect(capture()).resolves.toEqual({ image, width: 10, height: 5 })
   })
 })

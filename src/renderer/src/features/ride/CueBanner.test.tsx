@@ -68,9 +68,11 @@ describe('CueBanner', () => {
     expect(screen.getByRole('img', { name: /Bibi, riding a bike/ })).toBeTruthy()
   })
 
-  it('marks a caricature’s banner, and only that one, for their line’s ride moment', () => {
+  it('marks the banner saying a coach’s line for its ride moment, a caricature’s or not, but never a safety line', () => {
     render(<CueBanner />)
     say('Hold it. Hold it.', 'drill-sergeant')
+    expect(screen.getByTestId('cue').getAttribute('data-line')).toBe(String(coachTalkStore.getState().line!.id))
+    say('Ease off and take a breather.', 'drill-sergeant', PRIORITY.safety)
     expect(screen.getByTestId('cue').hasAttribute('data-snap-toon')).toBe(false)
     say('Let me be very clear: this interval is historic.', 'bibi')
     const cue = screen.getByTestId('cue')

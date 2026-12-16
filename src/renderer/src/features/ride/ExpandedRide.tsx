@@ -48,9 +48,11 @@ const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default:
 // interval's time left; and with little room, the banner is smaller and the
 // interval card drops its last line.
 //
-// A ride moment taken while it's up is of its own sections (data-snap): on the
-// Pixel Road the picture below everything over it, and the cockpit; the map
-// and 3D mark none, so they take none (moments/compose.ts).
+// A ride moment taken while it's up is of its own sections (data-snap): the
+// picture below everything over it, and on the Pixel Road the cockpit in its
+// bar; on the map and in 3D the cockpit is over the picture, so in it. The map
+// and 3D mark what can't go in a moment (data-snap-private, TileMap), and then
+// the picture is left out (moments/compose.ts).
 
 export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView; views: PanelView[]; onView: (v: PanelView) => void; onClose: () => void }) {
   const course = useRide((s) => s.journeyCourse)
@@ -122,6 +124,8 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
                 <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} spot={spot} />
               </Suspense>
             </FailsQuietly>
+            {/* a ride moment's picture of the map or 3D: everything below the controls and the banner, the cockpit included */}
+            <div ref={snap} className="pointer-events-none absolute inset-x-0 bottom-0" data-snap data-testid="expanded-snap" />
             {/* friends watching, on their clouds in the sky (watch-host.ts) */}
             <BubbleFloor.Provider value={floor}>
               <SkySpotContext.Provider value={spot}>

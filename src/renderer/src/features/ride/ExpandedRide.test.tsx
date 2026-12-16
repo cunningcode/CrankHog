@@ -524,10 +524,10 @@ describe('the map in the whole window', () => {
     expect(screen.queryByTestId('ride-expanded')).toBeNull()
   })
 
-  it('marks nothing for ride moments, so none are taken of it rather than of the ride screen under it', async () => {
+  it('marks its picture for ride moments, the cockpit over it in it, rather than the ride screen under it', async () => {
     render(<ExpandedRide view="3d" views={['3d', 'map', 'road']} onView={vi.fn()} onClose={vi.fn()} />)
     await screen.findByTestId('tiles')
-    expect(screen.getByTestId('ride-expanded').querySelector('[data-snap]')).toBeNull()
+    expect([...screen.getByTestId('ride-expanded').querySelectorAll('[data-snap]')].map((el) => el.getAttribute('data-testid'))).toEqual(['expanded-snap'])
     expect(document.getElementById('root')!.contains(screen.getByTestId('ride-expanded'))).toBe(true)
   })
 })

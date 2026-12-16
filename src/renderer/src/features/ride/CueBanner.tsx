@@ -67,6 +67,8 @@ export function CueBanner({
   if (arrival && !showCue && !safety) return <WatchBanner solid={solid} compact={compact} />
   if (stage.line) return <ToonBanner line={stage.line} leaving={stage.leaving} solid={solid} compact={compact} aside={aside} />
   if (!text) return null
+  // a coach's own line here (the map, 3D, or a sky with no room for the bubble): its ride moment takes this banner
+  const coachLine = !showCue && !safety && talk !== null && talk.personaId !== null && text === talk.text ? talk : null
   return (
     <div
       className={cn('flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 font-medium', compact ? 'px-4 py-2 text-sm' : 'px-5 py-3 text-base')}
@@ -75,6 +77,8 @@ export function CueBanner({
       aria-live="polite"
       data-testid="cue"
       data-solid={solid || undefined}
+      data-snap-toon={coachLine ? true : undefined}
+      data-line={coachLine?.id}
     >
       <MessageSquareText className={cn('shrink-0 text-accent', compact ? 'size-4' : 'size-5')} />
       <span className="min-w-0 flex-1">{text}</span>

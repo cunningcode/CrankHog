@@ -47,6 +47,7 @@ import { burstsNow, crowdNames, roadPacksNow, useRoadPacks } from '../../hogbuck
 import { roadPetAct } from '../../hogbucks/pets'
 import { sillyCourse3d } from '../../hogbucks/silly'
 import { applyPacksToMap, packLook, packSky } from './road-packs-map'
+import { markPrivate, viewPrivate } from '../../moments/private'
 import type { Grip, Kit } from './rider/rider-rig'
 import { tossActOf, type Moment } from '@core/hogbucks/moments'
 import { watchHostStore } from '../../community/watch-host'
@@ -570,6 +571,15 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   const packs = watched ? null : allPacks
   const look = packLook(packs)
   const golden = !!packs?.sunset && !packs.moon
+  // what keeps the view out of a ride moment whatever the frame draws (moments/private.ts): the road packs, or the real
+  // map of a route of the rider's own; the frame adds friends alongside and the shop's statues and signs
+  const ownRoute = course.id.startsWith('route:') && !course.public
+  const privateNow = useRef(false)
+  useEffect(() => {
+    privateNow.current = !watched && viewPrivate({ packs, ownRoute, friends: 0, silly: null })
+    markPrivate(box.current, privateNow.current)
+    // the chase's frames add to it, and stop when it does (into the overview, say): from what's left, then
+  }, [watched, packs, ownRoute, tilt, zoom])
   const summits = useMemo(() => courseSummits(course.route.profile), [course])
   // whether sharp aerial photos have come in where the rider is: the boxes of the fine tiles that arrived from any
   // service but the global mosaic (a service that has no photo somewhere sends none, see the ch-photo protocol)
@@ -1070,6 +1080,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         }
       }
       riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle })
+      if (!watchedRef.current) markPrivate(box.current, privateNow.current || viewPrivate({ packs: null, ownRoute: false, friends: friends.length, silly: sillyNow.course }))
       const wearing = watchedRef.current?.look ?? wardrobeStore.getState().look
       if (wearing !== wornLook) {
         wornLook = wearing
