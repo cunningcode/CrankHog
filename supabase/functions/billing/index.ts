@@ -3,8 +3,9 @@
 // events carry none: they're checked by their signature):
 //   npx supabase functions deploy billing --no-verify-jwt
 // Secrets (Supabase dashboard → Edge Functions → Secrets); with any missing, the function says it isn't set up:
-//   PADDLE_API_KEY         a Paddle API key that may write transactions, customer portal sessions and subscriptions
-//                          (cancelling one for a deleted account) and read subscriptions and prices
+//   PADDLE_API_KEY         a Paddle API key that may write transactions, customer portal sessions, subscriptions
+//                          (cancelling one for a deleted account, or a second one) and adjustments (refunding a second
+//                          subscription), and read subscriptions, prices and adjustments
 //   PADDLE_WEBHOOK_SECRET  the secret of the notification destination pointed at …/functions/v1/billing/webhook, sent
 //                          transaction.completed and every subscription event
 // The prices are found in Paddle by their custom data (../_shared/ai-plans.ts), each set as tax added on top, so tax

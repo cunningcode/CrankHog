@@ -56,8 +56,19 @@ const backOnDay = (periodEnd: string | null) => nextMonthDay(periodEnd) ?? 'your
 
 /** After coming back from Paddle's page: looks again this much later, as its word can take a few seconds to arrive. */
 const LOOK_AGAIN_MS = [4_000, 12_000]
-/** What a visit to Paddle's page can change: once it has, there's nothing more to wait for. */
-const planShape = (h: NonNullable<Status['hosted']> | null) => (h ? `${h.active}|${h.status}|${h.endsAt}|${h.extra}` : '')
+/** A window's focus and its page turning visible this close together are one return. */
+const ONE_RETURN_MS = 1_000
+/** Watching for an extra month or a change under Manage stops after this many returns, or this long, come what may. */
+const WATCH_RETURNS = 3
+const WATCH_MS = 2 * 60_000
+type Hosted = NonNullable<Status['hosted']>
+/** Whether what was done on Paddle's page has come through: an extra month in the bank, or the plan changed under Manage. */
+function cameThrough(what: 'extra' | 'portal', was: Hosted, now: Hosted | null): boolean {
+  if (!now || now.status === null) return false
+  if (what === 'extra') return now.extra > was.extra
+  // AI used meanwhile changes the extra, which Manage never does
+  return now.active !== was.active || now.status !== was.status || now.endsAt !== was.endsAt
+}
 
 /**
  * AI set up for you: CrankHog runs Claude on its own key, for riders who'd rather not get one, for what it costs
@@ -77,7 +88,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   const [askAgain, setAskAgain] = useState(0)
   const [retrying, setRetrying] = useState(false)
   // the plan as it was when a Paddle page opened, to know when what was done there has come through
-  const before = useRef<string | null>(null)
+  const before = useRef<Hosted | null>(null)
   const refresh = useRef(props.refresh)
   useEffect(() => {
     refresh.current = props.refresh
@@ -133,33 +144,58 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   // page's note goes at once (a checkout's stays until the plan's on)
   useEffect(() => {
     if (!opened) return
-    const timers: ReturnType<typeof setTimeout>[] = []
+    let timers: ReturnType<typeof setTimeout>[] = []
+    let lastBack = 0
+    let returns = 0
+    // stopped: no more looks from this watch, even before the page has drawn again without it
+    let stopped = false
+    const openedAt = Date.now()
+    const clear = () => {
+      for (const t of timers) clearTimeout(t)
+      timers = []
+    }
     const look = () => refresh.current(true)
     const back = () => {
-      if (document.visibilityState !== 'visible') return
+      if (stopped || document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - lastBack < ONE_RETURN_MS) return
+      lastBack = now
+      clear()
       look()
+      if (opened === 'checkout') {
+        for (const ms of LOOK_AGAIN_MS) timers.push(setTimeout(look, ms))
+        return
+      }
+      setNote(null)
       for (const ms of LOOK_AGAIN_MS) timers.push(setTimeout(look, ms))
-      if (opened !== 'checkout') setNote(null)
+      // an extra month or a change under Manage that never shows (closed without paying, say): stop watching for it,
+      // the last return keeping its looks (a rider back after a long checkout has paid just now)
+      if (++returns >= WATCH_RETURNS || now - openedAt > WATCH_MS) {
+        stopped = true
+        timers.push(
+          setTimeout(() => {
+            before.current = null
+            setOpened(null)
+          }, Math.max(...LOOK_AGAIN_MS) + 1),
+        )
+      }
     }
     window.addEventListener('focus', back)
     document.addEventListener('visibilitychange', back)
     return () => {
       window.removeEventListener('focus', back)
       document.removeEventListener('visibilitychange', back)
-      for (const t of timers) clearTimeout(t)
+      clear()
     }
   }, [opened])
 
   // an extra month bought or the plan changed under Manage has come through: nothing more to wait for
-  const shape = planShape(hosted)
   useEffect(() => {
-    if (opened === 'extra' || opened === 'portal') {
-      if (before.current !== null && shape !== before.current) {
-        before.current = null
-        setOpened(null)
-      }
+    if ((opened === 'extra' || opened === 'portal') && before.current && cameThrough(opened, before.current, hosted)) {
+      before.current = null
+      setOpened(null)
     }
-  }, [opened, shape])
+  }, [opened, hosted])
 
   const open = async (what: 'checkout' | 'extra' | 'portal', plan?: { plan: HostedPlan; cycle: HostedCycle }) => {
     setBusy(true)
@@ -175,7 +211,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
         setNote('The page didn’t open. Try again once you’ve finished riding.')
         return
       }
-      before.current = planShape(hosted)
+      before.current = hosted
       setOpened(what)
       setNote(what === 'portal' ? null : 'Finish in the page that opened. This updates when you come back.')
     } catch (e) {

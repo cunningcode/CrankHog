@@ -115,20 +115,113 @@ describe('Settings → AI: AI set up for you', () => {
     expect(screen.queryByTestId('ai-hosted-extra')).toBeNull()
   })
 
-  it('keeps looking each time the rider comes back from an extra month’s checkout until it shows', async () => {
-    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1 }) }
-    render(<AiSection />)
-    fireEvent.click(await screen.findByTestId('ai-hosted-extra'))
-    await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
-    // back before Paddle's word: nothing yet, and the note goes
-    window.dispatchEvent(new Event('focus'))
-    await waitFor(() => expect(screen.queryByText(/Finish in the page that opened/)).toBeNull())
-    const reads = calls('ai.status').length
-    // Paddle's word arrives; the rider comes back again
-    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1, extra: 1 }) }
-    window.dispatchEvent(new Event('focus'))
-    expect((await screen.findByTestId('ai-hosted-extra-line')).textContent).toMatch(/about a month/)
-    expect(calls('ai.status').length).toBeGreaterThan(reads)
+  describe('watching for what was done on Paddle’s page', () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
+    afterEach(() => vi.useRealTimers())
+    const reads = () => calls('ai.status').length
+    const back = () => {
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    async function openExtra() {
+      status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1 }) }
+      const view = render(<AiSection />)
+      fireEvent.click(await screen.findByTestId('ai-hosted-extra'))
+      await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
+      return view
+    }
+
+    it('looks on each return, and again 4 s and 12 s later, until the extra month shows', async () => {
+      await openExtra()
+      // focus and the page turning visible: one return, one look, and the note goes
+      const before = reads()
+      back()
+      await waitFor(() => expect(screen.queryByText(/Finish in the page that opened/)).toBeNull())
+      expect(reads()).toBe(before + 1)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(reads()).toBe(before + 2)
+      await vi.advanceTimersByTimeAsync(8_000)
+      expect(reads()).toBe(before + 3)
+      // Paddle's word arrives; the next return finds it, and the watch ends
+      status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1, extra: 1 }) }
+      back()
+      expect((await screen.findByTestId('ai-hosted-extra-line')).textContent).toMatch(/about a month/)
+      const after = reads()
+      await vi.advanceTimersByTimeAsync(2_000)
+      back()
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(reads()).toBe(after)
+    })
+
+    it('stops watching after three returns with nothing to show', async () => {
+      await openExtra()
+      for (let i = 0; i < 3; i++) {
+        back()
+        await vi.advanceTimersByTimeAsync(13_000)
+      }
+      const stopped = reads()
+      back()
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(reads()).toBe(stopped)
+    })
+
+    it('gives the last return its looks too: back from a long checkout, the extra month shows', async () => {
+      await openExtra()
+      // two and a half minutes on Paddle's page (card, 3-D Secure), then back: paid moments ago
+      await vi.advanceTimersByTimeAsync(150_000)
+      const before = reads()
+      back()
+      await vi.advanceTimersByTimeAsync(2_000)
+      status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1, extra: 1 }) }
+      // the 4 s look finds it
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(reads()).toBe(before + 2)
+      expect((await screen.findByTestId('ai-hosted-extra-line')).textContent).toMatch(/about a month/)
+    })
+
+    it('stops after the last return’s looks, and no further returns look', async () => {
+      await openExtra()
+      for (let i = 0; i < 3; i++) {
+        back()
+        await vi.advanceTimersByTimeAsync(2_000)
+      }
+      // the third return's 4 s and 12 s looks still come
+      const third = reads()
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(reads()).toBe(third + 2)
+      back()
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(reads()).toBe(third + 2)
+    })
+
+    it('looks no more once Settings is closed', async () => {
+      const view = await openExtra()
+      back()
+      await waitFor(() => expect(reads()).toBeGreaterThan(1))
+      const at = reads()
+      view.unmount()
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(reads()).toBe(at)
+    })
+
+    it('takes AI used meanwhile for nothing done under Manage', async () => {
+      status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', extra: 1 }) }
+      render(<AiSection />)
+      fireEvent.click(await screen.findByTestId('ai-hosted-manage'))
+      await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
+      // the bank went down (AI used on another device), nothing changed in Paddle: still watching
+      status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', extra: 0.8 }) }
+      back()
+      await vi.advanceTimersByTimeAsync(2_000)
+      const at = reads()
+      // cancelled under Manage: it ends, and the watch with it
+      status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', extra: 0.8, endsAt: '2027-01-16T00:00:00Z' }) }
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(reads()).toBe(at + 1)
+      expect((await screen.findByTestId('ai-hosted-ends')).textContent).toMatch(/January 16/)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(reads()).toBe(at + 1)
+    })
   })
 
   it('asks for the prices again when the rider comes back to the window after they couldn’t be read', async () => {
