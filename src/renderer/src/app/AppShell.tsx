@@ -21,6 +21,7 @@ import { useGlobalHotkeys } from './hotkeys'
 import { ToastHost } from './ToastHost'
 import { GearChip } from '../features/ride/GearChip'
 import { MobileTabBar, MobileTopBar } from './MobileNav'
+import { ReinstallNotice } from './ReinstallNotice'
 import { badgeText, GROUP_LABEL } from './nav'
 import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
@@ -92,6 +93,7 @@ export function AppShell() {
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
+          <ReinstallNotice />
           <RecoveryBanner />
           {/* Community waits for a newer version, once one's known (src/core/updates/required.ts) */}
           <CommunityUpdateGate>

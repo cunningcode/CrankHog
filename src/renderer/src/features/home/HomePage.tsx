@@ -79,7 +79,8 @@ export function HomePage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-10">
-      <div className="pt-12" />
+      {/* clears the Mac window's top strip (the piggy bank and devices sit over the page); a phone has its own top bar */}
+      <div className="pt-6 md:pt-12" />
       <HomeHero rides={data?.rides ?? []} tsb={data?.today?.tsb ?? null} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
 
       {/* Garmin's brand rules: Home's form, week and today count Garmin Connect's activities, so it credits them */}
