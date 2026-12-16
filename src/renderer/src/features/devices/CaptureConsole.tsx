@@ -26,6 +26,8 @@ export function CaptureConsole() {
   return (
     <Card className="mt-8">
       <CardHeader
+        // With nothing captured there's no body under the header to give the card its bottom padding.
+        className={captures.length === 0 ? 'pb-5' : undefined}
         title="Bluetooth packet capture"
         subtitle="Records raw notifications and writes. Handy for diagnosing a misbehaving trainer."
         actions={
