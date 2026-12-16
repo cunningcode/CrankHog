@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.5.1',
+    title: 'Zwift Click gears keep to your Grade limit, and choose your route in the workout dialog.',
+    points: [
+      'With a Zwift Click, the trainer keeps to your Grade limit in every gear, a dare’s extra included, and several clicks at once ease in together.',
+      'A workout’s dialog has a route card: carry on your journey, go somewhere random, or pick one of your routes, a famous start or a grand journey.',
+      'History has a Journeys tab, and each journey has a page with its totals, its rides day by day and its highlights.',
+      'An iPhone Home Screen icon added before an earlier fix shows a note on how to add it again, so the top bar isn’t blurred.',
+    ],
+  },
+  {
     version: '2.5.0',
     title: 'Shift virtual gears with a Zwift Click, and AI set up for you.',
     points: [
