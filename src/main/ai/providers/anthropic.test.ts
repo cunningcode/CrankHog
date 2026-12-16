@@ -151,3 +151,33 @@ describe('a reply that runs out of room', () => {
     expect(done.out.cutOff).toBeUndefined()
   })
 })
+
+describe('the prompt cache on Claude', () => {
+  it('caches the system prompt, then the context, and the history up to a chat’s last message', async () => {
+    const { messagesOf, systemBlocks } = await import('./anthropic')
+    const req = { system: 'SYS', context: 'CTX', messages: [{ role: 'user' as const, content: 'a' }, { role: 'assistant' as const, content: 'b' }, { role: 'user' as const, content: 'c' }] }
+    expect(systemBlocks(req)).toEqual([
+      { type: 'text', text: 'SYS', cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'CTX', cache_control: { type: 'ephemeral' } },
+    ])
+    expect(messagesOf(req)).toEqual([
+      { role: 'user', content: 'a' },
+      { role: 'assistant', content: 'b' },
+      { role: 'user', content: [{ type: 'text', text: 'c', cache_control: { type: 'ephemeral' } }] },
+    ])
+  })
+
+  it('marks no message of a one-off call', async () => {
+    const { messagesOf, systemBlocks } = await import('./anthropic')
+    const req = { system: 'SYS', messages: [{ role: 'user' as const, content: 'a' }] }
+    expect(systemBlocks(req)).toHaveLength(1)
+    expect(messagesOf(req)).toEqual([{ role: 'user', content: 'a' }])
+  })
+
+  it('agrees with CrankHog’s server on which models have a server-side fallback', async () => {
+    const { hasServerFallback } = await import('./anthropic')
+    const server = await import('../../../../supabase/functions/ai/handler')
+    for (const m of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-haiku-4-5']) expect(hasServerFallback(m)).toBe(server.hasServerFallback(m))
+    expect(hasServerFallback('claude-haiku-5-5')).toBe(false)
+  })
+})

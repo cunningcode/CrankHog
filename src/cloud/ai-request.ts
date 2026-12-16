@@ -13,7 +13,7 @@ import { PURPOSE_SYSTEM } from '@core/ai/purposes'
 import { strictTextFormat } from '@core/ai/strict-schema'
 import { AI_SCHEMAS, type AiSchemaId } from '@core/ai/schemas'
 import { AiError, PURPOSE_DEFAULTS, type AiMessage, type AiPurpose } from '@core/ai/types'
-import type { AiCall, KeyedProvider } from './ai'
+import type { AiCall, CallProvider } from './ai'
 
 type Format = NonNullable<AiCall['format']>
 /** Each schema as the providers take it, and why one that can't be made couldn't. */
@@ -63,16 +63,18 @@ export function coachTools(): NonNullable<AiCall['tools']> {
  * One call for `purpose`: its system prompt and limits (core/ai/types.ts PURPOSE_DEFAULTS), the coach's tools for the
  * chat, and a structured answer's schema.
  */
-export function callFor(provider: KeyedProvider, purpose: AiPurpose, messages: AiMessage[], opts: { stream?: boolean; schema?: AiSchemaId } = {}): AiCall {
+export function callFor(provider: CallProvider, purpose: AiPurpose, messages: AiMessage[], opts: { stream?: boolean; schema?: AiSchemaId; context?: string } = {}): AiCall {
   const d = PURPOSE_DEFAULTS[purpose]
   // a schema the provider's SDK can't make fails before anything goes, with the SDK's words, as on the Mac
-  const problem = opts.schema ? made(opts.schema).problems[provider === 'anthropic' ? 'anthropic' : 'openai'] : undefined
+  // CrankHog's own AI is Claude: Claude's schema
+  const problem = opts.schema ? made(opts.schema).problems[provider === 'openai' || provider === 'grok' ? 'openai' : 'anthropic'] : undefined
   if (problem) throw new AiError(problem, 'provider')
   return {
     provider,
     purpose,
     stream: opts.stream === true,
     system: PURPOSE_SYSTEM[purpose],
+    ...(opts.context ? { context: opts.context } : {}),
     messages,
     maxTokens: d.maxTokens,
     effort: d.effort,

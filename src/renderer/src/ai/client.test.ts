@@ -66,3 +66,15 @@ describe('Garmin data and the AI', () => {
   })
 })
 
+
+describe('a stream to the AI', () => {
+  it('sends the coach chat’s context apart from its messages', async () => {
+    const { vi } = await import('vitest')
+    const { streamAi } = await import('./client')
+    const invoke = vi.fn(async () => ({ ok: true }))
+    window.crankhog = { invoke, on: () => () => undefined, send: () => undefined } as never
+    streamAi('chat', [{ role: 'user', content: 'Tired?' }], () => undefined, { context: 'CTX' })
+    await Promise.resolve()
+    expect(invoke).toHaveBeenCalledWith('ai.stream.start', expect.objectContaining({ purpose: 'chat', messages: [{ role: 'user', content: 'Tired?' }], context: 'CTX' }))
+  })
+})

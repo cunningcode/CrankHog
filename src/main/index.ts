@@ -106,7 +106,7 @@ void app.whenReady().then(() => {
     syncEnabled: () => settings.get().googleCalendar.enabled,
     onConnected: () => settings.patch({ googleCalendar: { ...settings.get().googleCalendar, enabled: true } }),
   })
-  registerAiHandlers({ secrets })
+  registerAiHandlers({ secrets, cloud })
   registerHudHandlers(() => mainWindow)
   const mcp = registerMcpHandlers({ settings, window: () => mainWindow, userData: app.getPath('userData') })
   const groupRides = registerGroupRideHandlers({ settings, window: () => mainWindow })

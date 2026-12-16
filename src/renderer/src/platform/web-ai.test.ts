@@ -3,7 +3,7 @@ import { AiAccountError, type AiAccountApi, type AiAccountStatus, type AiCall } 
 import { CUT_OFF, EMPTY_REPLY, PURPOSE_SYSTEM } from '@core/ai/purposes'
 import type { AiResult } from '@core/ai/types'
 import type { EventChannel, EventMap } from '@shared/ipc/contract'
-import { ASKS, NO_CLOUD, OLLAMA_HERE, SIGNED_OUT, notAllowed, webAiHandlers } from './web-ai'
+import { ASKS, HOSTED_NOT_SET, NO_CLOUD, OLLAMA_HERE, SIGNED_OUT, notAllowed, webAiHandlers } from './web-ai'
 import { aiConsentFor, setAiConsentAccount, setAiConsentGate } from './ai-consent'
 
 const ready = (over: Partial<AiAccountStatus> = {}): AiAccountStatus => ({
@@ -12,6 +12,7 @@ const ready = (over: Partial<AiAccountStatus> = {}): AiAccountStatus => ({
   model: 'claude-opus-5-5',
   keys: { anthropic: true, openai: false, grok: false },
   daily: { used: 2, cap: 300 },
+  hosted: null,
   ...over,
 })
 
@@ -358,5 +359,62 @@ describe('the consent gate', () => {
     expect(await aiConsentFor('anthropic', { ask: false })).toBe(false)
     expect(ask).not.toHaveBeenCalled()
     off()
+  })
+})
+
+describe('AI in the web and iPhone apps: set up for you by CrankHog', () => {
+  const hosted = { active: true, status: 'active', periodEnd: '2027-01-16T00:00:00Z', used: 0.2, small: false, paused: false }
+  const onHosted = () => ready({ provider: 'crankhog', model: null, keys: { anthropic: false, openai: false, grok: false }, hosted })
+
+  it('calls with no key and no model of the rider’s, once they allow their data to go to Anthropic through CrankHog', async () => {
+    const s = server({ status: onHosted })
+    const { h, consent } = shim(s.api)
+    const r = await h['ai.complete']({ purpose: 'ride-title', input: 'x', ask: true })
+    expect(r).toMatchObject({ ok: true })
+    expect(consent).toHaveBeenCalledWith('crankhog', true)
+    expect(s.calls[0]).toMatchObject({ provider: 'crankhog', purpose: 'ride-title' })
+  })
+
+  it('sends nothing without that say-so, naming Anthropic', async () => {
+    const s = server({ status: onHosted })
+    const { h } = shim(s.api, { consent: async () => false })
+    expect(await h['ai.complete']({ purpose: 'ride-title', input: 'x', ask: true })).toEqual({ ok: false, error: notAllowed('crankhog'), code: 'consent' })
+    expect(notAllowed('crankhog')).toMatch(/Anthropic/)
+    expect(s.calls).toEqual([])
+  })
+
+  it('asks Claude’s schema for a structured answer, and lists no models: CrankHog picks', async () => {
+    const s = server({ status: onHosted, reply: () => ({ text: JSON.stringify({ name: 'Hills', description: 'Climb', intervals: [{ kind: 'steady', durationSec: 600, power: 0.6 }] }), model: 'claude-sonnet-5-5' }) })
+    const { h } = shim(s.api)
+    await h['ai.structured']({ purpose: 'workout', input: 'hills', ask: true })
+    expect(s.calls[0]!.format?.anthropic).toBeDefined()
+    expect(await h['ai.models']({ provider: 'crankhog' })).toEqual({ models: [] })
+  })
+
+  it('says how much of the month’s AI is used, and reads it afresh when asked', async () => {
+    const s = server({ status: onHosted })
+    const { h } = shim(s.api)
+    expect((await h['ai.status']({})).hosted).toEqual(hosted)
+    await h['ai.status']({})
+    expect(s.api.status).toHaveBeenCalledTimes(1)
+    await h['ai.status']({ fresh: true })
+    expect(s.api.status).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends the coach chat’s context apart from its messages', async () => {
+    const s = server({ status: onHosted, reply: () => ({ text: 'Rest.', model: 'claude-sonnet-5-5' }) })
+    const { h, fired } = shim(s.api)
+    h['ai.stream.start']({ streamId: 'stream-1', purpose: 'chat', messages: [{ role: 'user', content: 'Tired?' }], context: 'CTX' })
+    await endOf(fired)
+    expect(s.calls[0]).toMatchObject({ provider: 'crankhog', context: 'CTX', messages: [{ role: 'user', content: 'Tired?' }] })
+  })
+
+  it('puts no consent question for CrankHog’s AI to a rider without a plan, and says what to do', async () => {
+    const s2 = server({ status: () => ready({ provider: 'crankhog', model: null, keys: { anthropic: false, openai: false, grok: false }, hosted: { ...hosted, active: false, status: 'canceled' } }) })
+    const { h, consent } = shim(s2.api)
+    expect(await h['ai.complete']({ purpose: 'ride-title', input: 'x', ask: true })).toEqual({ ok: false, error: HOSTED_NOT_SET, code: 'not-configured' })
+    expect(consent).not.toHaveBeenCalled()
+    expect(s2.calls).toEqual([])
+    expect(HOSTED_NOT_SET).not.toMatch(/\$|buy|subscribe|Paddle/i)
   })
 })

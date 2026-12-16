@@ -158,7 +158,7 @@ const GroupRideRiderSchema = z.object({
   cadence: z.number().min(0).max(500).nullable(),
   heartRate: z.number().min(0).max(500).nullable(),
 })
-const AiProviderSchema = z.enum(['anthropic', 'openai', 'grok', 'ollama'])
+const AiProviderSchema = z.enum(['anthropic', 'openai', 'grok', 'ollama', 'crankhog'])
 const AiStatusSchema = z.object({
   provider: AiProviderSchema.nullable(),
   configured: z.boolean(),
@@ -168,7 +168,13 @@ const AiStatusSchema = z.object({
   breakerOpen: z.boolean(),
   /** The web and iPhone apps' calls through the account today (UTC), and the day's allowance (supabase/functions/ai). */
   daily: z.object({ used: z.number(), cap: z.number() }).optional(),
+  /** AI set up for the rider on CrankHog's own key, where the server offers it: their plan and the month's use (supabase/functions/ai). */
+  hosted: z
+    .object({ active: z.boolean(), status: z.string().nullable(), periodEnd: z.string().nullable(), used: z.number(), small: z.boolean(), paused: z.boolean() })
+    .optional(),
 })
+/** A page of Paddle's to open, or why there isn't one (`code` "active": AI is set up already). */
+const BillingLink = z.object({ url: z.string().url().max(2000).nullable(), error: z.string().optional(), code: z.string().optional() })
 const AiResultSchema = z.object({ ok: z.boolean(), text: z.string().optional(), model: z.string().optional(), error: z.string().optional(), code: z.string().optional() })
 
 /** A real calendar day, "2026-11-18": the shape alone would let "2026-13-45" through. */
@@ -954,7 +960,8 @@ export const invoke = {
   'uploads.retry': { req: z.object({ id: z.string().max(200) }), res: Ok },
 
   // ---- AI (keys and prompts stay in main) ----
-  'ai.status': { req: Empty, res: AiStatusSchema },
+  // `fresh`: ask the account again now rather than take what it said a minute ago (back from Paddle's checkout)
+  'ai.status': { req: z.object({ fresh: z.boolean().optional() }).strict(), res: AiStatusSchema },
   'ai.configure': {
     req: z.object({
       provider: AiProviderSchema.nullable().optional(),
@@ -980,11 +987,17 @@ export const invoke = {
       streamId: z.string().min(6).max(64),
       purpose: z.enum(['debrief', 'chat', 'fitness-summary']),
       messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(60_000) })).min(1).max(60),
+      /** What the model should know that changes only with the rider's data (the coach chat's training data), cached apart from the messages. */
+      context: z.string().max(60_000).optional(),
       ask: z.boolean().optional(),
     }),
     res: Ok,
   },
   'ai.stream.cancel': { req: z.object({ streamId: z.string().max(64) }), res: Ok },
+  // AI set up for you (on CrankHog's own key): Paddle's checkout and its page for managing the subscription, through
+  // the account (supabase/functions/billing). Never asked from the iPhone app, which sells nothing.
+  'billing.checkout': { req: Empty, res: BillingLink },
+  'billing.portal': { req: Empty, res: BillingLink },
 
   // ---- mini-HUD + phone remote ----
   'minihud.toggle': { req: z.object({ open: z.boolean() }), res: z.object({ open: z.boolean() }) },

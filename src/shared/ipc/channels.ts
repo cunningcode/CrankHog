@@ -73,6 +73,8 @@ export const INVOKE_CHANNELS = [
   'ai.structured',
   'ai.stream.start',
   'ai.stream.cancel',
+  'billing.checkout',
+  'billing.portal',
   'minihud.toggle',
   'minihud.setClickThrough',
   'ride.command',

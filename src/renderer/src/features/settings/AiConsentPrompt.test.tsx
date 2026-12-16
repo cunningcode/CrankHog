@@ -30,6 +30,20 @@ describe('the AI consent question (App Review 5.1.2(i))', () => {
     expect((await db().kv.get(aiConsentKey('anthropic')))?.value).toMatchObject({ user: 'user-a' })
   })
 
+  it('names Anthropic for AI set up by CrankHog, under CrankHog’s account, and keeps that yes on its own', async () => {
+    render(<AiConsentPrompt />)
+    const answer = aiConsentFor('crankhog', { ask: true })
+    await screen.findByTestId('ai-consent')
+    expect(screen.getByText('Send your training data to Anthropic?')).toBeTruthy()
+    expect(document.body.textContent).toMatch(/which runs the AI CrankHog set up for you, under CrankHog’s account/)
+    expect(document.body.textContent).not.toMatch(/your own API key/)
+    fireEvent.click(screen.getByTestId('ai-consent-yes'))
+    expect(await answer).toBe(true)
+    expect(await aiConsent('crankhog', 'user-a')).toBe(true)
+    // a yes for CrankHog's AI is no yes for the rider's own Anthropic key, nor the other way round
+    expect(await aiConsent('anthropic', 'user-a')).toBe(false)
+  })
+
   it('keeps nothing for Not now, and asks again next time', async () => {
     render(<AiConsentPrompt />)
     const first = aiConsentFor('openai', { ask: true })

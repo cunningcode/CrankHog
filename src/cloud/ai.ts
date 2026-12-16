@@ -9,7 +9,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AiError, type AiMessage, type AiProviderId, type AiPurpose, type AiResult, type AiToolCall } from '@core/ai/types'
 
-export type KeyedProvider = Exclude<AiProviderId, 'ollama'>
+export type KeyedProvider = Exclude<AiProviderId, 'ollama' | 'crankhog'>
+/** Where a call may go from here: the rider's provider with their key, or Claude on CrankHog's (`crankhog`). */
+export type CallProvider = KeyedProvider | 'crankhog'
+
+/** AI set up for the rider, on CrankHog's own key: their plan and how much of the month's AI is used (supabase/functions/ai HostedStatus). */
+export interface HostedAi {
+  active: boolean
+  /** Paddle's word for the subscription (active, past_due, canceled…), or null with none. */
+  status: string | null
+  periodEnd: string | null
+  /** The month's AI used, as a share of the allowance (1: all of it, then the small model). */
+  used: number
+  small: boolean
+  paused: boolean
+}
 
 export interface AiAccountStatus {
   provider: AiProviderId | null
@@ -19,16 +33,20 @@ export interface AiAccountStatus {
   keys: Record<KeyedProvider, boolean>
   /** Calls made today (UTC) and the day's allowance, when the server could count them. */
   daily: { used: number; cap: number } | null
+  /** AI set up for the rider, where the server offers it; null where it doesn't. */
+  hosted: HostedAi | null
 }
 
 /** One call, as the function takes it: everything the Mac's main process would send, built by the page (ai-request.ts). */
 export interface AiCall {
   /** The provider the rider allowed their data to go to: the server refuses the call if the account now names another. */
-  provider: KeyedProvider
+  provider: CallProvider
   purpose: AiPurpose
   /** Send the reply's text as it comes. */
   stream: boolean
   system: string
+  /** What the model should know that changes only with the rider's data (the coach chat's), sent after `system` and cached with it. */
+  context?: string
   messages: AiMessage[]
   maxTokens: number
   effort: 'low' | 'medium' | 'high'
@@ -67,7 +85,7 @@ export class AiAccountApi {
   }
 
   /** As the Mac's ai.configure: the provider, the model for it, and its key (null takes it away). `deviceId` names this install in the key's sync record. */
-  async configure(patch: { provider?: KeyedProvider | null; model?: string; apiKey?: string | null }, deviceId: string): Promise<AiAccountStatus> {
+  async configure(patch: { provider?: CallProvider | null; model?: string; apiKey?: string | null }, deviceId: string): Promise<AiAccountStatus> {
     return statusOf(await this.ask({ op: 'configure', ...patch, deviceId }))
   }
 
@@ -121,7 +139,7 @@ export class AiAccountApi {
 const cancelled = () => new AiAccountError('Cancelled', 'cancelled', 0)
 
 function statusOf(r: Record<string, unknown>): AiAccountStatus {
-  const provider = r.provider === 'anthropic' || r.provider === 'openai' || r.provider === 'grok' || r.provider === 'ollama' ? r.provider : null
+  const provider = r.provider === 'anthropic' || r.provider === 'openai' || r.provider === 'grok' || r.provider === 'ollama' || r.provider === 'crankhog' ? r.provider : null
   const k = (r.keys ?? {}) as Record<string, unknown>
   const daily = typeof r.used === 'number' && typeof r.cap === 'number' ? { used: r.used, cap: r.cap } : null
   return {
@@ -130,6 +148,20 @@ function statusOf(r: Record<string, unknown>): AiAccountStatus {
     model: typeof r.model === 'string' && r.model ? r.model : null,
     keys: { anthropic: k.anthropic === true, openai: k.openai === true, grok: k.grok === true },
     daily,
+    hosted: hostedOf(r.hosted),
+  }
+}
+
+function hostedOf(v: unknown): HostedAi | null {
+  if (!v || typeof v !== 'object') return null
+  const h = v as Record<string, unknown>
+  return {
+    active: h.active === true,
+    status: typeof h.status === 'string' ? h.status : null,
+    periodEnd: typeof h.periodEnd === 'string' ? h.periodEnd : null,
+    used: typeof h.used === 'number' && Number.isFinite(h.used) ? Math.max(0, h.used) : 0,
+    small: h.small === true,
+    paused: h.paused === true,
   }
 }
 
@@ -140,7 +172,7 @@ function resultOf(d: Record<string, unknown>): AiResult {
   return {
     text: typeof d.text === 'string' ? d.text : '',
     model: typeof d.model === 'string' ? d.model : '',
-    ...(u ? { usage: { inputTokens: num(u.inputTokens), outputTokens: num(u.outputTokens), cacheReadTokens: num(u.cacheReadTokens) } } : {}),
+    ...(u ? { usage: { inputTokens: num(u.inputTokens), outputTokens: num(u.outputTokens), cacheReadTokens: num(u.cacheReadTokens), cacheWriteTokens: num(u.cacheWriteTokens) } } : {}),
     ...(toolCalls.length ? { toolCalls } : {}),
     ...(d.cutOff === true ? { cutOff: true } : {}),
   }

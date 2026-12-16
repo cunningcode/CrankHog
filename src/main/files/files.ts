@@ -14,6 +14,9 @@ export const EXTERNAL_ALLOWLIST = [
   'github.com',
   'zwiftinsider.com',
   'console.anthropic.com',
+  // Paddle's pages for managing AI set up for you (its checkout opens on crankhog.app, below)
+  'customer-portal.paddle.com',
+  'sandbox-customer-portal.paddle.com',
   'platform.openai.com',
   'ollama.com',
   ...BIKE_FUND_HOSTS,

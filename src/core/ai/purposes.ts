@@ -48,13 +48,22 @@ export const PURPOSE_SYSTEM: Record<AiPurpose, string> = {
  */
 export const OUTSIDE_BREAKER: ReadonlySet<AiPurpose> = new Set(['plan-import', 'plan-outline', 'plan-weeks'])
 
+/**
+ * The system prompt with the call's context after it, for a provider that takes one block of instructions (OpenAI,
+ * xAI, Ollama). Claude gets them as two cached blocks (src/main/ai/providers/anthropic.ts systemBlocks).
+ */
+export const systemWithContext = (req: { system: string; context?: string }): string => (req.context ? `${req.system}\n\n${req.context}` : req.system)
+
 /** A streamed reply that stopped at the output limit before saying anything. */
 export const CUT_OFF = 'The AI ran out of room before it answered: it thought for too long. Ask again, or ask something narrower.'
 /** A streamed reply with nothing in it. */
 export const EMPTY_REPLY = 'The AI sent back an empty reply. Ask again.'
 
 /** Who each provider is, in what the rider reads. */
-export const PROVIDER_NAME = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI (Grok)', ollama: 'Ollama' } as const
+export const PROVIDER_NAME = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI (Grok)', ollama: 'Ollama', crankhog: 'CrankHog' } as const
+
+/** Who the rider's data goes to: AI set up by CrankHog is Claude, so Anthropic. */
+export const aiDestination = (p: keyof typeof PROVIDER_NAME): string => PROVIDER_NAME[p === 'crankhog' ? 'anthropic' : p]
 
 /**
  * A structured answer that didn't match its schema, and the one chance the model gets to put it right: what it said,

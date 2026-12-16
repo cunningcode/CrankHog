@@ -13,7 +13,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type CrankHogDb } from '../db/db'
 import type { ConsentProvider } from '../platform/ai-consent'
 
-export const CONSENT_PROVIDERS: readonly ConsentProvider[] = ['anthropic', 'openai', 'grok']
+export const CONSENT_PROVIDERS: readonly ConsentProvider[] = ['anthropic', 'openai', 'grok', 'crankhog']
 
 /** The kv row of each provider's answer. Never rename one: riders' answers are kept under it. */
 export const aiConsentKey = (p: ConsentProvider) => `ai.consent.${p}`

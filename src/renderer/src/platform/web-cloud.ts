@@ -70,7 +70,7 @@ async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boo
   }
 }
 
-type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community' | 'watch' | 'garmin'>
+type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | `billing.${string}` | 'community' | 'watch' | 'garmin'>
 type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & AiHandlers
 
 export function webCloudHandlers(opts: {
@@ -177,7 +177,19 @@ export function webCloudHandlers(opts: {
     community: (op) => result(async () => ({ data: await runCommunityOp(need().community, op) })),
     watch: (op) => result(async () => watching.run(op)),
     garmin: (op) => result(async () => ({ data: await runGarminOp(need().garmin, op) })),
+    // paying for AI set up for you: a Paddle page to open. Never from the iPhone app, which sells nothing (App Review 3.1.1)
+    'billing.checkout': () => billing('checkout'),
+    'billing.portal': () => billing('portal'),
     ...strava.handlers,
     ...ai.handlers,
+  }
+
+  async function billing(op: 'checkout' | 'portal'): Promise<InvokeRes<'billing.checkout'>> {
+    if (opts.isNative) return { url: null, error: 'That isn’t available in this app.' }
+    if (!config || !status.signedIn) return { url: null, error: 'Sign in to CrankHog first.' }
+    const link = await (op === 'checkout' ? need().billing.checkout() : need().billing.portal())
+    // the plan changes once the rider's been there: read it afresh next time
+    ai.signedInChanged()
+    return link
   }
 }

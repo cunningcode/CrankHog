@@ -477,9 +477,11 @@
   // too, so it doesn't ask for a signed-in user (`--no-verify-jwt` on deploy).
   // ai checks the rider's session itself, and a browser's CORS preflight carries
   // none, so the gateway mustn't ask either (`--no-verify-jwt` on deploy too).
+  // billing too, and Paddle's events carry a signature, never a session.
   "functions": {
     "strava-oauth": { "verify_jwt": false },
-    "ai": { "verify_jwt": false }
+    "ai": { "verify_jwt": false },
+    "billing": { "verify_jwt": false }
   },
 
   "analytics": {

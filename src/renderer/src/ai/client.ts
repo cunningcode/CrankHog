@@ -73,7 +73,11 @@ export interface StreamHandle {
   cancel(): void
 }
 
-export function streamAi(purpose: 'debrief' | 'chat' | 'fitness-summary', messages: AiMessage[], onDelta: (text: string) => void): StreamHandle {
+/**
+ * `context`: what the model should know that changes only with the rider's data (the coach chat's voice and training
+ * data). It goes apart from the messages and is cached, so the next turn doesn't pay for it again.
+ */
+export function streamAi(purpose: 'debrief' | 'chat' | 'fitness-summary', messages: AiMessage[], onDelta: (text: string) => void, opts: { context?: string } = {}): StreamHandle {
   const streamId = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
   let offDelta = () => {}
   let offEnd = () => {}
@@ -88,7 +92,7 @@ export function streamAi(purpose: 'debrief' | 'chat' | 'fitness-summary', messag
       resolve(e)
     })
     void bridge()
-      .invoke('ai.stream.start', { streamId, purpose, messages })
+      .invoke('ai.stream.start', { streamId, purpose, messages, ...(opts.context ? { context: opts.context } : {}) })
       .catch((e: unknown) => {
         offDelta()
         offEnd()

@@ -2,6 +2,7 @@
 // abort only cancels that request (Ollama's abort() kills a client's streams).
 import { Ollama } from 'ollama'
 import { z } from 'zod'
+import { systemWithContext } from '@core/ai/purposes'
 import { extractToolCalls, textToolsPrompt, ToolBlockFilter } from '@core/ai/text-tools'
 import { AiError, type AiRequest, type AiResult } from '@core/ai/types'
 import type { AiProvider, CallOpts, ProviderConfig } from '../provider'
@@ -10,7 +11,7 @@ export const OLLAMA_DEFAULT_HOST = 'http://127.0.0.1:11434'
 
 /** The prompt in tokens, at about three characters a token (JSON's; prose has more), so the estimate errs high. */
 function promptTokens(req: Pick<AiRequest, 'system' | 'messages'>): number {
-  return Math.ceil((req.system.length + req.messages.reduce((n, m) => n + m.content.length, 0)) / 3)
+  return Math.ceil((systemWithContext(req).length + req.messages.reduce((n, m) => n + m.content.length, 0)) / 3)
 }
 
 /**
@@ -57,7 +58,7 @@ export class OllamaProvider implements AiProvider {
   }
 
   private messages(req: AiRequest) {
-    return [{ role: 'system', content: req.system }, ...req.messages.map((m) => ({ role: m.role, content: m.content }))]
+    return [{ role: 'system', content: systemWithContext(req) }, ...req.messages.map((m) => ({ role: m.role, content: m.content }))]
   }
 
   /**

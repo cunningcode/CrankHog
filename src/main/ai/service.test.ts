@@ -223,3 +223,30 @@ describe('AiService', () => {
     expect(svc.status()).toMatchObject({ provider: 'grok', configured: true, model: 'grok-4.7', keys: { grok: true } })
   })
 })
+
+describe('AiService: AI set up for you by CrankHog', () => {
+  it('needs no key and no model, and tells the provider what each call is for', async () => {
+    const fake = new FakeProvider()
+    const store = memoryStore({ provider: 'crankhog' })
+    const svc = new AiService(store, () => fake)
+    expect(svc.status()).toMatchObject({ provider: 'crankhog', configured: true, model: null })
+    await svc.complete('ride-title', { system: 'S', messages: [{ role: 'user', content: 'x' }] })
+    expect(fake.calls[0]!.req.purpose).toBe('ride-title')
+    expect(fake.calls[0]!.opts.model).toBe('crankhog')
+  })
+
+  it('keeps no key for it', () => {
+    const store = memoryStore({ provider: null })
+    const svc = new AiService(store, () => new FakeProvider())
+    svc.configure({ provider: 'crankhog', apiKey: 'sk-should-not-be-kept' })
+    expect(store.keys.crankhog).toBeUndefined()
+  })
+
+  it('never trips the breaker on the month’s allowance', async () => {
+    const fake = new FakeProvider()
+    fake.failWith = new AiError('That’s this month’s AI.', 'budget')
+    const svc = new AiService(memoryStore({ provider: 'crankhog' }), () => fake)
+    for (let i = 0; i < 4; i++) await svc.complete('ride-title', { system: 'S', messages: [{ role: 'user', content: 'x' }] }).catch(() => undefined)
+    expect(svc.status().breakerOpen).toBe(false)
+  })
+})

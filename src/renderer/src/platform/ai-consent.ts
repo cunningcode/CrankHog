@@ -10,7 +10,8 @@
 // account signed in now (web-cloud.ts sets it), and a yes kept for another
 // account is no answer at all, whatever the sync has got to.
 
-export type ConsentProvider = 'anthropic' | 'openai' | 'grok'
+/** The rider's AI provider, or `crankhog`: Claude on CrankHog's own key (their data goes to Anthropic under CrankHog's account). */
+export type ConsentProvider = 'anthropic' | 'openai' | 'grok' | 'crankhog'
 
 export interface AiConsentGate {
   /** Whether `account` has said yes to this provider (and not taken it back). */

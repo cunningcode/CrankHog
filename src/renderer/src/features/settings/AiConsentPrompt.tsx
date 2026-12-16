@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PROVIDER_NAME } from '@core/ai/purposes'
+import { aiDestination } from '@core/ai/purposes'
 import { aiConsent, setAiConsent } from '../../ai/cloud-consent'
 import { aiConsentAccount, setAiConsentGate, type ConsentProvider } from '../../platform/ai-consent'
 import { bridge } from '../../platform/bridge'
@@ -12,6 +12,8 @@ const PROVIDER_PRIVACY: Record<ConsentProvider, string> = {
   anthropic: 'https://www.anthropic.com/legal/privacy',
   openai: 'https://openai.com/policies/privacy-policy/',
   grok: 'https://x.ai/legal/privacy-policy',
+  // AI set up by CrankHog is Claude
+  crankhog: 'https://www.anthropic.com/legal/privacy',
 }
 
 /**
@@ -47,7 +49,8 @@ export function AiConsentPrompt() {
   }, [])
 
   if (!asking) return null
-  const name = PROVIDER_NAME[asking.provider]
+  const name = aiDestination(asking.provider)
+  const hosted = asking.provider === 'crankhog'
 
   const reply = async (yes: boolean) => {
     // the account asked must still be the one signed in: another tab may have switched accounts while this was open, and
@@ -65,7 +68,11 @@ export function AiConsentPrompt() {
       open
       onOpenChange={(open) => !open && void reply(false)}
       title={`Send your training data to ${name}?`}
-      description={`To answer, CrankHog sends what the AI needs to ${name}, the AI provider you chose in Settings → AI, with your own API key.`}
+      description={
+        hosted
+          ? `To answer, CrankHog sends what the AI needs to ${name}, which runs the AI CrankHog set up for you, under CrankHog’s account.`
+          : `To answer, CrankHog sends what the AI needs to ${name}, the AI provider you chose in Settings → AI, with your own API key.`
+      }
       footer={
         <>
           <Button variant="ghost" onClick={() => void reply(false)} data-testid="ai-consent-no">

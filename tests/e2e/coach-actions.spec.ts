@@ -38,10 +38,13 @@ const day = (week: number, weekday: number) => ahead(toMonday + 7 * (week - 1) +
 
 const tool = (name: string, input: unknown) => `\n\n\`\`\`crankhog-tool\n${JSON.stringify({ tool: name, input })}\n\`\`\``
 
-/** The data the app sent with the rider's latest message. */
-function dataOf(user: string): { calendar: { ref: string; name: string; date: string }[] } {
-  return JSON.parse(/My training data \(JSON\):\n(.*)\n/.exec(user)![1]!) as { calendar: { ref: string; name: string; date: string }[] }
+/** The data the app sent with the chat: its context, after the system prompt (Ollama takes them as one). */
+function dataOf(system: string): { calendar: { ref: string; name: string; date: string }[] } {
+  return JSON.parse(/The rider's training data \(JSON\):\n(.*)/.exec(system)![1]!) as { calendar: { ref: string; name: string; date: string }[] }
 }
+
+/** The rider's own words in a message, after any [App] notes CrankHog put before them. */
+const askedIn = (user: string) => user.replace(/^(?:\[App\][^\n]*\n)+\n/, '')
 
 const BRIEF = {
   name: 'Lakeside sprint plan',
@@ -63,14 +66,14 @@ const BRIEF = {
 let lastQuestion = ''
 
 /** The coach's side of the conversation, by what the rider asked. */
-function chatReply(user: string): string {
+function chatReply(system: string, user: string): string {
   // CrankHog asking for the call a reply talked of: one coach makes it, the other still won't
   if (user.startsWith('[App] Your reply talks about a card')) {
     if (lastQuestion.startsWith('Easy spin today'))
       return `Fine.${tool('propose_changes', { summary: 'Easy spin today', actions: [{ type: 'add_session', date: ahead(0), sport: 'bike', name: 'Easy spin', minutes: 45, effort: 'easy' }] })}`
     return 'no card'
   }
-  const q = user.slice(user.lastIndexOf('Question: ') + 'Question: '.length)
+  const q = askedIn(user)
   lastQuestion = q
   // talks of a card and calls nothing, as models sometimes do
   if (q.startsWith('Easy spin today')) return "I'm proposing an easy spin today. Open the card and hit Apply."
@@ -82,7 +85,7 @@ function chatReply(user: string): string {
   if (q.startsWith('Squash tomorrow'))
     return `Squash it is. Try not to hurt yourself.${tool('propose_changes', { summary: 'Squash tomorrow', actions: [{ type: 'add_session', date: ahead(1), sport: 'other', name: 'Squash', minutes: 60, effort: 'hard' }] })}`
   if (q.startsWith('Move squash')) {
-    const squash = dataOf(user).calendar.find((e) => e.name === 'Squash')!
+    const squash = dataOf(system).calendar.find((e) => e.name === 'Squash')!
     return `Fine, the day after.${tool('propose_changes', { summary: 'Squash a day later', actions: [{ type: 'move', ref: squash.ref, to: ahead(2) }] })}`
   }
   if (q.startsWith('Make me a plan')) return 'Before I draft it:\n1. How many hours a week can you train?\n2. Which days, and how long each?\n3. Where do you swim?'
@@ -145,7 +148,7 @@ test.beforeAll(async () => {
         return
       }
       chats.push({ system, user })
-      const reply = chatReply(user)
+      const reply = chatReply(system, user)
       const send = () => {
         res.setHeader('content-type', 'application/x-ndjson')
         for (const part of reply.match(/[\s\S]{1,12}/g) ?? []) res.write(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: part }, done: false })}\n`)
@@ -361,8 +364,8 @@ test('a multisport plan built in the chat: questions, a draft, a revision, then 
 
   await ask(page, 'Less swimming please')
   expect(chats.at(-1)!.user).toContain('[App] Draft 1 of the plan "Lakeside sprint plan" is ready and shown to the rider')
-  // the draft rides along in the data for the coach to revise from
-  expect(chats.at(-1)!.user).toContain('"planDraft":{"status":"shown to the rider for review, not saved yet"')
+  // the draft rides along in the data (the chat's context, after the system prompt) for the coach to revise from
+  expect(chats.at(-1)!.system).toContain('"planDraft":{"status":"shown to the rider for review, not saved yet"')
   const second = page.getByTestId('coach-plan').last()
   await expect(second).toHaveAttribute('data-state', 'ready')
   await expect(first).toHaveAttribute('data-state', 'superseded')

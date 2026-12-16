@@ -31,14 +31,15 @@ export class AnthropicProvider implements AiProvider {
   }
 
   private params(req: AiRequest, model: string) {
+    const fallback = hasServerFallback(model)
     return {
       model,
       max_tokens: req.maxTokens ?? 16000,
-      system: [{ type: 'text' as const, text: req.system, cache_control: { type: 'ephemeral' as const } }],
-      messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+      system: systemBlocks(req),
+      messages: messagesOf(req),
       output_config: { effort: req.effort ?? 'medium' },
-      betas: BETAS,
-      fallbacks: 'default' as const,
+      // Claude Haiku has no server-side fallback: asking for one is refused
+      ...(fallback ? { betas: BETAS, fallbacks: 'default' as const } : {}),
       ...(req.tools?.length
         ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: toolJsonSchema(t) as Anthropic.Beta.BetaTool.InputSchema })), tool_choice: { type: 'auto' as const } }
         : {}),
@@ -89,6 +90,28 @@ export class AnthropicProvider implements AiProvider {
   }
 }
 
+const CACHED = { type: 'ephemeral' as const }
+
+/** Server-side refusal fallback, on every Claude but Haiku, which has none (asking for it is refused). */
+export const hasServerFallback = (model: string): boolean => !/haiku/i.test(model)
+
+/**
+ * The system prompt, cached; then the context (the coach chat's training data), cached too, so a chat's next turn
+ * reads both from the prompt cache (supabase/functions/ai/handler.ts anthropicBody sends the same).
+ */
+export function systemBlocks(req: AiRequest) {
+  return [{ type: 'text' as const, text: req.system, cache_control: CACHED }, ...(req.context ? [{ type: 'text' as const, text: req.context, cache_control: CACHED }] : [])]
+}
+
+/**
+ * The messages, the last marked for the cache when there's a context (a chat, whose history only grows): the next turn
+ * reads everything up to it from the cache. A one-off call's message isn't marked: writing it costs more than plain input.
+ */
+export function messagesOf(req: AiRequest) {
+  const last = req.messages.length - 1
+  return req.messages.map((m, i) => (req.context && i === last ? { role: m.role, content: [{ type: 'text' as const, text: m.content, cache_control: CACHED }] } : { role: m.role, content: m.content }))
+}
+
 function textOf(content: readonly { type: string }[]): string {
   return content
     .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
@@ -111,8 +134,10 @@ export function toolCallsOf(content: readonly { type: string }[]): AiToolCall[] 
   return content.filter((b): b is { type: 'tool_use'; name: string; input: unknown } => b.type === 'tool_use').map((b) => ({ name: b.name, input: b.input }))
 }
 
-function usageOf(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null } | undefined) {
-  return u ? { inputTokens: u.input_tokens ?? undefined, outputTokens: u.output_tokens ?? undefined, cacheReadTokens: u.cache_read_input_tokens ?? undefined } : undefined
+function usageOf(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | undefined) {
+  return u
+    ? { inputTokens: u.input_tokens ?? undefined, outputTokens: u.output_tokens ?? undefined, cacheReadTokens: u.cache_read_input_tokens ?? undefined, cacheWriteTokens: u.cache_creation_input_tokens ?? undefined }
+    : undefined
 }
 
 function mapError(e: unknown): Error {

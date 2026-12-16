@@ -60,4 +60,6 @@ export const DEFAULT_MODEL: Record<AiProviderId, string> = {
   openai: '',
   grok: '',
   ollama: '',
+  // CrankHog's server picks the model for each call (supabase/functions/ai HOSTED_MODEL)
+  crankhog: '',
 }

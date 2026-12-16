@@ -33,7 +33,7 @@ type Phase =
 
 type AiStatus = InvokeRes<'ai.status'>
 
-const PROVIDER: Record<NonNullable<AiStatus['provider']>, string> = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI', ollama: 'Ollama' }
+const PROVIDER: Record<NonNullable<AiStatus['provider']>, string> = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI', ollama: 'Ollama', crankhog: 'Anthropic, through CrankHog' }
 
 /** Where the document goes, in words: "Anthropic (claude-opus-5-5)", "Ollama on http://…". */
 function destination(s: AiStatus): string {

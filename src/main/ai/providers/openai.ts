@@ -3,6 +3,7 @@
 import OpenAI from 'openai'
 import type { z } from 'zod'
 import { toolJsonSchema } from '@core/ai/coach-tools'
+import { systemWithContext } from '@core/ai/purposes'
 import { fromStrictOutput, strictTextFormat } from '@core/ai/strict-schema'
 import { AiError, type AiRequest, type AiResult, type AiToolCall } from '@core/ai/types'
 import { withinOutputLimit, type AiProvider, type CallOpts, type ProviderConfig } from '../provider'
@@ -52,7 +53,7 @@ export class OpenAiProvider implements AiProvider {
   private body(req: AiRequest, model: string) {
     return {
       model,
-      instructions: req.system,
+      instructions: systemWithContext(req),
       input: req.messages.map((m) => ({ role: m.role, content: m.content })),
       max_output_tokens: req.maxTokens ?? 16000,
       // not strict: strict mode wants every field required, and the renderer re-checks every call anyway

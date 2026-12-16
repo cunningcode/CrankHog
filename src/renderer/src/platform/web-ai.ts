@@ -11,10 +11,10 @@
 // Review guideline 5.1.2(i)): the question is put only for what the rider
 // started (ASKS, or a caller's `ask`), and what the app does by itself waits
 // for the answer without asking. Ollama, which runs on a Mac, isn't offered.
-import type { AiAccountApi, AiAccountStatus, AiCall, KeyedProvider } from '@cloud/ai'
+import type { AiAccountApi, AiAccountStatus, AiCall, CallProvider } from '@cloud/ai'
 import { AiAccountError } from '@cloud/ai'
 import { callFor } from '@cloud/ai-request'
-import { CUT_OFF, EMPTY_REPLY, OUTSIDE_BREAKER, PROVIDER_NAME, repairRequest } from '@core/ai/purposes'
+import { CUT_OFF, EMPTY_REPLY, OUTSIDE_BREAKER, PROVIDER_NAME, aiDestination, repairRequest } from '@core/ai/purposes'
 import { AI_SCHEMAS, type AiSchemaId } from '@core/ai/schemas'
 import { fromStrictOutput } from '@core/ai/strict-schema'
 import { AiError, type AiMessage, type AiPurpose, type AiResult } from '@core/ai/types'
@@ -37,7 +37,9 @@ const PAGE_MARGIN_MS = 30_000
 export const NO_CLOUD = 'AI in this app works through a CrankHog account, and this build has none. Use the Mac app.'
 export const SIGNED_OUT = 'AI here works through your CrankHog account: sign in under Settings → Account.'
 export const OLLAMA_HERE = 'Ollama runs only on your Mac. Pick another provider in Settings → AI to use AI here; your Mac will use it too.'
-export const notAllowed = (p: KeyedProvider) => `CrankHog sends nothing to ${PROVIDER_NAME[p]} until you allow it. Allow it in Settings → AI.`
+/** CrankHog's own AI chosen, but not paid up for this account (or not offered here): said the same on every platform. */
+export const HOSTED_NOT_SET = 'AI isn’t set up for this account. Pick a provider in Settings → AI.'
+export const notAllowed = (p: CallProvider) => `CrankHog sends nothing to ${aiDestination(p)} until you allow it. Allow it in Settings → AI.`
 
 /**
  * What the rider starts themselves, so the one-time consent question may be put for it: the coach chat, a debrief,
@@ -60,11 +62,11 @@ export function webAiHandlers(opts: {
   deviceId: () => string
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
   /** The rider's OK for a provider: looked up, and asked once when `ask` (the rider started this). */
-  consent?: (p: KeyedProvider, ask: boolean) => Promise<boolean>
+  consent?: (p: CallProvider, ask: boolean) => Promise<boolean>
   now?: () => number
 }): { handlers: AiHandlers; signedInChanged: () => void } {
   const now = opts.now ?? Date.now
-  const consent = opts.consent ?? ((p: KeyedProvider, ask: boolean) => aiConsentFor(p, { ask }))
+  const consent = opts.consent ?? ((p: CallProvider, ask: boolean) => aiConsentFor(p, { ask }))
   let known: { account: string | null; at: number; status: AiAccountStatus } | null = null
   let failures = 0
   let openUntil = 0
@@ -94,14 +96,22 @@ export function webAiHandlers(opts: {
     keys: s?.keys ?? NO_KEYS,
     breakerOpen: now() < openUntil,
     ...(s?.daily ? { daily: s.daily } : {}),
+    ...(s?.hosted ? { hosted: s.hosted } : {}),
   })
 
   /** The provider to call, once the rider has allowed it (asked only when `ask`): refused in words when anything's missing. */
-  const providerFor = async (ask: boolean, fresh = false): Promise<KeyedProvider> => {
+  const providerFor = async (ask: boolean, fresh = false): Promise<CallProvider> => {
     const s = await statusNow(fresh)
     const p = s.provider
     if (!p) throw new AiError('AI is turned off. Pick a provider in Settings → AI.', 'not-configured')
     if (p === 'ollama') throw new AiError(OLLAMA_HERE, 'not-configured')
+    // CrankHog's own AI: no key and no model to choose; the server says if there's no plan
+    if (p === 'crankhog') {
+      // not paid up (or not offered here): never a consent question for something that can't answer
+      if (!s.hosted?.active) throw new AiError(HOSTED_NOT_SET, 'not-configured')
+      if (!(await consent(p, ask))) throw new AiError(notAllowed(p), 'consent')
+      return p
+    }
     if (!s.keys[p]) throw new AiError(`Add your ${PROVIDER_NAME[p]} API key in Settings → AI`, 'not-configured')
     if (!s.model) throw new AiError(`Choose a ${PROVIDER_NAME[p]} model in Settings → AI`, 'not-configured')
     if (!(await consent(p, ask))) throw new AiError(notAllowed(p), 'consent')
@@ -112,7 +122,7 @@ export function webAiHandlers(opts: {
    * One call to the provider the rider allowed; if the account names another now (changed on the Mac), that one,
    * once they allow it. Each try has its own time limit, so waiting on the question never times the call out.
    */
-  const send = async (build: (p: KeyedProvider) => AiCall, signal: AbortSignal, ask: boolean, onDelta?: (t: string) => void): Promise<AiResult> => {
+  const send = async (build: (p: CallProvider) => AiCall, signal: AbortSignal, ask: boolean, onDelta?: (t: string) => void): Promise<AiResult> => {
     const api = need()
     const once = async (call: AiCall) => {
       const timed = withTimeout(signal, call.timeoutMs + PAGE_MARGIN_MS)
@@ -182,9 +192,9 @@ export function webAiHandlers(opts: {
   }
 
   const handlers: AiHandlers = {
-    'ai.status': async () => {
+    'ai.status': async ({ fresh }) => {
       try {
-        return shown(await statusNow())
+        return shown(await statusNow(fresh === true))
       } catch {
         // signed out, offline: what was known last for this account, else nothing
         return shown(known && known.account === opts.account() && opts.signedIn() ? known.status : null)
@@ -206,6 +216,8 @@ export function webAiHandlers(opts: {
     },
     'ai.models': async ({ provider }) => {
       if (provider === 'ollama') return { models: [], error: OLLAMA_HERE }
+      // CrankHog picks the model for each of its own calls
+      if (provider === 'crankhog') return { models: [] }
       try {
         return await need().models(provider)
       } catch (e) {
@@ -233,11 +245,11 @@ export function webAiHandlers(opts: {
         return { ok: false, ...describe(e) }
       }
     },
-    'ai.stream.start': ({ streamId, purpose, messages, ask }) => {
+    'ai.stream.start': ({ streamId, purpose, messages, context, ask }) => {
       streams.get(streamId)?.abort()
       const ctrl = new AbortController()
       streams.set(streamId, ctrl)
-      void guard(purpose, () => send((p) => callFor(p, purpose, messages, { stream: true }), ctrl.signal, ask ?? ASKS.has(purpose), (text) => opts.fire('ai.stream.delta', { streamId, text })))
+      void guard(purpose, () => send((p) => callFor(p, purpose, messages, { stream: true, ...(context ? { context } : {}) }), ctrl.signal, ask ?? ASKS.has(purpose), (text) => opts.fire('ai.stream.delta', { streamId, text })))
         .then((r) => {
           // no words and no call is no reply: the caller says so rather than keeping an empty answer (never the breaker's business)
           if (!r.text.trim() && !r.toolCalls?.length) throw new AiError(r.cutOff ? CUT_OFF : EMPTY_REPLY, 'invalid-output')

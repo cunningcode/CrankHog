@@ -338,6 +338,28 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    The rider pays their provider as on the Mac; CrankHog pays only the function's runtime. Every call runs as long as the provider takes to answer (a coach chat reply is often a minute), which counts towards the project's Edge Function hours.
 
+11. **AI set up for you.** For riders who won't make an AI account and paste a key: they pay what the AI costs ($4.99 a month, about $1 of it CrankHog's) and the `ai` function calls Claude with CrankHog's own key (provider `crankhog`). CrankHog itself stays free. The function picks the model: Claude Sonnet 5.5 for what the rider asks for, Claude Haiku 5.5 for the app's own short lines, and Haiku for everything once the month's allowance (`AI_HOSTED_ALLOWANCE_USD`, default 2.75) is used, up to the ceiling (`AI_HOSTED_CEILING_USD`, default 3.24), then nothing until the paid month ends (the subscription's billing period). Before a call goes, and after everything that could refuse it (the plan, its size, the day's cap), the most it may cost is held on the rider's month (`ai_hosted_reserve`: a token per byte of prompt, as if written to the cache, plus all its output, twice over where a refusal's fallback could bill again), so calls at once can't run past the ceiling and no more than two are under way. Every way a call ends settles it (`ai_hosted_settle`): at what Claude reports (cache reads and writes, and each attempt of a fallback); nothing for one never asked or refused before it began; for one the rider stopped, its prompt as Claude said plus output for the time it ran; for one cut off otherwise, the most it could have cost. A past-due rider keeps the small model for three days, and up to $0.25 of it, while Paddle tries the card again; deleting an account cancels the subscription (and a later event for a rider who's gone cancels it too). Paddle sells it, as the merchant of record, so it charges and pays the tax wherever the rider is; the `billing` function makes the checkout, opens Paddle's customer portal, and takes Paddle's subscription events (`ai_plans`, each event kept once: `billing_events`). The iPhone app never offers or prices it (App Review 3.1.1); a rider who bought it elsewhere has it there too.
+   - Run the migration `*_ai_hosted.sql` in the SQL editor (service role only; safe to run again), then fingerprint the grants against local as for every migration.
+   - In the Anthropic Console, make a workspace for it with a monthly spend limit, and a key in it: that limit is the backstop past CrankHog's own metering. Set it as `CRANKHOG_ANTHROPIC_KEY` (**Edge Functions → Secrets**). Without it the function doesn't offer the option at all.
+   - In Paddle (sandbox first: `PADDLE_ENV` anything but `live`):
+     - a product with one monthly price, **tax added on top** (not included, or European VAT comes out of the $4.99): its id is `PADDLE_PRICE_ID`;
+     - the default payment link set to `https://crankhog.app/checkout/` (the site's checkout page, which opens Paddle.js for `?_ptxn=`), with the domain approved;
+     - a notification destination at `$CRANKHOG_SUPABASE_URL/functions/v1/billing/webhook` for the `subscription.*` events: its secret is `PADDLE_WEBHOOK_SECRET`;
+     - an API key allowed to write transactions, customer portal sessions and subscriptions, and to read subscriptions: `PADDLE_API_KEY` (cancelling a deleted account's subscription needs subscription write);
+   - `BILLING_SIGNING_SECRET`: a random secret of 32 characters or more, this server's own, that signs the rider each checkout is for (`openssl rand -hex 32`). Never Paddle's webhook secret, and never changed while checkouts are open.
+   - Deploy both with JWT checks off (`supabase/config.jsonc` has them):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy ai --no-verify-jwt
+     ```
+
+     ```bash
+     npx supabase@3.4.0 functions deploy billing --no-verify-jwt
+     ```
+
+   - Refunds: Paddle's refund doesn't end the subscription (CrankHog ignores `adjustment.*` events), so cancel it too when you refund.
+   - Try it end to end in the sandbox with Paddle's test card: Set it up for me → pay → back in the app the card says In use → the coach answers → Manage or cancel → cancelled at the period's end.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:

@@ -2,7 +2,8 @@
 // (src/main/ai/providers); API keys never reach the renderer.
 import type { z } from 'zod'
 
-export type AiProviderId = 'anthropic' | 'openai' | 'grok' | 'ollama'
+/** `crankhog`: AI set up for the rider, on CrankHog's own key, which they pay what it costs for (supabase/functions/ai). */
+export type AiProviderId = 'anthropic' | 'openai' | 'grok' | 'ollama' | 'crankhog'
 
 /** What the call is for; drives model choice, effort, timeout and budget. */
 export type AiPurpose = 'quip-pack' | 'live-line' | 'debrief' | 'workout' | 'session-workout' | 'chat' | 'ride-title' | 'fitness-summary' | 'training-plan' | 'plan-import' | 'plan-outline' | 'plan-weeks' | 'shout-out' | 'race-info' | 'race-odds'
@@ -26,8 +27,16 @@ export interface AiMessage {
 }
 
 export interface AiRequest {
+  /** What the call is for: CrankHog's own AI (`crankhog`) picks its model by it. */
+  purpose?: AiPurpose
   /** Stable instructions (cached by providers that support prompt caching). */
   system: string
+  /**
+   * What the model should know that changes only when the rider's data does (the coach chat's training data): sent
+   * after `system` and cached with it, so a chat's next turn reads it from the prompt cache rather than paying for it
+   * again. Never inside a message, where it would change the history every turn.
+   */
+  context?: string
   messages: AiMessage[]
   maxTokens?: number
   effort?: 'low' | 'medium' | 'high'
@@ -41,6 +50,8 @@ export interface AiUsage {
   inputTokens?: number
   outputTokens?: number
   cacheReadTokens?: number
+  /** Written to the prompt cache: billed at 1.25× input (5-minute entries). */
+  cacheWriteTokens?: number
 }
 
 export interface AiResult {

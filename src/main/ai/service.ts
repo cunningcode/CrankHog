@@ -51,11 +51,13 @@ export class AiService {
     const c = this.store.getConfig()
     const provider = c.provider
     const keys = { anthropic: !!this.store.getKey('anthropic'), openai: !!this.store.getKey('openai'), grok: !!this.store.getKey('grok') }
-    const configured = provider === 'ollama' ? true : provider ? keys[provider] : false
+    // Ollama needs no key; CrankHog's own AI needs a plan, which the account says (ipc/ai-handlers.ts)
+    const configured = provider === 'ollama' || provider === 'crankhog' ? true : provider ? keys[provider] : false
     return {
       provider,
       configured,
-      model: provider ? this.modelFor(provider) : null,
+      // CrankHog's server picks the model for each call
+      model: provider && provider !== 'crankhog' ? this.modelFor(provider) : null,
       keys,
       ollamaHost: c.ollamaHost,
       breakerOpen: this.now() < this.openUntil,
@@ -70,7 +72,7 @@ export class AiService {
     if (patch.model !== undefined && target) next.models[target] = patch.model
     if (patch.ollamaHost !== undefined) next.ollamaHost = patch.ollamaHost
     this.store.setConfig(next)
-    if (patch.apiKey !== undefined && target && target !== 'ollama') this.store.setKey(target, patch.apiKey)
+    if (patch.apiKey !== undefined && target && target !== 'ollama' && target !== 'crankhog') this.store.setKey(target, patch.apiKey)
     this.failures = 0
     this.openUntil = 0
   }
@@ -92,7 +94,7 @@ export class AiService {
     }
   }
 
-  async stream(purpose: AiPurpose, input: { system: string; messages: AiMessage[]; tools?: readonly AiTool[] }, onDelta: (t: string) => void, signal?: AbortSignal): Promise<AiResult> {
+  async stream(purpose: AiPurpose, input: { system: string; context?: string; messages: AiMessage[]; tools?: readonly AiTool[] }, onDelta: (t: string) => void, signal?: AbortSignal): Promise<AiResult> {
     const res = await this.guard(purpose, () => {
       const { provider, model, req, opts } = this.prepare(purpose, input, signal)
       return provider.stream(req, { model, ...opts }, onDelta)
@@ -136,19 +138,24 @@ export class AiService {
 
   private provider(id: AiProviderId): AiProvider {
     const c = this.store.getConfig()
-    const key = id === 'ollama' ? undefined : (this.store.getKey(id) ?? undefined)
-    if (id !== 'ollama' && !key) throw new AiError(`No ${PROVIDER_NAME[id]} API key configured`, 'not-configured')
+    // Ollama runs here and CrankHog's AI is the account's: neither has a key
+    const keyed = id !== 'ollama' && id !== 'crankhog'
+    const key = keyed ? (this.store.getKey(id) ?? undefined) : undefined
+    if (keyed && !key) throw new AiError(`No ${PROVIDER_NAME[id]} API key configured`, 'not-configured')
     return this.factory(id, { apiKey: key, baseUrl: id === 'ollama' ? c.ollamaHost : undefined })
   }
 
-  private prepare(purpose: AiPurpose, input: { system: string; messages: AiMessage[]; tools?: readonly AiTool[] }, signal?: AbortSignal) {
+  private prepare(purpose: AiPurpose, input: { system: string; context?: string; messages: AiMessage[]; tools?: readonly AiTool[] }, signal?: AbortSignal) {
     const c = this.store.getConfig()
     if (!c.provider) throw new AiError('AI is turned off. Pick a provider in Settings → AI.', 'not-configured')
-    const model = this.modelFor(c.provider)
+    // CrankHog's server picks the model for each of its own calls, by purpose
+    const model = c.provider === 'crankhog' ? 'crankhog' : this.modelFor(c.provider)
     if (!model) throw new AiError(`Choose a ${PROVIDER_NAME[c.provider]} model in Settings → AI`, 'not-configured')
     const d = PURPOSE_DEFAULTS[purpose]
     const req: AiRequest = {
+      purpose,
       system: input.system,
+      ...(input.context ? { context: input.context } : {}),
       messages: input.messages,
       maxTokens: d.maxTokens,
       effort: d.effort,
@@ -167,7 +174,8 @@ export class AiService {
       return out
     } catch (e) {
       const err = e instanceof AiError ? e : new AiError(e instanceof Error ? e.message : String(e), 'provider')
-      if (breaker && err.code !== 'cancelled' && err.code !== 'not-configured' && err.code !== 'refusal') {
+      // never the month's or the day's allowance on CrankHog's own AI: that isn't the provider failing
+      if (breaker && err.code !== 'cancelled' && err.code !== 'not-configured' && err.code !== 'refusal' && err.code !== 'budget') {
         this.failures++
         if (this.failures >= BREAKER_THRESHOLD) this.openUntil = this.now() + BREAKER_COOLDOWN_MS
       }
