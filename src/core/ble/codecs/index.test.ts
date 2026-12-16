@@ -29,6 +29,7 @@ describe('codecs barrel', () => {
         'WahooOp', 'decodeWahooCommand', 'encodeWahooCommand', 'encodeWahooResponse', 'parseWahooResponse',
         'HEADWIND_MODES', 'decodeHeadwindCommand', 'encodeHeadwindEvent', 'encodeHeadwindSetMode', 'encodeHeadwindSetSpeed',
         'parseHeadwindEvent',
+        'ZWIFT_V2_BITS', 'encodeZwiftHandshake', 'isZwiftRideOn', 'parseZwiftFrame', 'shiftFor',
         // CORE, Moxy, DIS
         'encodeCoreTemp', 'parseCoreTemp', 'encodeMoxy', 'parseMoxy',
         'decodeUtf8String', 'encodeBatteryLevel', 'encodeUtf8String', 'parseBatteryLevel',

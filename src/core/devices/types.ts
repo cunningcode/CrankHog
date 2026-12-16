@@ -1,6 +1,6 @@
 // Device-level types shared by drivers, the device manager and the UI.
 
-export type DeviceRole = 'trainer' | 'hr' | 'power' | 'cadence' | 'coreTemp' | 'smo2' | 'fan'
+export type DeviceRole = 'trainer' | 'hr' | 'power' | 'cadence' | 'coreTemp' | 'smo2' | 'fan' | 'shifter'
 
 export const ROLE_LABEL: Record<DeviceRole, string> = {
   trainer: 'Smart trainer',
@@ -10,6 +10,7 @@ export const ROLE_LABEL: Record<DeviceRole, string> = {
   coreTemp: 'Core temperature',
   smo2: 'Muscle oxygen',
   fan: 'Fan',
+  shifter: 'Shifter',
 }
 
 export type DriverKind =
@@ -21,6 +22,7 @@ export type DriverKind =
   | 'core' // CORE body temperature
   | 'moxy' // Moxy SmO2
   | 'headwind' // Wahoo KICKR Headwind
+  | 'zwift-click' // Zwift Click shifter buttons
 
 export type ConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'failed'
 

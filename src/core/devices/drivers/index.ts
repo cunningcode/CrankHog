@@ -14,8 +14,9 @@ import { FtmsTrainerDriver } from './ftms-trainer'
 import { HeadwindDriver } from './headwind'
 import { CoreTempDriver, CscDriver, HeartRateDriver, MoxyDriver, PowerMeterDriver } from './sensors'
 import { WahooTrainerDriver } from './wahoo-trainer'
+import { ZwiftClickDriver } from './zwift-click'
 
-export { FtmsTrainerDriver, HeadwindDriver, WahooTrainerDriver, HeartRateDriver, PowerMeterDriver, CscDriver, CoreTempDriver, MoxyDriver }
+export { FtmsTrainerDriver, HeadwindDriver, WahooTrainerDriver, HeartRateDriver, PowerMeterDriver, CscDriver, CoreTempDriver, MoxyDriver, ZwiftClickDriver }
 
 async function trainerDrivers(session: GattSession, services: string[]): Promise<Driver[]> {
   if (services.includes(SERVICE.fitnessMachine)) {
@@ -60,5 +61,9 @@ export const defaultDriverFactory: DriverFactory = async (session, role: DeviceR
       return has(SERVICE.moxy) ? [new MoxyDriver()] : []
     case 'fan':
       return has(SERVICE.wahooHeadwind) || has(SERVICE.wahooHeadwindAlt) ? [new HeadwindDriver()] : []
+    case 'shifter':
+      // newer firmware carries it under the short FC82 service
+      if (has(SERVICE.zwiftRide)) return [new ZwiftClickDriver(SERVICE.zwiftRide)]
+      return has(SERVICE.zwiftRideShort) ? [new ZwiftClickDriver(SERVICE.zwiftRideShort)] : []
   }
 }

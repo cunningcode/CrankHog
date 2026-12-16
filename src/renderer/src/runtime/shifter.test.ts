@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { NEUTRAL_GEAR } from '@core/control/gears'
+import { TrainerController } from '@core/control/trainer-controller'
+import { gearStore } from '../stores/gear'
+import { handlePress, onShift, resetGear } from './shifter'
+
+const press = (direction: 'up' | 'down' | null) => ({ button: direction === 'down' ? ('minus' as const) : ('plus' as const), direction, t: 0 })
+
+function controllerIn(mode: 'sim' | 'resistance' | 'erg') {
+  const controller = new TrainerController()
+  controller.setDesired(mode === 'sim' ? { mode, gradePct: 3 } : mode === 'resistance' ? { mode, pct: 30 } : { mode, watts: 200 })
+  controller.tick({ now: 1000, cadence: 90, power: 200, hr: null, paused: false })
+  return controller
+}
+
+afterEach(() => gearStore.setState({ gear: NEUTRAL_GEAR, changedAt: 0 }))
+
+describe('shifter presses', () => {
+  it('shift gears with ERG off', () => {
+    for (const mode of ['sim', 'resistance'] as const) {
+      const controller = controllerIn(mode)
+      const heard: string[] = []
+      const off = onShift((d) => heard.push(d))
+      handlePress({ controller }, press('up'))
+      handlePress({ controller }, press('up'))
+      handlePress({ controller }, press('down'))
+      off()
+      expect(gearStore.getState().gear).toBe(NEUTRAL_GEAR + 1)
+      expect(controller.currentSettings.gear).toBe(NEUTRAL_GEAR + 1)
+      expect(heard).toEqual([])
+      resetGear(controller)
+      expect(controller.currentSettings.gear).toBe(NEUTRAL_GEAR)
+    }
+  })
+
+  it('are the ride screen’s ↑ / ↓ in ERG', () => {
+    const controller = controllerIn('erg')
+    const heard: string[] = []
+    const off = onShift((d) => heard.push(d))
+    handlePress({ controller }, press('up'))
+    handlePress({ controller }, press('down'))
+    handlePress({ controller }, press(null))
+    off()
+    expect(heard).toEqual(['up', 'down'])
+    expect(gearStore.getState().gear).toBe(NEUTRAL_GEAR)
+  })
+})

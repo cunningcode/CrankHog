@@ -1,5 +1,6 @@
 // Owns the active RideSession inside the renderer: wiring it to the engine
 // tick, the journal (via main), keep-awake, commands and persistence.
+import { resetGear } from './shifter'
 import { maskLanguage } from '@core/persona'
 import { MIN_RIDE_S } from '@core/ride/finalize'
 import { FlatRoadLayer } from '@core/ride/flat-road'
@@ -124,6 +125,8 @@ export class RideRunner {
     const layer = journey?.layer ?? new FlatRoadLayer({ riderKg: athlete.weightKg, bikeKg: t.bikeKg, cda: t.cda, crr: t.crr })
     // every ride starts at the intensity it was written at: last ride's "5 % easier" isn't this one's
     this.deps.controller.updateSettings({ intensityPct: 100 })
+    // nor last ride's gear (a shifter's virtual gears start each ride in the bike's own)
+    resetGear(this.deps.controller)
     const session = new RideSession(
       { clock: this.deps.clock, hub: this.deps.hub, controller: this.deps.controller, journal, setPaused: (p) => this.deps.engine.setPaused(p) },
       {

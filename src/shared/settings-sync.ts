@@ -11,6 +11,7 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   version: 'meta',
   // Bluetooth ids, folders and windows only mean something on this device.
   rememberedDevices: 'device',
+  rememberedShifter: 'device',
   autoConnect: 'device',
   exportDir: 'device',
   appearance: 'device',
@@ -192,7 +193,7 @@ export function joinRiderSettings(local: AppSettings, remote: AppSettingsPatch):
  * anything of the rider's, their folders, their accounts or this install's cloud id. Everything else starts as a new
  * install's.
  */
-export const NEW_PROFILE_KEEPS = ['rememberedDevices', 'autoConnect', 'appearance', 'hud', 'fan', 'updates', 'whatsNewSeen', 'calendar', 'avatar'] as const satisfies readonly (keyof AppSettings)[]
+export const NEW_PROFILE_KEEPS = ['rememberedDevices', 'rememberedShifter', 'autoConnect', 'appearance', 'hud', 'fan', 'updates', 'whatsNewSeen', 'calendar', 'avatar'] as const satisfies readonly (keyof AppSettings)[]
 
 export function newProfileSettings(s: AppSettings): AppSettings {
   const out: AppSettings = structuredClone(DEFAULT_SETTINGS)

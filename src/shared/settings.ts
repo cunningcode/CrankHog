@@ -8,10 +8,17 @@ import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrob
 import { DARE_MODES, DEFAULT_DARE_MODE, type DareMode } from '@core/hogbucks/tray'
 import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
 
-export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
+export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan', 'shifter'])
+
+/**
+ * The roles `rememberedDevices` may hold: the ones every build knows. A build from before a role would fail the whole
+ * settings file on a role it doesn't know (and start from defaults), so a newer role is remembered in a field of its own
+ * (the shifter: `rememberedShifter`), which an older build just leaves out.
+ */
+export const ListedDeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
 
 export const RememberedDeviceSchema = z.object({
-  role: DeviceRoleSchema,
+  role: ListedDeviceRoleSchema,
   chooserId: z.string().min(1).max(200),
   name: z.string().max(200),
   lastConnectedAt: z.number(),
@@ -476,6 +483,8 @@ export const AppSettingsSchema = z.object({
   version: z.literal(1).default(1),
   /** One remembered device per role, auto-selected on launch. */
   rememberedDevices: z.array(RememberedDeviceSchema).default([]),
+  /** The remembered shifter (Zwift Click), kept apart from `rememberedDevices` for older builds' sake (see there). */
+  rememberedShifter: RememberedDeviceSchema.omit({ role: true }).nullable().default(null).catch(null),
   /** Reconnect remembered devices automatically when the app starts. */
   autoConnect: z.boolean().default(true),
   /** Folder for automatic FIT export; null = ~/Documents/CrankHog/Rides. */
@@ -550,6 +559,25 @@ export type UpdatePrefs = z.infer<typeof UpdatePrefsSchema>
 export type GroupRidePrefs = z.infer<typeof GroupRidePrefsSchema>
 export type RememberedDeviceSetting = z.infer<typeof RememberedDeviceSchema>
 
+/** A remembered device of any role, the shifter included. */
+export type RememberedAny = Omit<RememberedDeviceSetting, 'role'> & { role: z.infer<typeof DeviceRoleSchema> }
+
+/** Every remembered device, the shifter last. */
+export function rememberedAll(s: Pick<AppSettings, 'rememberedDevices' | 'rememberedShifter'>): RememberedAny[] {
+  return s.rememberedShifter ? [...s.rememberedDevices, { ...s.rememberedShifter, role: 'shifter' }] : s.rememberedDevices
+}
+
+/** The patch that remembers `device` for its role (or, with null, forgets `role`). */
+export function rememberPatch(
+  s: Pick<AppSettings, 'rememberedDevices'>,
+  role: RememberedAny['role'],
+  device: Omit<RememberedDeviceSetting, 'role'> | null,
+): Pick<AppSettings, 'rememberedDevices'> | Pick<AppSettings, 'rememberedShifter'> {
+  if (role === 'shifter') return { rememberedShifter: device }
+  const others = s.rememberedDevices.filter((d) => d.role !== role)
+  return { rememberedDevices: device ? [...others, { ...device, role }] : others }
+}
+
 export const DEFAULT_SETTINGS: AppSettings = AppSettingsSchema.parse({})
 
 /**
@@ -581,6 +609,8 @@ export function migrateStoredSettings(raw: unknown): unknown {
     speedUnit: r.speedUnit === 'kmh' || r.speedUnit === 'mph' ? r.speedUnit : imperial ? 'mph' : 'kmh',
     weightUnit: r.weightUnit === 'kg' || r.weightUnit === 'lb' ? r.weightUnit : imperial ? 'lb' : 'kg',
     ...(coach && coach.onRoad === undefined ? { coach: { ...coach, onRoad: 'target' } } : {}),
+    // a device this build can't read (a role from a newer build) is forgotten alone, never the whole file
+    ...(Array.isArray(r.rememberedDevices) ? { rememberedDevices: r.rememberedDevices.filter((d) => RememberedDeviceSchema.safeParse(d).success) } : {}),
   }
 }
 

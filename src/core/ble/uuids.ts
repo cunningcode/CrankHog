@@ -30,6 +30,10 @@ export const SERVICE = {
   wahooHeadwindAlt: 'a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',
   /** Moxy muscle oxygen monitor (unofficial, community-documented). */
   moxy: '6404d801-4cb9-11e8-b566-0800200c9a66',
+  /** Zwift Click / Ride / Play shifters (community-documented, see codecs/zwift-click.ts). */
+  zwiftRide: '00000001-19ca-4651-86e5-fa29dcdd09d1',
+  /** The 16-bit service some Zwift shifters advertise in place of the long one. */
+  zwiftRideShort: uuid16(0xfc82),
   /** Tacx FE-C over BLE (backlog). */
   tacxFec: '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e',
 } as const
@@ -73,6 +77,10 @@ export const CHAR = {
   // CORE
   coreTempMeasurement: '00002101-5b1e-4347-b07c-97b514dae121',
   coreTempControlPoint: '00002102-5b1e-4347-b07c-97b514dae121',
+  // Zwift shifters
+  zwiftAsync: '00000002-19ca-4651-86e5-fa29dcdd09d1',
+  zwiftSyncRx: '00000003-19ca-4651-86e5-fa29dcdd09d1',
+  zwiftSyncTx: '00000004-19ca-4651-86e5-fa29dcdd09d1',
   // Moxy
   moxyData: '6404d804-4cb9-11e8-b566-0800200c9a66',
 } as const
@@ -117,4 +125,6 @@ export const KNOWN_CHARACTERISTICS: Readonly<Record<string, readonly string[]>> 
   [SERVICE.wahooHeadwind]: [CHAR.wahooHeadwindControl],
   [SERVICE.wahooHeadwindAlt]: [CHAR.wahooHeadwindControl],
   [SERVICE.moxy]: [CHAR.moxyData],
+  [SERVICE.zwiftRide]: [CHAR.zwiftAsync, CHAR.zwiftSyncRx, CHAR.zwiftSyncTx],
+  [SERVICE.zwiftRideShort]: [CHAR.zwiftAsync, CHAR.zwiftSyncRx, CHAR.zwiftSyncTx],
 }

@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Battery, Bluetooth, BluetoothOff, Cpu, Fan, FlaskConical, Gauge, HeartPulse, Link2Off, RefreshCw, RotateCw, Thermometer, Trash2, Waves, Zap } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Battery, Bluetooth, BluetoothOff, ChevronsUpDown, Cpu, Fan, FlaskConical, Gauge, HeartPulse, Link2Off, RefreshCw, RotateCw, Thermometer, Trash2, Waves, Zap } from 'lucide-react'
 import { canSpinDown } from '@core/devices/driver'
 import type { ManagedDevice } from '@core/devices/manager'
 import { ROLE_LABEL, type DeviceRole } from '@core/devices/types'
 import { getRuntime } from '../../runtime/composition'
+import { onShifterPress } from '../../runtime/shifter'
 import { devicesStore, useDevices } from '../../stores/devices'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -18,7 +19,7 @@ import { CaptureConsole } from './CaptureConsole'
 import { SpinDownDialog } from './SpinDownDialog'
 
 const PRIMARY: DeviceRole[] = ['trainer', 'hr']
-const EXTRA: DeviceRole[] = ['power', 'cadence', 'coreTemp', 'smo2', 'fan']
+const EXTRA: DeviceRole[] = ['shifter', 'power', 'cadence', 'coreTemp', 'smo2', 'fan']
 
 const ROLE_ICON: Record<DeviceRole, typeof Zap> = {
   trainer: Zap,
@@ -28,6 +29,7 @@ const ROLE_ICON: Record<DeviceRole, typeof Zap> = {
   coreTemp: Thermometer,
   smo2: Waves,
   fan: Fan,
+  shifter: ChevronsUpDown,
 }
 
 const ROLE_HINT: Record<DeviceRole, string> = {
@@ -38,6 +40,7 @@ const ROLE_HINT: Record<DeviceRole, string> = {
   coreTemp: 'CORE body temperature sensor.',
   smo2: 'Moxy muscle-oxygen monitor.',
   fan: 'Wahoo KICKR Headwind.',
+  shifter: 'Zwift Click. + and − shift virtual gears with ERG off, and move the target like ↑ and ↓ in ERG.',
 }
 
 /** The web app on a browser without Web Bluetooth (every iPhone browser but Bluefy, Firefox, desktop Safari). */
@@ -187,10 +190,38 @@ export function DevicesPage() {
   )
 }
 
+const BUTTON_WORDS: Record<string, string> = { plus: '+', minus: '−', up: '↑', down: '↓', left: '←', right: '→' }
+
+/** "Press + or −": the last press, so a rider can see the shifter is heard. */
+function ShifterTest() {
+  const [last, setLast] = useState<{ words: string; n: number } | null>(null)
+  useEffect(
+    () =>
+      onShifterPress((p) => {
+        const name = BUTTON_WORDS[p.button] ?? p.button.toUpperCase()
+        const what = p.direction === 'up' ? 'harder' : p.direction === 'down' ? 'easier' : 'not used yet'
+        setLast((l) => ({ words: `${name} (${what})`, n: (l?.n ?? 0) + 1 }))
+      }),
+    [],
+  )
+  return (
+    <div className="mt-2 text-xs text-ink-dim" data-testid="shifter-test" aria-live="polite">
+
+      {last ? (
+        <>
+          Heard <span className="font-medium text-ink">{last.words}</span> · {last.n} {last.n === 1 ? 'press' : 'presses'}
+        </>
+      ) : (
+        'Press + or − to test it.'
+      )}
+    </div>
+  )
+}
+
 function DeviceCard({ role, device, compact }: { role: DeviceRole; device?: ManagedDevice; compact?: boolean }) {
   const rt = getRuntime()
   const connecting = useDevices((s) => s.connecting.includes(role))
-  const remembered = useSettings((s) => s.rememberedDevices.find((d) => d.role === role))
+  const remembered = useSettings((s) => (role === 'shifter' ? s.rememberedShifter : s.rememberedDevices.find((d) => d.role === role)))
   const Icon = ROLE_ICON[role]
   const state = device?.state ?? (connecting ? 'connecting' : 'none')
   const [error, setError] = useState<string | null>(null)
@@ -248,6 +279,7 @@ function DeviceCard({ role, device, compact }: { role: DeviceRole; device?: Mana
               {device.reconnects > 0 && <span>{device.reconnects} reconnects</span>}
             </div>
             {device.lastError && <div className="mt-2 text-xs text-bad">{device.lastError}</div>}
+            {role === 'shifter' && device.state === 'connected' && <ShifterTest />}
           </div>
         ) : remembered ? (
           <div className="text-xs text-ink-dim">

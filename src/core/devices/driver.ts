@@ -2,7 +2,7 @@
 // top of a GattSession and pushes normalized samples into the SensorHub via
 // its DriverContext. Drivers are re-attached with a fresh session after every
 // reconnect, so attach() must be idempotent and (re)subscribe everything.
-import type { SpinDownStatus, SpinDownTargets } from '../ble/codecs'
+import type { ShiftDirection, SpinDownStatus, SpinDownTargets, ZwiftButton } from '../ble/codecs'
 import type { GattSession, Uuid } from '../ble/transport'
 import type { Metric } from '../sensors/types'
 import type { CommandResult, DeviceRole, DriverKind, TrainerCaps, TrainerCommand } from './types'
@@ -68,6 +68,20 @@ export const canSpinDown = (d: TrainerDriver | null): d is TrainerDriver & SpinD
 export interface FanDriver extends Driver {
   setSpeed(pct: number): Promise<CommandResult>
 }
+
+/** A button going down on a handlebar shifter (Zwift Click). */
+export interface ShifterPress {
+  button: ZwiftButton
+  /** What it asks: up (harder), down (easier), or null for a button that doesn't shift. */
+  direction: ShiftDirection | null
+  t: number
+}
+
+export interface ShifterDriver extends Driver {
+  onPress(listener: (p: ShifterPress) => void): () => void
+}
+
+export const isShifterDriver = (d: Driver): d is ShifterDriver => 'onPress' in d
 
 export const isTrainerDriver = (d: Driver): d is TrainerDriver => 'send' in d && 'caps' in d
 export const isFanDriver = (d: Driver): d is FanDriver => 'setSpeed' in d

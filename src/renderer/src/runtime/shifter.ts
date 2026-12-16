@@ -1,0 +1,67 @@
+// Handlebar shifter buttons (Zwift Click) to the ride. With ERG off (Slope: a
+// route, a journey's Road, a Slope step or free ride; or Level) + and − shift
+// virtual gears (core/control/gears.ts). In ERG they go to whichever ride
+// screen is up, through onShift, and do what its ↑ / ↓ keys do there.
+import { clampGear, NEUTRAL_GEAR } from '@core/control/gears'
+import { isShifterDriver, type ShifterPress } from '@core/devices/driver'
+import type { ShiftDirection } from '@core/ble/codecs'
+import { gearStore } from '../stores/gear'
+import type { Runtime } from './composition'
+
+const listeners = new Set<(direction: ShiftDirection) => void>()
+const pressListeners = new Set<(press: ShifterPress) => void>()
+
+/** Calls `listener` with 'up' (harder) or 'down' (easier) for each shift press that isn't a gear change. */
+export function onShift(listener: (direction: ShiftDirection) => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** Every button press, shifting or not (the Devices page's test line). */
+export function onShifterPress(listener: (press: ShifterPress) => void): () => void {
+  pressListeners.add(listener)
+  return () => pressListeners.delete(listener)
+}
+
+/** Moves the virtual gear one up or down and hands it to the trainer. */
+export function shiftGear(rt: Pick<Runtime, 'controller'>, direction: ShiftDirection): number {
+  const gear = clampGear(gearStore.getState().gear + (direction === 'up' ? 1 : -1))
+  gearStore.setState({ gear, changedAt: Date.now() })
+  rt.controller.updateSettings({ gear })
+  return gear
+}
+
+/** Back to the bike's own gear, quietly (a ride starting). */
+export function resetGear(controller: Runtime['controller']): void {
+  gearStore.setState({ gear: NEUTRAL_GEAR, changedAt: 0 })
+  controller.updateSettings({ gear: NEUTRAL_GEAR })
+}
+
+/** What a press does: a gear on Slope or Level, else the ride screen's ↑ / ↓. */
+export function handlePress(rt: Pick<Runtime, 'controller'>, press: ShifterPress): void {
+  for (const l of pressListeners) l(press)
+  if (!press.direction) return
+  const kind = rt.controller.snapshot.effective.kind
+  if (kind === 'sim' || kind === 'resistance') shiftGear(rt, press.direction)
+  else for (const l of listeners) l(press.direction)
+}
+
+export function startShifter(rt: Pick<Runtime, 'devices' | 'controller'>): () => void {
+  rt.controller.updateSettings({ gear: gearStore.getState().gear })
+  let offs: (() => void)[] = []
+  const bind = () => {
+    for (const off of offs) off()
+    offs = rt.devices
+      .drivers('shifter')
+      .filter(isShifterDriver)
+      .map((d) => d.onPress((p) => handlePress(rt, p)))
+  }
+  const offEvents = rt.devices.onEvent((e) => {
+    if (e.role === 'shifter' && (e.type === 'connected' || e.type === 'reconnected')) bind()
+  })
+  bind()
+  return () => {
+    offEvents()
+    for (const off of offs) off()
+  }
+}

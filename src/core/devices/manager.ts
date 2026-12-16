@@ -45,6 +45,7 @@ export const ROLE_FILTERS: Record<DeviceRole, { services: string[]; namePrefixes
   coreTemp: { services: [SERVICE.coreTemp] },
   smo2: { services: [SERVICE.moxy] },
   fan: { services: [SERVICE.wahooHeadwind, SERVICE.wahooHeadwindAlt], namePrefixes: ['HEADWIND'] },
+  shifter: { services: [SERVICE.zwiftRide, SERVICE.zwiftRideShort], namePrefixes: ['Zwift Click', 'Zwift Ride', 'Zwift Play'] },
 }
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000]

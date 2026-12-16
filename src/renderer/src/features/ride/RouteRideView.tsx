@@ -3,6 +3,7 @@ import { CheckCircle2, Ghost, Minus, Pause, Plus, TrendingDown, TrendingUp } fro
 import { isRouteTick, type RoutePlan, type RoutePlayback, type RouteProgress } from '@core/ride/route-plan'
 import type { HogContext } from '@core/mascot/stunts'
 import { getRuntime } from '../../runtime/composition'
+import { onShift } from '../../runtime/shifter'
 import { useLive } from '../../stores/live'
 import { useRide } from '../../stores/ride'
 import { Button } from '../../ui/Button'
@@ -356,6 +357,15 @@ function useRouteHotkeys(plan: RoutePlan | null, control: TrainerControl, refres
       refresh()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // a shifter's + and − are ↑ and ↓ (on the route's own grade in Slope, as the keys, they do nothing)
+    const offShift = onShift((d) => {
+      if (control === 'sim') return
+      command({ type: 'nudge', delta: (d === 'up' ? 1 : -1) * NUDGE[control].small })
+      refresh()
+    })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      offShift()
+    }
   }, [plan, control, refresh])
 }

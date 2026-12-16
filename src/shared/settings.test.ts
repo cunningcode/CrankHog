@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AppSettingsPatchSchema, AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings, migrateStoredSettings } from './settings'
+import { AppSettingsPatchSchema, AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings, migrateStoredSettings, rememberedAll, rememberPatch } from './settings'
 
 describe('AppSettingsPatchSchema', () => {
   it('keeps absent keys absent, so a patch never resets other settings', () => {
@@ -223,5 +223,24 @@ describe('the wardrobe setting', () => {
     expect(hatted.wardrobe.petHat).toBe('crown')
     expect(mergeSettings(hatted, AppSettingsPatchSchema.parse({ wardrobe: { pet: 'pet.dragon', outfit: { ...hatted.wardrobe.outfit } } })).wardrobe.petHat).toBe('crown')
     expect(AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...hatted.wardrobe, petHat: 7 } })).wardrobe.petHat).toBe('none')
+  })
+})
+
+describe('the remembered shifter', () => {
+  const click = { chooserId: 'c1', name: 'Zwift Click', lastConnectedAt: 1 }
+
+  it('stays out of rememberedDevices, which older builds read', () => {
+    const s = { ...DEFAULT_SETTINGS, rememberedDevices: [{ role: 'trainer' as const, chooserId: 't', name: 'KICKR', lastConnectedAt: 1 }] }
+    expect(rememberPatch(s, 'shifter', click)).toEqual({ rememberedShifter: click })
+    const both = { ...s, rememberedShifter: click }
+    expect(rememberedAll(both).map((d) => d.role)).toEqual(['trainer', 'shifter'])
+    expect(rememberPatch(both, 'shifter', null)).toEqual({ rememberedShifter: null })
+  })
+
+  it('a device the build can’t read is forgotten alone, never the whole file', () => {
+    const raw = { autoConnect: false, rememberedDevices: [{ role: 'shifter', ...click }, { role: 'hr', chooserId: 'h', name: 'HRM', lastConnectedAt: 1 }] }
+    const parsed = AppSettingsSchema.safeParse(migrateStoredSettings(raw))
+    expect(parsed.success && parsed.data.autoConnect).toBe(false)
+    expect(parsed.success && parsed.data.rememberedDevices.map((d) => d.role)).toEqual(['hr'])
   })
 })

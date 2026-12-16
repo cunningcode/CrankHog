@@ -7,6 +7,7 @@ import { router } from './app/router'
 import { startTheme } from './app/theme'
 import { initRuntime, startAutoConnect } from './runtime/composition'
 import { startFanControl } from './runtime/fan'
+import { startShifter } from './runtime/shifter'
 import { loadSettings } from './stores/settings'
 import { loadCustomCoaches } from './coach/custom'
 import { startUpdateStatus } from './stores/updates'
@@ -46,6 +47,7 @@ startUpdateStatus()
 startNaturalVoicesStatus()
 const runtime = initRuntime(info)
 startFanControl(runtime)
+startShifter(runtime)
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root missing')

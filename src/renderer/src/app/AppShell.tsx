@@ -19,6 +19,7 @@ import { CommunityUpdateGate } from '../features/updates/UpdateGate'
 import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
 import { useGlobalHotkeys } from './hotkeys'
 import { ToastHost } from './ToastHost'
+import { GearChip } from '../features/ride/GearChip'
 import { MobileTabBar, MobileTopBar } from './MobileNav'
 import { badgeText, GROUP_LABEL } from './nav'
 import { useNavItems } from './use-nav'
@@ -101,6 +102,7 @@ export function AppShell() {
       <MobileTabBar />
       <ChooserDialog />
       <ToastHost />
+      <GearChip />
       <ReportBugDialog />
       <WhatsNewDialog />
       <TermsPrompt />

@@ -15,6 +15,7 @@ import { applyDefaultPriorities } from '@core/sensors/priorities'
 import { SimWorld } from '@core/sim/world'
 import { SystemClock, WarpClock, type Clock } from '@core/time/clock'
 import type { InvokeRes } from '@shared/ipc/contract'
+import { rememberedAll, rememberPatch } from '@shared/settings'
 import { NativeBleTransport } from '../ble/native-bluetooth'
 import { WebBluetoothTransport } from '../ble/web-bluetooth'
 import { isNative } from '../platform/native'
@@ -104,8 +105,9 @@ export function initRuntime(info: AppInfo): Runtime {
   devices.onEvent((e) => {
     if (e.role === 'trainer' && (e.type === 'connected' || e.type === 'reconnected' || e.type === 'disconnected')) bindTrainer()
     if (e.type === 'warning') pushNotice(e.role, e.message)
-    if (e.type === 'disconnected') pushNotice(e.role, 'Connection lost. Reconnecting…')
-    if (e.type === 'reconnected') pushNotice(e.role, 'Reconnected.')
+    // a Zwift Click sleeps after a minute without a press and wakes on the next: no notice for that
+    if (e.type === 'disconnected' && e.role !== 'shifter') pushNotice(e.role, 'Connection lost. Reconnecting…')
+    if (e.type === 'reconnected' && e.role !== 'shifter') pushNotice(e.role, 'Reconnected.')
   })
 
   let rides: RideRunner | null = null
@@ -175,14 +177,9 @@ export function initRuntime(info: AppInfo): Runtime {
   const connect = async (role: DeviceRole) => {
     devicesStore.setState((s) => ({ connecting: [...new Set([...s.connecting, role])] }))
     try {
-      const remembered = settingsStore.getState().rememberedDevices.find((d) => d.role === role)
+      const remembered = rememberedAll(settingsStore.getState()).find((d) => d.role === role)
       const dev = await devices.connect(role, { preferredChooserId: remembered?.chooserId })
-      if (!simulated) {
-        const others = settingsStore.getState().rememberedDevices.filter((d) => d.role !== role)
-        await patchSettings({
-          rememberedDevices: [...others, { role, chooserId: dev.chooserId, name: dev.name, lastConnectedAt: Date.now() }],
-        })
-      }
+      if (!simulated) await patchSettings(rememberPatch(settingsStore.getState(), role, { chooserId: dev.chooserId, name: dev.name, lastConnectedAt: Date.now() }))
     } finally {
       devicesStore.setState((s) => ({ connecting: s.connecting.filter((r) => r !== role) }))
     }
@@ -206,12 +203,13 @@ export function initRuntime(info: AppInfo): Runtime {
     disconnect: (role) => devices.disconnect(role),
     forget: async (role) => {
       devices.disconnect(role)
-      await patchSettings({ rememberedDevices: settingsStore.getState().rememberedDevices.filter((d) => d.role !== role) })
+      await patchSettings(rememberPatch(settingsStore.getState(), role, null))
     },
     autoConnect: async () => {
       const roles: DeviceRole[] = simulated
         ? ['trainer', 'hr']
-        : settingsStore.getState().rememberedDevices.map((d) => d.role)
+        : // the shifter comes last: it sleeps until pressed, so its wait never holds up the trainer
+          rememberedAll(settingsStore.getState()).map((d) => d.role)
       // One requestDevice at a time: Chromium allows a single pending chooser.
       for (const role of roles) {
         if (devices.get(role)?.state === 'connected') continue
@@ -239,7 +237,7 @@ export async function startAutoConnect(rt: Runtime): Promise<void> {
     return
   }
   const s = settingsStore.getState()
-  if (!s.autoConnect || s.rememberedDevices.length === 0) return
+  if (!s.autoConnect || rememberedAll(s).length === 0) return
   await bridge().invoke('ble.requestAutoConnect', {})
 }
 

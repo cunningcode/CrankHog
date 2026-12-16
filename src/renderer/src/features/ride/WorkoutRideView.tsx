@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, CheckCircle2, ChevronsRight, Minus, Mountain, Plus,
 import { WorkoutChart } from '../../charts/WorkoutChart'
 import { dialogOpen } from '../../app/hotkeys'
 import { getRuntime } from '../../runtime/composition'
+import { onShift } from '../../runtime/shifter'
 import { useLive } from '../../stores/live'
 import { useRide } from '../../stores/ride'
 import { Button } from '../../ui/Button'
@@ -341,7 +342,7 @@ function FinishedBanner() {
   )
 }
 
-/** Workout keys: Tab skip, B back, E extend, ↑/↓ intensity (or level/slope), M cycles mode. None while a dialog is open. */
+/** Workout keys: Tab skip, B back, E extend, ↑/↓ (and a shifter's + and −) intensity (or level/slope), M cycles mode. None while a dialog is open. */
 function useWorkoutHotkeys(mode: Mode, level: Level | null) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -362,6 +363,16 @@ function useWorkoutHotkeys(mode: Mode, level: Level | null) {
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // a shifter's + and − are ↑ and ↓
+    const offShift = onShift((d) => {
+      if (dialogOpen()) return
+      const sign = d === 'up' ? 1 : -1
+      if (level) command({ type: 'nudge', delta: sign * NUDGE[level].small })
+      else command({ type: 'intensity', deltaPct: sign })
+    })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      offShift()
+    }
   }, [mode, level])
 }

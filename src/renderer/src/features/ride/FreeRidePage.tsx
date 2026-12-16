@@ -7,6 +7,7 @@ import type { TrainerMode } from '@shared/live'
 import { useJourneyChoice } from '../../journeys/choice'
 import { chooseRoad, dropRoadThisRide, endRoadDrop, nextRideOnJourney, useWantsRoad } from '../../journeys/road'
 import { getRuntime } from '../../runtime/composition'
+import { onShift } from '../../runtime/shifter'
 import { useLive } from '../../stores/live'
 import { rideStore, useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
@@ -156,7 +157,15 @@ export function FreeRidePage() {
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // a shifter's + and − are ↑ and ↓
+    const offShift = onShift((d) => {
+      const st = STEP[road ? 'sim' : mode]
+      nudge(d === 'up' ? st.small : -st.small)
+    })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      offShift()
+    }
   })
 
   const st = STEP[road ? 'sim' : mode]
