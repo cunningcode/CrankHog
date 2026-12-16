@@ -36,11 +36,11 @@ describe('AiAccountApi', () => {
   })
 
   it('reads AI set up by CrankHog: the plan and the month’s use, never anything it doesn’t know', async () => {
-    const hosted = { active: true, status: 'active', periodEnd: '2027-01-16T00:00:00Z', used: 0.62, small: false, paused: false, customer: 'ctm_x' }
+    const hosted = { active: true, status: 'active', plan: 'plus', cycle: 'year', extra: 0.5, periodEnd: '2027-01-16T00:00:00Z', endsAt: null, used: 0.62, small: false, paused: false, customer: 'ctm_x' }
     const { ai } = api(() => ({ data: { provider: 'crankhog', configured: true, model: null, keys: {}, hosted }, error: null }))
     const s = await ai.status()
     expect(s.provider).toBe('crankhog')
-    expect(s.hosted).toEqual({ active: true, status: 'active', periodEnd: '2027-01-16T00:00:00Z', used: 0.62, small: false, paused: false })
+    expect(s.hosted).toEqual({ active: true, status: 'active', plan: 'plus', cycle: 'year', extra: 0.5, periodEnd: '2027-01-16T00:00:00Z', endsAt: null, used: 0.62, small: false, paused: false })
   })
 
   it('sends a key once, with this install’s id', async () => {

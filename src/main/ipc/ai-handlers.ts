@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import type { HostedAi } from '@cloud/ai'
+import type { BillingApi, BillingLink } from '@cloud/billing'
 import { COACH_TOOLS } from '@core/ai/coach-tools'
 import { PURPOSE_SYSTEM as SYSTEM } from '@core/ai/purposes'
 import { AiError, type AiProviderId } from '@core/ai/types'
@@ -120,15 +121,21 @@ export function registerAiHandlers(deps: { secrets: SecretStore; cloud: CloudSer
     streams.delete(streamId)
     return { ok: true }
   })
-  // paying for AI set up for you: a Paddle page for the renderer to open (files.openUrl)
-  const billing = async (op: 'checkout' | 'portal') => {
-    const api = deps.cloud.get().signedIn ? deps.cloud.api?.billing : null
+  // paying for AI set up for you: the plans' prices, and a Paddle page for the renderer to open (files.openUrl)
+  const billingApi = () => (deps.cloud.get().signedIn ? (deps.cloud.api?.billing ?? null) : null)
+  const billing = async (go: (api: BillingApi) => Promise<BillingLink>) => {
+    const api = billingApi()
     if (!api) return { url: null, error: SIGN_IN_FOR_HOSTED }
     // what the plan is changes once the rider's been there: read it afresh next time
     hosted = null
-    return op === 'checkout' ? api.checkout() : api.portal()
+    return go(api)
   }
-  handle('billing.checkout', () => billing('checkout'))
-  handle('billing.portal', () => billing('portal'))
+  handle('billing.prices', async () => {
+    const api = billingApi()
+    return api ? api.prices() : { plans: [], error: SIGN_IN_FOR_HOSTED }
+  })
+  handle('billing.checkout', ({ plan, cycle }) => billing((api) => api.checkout(plan, cycle)))
+  handle('billing.extra', () => billing((api) => api.extra()))
+  handle('billing.portal', () => billing((api) => api.portal()))
   return service
 }

@@ -30,6 +30,10 @@
 // it refuses a bigger one, one retry of a busy or failed connection, and the same answers read back. Plain web
 // APIs only (Request, Response, fetch, streams), so the tests run it under Node; index.ts serves it on Deno.
 
+import { monthsOf, planMicro } from '../_shared/ai-plans.ts'
+
+export { planMicro }
+
 export type KeyedProvider = 'anthropic' | 'openai' | 'grok'
 /** `crankhog`: AI set up for the rider, on CrankHog's own Claude key, for riders who pay what it costs (see Hosted below). */
 type ProviderId = KeyedProvider | 'ollama' | 'crankhog'
@@ -110,13 +114,9 @@ export interface Deps {
   waitUntil?: (work: Promise<unknown>) => void
 }
 
-/** CrankHog's own Claude key and each rider's monthly allowance, in millionths of a dollar. */
+/** CrankHog's own Claude key. What a rider's month of AI comes to is their plan's (planMicro). */
 export interface Hosted {
   key: string
-  /** A month's AI on the main models; past it, calls go to the small one. */
-  allowanceMicro: number
-  /** A month's AI in all; past it, nothing until the paid month ends. */
-  ceilingMicro: number
 }
 
 export const DAILY_CALLS = 300
@@ -260,13 +260,20 @@ export interface HostedStatus {
   active: boolean
   /** Paddle's word for the subscription, or null with none. */
   status: string | null
-  /** When the paid month ends (ISO), or null. */
+  /** The plan (standard, plus or max) and whether it's paid by the month or the year, when known. */
+  plan: string | null
+  cycle: string | null
+  /** When this month of the plan ends (ISO; a yearly plan's AI runs a month at a time), or null. */
   periodEnd: string | null
-  /** The month's AI used, as a share of the allowance (1 = all of it: then the small model). */
+  /** When a cancellation or pause set in Paddle ends the plan (ISO), or null. */
+  endsAt: string | null
+  /** The month's own AI used, as a share of it (1 = all of it). */
   used: number
-  /** Past the allowance (or past due): on the small model until the paid month ends. */
+  /** Extra months bought and not used yet, in months as bought (0.5 = half one); used once the month's is. */
+  extra: number
+  /** Nearly out (or past due): on the small model until the month ends or an extra month comes in. */
   small: boolean
-  /** Past the ceiling: nothing until the paid month ends. */
+  /** Out: nothing until the month ends or an extra month comes in. */
   paused: boolean
 }
 
@@ -285,7 +292,7 @@ function statusOf(s: Settings, hosted: HostedStatus | null): AiStatus {
 async function status(rider: Rider, deps: Deps): Promise<AiStatus> {
   const db = deps.db!
   const settings = await settingsOf(rider, db)
-  const hosted = deps.hosted ? await hostedState(rider.user, db).then((h) => hostedStatus(h, deps.hosted!), () => null) : null
+  const hosted = deps.hosted ? await hostedState(rider.user, db).then(hostedStatus, () => null) : null
   const s = statusOf(settings, hosted)
   const used = await db.rpc<unknown>('ai_calls_today', { p_user: rider.user }).catch(() => null)
   return typeof used === 'number' ? { ...s, used, cap: deps.dailyCalls ?? DAILY_CALLS } : s
@@ -509,7 +516,7 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
         timedOut = true
         ctl.abort()
       }, left)
-      const out = await callProvider({ req, provider: to, key: target.key, model: target.model, signal: ctl.signal, onDelta: req.stream ? (t) => send('delta', { t }) : null, deps, seen })
+      const out = await callProvider({ req, provider: to, key: target.key, model: target.model, signal: ctl.signal, onDelta: req.stream ? (t) => send('delta', { t }) : null, deps, seen, noFallback: !!target.hosted })
       send('end', out)
     } catch (e) {
       if (gone.aborted) return
@@ -563,6 +570,8 @@ interface CallCtx {
   deps: Deps
   /** Filled in as the reply comes, so what a call used is known even when it fails part way. */
   seen?: Seen
+  /** No refusal fallback even where the model has one: a call on CrankHog's key, held at one attempt's cost. */
+  noFallback?: boolean
 }
 
 /** What a call to Claude used, as far as it got: its usage, the model that answered, and the characters it wrote. */
@@ -676,15 +685,18 @@ function messageIn(text: string): string {
 // Hosted: AI set up for the rider, on CrankHog's own Claude key --------------------------------------------------
 //
 // For riders who'd never make an AI account and paste a key: they pay CrankHog what the AI costs (through Paddle: the
-// billing function), and calls go to Claude with CrankHog's key. CrankHog picks the model: Sonnet for what the rider
-// asks for, Haiku for the short lines the app writes by itself, and Haiku for everything once the month's allowance
-// is used, until the ceiling, then nothing until the paid month ends (the subscription's billing period, not the calendar's). Each call's cost goes on the rider's month as Claude reports
-// it (ai_hosted_add, supabase/migrations/*_ai_hosted.sql), a failed or abandoned one too.
+// billing function), and calls go to Claude with CrankHog's key. A plan's month of AI is its price less Paddle's fee
+// (planMicro): CrankHog keeps nothing of it, only what a rider leaves unused. CrankHog picks the model: Sonnet for what
+// the rider asks for, Haiku for the short lines the app writes by itself, and Haiku for everything in the month's last
+// sixth (HOSTED_SMALL_SHARE), then nothing until the month ends. The month is the subscription's billing period, or a
+// yearly plan's month of it (ai_hosted_month). Extra months bought go in a bank that keeps from month to month and is
+// used once the month's own AI is. Each call holds the most it may cost before it goes and is settled at what Claude
+// reports (supabase/migrations/*_ai_hosted.sql, *_ai_hosted_plans.sql), a failed or abandoned one too.
 
 export const HOSTED_MAIN = 'claude-sonnet-5-5'
 export const HOSTED_SMALL = 'claude-haiku-5-5'
 
-/** The model each purpose gets under the month's allowance. */
+/** The model each purpose gets while the month has plenty left. */
 export const HOSTED_MODEL: Record<Purpose, string> = {
   chat: HOSTED_MAIN,
   debrief: HOSTED_MAIN,
@@ -703,9 +715,8 @@ export const HOSTED_MODEL: Record<Purpose, string> = {
   'race-odds': HOSTED_SMALL,
 }
 
-/** Defaults for the month: about what $4.99 leaves once Paddle's fee and CrankHog's dollar are taken. */
-export const HOSTED_ALLOWANCE_USD = 2.75
-export const HOSTED_CEILING_USD = 3.24
+/** The share of a month's AI kept for the small model: past the rest, everything goes to Haiku. */
+export const HOSTED_SMALL_SHARE = 1 / 6
 
 /**
  * Claude's prices in dollars per million tokens, which is millionths of a dollar per token: input, output, cache read,
@@ -752,11 +763,11 @@ export function costMicro(seen: Seen): number {
 /**
  * The most a call may cost, held before it goes: its whole prompt as if written to the cache (the dearest way to send
  * it), a token for every byte of it (never fewer bytes than tokens, whatever the text), Haiku's rate for a long prompt,
- * and every output token it may use, thinking included; twice that where a refusal's fallback may bill a second attempt.
+ * and every output token it may use, thinking included. Calls on CrankHog's key never ask for a refusal's fallback
+ * (which would bill a second attempt), so one attempt is the most.
  */
 export function estimateMicro(model: string, bytes: number, maxTokens: number): number {
-  const once = usageCost(model, { cacheWriteTokens: bytes }, maxTokens)
-  return Math.ceil(hasServerFallback(model) ? 2 * once : once)
+  return Math.ceil(usageCost(model, { cacheWriteTokens: bytes }, maxTokens))
 }
 
 /** Output a stopped call may have written in the time it ran: generous, so a Stop never costs CrankHog. */
@@ -766,8 +777,8 @@ export const TOKENS_PER_SECOND = 150
  * What a call on CrankHog's key is settled at:
  *   finished             what Claude reported (every attempt of a fallback too)
  *   never sent           nothing
- *   stopped by the rider its prompt (as Claude said, else its most: a token a byte, cache-written, twice where a
- *                        fallback may run) and output for the time it ran
+ *   stopped by the rider its prompt (as Claude said, else its most: a token a byte, cache-written) and output for
+ *                        the time it ran
  *   refused before it began   nothing; cut off waiting for it to begin: the hold
  *   otherwise cut off    the most it could have cost: the hold, or the prompt as Claude said with all its output if more
  */
@@ -809,9 +820,19 @@ interface HostedRow {
   /** Past due: on the small model only while Paddle tries the card again. */
   smallOnly: boolean
   status: string | null
+  plan: string | null
+  cycle: string | null
+  /** The month's AI: what this billing period's payment brought in, else (until Paddle says) the plan's price less the fee. */
+  planMicro: number
+  endsAt: string | null
+  /** This month of the plan (spend and holds are counted against it). */
   periodStart: string | null
   periodEnd: string | null
+  /** Spent this month, holds included. */
   micro: number
+  /** Extra months' AI not used yet, and one month of it as last bought (null with none bought). */
+  bank: number
+  bankUnit: number | null
 }
 
 /** The rider's plan and the paid month's spend (ai_hosted_state). Throws when the database can't say. */
@@ -819,24 +840,49 @@ async function hostedState(user: string, db: Db): Promise<HostedRow> {
   const rows = await db.rpc<unknown>('ai_hosted_state', { p_user: user })
   const r = Array.isArray(rows) && isPlain(rows[0]) ? rows[0] : isPlain(rows) ? rows : null
   if (!r) throw new Error('ai_hosted_state')
+  const text = (v: unknown) => (typeof v === 'string' ? v : null)
+  const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
+  const cents = num(r.price_cents)
+  const cycle = text(r.cycle)
+  const listed = planMicro(cents, cycle)
+  const paid = num(r.paid_usd)
+  const unit = num(r.bank_unit)
   return {
     active: r.active === true,
     smallOnly: r.small_only === true,
-    status: typeof r.status === 'string' ? r.status : null,
-    periodStart: typeof r.period_start === 'string' ? r.period_start : null,
-    periodEnd: typeof r.period_end === 'string' ? r.period_end : null,
+    status: text(r.status),
+    plan: text(r.plan),
+    cycle,
+    // a discount, a country's own price or tax on the fee can bring in less than the price: the month is what came in
+    planMicro: paid !== null ? Math.min(listed, Math.max(0, Math.floor(paid / monthsOf(cycle)))) : listed,
+    endsAt: text(r.ends_at),
+    periodStart: text(r.period_start),
+    periodEnd: text(r.period_end),
     micro: Number(r.micro_usd ?? 0) || 0,
+    bank: Math.max(0, Number(r.bank_usd ?? 0) || 0),
+    bankUnit: unit !== null && unit > 0 ? unit : null,
   }
 }
 
-function hostedStatus(h: HostedRow, hosted: Hosted): HostedStatus {
+/** What's left to spend this month: the month's own AI, then the bank. */
+const leftOf = (h: HostedRow) => Math.max(0, h.planMicro - h.micro) + h.bank
+/** On the small model: past due, or into the month's last part (counting the bank, so an extra month brings Sonnet back). */
+const smallNow = (h: HostedRow) => h.smallOnly || leftOf(h) < h.planMicro * HOSTED_SMALL_SHARE
+const share = (n: number) => Math.round(n * 1000) / 1000
+
+function hostedStatus(h: HostedRow): HostedStatus {
   return {
     active: h.active,
     status: h.status,
+    plan: h.plan,
+    cycle: h.cycle,
     periodEnd: h.periodEnd,
-    used: hosted.allowanceMicro > 0 ? Math.round((h.micro / hosted.allowanceMicro) * 1000) / 1000 : 1,
-    small: h.smallOnly || h.micro >= hosted.allowanceMicro,
-    paused: h.micro >= hosted.ceilingMicro,
+    endsAt: h.endsAt,
+    used: h.planMicro > 0 ? share(Math.min(1, h.micro / h.planMicro)) : 1,
+    // in months as bought (an extra month is the plan's monthly price, whatever the rider pays by)
+    extra: share(h.bank / (h.bankUnit ?? (h.planMicro || 1))),
+    small: smallNow(h),
+    paused: leftOf(h) <= 0,
   }
 }
 
@@ -862,23 +908,23 @@ async function hostedCheck(rider: Rider, req: CallRequest, deps: Deps): Promise<
 }
 
 /**
- * Where a `crankhog` call goes, with the most it may cost held on the rider's month (ai_hosted_reserve), or why it
- * can't: calls at once can't run past the ceiling, nor more than HOSTED_IN_FLIGHT at a time. The model is picked by
- * purpose and the month's spend; under the allowance a call too dear for what's left goes to the small model instead.
- * Past due, the small model only, up to HOSTED_GRACE_MICRO.
+ * Where a `crankhog` call goes, with the most it may cost held (ai_hosted_reserve: on the month, then the bank), or
+ * why it can't: calls at once can't spend more than there is, nor more than HOSTED_IN_FLIGHT run at a time. The model
+ * is picked by purpose and what's left; a call too dear for what's left on its own model goes to the small one
+ * instead. Past due, the small model only, up to HOSTED_GRACE_MICRO of the month (the bank, already paid for, too).
  */
 async function hostedHold(rider: Rider, req: CallRequest, h: HostedRow, deps: Deps): Promise<Target | Response> {
   const hosted = deps.hosted!
   const db = deps.db!
   const bytes = inputBytes(req)
-  const small = h.smallOnly || h.micro >= hosted.allowanceMicro
-  const ceiling = h.smallOnly ? Math.min(hosted.ceilingMicro, HOSTED_GRACE_MICRO) : hosted.ceilingMicro
+  const small = smallNow(h)
+  const ceiling = h.smallOnly ? Math.min(h.planMicro, HOSTED_GRACE_MICRO) : h.planMicro
   const models = small ? [HOSTED_SMALL] : [...new Set([HOSTED_MODEL[req.purpose], HOSTED_SMALL])]
   for (const model of models) {
     const micro = estimateMicro(model, bytes, req.maxTokens)
     let r: Record<string, unknown> | null
     try {
-      const rows = await db.rpc<unknown>('ai_hosted_reserve', { p_user: rider.user, p_period_start: h.periodStart, p_micro: micro, p_ceiling: ceiling, p_max_holds: HOSTED_IN_FLIGHT })
+      const rows = await db.rpc<unknown>('ai_hosted_reserve', { p_user: rider.user, p_period_start: h.periodStart, p_micro: micro, p_month_ceiling: ceiling, p_max_holds: HOSTED_IN_FLIGHT })
       r = Array.isArray(rows) && isPlain(rows[0]) ? rows[0] : null
     } catch {
       return json(503, { message: 'CrankHog’s server couldn’t check your AI just now. Try again in a minute.' })
@@ -901,7 +947,7 @@ const anthropicHeaders = (key: string): Record<string, string> => ({ 'x-api-key'
 /** Server-side refusal fallback, on every Claude but Haiku, which has none (src/main/ai/providers/anthropic.ts hasServerFallback). */
 export const hasServerFallback = (model: string): boolean => !/haiku/i.test(model)
 
-export function anthropicBody(req: CallRequest, model: string, maxTokens: number): Record<string, unknown> {
+export function anthropicBody(req: CallRequest, model: string, maxTokens: number, fallback = hasServerFallback(model)): Record<string, unknown> {
   const cached = { type: 'ephemeral' }
   const last = req.messages.length - 1
   return {
@@ -913,7 +959,7 @@ export function anthropicBody(req: CallRequest, model: string, maxTokens: number
     system: [{ type: 'text', text: req.system, cache_control: cached }, ...(req.context ? [{ type: 'text', text: req.context, cache_control: cached }] : [])],
     messages: req.messages.map((m, i) => (req.context && i === last ? { role: m.role, content: [{ type: 'text', text: m.content, cache_control: cached }] } : { role: m.role, content: m.content })),
     output_config: { effort: req.effort, ...(req.format?.anthropic ? { format: req.format.anthropic } : {}) },
-    ...(hasServerFallback(model) ? { fallbacks: 'default' } : {}),
+    ...(fallback ? { fallbacks: 'default' } : {}),
     ...(req.tools.length ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })), tool_choice: { type: 'auto' } } : {}),
     stream: true,
   }
@@ -928,9 +974,10 @@ interface Block {
 }
 
 async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
-  const betas = [...(hasServerFallback(c.model) ? ANTHROPIC_BETAS : []), ...(c.req.format ? [STRUCTURED_BETA] : [])]
+  const fallback = !c.noFallback && hasServerFallback(c.model)
+  const betas = [...(fallback ? ANTHROPIC_BETAS : []), ...(c.req.format ? [STRUCTURED_BETA] : [])]
   if (c.seen) c.seen.sent = true
-  const res = await post(c, `${(c.deps.urls ?? PROVIDER_URLS).anthropic}/messages?beta=true`, { ...anthropicHeaders(c.key), ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}) }, anthropicBody(c.req, c.model, maxTokens))
+  const res = await post(c, `${(c.deps.urls ?? PROVIDER_URLS).anthropic}/messages?beta=true`, { ...anthropicHeaders(c.key), ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}) }, anthropicBody(c.req, c.model, maxTokens, fallback))
   // Claude took it: it's billed from here, whatever happens next
   if (c.seen) c.seen.started = true
   // set in the event callback, which TypeScript can't see: typed wide so its checks below aren't narrowed away

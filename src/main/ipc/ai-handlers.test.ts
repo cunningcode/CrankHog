@@ -18,7 +18,7 @@ const { registerAiHandlers } = await import('./ai-handlers')
 
 const call = (channel: string, req: unknown = {}) => electron.handlers.get(channel)!({ senderFrame: { url: 'app://freegaz/index.html' } }, req) as Promise<Record<string, unknown>>
 
-const plan = { active: true, status: 'active', periodEnd: '2027-01-16T00:00:00Z', used: 0.2, small: false, paused: false }
+const plan = { active: true, status: 'active', plan: 'standard', cycle: 'month', extra: 0, periodEnd: '2027-01-16T00:00:00Z', endsAt: null, used: 0.2, small: false, paused: false }
 
 function setUp(config: object, opts: { signedIn?: boolean; status?: () => Promise<unknown> } = {}) {
   const store = new Map<string, unknown>([['ai.config', config]])
@@ -32,10 +32,12 @@ function setUp(config: object, opts: { signedIn?: boolean; status?: () => Promis
   const status = vi.fn(opts.status ?? (async () => ({ hosted: plan })))
   const checkout = vi.fn(async () => ({ url: 'https://crankhog.app/checkout/?_ptxn=txn_01' }))
   const portal = vi.fn(async () => ({ url: 'https://customer-portal.paddle.com/cpl_01' }))
-  const cloud = { get: () => ({ signedIn: opts.signedIn ?? true, email: 'ray@example.test' }), api: { ai: { status }, billing: { checkout, portal } } }
+  const extra = vi.fn(async () => ({ url: 'https://crankhog.app/checkout/?_ptxn=txn_09' }))
+  const prices = vi.fn(async () => ({ plans: [{ plan: 'standard', month: 299, year: 3399, extra: 299 }] }))
+  const cloud = { get: () => ({ signedIn: opts.signedIn ?? true, email: 'ray@example.test' }), api: { ai: { status }, billing: { checkout, portal, extra, prices } } }
   let t = 0
   registerAiHandlers({ secrets: secrets as never, cloud: cloud as never, now: () => t })
-  return { status, checkout, portal, store, tick: (ms: number) => (t += ms) }
+  return { status, checkout, portal, extra, prices, store, tick: (ms: number) => (t += ms) }
 }
 
 beforeEach(() => electron.handlers.clear())
@@ -79,14 +81,20 @@ describe('AI set up for you on the Mac', () => {
     expect(out.status).not.toHaveBeenCalled()
   })
 
-  it('hands the renderer Paddle’s pages through the account, and needs the rider signed in', async () => {
-    const { checkout, portal } = setUp({ provider: null, models: {} })
-    expect(await call('billing.checkout')).toEqual({ url: 'https://crankhog.app/checkout/?_ptxn=txn_01' })
+  it('hands the renderer the plans and Paddle’s pages through the account, and needs the rider signed in', async () => {
+    const { checkout, portal, extra } = setUp({ provider: null, models: {} })
+    expect(await call('billing.prices')).toEqual({ plans: [{ plan: 'standard', month: 299, year: 3399, extra: 299 }] })
+    expect(await call('billing.checkout', { plan: 'plus', cycle: 'year' })).toEqual({ url: 'https://crankhog.app/checkout/?_ptxn=txn_01' })
+    expect(await call('billing.extra')).toEqual({ url: 'https://crankhog.app/checkout/?_ptxn=txn_09' })
     expect(await call('billing.portal')).toEqual({ url: 'https://customer-portal.paddle.com/cpl_01' })
-    expect(checkout).toHaveBeenCalledTimes(1)
+    expect(checkout).toHaveBeenCalledWith('plus', 'year')
+    expect(extra).toHaveBeenCalledTimes(1)
     expect(portal).toHaveBeenCalledTimes(1)
+    // a plan or cycle it doesn't know never reaches the account
+    await expect(call('billing.checkout', { plan: 'gold', cycle: 'month' })).rejects.toThrow()
     electron.handlers.clear()
     setUp({ provider: null, models: {} }, { signedIn: false })
-    expect((await call('billing.checkout')).url).toBeNull()
+    expect((await call('billing.checkout', { plan: 'standard', cycle: 'month' })).url).toBeNull()
+    expect((await call('billing.prices')).plans).toEqual([])
   })
 })

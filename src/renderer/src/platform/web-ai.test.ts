@@ -363,7 +363,7 @@ describe('the consent gate', () => {
 })
 
 describe('AI in the web and iPhone apps: set up for you by CrankHog', () => {
-  const hosted = { active: true, status: 'active', periodEnd: '2027-01-16T00:00:00Z', used: 0.2, small: false, paused: false }
+  const hosted = { active: true, status: 'active', plan: 'standard', cycle: 'month', extra: 0, periodEnd: '2027-01-16T00:00:00Z', endsAt: null, used: 0.2, small: false, paused: false }
   const onHosted = () => ready({ provider: 'crankhog', model: null, keys: { anthropic: false, openai: false, grok: false }, hosted })
 
   it('calls with no key and no model of the rider’s, once they allow their data to go to Anthropic through CrankHog', async () => {

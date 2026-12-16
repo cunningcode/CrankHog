@@ -173,11 +173,30 @@ const AiStatusSchema = z.object({
   daily: z.object({ used: z.number(), cap: z.number() }).optional(),
   /** AI set up for the rider on CrankHog's own key, where the server offers it: their plan and the month's use (supabase/functions/ai). */
   hosted: z
-    .object({ active: z.boolean(), status: z.string().nullable(), periodEnd: z.string().nullable(), used: z.number(), small: z.boolean(), paused: z.boolean() })
+    .object({
+      active: z.boolean(),
+      status: z.string().nullable(),
+      /** The plan (standard, plus, max) and whether it's paid by the month or the year. */
+      plan: z.string().nullable(),
+      cycle: z.string().nullable(),
+      /** When this month of the plan ends: a yearly plan's AI runs a month at a time. */
+      periodEnd: z.string().nullable(),
+      /** When a cancellation or pause set in Paddle ends the plan. */
+      endsAt: z.string().nullable(),
+      used: z.number(),
+      /** Extra months bought and not used yet, in months as bought. */
+      extra: z.number(),
+      small: z.boolean(),
+      paused: z.boolean(),
+    })
     .optional(),
 })
 /** A page of Paddle's to open, or why there isn't one (`code` "active": AI is set up already). */
 const BillingLink = z.object({ url: z.string().url().max(2000).nullable(), error: z.string().optional(), code: z.string().optional() })
+const HostedPlanSchema = z.enum(['standard', 'plus', 'max'])
+const Cents = z.number().int().positive().max(1_000_000).nullable()
+/** The plans on sale and their prices in cents (Paddle's, through supabase/functions/billing), or why they couldn't be read. */
+const BillingPrices = z.object({ plans: z.array(z.object({ plan: HostedPlanSchema, month: Cents, year: Cents, extra: Cents })).max(3), error: z.string().optional() })
 const AiResultSchema = z.object({ ok: z.boolean(), text: z.string().optional(), model: z.string().optional(), error: z.string().optional(), code: z.string().optional() })
 
 /** A real calendar day, "2026-11-18": the shape alone would let "2026-13-45" through. */
@@ -997,9 +1016,12 @@ export const invoke = {
     res: Ok,
   },
   'ai.stream.cancel': { req: z.object({ streamId: z.string().max(64) }), res: Ok },
-  // AI set up for you (on CrankHog's own key): Paddle's checkout and its page for managing the subscription, through
-  // the account (supabase/functions/billing). Never asked from the iPhone app, which sells nothing.
-  'billing.checkout': { req: Empty, res: BillingLink },
+  // AI set up for you (on CrankHog's own key): its plans' prices, Paddle's checkout for a plan or an extra month, and
+  // its page for managing the subscription, through the account (supabase/functions/billing). Never asked from the
+  // iPhone app, which sells nothing.
+  'billing.prices': { req: Empty, res: BillingPrices },
+  'billing.checkout': { req: z.object({ plan: HostedPlanSchema, cycle: z.enum(['month', 'year']) }), res: BillingLink },
+  'billing.extra': { req: Empty, res: BillingLink },
   'billing.portal': { req: Empty, res: BillingLink },
 
   // ---- mini-HUD + phone remote ----

@@ -3,7 +3,7 @@ import { PURPOSE_SYSTEM } from '../../../src/core/ai/purposes'
 import { PURPOSE_DEFAULTS } from '../../../src/core/ai/types'
 import { DEFAULT_MODEL as MAC_DEFAULT_MODEL, outputLimitIn as macOutputLimitIn } from '../../../src/main/ai/provider'
 import { GROK, OPENAI } from '../../../src/main/ai/providers/openai'
-import { CHAT_MODEL, DEFAULT_MODEL, HOSTED_GRACE_MICRO, HOSTED_IN_FLIGHT, HOSTED_MAIN, HOSTED_MODEL, HOSTED_SMALL, MAX_HOSTED_INPUT, MAX_OUTPUT_TOKENS, MAX_SYSTEM, NO_PLAN, PURPOSES, PURPOSE_MAX_TOKENS, TOKENS_PER_SECOND, costMicro, estimateMicro, handle, inputBytes, monthUsed, outputLimitIn, readCall, settledCost, type CallRequest, type Db, type Deps, type Hosted, type ProviderUrls } from './handler'
+import { CHAT_MODEL, DEFAULT_MODEL, HOSTED_GRACE_MICRO, HOSTED_IN_FLIGHT, HOSTED_MAIN, HOSTED_MODEL, HOSTED_SMALL, HOSTED_SMALL_SHARE, MAX_HOSTED_INPUT, MAX_OUTPUT_TOKENS, MAX_SYSTEM, NO_PLAN, PURPOSES, PURPOSE_MAX_TOKENS, TOKENS_PER_SECOND, costMicro, estimateMicro, handle, inputBytes, monthUsed, outputLimitIn, planMicro, readCall, settledCost, type CallRequest, type Db, type Deps, type Hosted, type ProviderUrls } from './handler'
 
 const urls: ProviderUrls = { anthropic: 'https://anthropic.test/v1', openai: 'https://openai.test/v1', grok: 'https://xai.test/v1' }
 const KEY = 'sk-ant-the-riders-key-1234'
@@ -613,14 +613,20 @@ describe('ai: the prompt cache', () => {
 
 describe('ai: set up for you, on CrankHog’s own key', () => {
   const HOSTED_KEY = 'sk-ant-crankhogs-own-key-5678'
-  const hosted: Hosted = { key: HOSTED_KEY, allowanceMicro: 2_750_000, ceilingMicro: 3_240_000 }
+  const hosted: Hosted = { key: HOSTED_KEY }
   const PERIOD = '2026-12-16T11:58:00+00:00'
+  /** Standard by the month, $2.99: its month of AI, at cost. */
+  const MONTH = 2_340_500
 
-  /** A rider who chose CrankHog's AI, with a plan (or none) and the month's spend, held and settled as the database does. */
-  function hostedRider(plan: { active: boolean; status?: string; smallOnly?: boolean } | null, spent = 0, config: object = { provider: 'crankhog', models: { anthropic: 'claude-opus-5-5' } }) {
+  type PlanOf = { active: boolean; status?: string; smallOnly?: boolean; plan?: string; cycle?: string; cents?: number; paid?: number; endsAt?: string; unit?: number }
+  /**
+   * A rider who chose CrankHog's AI, with a plan (or none), the month's spend and extra months in the bank, held and
+   * settled as the database does: on the month as far as its ceiling, then the bank; given back to the bank first.
+   */
+  function hostedRider(plan: PlanOf | null, spent = 0, config: object = { provider: 'crankhog', models: { anthropic: 'claude-opus-5-5' } }, bank = 0) {
     const base = fakeDb({ secrets: { 'ai.config': JSON.stringify(config), 'ai.key.anthropic': KEY } })
-    const month = { spent }
-    const holds = new Map<string, number>()
+    const month = { spent, bank }
+    const holds = new Map<string, { micro: number; bank: number }>()
     const reserved: Record<string, unknown>[] = []
     const settled: Record<string, unknown>[] = []
     const rpc = base.db.rpc.bind(base.db)
@@ -628,24 +634,49 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     base.db.rpc = async <T,>(fn: string, args: Record<string, unknown>): Promise<T> => {
       if (fn === 'ai_hosted_state') {
         base.service.push({ fn, args })
-        return [{ active: plan?.active ?? false, small_only: plan?.smallOnly ?? false, status: plan?.status ?? (plan ? 'active' : null), period_start: plan ? PERIOD : null, period_end: plan ? '2027-01-16T11:58:00+00:00' : null, customer_id: null, subscription_id: null, micro_usd: month.spent, small_usd: 0 }] as T
+        return [
+          {
+            active: plan?.active ?? false,
+            small_only: plan?.smallOnly ?? false,
+            status: plan?.status ?? (plan ? 'active' : null),
+            period_start: plan ? PERIOD : null,
+            period_end: plan ? '2027-01-16T11:58:00+00:00' : null,
+            customer_id: null,
+            subscription_id: null,
+            micro_usd: month.spent,
+            small_usd: 0,
+            plan: plan ? (plan.plan ?? 'standard') : null,
+            cycle: plan ? (plan.cycle ?? 'month') : null,
+            price_cents: plan ? (plan.cents ?? 299) : null,
+            paid_usd: plan?.paid ?? null,
+            ends_at: plan?.endsAt ?? null,
+            bank_usd: month.bank,
+            bank_unit: plan?.unit ?? null,
+          },
+        ] as T
       }
       if (fn === 'ai_hosted_reserve') {
         base.service.push({ fn, args })
         reserved.push(args)
-        if (holds.size >= (args.p_max_holds as number)) return [{ hold: null, reason: 'busy', micro_usd: month.spent }] as T
-        if (month.spent + (args.p_micro as number) > (args.p_ceiling as number)) return [{ hold: null, reason: 'over', micro_usd: month.spent }] as T
+        const cost = args.p_micro as number
+        if (holds.size >= (args.p_max_holds as number)) return [{ hold: null, reason: 'busy', micro_usd: month.spent, bank_usd: month.bank }] as T
+        const onMonth = Math.min(cost, Math.max((args.p_month_ceiling as number) - month.spent, 0))
+        if (cost - onMonth > month.bank) return [{ hold: null, reason: 'over', micro_usd: month.spent, bank_usd: month.bank }] as T
         const id = `hold-${++n}`
-        holds.set(id, args.p_micro as number)
-        month.spent += args.p_micro as number
-        return [{ hold: id, reason: 'ok', micro_usd: month.spent }] as T
+        holds.set(id, { micro: cost, bank: cost - onMonth })
+        month.spent += onMonth
+        month.bank -= cost - onMonth
+        return [{ hold: id, reason: 'ok', micro_usd: month.spent, bank_usd: month.bank }] as T
       }
       if (fn === 'ai_hosted_settle') {
         base.service.push({ fn, args })
         settled.push(args)
-        const held = holds.get(args.p_hold as string) ?? 0
+        const held = holds.get(args.p_hold as string) ?? { micro: 0, bank: 0 }
         holds.delete(args.p_hold as string)
-        month.spent += (args.p_micro as number) - held
+        const back = held.micro - (args.p_micro as number)
+        const toBank = Math.min(Math.max(back, 0), held.bank)
+        month.bank += toBank
+        month.spent -= back - toBank
         return null as T
       }
       return rpc<T>(fn, args)
@@ -656,10 +687,77 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
   const sentBody = (p: { calls: Call[] }, i = 0) => JSON.parse(String(p.calls[i]!.init.body)) as Record<string, unknown>
   const chars = (call: Record<string, unknown>) => inputBytes(readCall(call) as CallRequest)
 
-  it('says what the rider’s plan is and how much of the month’s AI is used', async () => {
-    const { db } = hostedRider({ active: true }, 1_375_000)
+  it('says what the rider’s plan is, how much of the month’s AI is used and what’s in the bank', async () => {
+    const { db } = hostedRider({ active: true }, MONTH / 2, undefined, MONTH * 1.5)
     const s = (await (await handle(post({ op: 'status' }), deps(db, { hosted }))).json()) as Record<string, unknown>
-    expect(s).toMatchObject({ provider: 'crankhog', configured: true, model: null, hosted: { active: true, status: 'active', periodEnd: '2027-01-16T11:58:00+00:00', used: 0.5, small: false, paused: false } })
+    expect(s).toMatchObject({ provider: 'crankhog', configured: true, model: null, hosted: { active: true, status: 'active', plan: 'standard', cycle: 'month', periodEnd: '2027-01-16T11:58:00+00:00', used: 0.5, extra: 1.5, small: false, paused: false } })
+  })
+
+  it('makes a plan’s month of AI its price less Paddle’s fee, a yearly one’s a twelfth of it', () => {
+    // (price × 95 % − 50¢), in millionths of a dollar
+    expect(planMicro(299, 'month')).toBe(MONTH)
+    expect(planMicro(499, 'month')).toBe(4_240_500)
+    expect(planMicro(999, 'month')).toBe(8_990_500)
+    expect(planMicro(3399, 'year')).toBe(Math.floor(31_790_500 / 12))
+    expect(planMicro(5599, 'year')).toBe(Math.floor(52_690_500 / 12))
+    expect(planMicro(10799, 'year')).toBe(Math.floor(102_090_500 / 12))
+    // a plan kept before plans had prices is the cheapest
+    expect(planMicro(null, null)).toBe(MONTH)
+    expect(planMicro(null, 'year')).toBe(MONTH)
+  })
+
+  it('counts a Plus plan’s month, and a yearly plan’s, from its own price', async () => {
+    for (const [plan, month] of [[{ active: true, plan: 'plus', cents: 499 }, planMicro(499, 'month')], [{ active: true, plan: 'max', cycle: 'year', cents: 10799 }, planMicro(10799, 'year')]] as const) {
+      const { db, reserved } = hostedRider(plan)
+      await events(await handle(post(hostedCall()), deps(db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+      expect(reserved[0]).toMatchObject({ p_month_ceiling: month })
+      const s = (await (await handle(post({ op: 'status' }), deps(db, { hosted }))).json()) as { hosted: Record<string, unknown> }
+      expect(s.hosted).toMatchObject({ plan: plan.plan, cycle: 'cycle' in plan ? plan.cycle : 'month' })
+    }
+  })
+
+  it('makes the month what the payment brought in where that’s less than the price less the fee, a year’s a twelfth', async () => {
+    const taxed = hostedRider({ active: true, paid: 2_200_000 })
+    await events(await handle(post(hostedCall()), deps(taxed.db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+    expect(taxed.reserved[0]).toMatchObject({ p_month_ceiling: 2_200_000 })
+    // never more than the price less the fee, whatever Paddle says came in
+    const over = hostedRider({ active: true, paid: 9_000_000 })
+    await events(await handle(post(hostedCall()), deps(over.db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+    expect(over.reserved[0]).toMatchObject({ p_month_ceiling: MONTH })
+    const year = hostedRider({ active: true, plan: 'plus', cycle: 'year', cents: 5599, paid: 48_000_000 })
+    await events(await handle(post(hostedCall()), deps(year.db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+    expect(year.reserved[0]).toMatchObject({ p_month_ceiling: 4_000_000 })
+    // refunded in full: nothing this month
+    const refunded = hostedRider({ active: true, paid: 0 })
+    const res = await handle(post(hostedCall()), deps(refunded.db, { hosted, fetch: fakeProvider(() => claude(['no'])).fetchImpl }))
+    expect(res.status).toBe(429)
+  })
+
+  it('counts the bank in months as bought, and says when a cancellation set in Paddle ends it', async () => {
+    // a yearly Standard rider with one extra month (bought at the monthly price): one month, not 0.88 of their yearly month
+    const unit = planMicro(299, 'month')
+    const { db } = hostedRider({ active: true, cycle: 'year', cents: 3399, unit, endsAt: '2027-01-16T11:58:00+00:00' }, 0, undefined, unit)
+    const s = (await (await handle(post({ op: 'status' }), deps(db, { hosted }))).json()) as { hosted: Record<string, unknown> }
+    expect(s.hosted).toMatchObject({ extra: 1, endsAt: '2027-01-16T11:58:00+00:00' })
+  })
+
+  it('uses the bank once the month’s own AI is spent, and gives a hold back to the bank first', async () => {
+    const { db, reserved, settled, month } = hostedRider({ active: true }, MONTH - 100_000, undefined, MONTH)
+    const p = fakeProvider(() => claude(['Ride easy.'], { model: HOSTED_MAIN }))
+    await events(await handle(post(hostedCall()), deps(db, { hosted, fetch: p.fetchImpl })))
+    // a bank of a month keeps Sonnet on
+    expect(sentBody(p).model).toBe(HOSTED_MAIN)
+    expect(reserved[0]).toMatchObject({ p_month_ceiling: MONTH })
+    // it cost 2,920: all of it on the month, which had 100,000 left; the bank got back all it lent the hold
+    expect(settled).toEqual([{ p_hold: 'hold-1', p_micro: 2920, p_small: false }])
+    expect(month).toEqual({ spent: MONTH - 100_000 + 2920, bank: MONTH })
+
+    // the month spent: the bank pays
+    const out = hostedRider({ active: true }, MONTH, undefined, MONTH)
+    await events(await handle(post(hostedCall()), deps(out.db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+    expect(out.month).toEqual({ spent: MONTH, bank: MONTH - 2920 })
+    const s = (await (await handle(post({ op: 'status' }), deps(out.db, { hosted }))).json()) as { hosted: Record<string, unknown> }
+    expect(s.hosted).toMatchObject({ used: 1, small: false, paused: false })
   })
 
   it('isn’t offered by a server without CrankHog’s key', async () => {
@@ -694,9 +792,12 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     const ev = await events(await handle(post(hostedCall()), deps(db, { hosted, fetch: p.fetchImpl })))
     expect(ev.at(-1)).toMatchObject({ event: 'end', data: { text: 'Ride easy.', model: HOSTED_MAIN } })
     expect(new Headers(p.calls[0]!.init.headers).get('x-api-key')).toBe(HOSTED_KEY)
-    expect(sentBody(p)).toMatchObject({ model: HOSTED_MAIN, fallbacks: 'default' })
+    // no refusal fallback on CrankHog's key: one attempt is the most a call bills, so the hold is half what it'd be
+    expect(sentBody(p)).toMatchObject({ model: HOSTED_MAIN })
+    expect(sentBody(p).fallbacks).toBeUndefined()
+    expect(new Headers(p.calls[0]!.init.headers).get('anthropic-beta')).toBeNull()
     const estimate = estimateMicro(HOSTED_MAIN, chars(hostedCall()), 32_000)
-    expect(reserved).toEqual([{ p_user: 'user-ray', p_period_start: PERIOD, p_micro: estimate, p_ceiling: 3_240_000, p_max_holds: HOSTED_IN_FLIGHT }])
+    expect(reserved).toEqual([{ p_user: 'user-ray', p_period_start: PERIOD, p_micro: estimate, p_month_ceiling: MONTH, p_max_holds: HOSTED_IN_FLIGHT }])
     // input 1,200 × $2 + cache read 1,000 × $0.10 + output 42 × $10, per million tokens
     expect(settled).toEqual([{ p_hold: 'hold-1', p_micro: 2920, p_small: false }])
     expect(month.spent).toBe(2920)
@@ -729,28 +830,33 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     expect(HOSTED_MODEL.chat).toBe(HOSTED_MAIN)
   })
 
-  it('moves to Haiku past the allowance, or when Sonnet’s most would pass the ceiling, and stops past it with the day it’s back', async () => {
-    const past = hostedRider({ active: true }, 2_750_000)
+  it('moves to Haiku in the month’s last sixth, or when Sonnet’s most is more than is left, and stops when it’s all spent with the day it’s back', async () => {
+    const past = hostedRider({ active: true }, Math.ceil(MONTH * (1 - HOSTED_SMALL_SHARE)) + 1)
     const p = fakeProvider(() => claude(['ok'], { model: HOSTED_SMALL }))
     await events(await handle(post(hostedCall()), deps(past.db, { hosted, fetch: p.fetchImpl })))
     expect(sentBody(p).model).toBe(HOSTED_SMALL)
     expect(past.settled[0]).toMatchObject({ p_small: true })
 
-    // under the allowance, but too little left for Sonnet's most: Haiku, still counted as main
-    const near = hostedRider({ active: true }, 3_000_000)
-    const near2 = { ...hosted, allowanceMicro: 3_100_000 }
+    // before the last sixth, but too little left for this big call's most on Sonnet: Haiku, still counted as main
+    const big = hostedCall({ context: 'x'.repeat(60_000), messages: [{ role: 'user', content: 'y'.repeat(60_000) }] })
+    const left = Math.ceil(MONTH * HOSTED_SMALL_SHARE) + 10_000
+    expect(estimateMicro(HOSTED_MAIN, chars(big), 32_000)).toBeGreaterThan(left)
+    const near = hostedRider({ active: true }, MONTH - left)
     const q = fakeProvider(() => claude(['ok'], { model: HOSTED_SMALL }))
-    await events(await handle(post(hostedCall()), deps(near.db, { hosted: near2, fetch: q.fetchImpl })))
-    expect(near.reserved.map((r) => r.p_micro)).toEqual([estimateMicro(HOSTED_MAIN, chars(hostedCall()), 32_000), estimateMicro(HOSTED_SMALL, chars(hostedCall()), 32_000)])
+    await events(await handle(post(big), deps(near.db, { hosted, fetch: q.fetchImpl })))
+    expect(near.reserved.map((r) => r.p_micro)).toEqual([estimateMicro(HOSTED_MAIN, chars(big), 32_000), estimateMicro(HOSTED_SMALL, chars(big), 32_000)])
     expect(sentBody(q).model).toBe(HOSTED_SMALL)
+    expect(near.settled[0]).toMatchObject({ p_small: false })
 
-    const done = hostedRider({ active: true }, 3_240_000)
+    const done = hostedRider({ active: true }, MONTH)
     const r = fakeProvider(() => claude(['no']))
     const res = await handle(post(hostedCall()), deps(done.db, { hosted, fetch: r.fetchImpl }))
     expect(res.status).toBe(429)
     expect(await res.json()).toEqual({ message: monthUsed('2027-01-16T11:58:00+00:00'), code: 'budget' })
     expect(monthUsed('2027-01-16T11:58:00+00:00')).toBe('That’s this month’s AI. It’s back on January 16.')
     expect(r.calls).toEqual([])
+    const s = (await (await handle(post({ op: 'status' }), deps(done.db, { hosted }))).json()) as { configured: boolean; hosted: Record<string, unknown> }
+    expect(s).toMatchObject({ configured: false, hosted: { used: 1, extra: 0, small: true, paused: true } })
   })
 
   it('keeps a past-due rider on Haiku while Paddle tries the card again', async () => {
@@ -831,8 +937,8 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     expect(
       costMicro({ ...base, model: 'claude-opus-5-5', usage: { inputTokens: 100, outputTokens: 10 }, iterations: [{ model: 'claude-sonnet-5-5', usage: { inputTokens: 100, outputTokens: 5 } }, { model: 'claude-opus-5-5', usage: { inputTokens: 100, outputTokens: 10 } }] }),
     ).toBe(100 * 2 + 5 * 10 + 100 * 4 + 10 * 20)
-    // a token for every byte of prompt, written to the cache; Sonnet's twice over, as a refusal's fallback may bill again
-    expect(estimateMicro(HOSTED_MAIN, 1000, 1000)).toBe(2 * (1000 * 2.5 + 1000 * 10))
+    // a token for every byte of prompt, written to the cache, and all the output (one attempt: no fallback on CrankHog's key)
+    expect(estimateMicro(HOSTED_MAIN, 1000, 1000)).toBe(1000 * 2.5 + 1000 * 10)
     expect(estimateMicro(HOSTED_SMALL, 1000, 1000)).toBe(1000 * 0.125 + 1000 * 0.5)
     // Haiku's long-prompt rate past 100,000 tokens
     expect(estimateMicro(HOSTED_SMALL, 200_000, 0)).toBe(5 * 200_000 * 0.125)
@@ -853,7 +959,7 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     expect(settledCost(seen({ sent: false, started: false }), { ...c, stopped: true, aborted: true })).toBe(0)
     // stopped before Claude said what the prompt came to: the prompt's most, and output for the time it ran
     expect(settledCost(seen({ started: false }), { ...c, stopped: true, aborted: true })).toBe(estimateMicro(HOSTED_MAIN, 100_000, 2 * TOKENS_PER_SECOND))
-    expect(settledCost(seen(), { ...c, stopped: true, aborted: true })).toBe(2 * (100_000 * 2.5 + 300 * 10))
+    expect(settledCost(seen(), { ...c, stopped: true, aborted: true })).toBe(100_000 * 2.5 + 300 * 10)
     expect(settledCost(seen(), { ...c, stopped: true, aborted: true })).toBeLessThan(c.hold)
     // refused before it began: nothing; never begun because it was cut off waiting: the hold
     expect(settledCost(seen({ started: false }), c)).toBe(0)
@@ -931,7 +1037,7 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     const fresh = hostedRider({ active: true, status: 'past_due', smallOnly: true })
     const p = fakeProvider(() => claude(['ok'], { model: HOSTED_SMALL }))
     await events(await handle(post(hostedCall()), deps(fresh.db, { hosted, fetch: p.fetchImpl })))
-    expect(fresh.reserved[0]).toMatchObject({ p_ceiling: HOSTED_GRACE_MICRO })
+    expect(fresh.reserved[0]).toMatchObject({ p_month_ceiling: HOSTED_GRACE_MICRO })
     const spent = hostedRider({ active: true, status: 'past_due', smallOnly: true }, HOSTED_GRACE_MICRO)
     const res = await handle(post(hostedCall()), deps(spent.db, { hosted }))
     expect(res.status).toBe(429)

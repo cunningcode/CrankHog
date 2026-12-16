@@ -7,12 +7,11 @@
 //   AI_MAX_SECONDS  the longest one call may run, default 140 (the free plan's wall clock is 150 s; on a paid plan,
 //                   whose is 400 s, 390 lets long plan imports finish)
 //   AI_DAILY_CALLS  calls a rider may make a UTC day, default 300
-// AI set up for riders, on CrankHog's own key (offered only once its key is set):
+// AI set up for riders, on CrankHog's own key (offered only once its key is set; each rider's month of AI comes from
+// the price of their plan, handler.ts planMicro):
 //   CRANKHOG_ANTHROPIC_KEY   CrankHog's Claude key: make it in a workspace of its own with a monthly spend limit
-//   AI_HOSTED_ALLOWANCE_USD  a rider's month of AI on the main models, default 2.75; past it, the small model
-//   AI_HOSTED_CEILING_USD    a rider's month of AI in all, default 3.24; past it, nothing until the paid month ends
 // Setup notes: docs/CLOUD.md, "AI on the web and iPhone" and "AI set up for you".
-import { DAILY_CALLS, HOSTED_ALLOWANCE_USD, HOSTED_CEILING_USD, MAX_CALL_MS, handle, type Db, type Hosted } from './handler.ts'
+import { DAILY_CALLS, MAX_CALL_MS, handle, type Db, type Hosted } from './handler.ts'
 
 /** Supabase's edge runtime: keeps the worker alive for work past the response. */
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
@@ -77,15 +76,8 @@ const db: Db | null =
 const seconds = Number(Deno.env.get('AI_MAX_SECONDS'))
 const daily = Number(Deno.env.get('AI_DAILY_CALLS'))
 
-/** Dollars from a secret, as millionths of a dollar, or the default. */
-const micro = (name: string, fallback: number) => {
-  const usd = Number(Deno.env.get(name))
-  return Math.round((Number.isFinite(usd) && usd > 0 ? usd : fallback) * 1_000_000)
-}
 const hostedKey = Deno.env.get('CRANKHOG_ANTHROPIC_KEY') ?? ''
-const hosted: Hosted | undefined = hostedKey
-  ? { key: hostedKey, allowanceMicro: micro('AI_HOSTED_ALLOWANCE_USD', HOSTED_ALLOWANCE_USD), ceilingMicro: micro('AI_HOSTED_CEILING_USD', HOSTED_CEILING_USD) }
-  : undefined
+const hosted: Hosted | undefined = hostedKey ? { key: hostedKey } : undefined
 
 Deno.serve((req) =>
   handle(req, {
