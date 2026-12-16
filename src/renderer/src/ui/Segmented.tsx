@@ -16,12 +16,15 @@ export function Segmented<T extends string>({
   options,
   className,
   ariaLabel,
+  size = 'md',
 }: {
   value: T
   onChange: (v: T) => void
   options: SegmentedOption<T>[]
   className?: string
   ariaLabel: string
+  /** `sm` for a toggle inside a card. */
+  size?: 'md' | 'sm'
 }) {
   return (
     <ToggleGroup.Root
@@ -38,7 +41,8 @@ export function Segmented<T extends string>({
           disabled={o.disabled}
           title={o.hint}
           className={cn(
-            'rounded-lg px-4 py-1.5 text-sm font-medium text-ink-dim transition-colors',
+            'rounded-lg font-medium text-ink-dim transition-colors',
+            size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-1.5 text-sm',
             'hover:text-ink data-[state=on]:bg-panel-3 data-[state=on]:text-ink data-[state=on]:shadow',
             'disabled:opacity-40',
           )}

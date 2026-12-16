@@ -19,7 +19,9 @@ import { useRideableJourneys } from './rideable'
 
 // The route for the next ride, as one short card across the page: the road it's on (your journey, if you have one going,
 // else somewhere random) with its climbs at a glance, and Change to pick another: a saved route (race courses first),
-// a famous start, a new grand journey, or none. In a workout's dialog, by Ride it.
+// a famous start, a new grand journey, or none. In a workout's dialog, by Ride it. Road or Flat on the card itself (Ray,
+// December 2026: riders off a course wondered why their speed looked the way it did): Flat rides no route and no map, so
+// the speed is what the power gives on a level road, and Road goes back to the road it was on.
 
 const AHEAD_M = 40_000
 
@@ -98,8 +100,8 @@ export function RouteCard({ className }: { className?: string }) {
       }
     if (choice.kind === 'none')
       return {
-        name: 'No route',
-        line: 'Just the workout. The road stays flat and there’s no map.',
+        name: 'Flat road',
+        line: 'No hills, no map: speed as on a level road',
         tag: null,
         thumb: null,
       }
@@ -111,6 +113,17 @@ export function RouteCard({ className }: { className?: string }) {
     }
   })()
 
+  // the road to go back to from Flat: the one it was on, else what the card would show with a road
+  const [beforeFlat, setBeforeFlat] = useState<JourneyChoice | null>(null)
+  const roadOrFlat = (v: 'road' | 'flat') => {
+    if (v === 'flat') {
+      setBeforeFlat(choice)
+      return chooseJourney({ kind: 'none' })
+    }
+    const back = beforeFlat ?? shownDefault({ ...prefs, mode: prefs.mode === 'none' ? 'drop' : prefs.mode }, journeys)
+    chooseJourney(back.kind === 'none' ? { kind: 'drop', courseId: null } : back)
+  }
+
   const pick = (c: JourneyChoice) => {
     chooseJourney(carryOnByDefault(c, journeys, choice))
     setOpen(false)
@@ -118,6 +131,17 @@ export function RouteCard({ className }: { className?: string }) {
 
   return (
     <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-panel px-4 py-2.5', className)} data-testid="route-card">
+      <Segmented<'road' | 'flat'>
+        ariaLabel="Road or flat"
+        size="sm"
+        className="shrink-0"
+        value={choice.kind === 'none' ? 'flat' : 'road'}
+        onChange={roadOrFlat}
+        options={[
+          { value: 'road', label: 'Road', hint: 'A journey, a route or somewhere random, with its hills' },
+          { value: 'flat', label: 'Flat', hint: 'No route: a level road, no map' },
+        ]}
+      />
       <div className="hidden h-10 w-28 shrink-0 overflow-hidden rounded-lg bg-panel-3 sm:block">
         {shown.thumb ? (
           <ElevationThumb thumb={shown.thumb} height={40} />
@@ -222,6 +246,7 @@ function RouteChooser({
         )}
         <Group label="Ride somewhere" />
         <Row current={current} onPick={onPick} c={{ kind: 'drop', courseId: null }} title="Somewhere random" line="A famous road, new each ride" icon="random" />
+        <Row current={current} onPick={onPick} c={{ kind: 'none' }} title="Flat road" line="No hills and no map: speed as on the flat" icon="none" />
         {enabled && (
           <>
             <Group label="Your routes" />
@@ -260,8 +285,6 @@ function RouteChooser({
             ))}
           </>
         )}
-        <Group label="Or" />
-        <Row current={current} onPick={onPick} c={{ kind: 'none' }} title="No route" line="Just the workout: a flat road and no map" icon="none" />
         {!enabled && (
           <p className="px-3 pt-3 text-xs text-ink-dim">
             <Link to="/settings" search={{ tab: 'journeys' }} className="text-accent underline underline-offset-2" onClick={onClose}>
