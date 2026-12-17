@@ -1,7 +1,9 @@
 import { ipcMain, type BrowserWindow } from 'electron'
 import QRCode from 'qrcode'
+import { readRemoteLayout } from '@core/remote/layout'
 import type { LiveBroadcast, RideCommand } from '@shared/live'
-import { RemoteServer } from '../remote/server'
+import type { AppSettings } from '@shared/settings'
+import { RemoteServer, type PageLook } from '../remote/server'
 import { createMiniHudWindow } from '../windows/minihud-window'
 import { emit, handle, isTrustedSender } from './register'
 
@@ -10,7 +12,13 @@ import { emit, handle, isTrustedSender } from './register'
  * them to the mini-HUD and the phone remote. Commands from those surfaces are
  * relayed back to the main window's dispatcher.
  */
-export function registerHudHandlers(getMainWindow: () => BrowserWindow | null): { miniHud: () => BrowserWindow | null } {
+/** The phone page's look from the settings: the rider's layout and units. */
+export const pageLook = (s: AppSettings): PageLook => ({ layout: readRemoteLayout(s.remote), speedUnit: s.speedUnit, units: s.units })
+
+export function registerHudHandlers(
+  getMainWindow: () => BrowserWindow | null,
+  settings: { get: () => AppSettings; onChange: (l: (s: AppSettings) => void) => () => void },
+): { miniHud: () => BrowserWindow | null } {
   let miniHud: BrowserWindow | null = null
   let qr: string | null = null
 
@@ -18,7 +26,15 @@ export function registerHudHandlers(getMainWindow: () => BrowserWindow | null): 
     const w = getMainWindow()
     if (w) emit(w.webContents, 'ride.command', cmd)
   }
-  const remote = new RemoteServer(toMain)
+  const remote = new RemoteServer(toMain, undefined, () => pageLook(settings.get()))
+  // a new layout (or units) reaches a phone already open by having it load the page again
+  let lastLook = JSON.stringify(pageLook(settings.get()))
+  settings.onChange((s) => {
+    const look = JSON.stringify(pageLook(s))
+    if (look === lastLook) return
+    lastLook = look
+    remote.reloadClients()
+  })
 
   ipcMain.on('live.publish', (event, payload: LiveBroadcast) => {
     if (!isTrustedSender(event.senderFrame?.url)) return

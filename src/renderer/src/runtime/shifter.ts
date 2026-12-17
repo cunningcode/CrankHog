@@ -1,7 +1,9 @@
 // Handlebar shifter buttons (Zwift Click) to the ride. With ERG off (Slope: a
 // route, a journey's Road, a Slope step or free ride; or Level) + and − shift
 // virtual gears (core/control/gears.ts). In ERG they go to whichever ride
-// screen is up, through onShift, and do what its ↑ / ↓ keys do there.
+// screen is up, through onShift, and do what its ↑ / ↓ keys do there. The
+// phone remote's Shift buttons come the same way (a 'shift' RideCommand,
+// through RideRunner), so a phone on the bars stands in for a Click.
 import { clampGear, NEUTRAL_GEAR } from '@core/control/gears'
 import { isShifterDriver, type ShifterPress } from '@core/devices/driver'
 import type { ShiftDirection } from '@core/ble/codecs'
@@ -40,13 +42,17 @@ export function resetGear(controller: Runtime['controller']): void {
 /** What a press does: a gear on Slope or Level, else the ride screen's ↑ / ↓. */
 export function handlePress(rt: Pick<Runtime, 'controller'>, press: ShifterPress): void {
   for (const l of pressListeners) l(press)
-  if (!press.direction) return
+  if (press.direction) shift(rt, press.direction)
+}
+
+/** A shift from anywhere (a shifter's button, the phone remote): a gear on Slope or Level, else the ride screen's ↑ / ↓. */
+export function shift(rt: Pick<Runtime, 'controller'>, direction: ShiftDirection): void {
   // by what the ride wants, not what the trainer is sent: ERG sends a Level while paused or let go at low cadence, and
   // that's just when the rider wants ERG easier
   const mode = rt.controller.snapshot.desired.mode
   if (mode === 'idle') return
-  if (mode === 'sim' || mode === 'resistance') shiftGear(rt, press.direction)
-  else for (const l of listeners) l(press.direction)
+  if (mode === 'sim' || mode === 'resistance') shiftGear(rt, direction)
+  else for (const l of listeners) l(direction)
 }
 
 export function startShifter(rt: Pick<Runtime, 'devices' | 'controller'>): () => void {

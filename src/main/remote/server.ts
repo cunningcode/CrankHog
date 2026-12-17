@@ -8,6 +8,7 @@
 //    cross-site WebSocket hijacking from other pages on the network)
 //  * view-only unless control is explicitly allowed
 //  * commands validated against a zod whitelist and rate-limited per client
+//    (loose enough for a quick run of shifts, as a Click allows)
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -15,7 +16,10 @@ import { networkInterfaces } from 'node:os'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { RideCommandSchema, type LiveBroadcast, type RideCommand } from '@shared/live'
-import { phonePage } from './phone-page'
+import { phonePage, type PhonePageOptions } from './phone-page'
+
+/** What the page is built from besides the session: the rider's layout and units, read at each load. */
+export type PageLook = Pick<PhonePageOptions, 'layout' | 'speedUnit' | 'units'>
 
 export interface RemoteClient {
   id: string
@@ -36,7 +40,7 @@ interface Conn {
   recent: number[]
 }
 
-const MAX_COMMANDS_PER_S = 5
+const MAX_COMMANDS_PER_S = 8
 const BROADCAST_INTERVAL_MS = 500
 
 export function lanAddress(): string | null {
@@ -61,6 +65,7 @@ export class RemoteServer {
   constructor(
     private readonly onCommand: (cmd: RideCommand) => void,
     private readonly onChange: (s: RemoteStatus) => void = () => undefined,
+    private readonly look: () => PageLook = () => ({}),
   ) {}
 
   status(): RemoteStatus {
@@ -120,6 +125,11 @@ export class RemoteServer {
     this.changed()
   }
 
+  /** The layout or units changed: every phone loads the page again, so it shows the new one. */
+  reloadClients(): void {
+    for (const c of this.conns.values()) if (c.ws.readyState === c.ws.OPEN) c.ws.send(JSON.stringify({ type: 'reload' }))
+  }
+
   /** Called ~4x/s by main; the remote gets the latest frame at 2 Hz. */
   publish(b: LiveBroadcast): void {
     this.latest = b
@@ -149,7 +159,7 @@ export class RemoteServer {
       'x-content-type-options': 'nosniff',
       'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src ws://${this.expectedHost()}; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     })
-    res.end(phonePage({ nonce, wsPath: `/r/${this.token}/ws`, allowControl: this.allowControl }))
+    res.end(phonePage({ ...this.look(), nonce, wsPath: `/r/${this.token}/ws`, allowControl: this.allowControl }))
   }
 
   private handleUpgrade(wss: WebSocketServer, req: IncomingMessage, socket: Duplex, head: Buffer): void {

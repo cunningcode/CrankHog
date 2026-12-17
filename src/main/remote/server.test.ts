@@ -33,7 +33,11 @@ describe('RemoteServer', () => {
     const ok = await fetch(url)
     expect(ok.status).toBe(200)
     expect(ok.headers.get('content-security-policy')).toContain("default-src 'none'")
-    expect(await ok.text()).toContain('CrankHog remote')
+    const page = await ok.text()
+    expect(page).toContain('CrankHog remote')
+    // with control on, the Click stand-in's + and −
+    expect(page).toContain('{"type":"shift","direction":"up"}')
+    expect(page).toContain('{"type":"shift","direction":"down"}')
     const wrongToken = await fetch(`http://${url.host}/r/deadbeef/`)
     expect(wrongToken.status).toBe(404)
   })
@@ -61,10 +65,12 @@ describe('RemoteServer', () => {
     }
     expect(frames.length).toBeGreaterThanOrEqual(4)
     ws.send(JSON.stringify({ cmd: { type: 'skip' } }))
+    ws.send(JSON.stringify({ cmd: { type: 'shift', direction: 'up' } }))
+    ws.send(JSON.stringify({ cmd: { type: 'shift', direction: 'sideways' } })) // not a direction
     ws.send(JSON.stringify({ cmd: { type: 'rm -rf' } })) // not whitelisted
     ws.send('not json')
     await new Promise((r) => setTimeout(r, 100))
-    expect(commands).toEqual([{ type: 'skip' }])
+    expect(commands).toEqual([{ type: 'skip' }, { type: 'shift', direction: 'up' }])
     ws.close()
   })
 
@@ -81,7 +87,22 @@ describe('RemoteServer', () => {
     ws = await openWs(`ws://${ctl.url.host}${ctl.url.pathname}ws`, `http://${ctl.url.host}`)
     for (let i = 0; i < 20; i++) ws.send(JSON.stringify({ cmd: { type: 'lap' } }))
     await new Promise((r) => setTimeout(r, 100))
-    expect(ctl.commands.length).toBeLessThanOrEqual(5)
+    expect(ctl.commands.length).toBeLessThanOrEqual(8)
+    ws.close()
+  })
+
+  it('tells open phones to load a new layout', async () => {
+    const { url } = await start()
+    const ws = await openWs(`ws://${url.host}${url.pathname}ws`, `http://${url.host}`)
+    const got = new Promise<string>((resolve) =>
+      ws.on('message', (raw) => {
+        const m = JSON.parse(raw.toString()) as { type: string }
+        if (m.type === 'reload') resolve(m.type)
+      }),
+    )
+    await new Promise((r) => setTimeout(r, 30))
+    server!.reloadClients()
+    expect(await got).toBe('reload')
     ws.close()
   })
 

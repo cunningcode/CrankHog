@@ -19,6 +19,8 @@ export interface LiveTrainer {
   resistancePct: number | null
   targetHr: number | null
   intensityPct: number
+  /** The virtual gear (core/control/gears.ts) while the ride wants Slope or Level, where shifting changes it; else null. */
+  gear: number | null
   guard: TrainerGuard
   /** Another app/head unit has taken control of the trainer. */
   controlLost: boolean
@@ -74,6 +76,7 @@ export const EMPTY_FRAME: LiveFrame = {
     resistancePct: null,
     targetHr: null,
     intensityPct: 100,
+    gear: null,
     guard: 'none',
     controlLost: false,
     powerMatch: null,
@@ -100,6 +103,8 @@ export const RideCommandSchema = z.discriminatedUnion('type', [
   // 'road': on a journey, back on its road (a workout's ERG-off steps follow its grade again)
   z.object({ type: z.literal('mode'), mode: z.enum(['erg', 'resistance', 'sim', 'hr', 'road']) }),
   z.object({ type: z.literal('muteCoach') }),
+  // A virtual shift, as a Zwift Click's + or − (the phone remote): a gear on Slope or Level, the ride screen's ↑ / ↓ in ERG.
+  z.object({ type: z.literal('shift'), direction: z.enum(['up', 'down']) }),
   // Routes: switch between Reactive (your watts) and Steady (the route's pace).
   z.object({ type: z.literal('routeMode'), mode: z.enum(['reactive', 'steady']) }),
   // Interval rescue answer: 5 % easier, a 30-s breather, or "I've got this".

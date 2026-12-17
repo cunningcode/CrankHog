@@ -4,6 +4,7 @@ import type { InvokeRes } from '@shared/ipc/contract'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
 import { Field, Section, Switch } from '../../ui/form'
+import { RemoteLayoutEditor } from './RemoteLayoutEditor'
 
 export function RemoteSection() {
   const [remote, setRemote] = useState<InvokeRes<'remote.status'> | null>(null)
@@ -43,7 +44,7 @@ export function RemoteSection() {
         </Field>
       </Section>
 
-      <Section title="Phone remote" description="Put your phone on the bars: live numbers plus pause, skip and ±1 % buttons. Works on your local Wi-Fi only, protected by a one-time secret in the QR code.">
+      <Section title="Phone remote" description="Put your phone on the bars: live numbers, Shift − and + that work like a Zwift Click, and pause, skip and ±1 % buttons. Works on your local Wi-Fi only, protected by a one-time secret in the QR code.">
         <Field label="Allow control" hint="Off = view-only screen.">
           <Switch checked={allowControl} disabled={remote?.running} onChange={setAllowControl} label={allowControl ? 'Buttons enabled' : 'View-only'} />
         </Field>
@@ -73,6 +74,8 @@ export function RemoteSection() {
           </div>
         </Field>
       </Section>
+
+      <RemoteLayoutEditor />
     </>
   )
 }

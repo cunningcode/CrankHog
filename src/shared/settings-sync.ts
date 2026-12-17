@@ -16,6 +16,8 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   exportDir: 'device',
   appearance: 'device',
   hud: 'device',
+  // the phone remote is served by this Mac
+  remote: 'device',
   fan: 'device',
   updates: 'device',
   whatsNewSeen: 'device',

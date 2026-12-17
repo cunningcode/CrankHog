@@ -154,6 +154,7 @@ export class LiveEngine {
         resistancePct: eff.kind === 'resistance' ? eff.pct : null,
         targetHr: desired.mode === 'hr' ? desired.targetBpm : null,
         intensityPct: controller.currentSettings.intensityPct,
+        gear: desired.mode === 'sim' || desired.mode === 'resistance' ? Math.round(controller.currentSettings.gear) : null,
         guard: snap.guard,
         controlLost: this.controlLost,
         powerMatch: this.powerMatchOn && this.powerMatch.active ? Math.round(this.powerMatch.factor * 1000) / 1000 : null,

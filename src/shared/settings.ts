@@ -7,6 +7,7 @@ import { RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
 import { DARE_MODES, DEFAULT_DARE_MODE, type DareMode } from '@core/hogbucks/tray'
 import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
+import { DEFAULT_REMOTE_LAYOUT } from '@core/remote/layout'
 
 export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan', 'shifter'])
 
@@ -115,6 +116,16 @@ export const HudPrefsSchema = z.object({
   workout: z.array(z.string().max(40)).max(24).nullable().default(null),
   route: z.array(z.string().max(40)).max(24).nullable().default(null),
   cockpit: CockpitPrefsSchema.default(CockpitPrefsSchema.parse({})),
+})
+
+/**
+ * The phone remote's layout on this Mac (core/remote/layout.ts): the numbers and buttons, in order. Plain ids, read by
+ * `readRemoteLayout`, so an id from a newer build is skipped rather than failing the file.
+ */
+export const RemotePrefsSchema = z.object({
+  tiles: z.array(z.string().max(40)).max(24).default([...DEFAULT_REMOTE_LAYOUT.tiles]),
+  controls: z.array(z.string().max(40)).max(24).default([...DEFAULT_REMOTE_LAYOUT.controls]),
+  coachLine: z.boolean().default(DEFAULT_REMOTE_LAYOUT.coachLine),
 })
 
 /** Journeys: free rides and workouts go somewhere real (see src/core/journeys). */
@@ -534,6 +545,7 @@ export const AppSettingsSchema = z.object({
   fueling: FuelingPrefsSchema.default(FuelingPrefsSchema.parse({})),
   beeps: BeepPrefsSchema.default(BeepPrefsSchema.parse({})),
   hud: HudPrefsSchema.default(HudPrefsSchema.parse({})),
+  remote: RemotePrefsSchema.default(RemotePrefsSchema.parse({})).catch(() => RemotePrefsSchema.parse({})),
   fan: FanPrefsSchema.default(FanPrefsSchema.parse({})),
   journeys: JourneyPrefsSchema.default(JourneyPrefsSchema.parse({})),
   calendar: CalendarPrefsSchema.default(CalendarPrefsSchema.parse({})),
@@ -552,6 +564,7 @@ export type CoachPrefs = z.infer<typeof CoachPrefsSchema>
 export type FuelingPrefs = z.infer<typeof FuelingPrefsSchema>
 export type BeepPrefs = z.infer<typeof BeepPrefsSchema>
 export type HudPrefs = z.infer<typeof HudPrefsSchema>
+export type RemotePrefs = z.infer<typeof RemotePrefsSchema>
 export type CockpitPrefs = z.infer<typeof CockpitPrefsSchema>
 export type FanPrefs = z.infer<typeof FanPrefsSchema>
 export type JourneyPrefs = z.infer<typeof JourneyPrefsSchema>

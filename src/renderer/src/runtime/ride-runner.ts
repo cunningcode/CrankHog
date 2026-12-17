@@ -1,6 +1,6 @@
 // Owns the active RideSession inside the renderer: wiring it to the engine
 // tick, the journal (via main), keep-awake, commands and persistence.
-import { resetGear } from './shifter'
+import { resetGear, shift } from './shifter'
 import { maskLanguage } from '@core/persona'
 import { MIN_RIDE_S } from '@core/ride/finalize'
 import { FlatRoadLayer } from '@core/ride/flat-road'
@@ -212,6 +212,8 @@ export class RideRunner {
       window.dispatchEvent(new CustomEvent('crankhog:mute-coach'))
       return
     }
+    // the phone remote's Shift: the same path as a Zwift Click's press, ride or not (it does nothing with no ride)
+    if (cmd.type === 'shift') return shift(this.deps, cmd.direction)
     if (cmd.type === 'rescue') rideStore.setState({ rescue: null })
     this.session?.command(cmd)
     if (this.session) rideStore.setState({ snapshot: this.session.snapshot(), plan: this.session.liveTick })
