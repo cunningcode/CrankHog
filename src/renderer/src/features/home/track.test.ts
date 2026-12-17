@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coachFeetAt, CX1, CX2, CY, INFIELD_R, lanePoint } from './track'
+import { coachFeetAt, CX1, CX2, CY, HOG_LAP_S, INFIELD_R, lanePoint, MAX_FRIENDS_ON_TRACK, weekTrack } from './track'
 
 describe('lanePoint', () => {
   it('goes all the way round the lane and back to the start', () => {
@@ -43,5 +43,41 @@ describe('where the coach stands on the infield', () => {
     const front = coachFeetAt({ x: 0, y: 1 }, STANDS)
     expect(front.y - back.y).toBeGreaterThan(30)
     expect(coachFeetAt({ x: 1, y: 0.5 }, STANDS).x - coachFeetAt({ x: -1, y: 0.5 }, STANDS).x).toBeGreaterThan(250)
+  })
+})
+
+describe('one head per rider this week', () => {
+  const week = (km: number, rides = 1) => ({ distanceM: km * 1000, movingS: 3600 * rides, rides })
+
+  it('puts you first, then friends furthest first, each with their distance over their head', () => {
+    const riders = weekTrack({ id: 'me', name: 'You', week: week(30, 2) }, [
+      { id: 'jo', name: 'Jo', week: week(64, 3) },
+      { id: 'sam', name: 'Sam', week: week(41) },
+    ], 'metric')
+    expect(riders.map((r) => r.tag)).toEqual([
+      { name: 'You', value: '30 km' },
+      { name: 'Jo', value: '64 km' },
+      { name: 'Sam', value: '41 km' },
+    ])
+    expect(riders.map((r) => r.friend)).toEqual([undefined, true, true])
+    expect(riders[0]!.label).toContain('2 rides')
+  })
+
+  it('says miles to a rider who uses them', () => {
+    expect(weekTrack({ id: 'me', name: 'You', week: week(1.609344 * 24) }, [], 'imperial')[0]!.tag).toEqual({ name: 'You', value: '24 mi' })
+  })
+
+  it('laps faster the further you rode, never faster than Sir Loin', () => {
+    const [me, jo] = weekTrack({ id: 'me', name: 'You', week: week(10) }, [{ id: 'jo', name: 'Jo', week: week(80) }], 'metric')
+    expect(jo!.lapS).toBeLessThan(me!.lapS)
+    expect(jo!.lapS).toBeGreaterThan(HOG_LAP_S)
+  })
+
+  it('leaves you off a week you haven’t ridden, and keeps the track to the friends who rode furthest', () => {
+    const friends = Array.from({ length: MAX_FRIENDS_ON_TRACK + 3 }, (_, i) => ({ id: `f${i}`, name: `F${i}`, week: week(i + 1) }))
+    const riders = weekTrack(null, friends, 'metric')
+    expect(riders).toHaveLength(MAX_FRIENDS_ON_TRACK)
+    expect(riders[0]!.id).toBe(`friend-f${friends.length - 1}`)
+    expect(riders.some((r) => r.id === 'me')).toBe(false)
   })
 })

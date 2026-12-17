@@ -2,6 +2,8 @@
 // week's rides as riders on it.
 import type { ReactNode } from 'react'
 import type { RideSummary } from '@core/ride/types'
+import { weekStart, type WeekTotals } from '@core/home/week-totals'
+import { distanceUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { formatDurationShort } from '../../ui/format'
 
 export const CX1 = 384
@@ -64,6 +66,10 @@ export interface TrackRider {
   lane?: number
   /** Drawn bigger than the pack (Sir Loin is the one you're meant to notice). */
   scale?: number
+  /** A name tag over their head: "You · 24 mi". */
+  tag?: { name: string; value: string }
+  /** A friend's head: drawn a little smaller, with a softer rim than your own. */
+  friend?: boolean
 }
 
 /** Sir Loin holds the stayers' line, and laps a little faster than a good ride. */
@@ -71,23 +77,50 @@ export const HOG_LANE = 172
 export const HOG_LAP_S = 8.5
 export const HOG_SCALE = 1.3
 
-const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
-
-/** Monday 00:00 local, this week. */
-function weekStart(now: number): number {
-  const d = new Date(now)
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime()
-}
-
-/** One rider per ride this week: harder rides lap faster (6 s flat out, 12 s for a recovery spin). */
-export function weekRiders(rides: readonly RideSummary[], now: number): TrackRider[] {
+/** Your real rides since Monday: how many the headline counts. */
+export function ridesThisWeek(rides: readonly Pick<RideSummary, 'startedAt' | 'simulated'>[], now: number): number {
   const from = weekStart(now)
-  return rides
-    .filter((r) => !r.simulated && r.startedAt >= from && r.startedAt <= now)
-    .sort((a, b) => a.startedAt - b.startedAt)
-    .map((r) => {
-      const intensity = Math.min(1.1, Math.max(0.5, r.intensityFactor ?? 0.7))
-      return { id: r.id, label: `${WEEKDAY.format(r.startedAt)} · ${r.name} · ${formatDurationShort(r.movingS)}`, lapS: 12 - ((intensity - 0.5) / 0.6) * 6 }
-    })
+  return rides.filter((r) => !r.simulated && r.startedAt >= from && r.startedAt <= now).length
 }
 
+// ---- One head per rider who rode this week: you and your friends, with their distance over their head
+
+/** Friends on the boards at most, so the track stays readable: past that, those who rode furthest. */
+export const MAX_FRIENDS_ON_TRACK = 8
+/** Laps for the furthest and the shortest week: the more you rode, the faster you go round (Sir Loin still laps faster). */
+const FAST_LAP_S = 9
+const SLOW_LAP_S = 12
+/** The lanes riders share; Sir Loin keeps the stayers' line to himself. */
+const RIDER_LANES = [128, 150] as const
+
+export interface WeekPerson {
+  id: string
+  name: string
+  week: WeekTotals
+  head?: ReactNode
+  friend?: boolean
+}
+
+/**
+ * One rider on the track for everyone who rode this week, you first: a tag over each head with their distance, laps
+ * a little faster the further they've ridden, spread over the two inner lanes.
+ */
+export function weekTrack(me: Omit<WeekPerson, 'friend'> | null, friends: readonly WeekPerson[], units: UnitSystem): TrackRider[] {
+  const shown = [...friends].filter((f) => f.week.rides > 0).sort((a, b) => b.week.distanceM - a.week.distanceM || b.week.movingS - a.week.movingS).slice(0, MAX_FRIENDS_ON_TRACK)
+  const people: WeekPerson[] = [...(me ? [{ ...me, friend: false }] : []), ...shown.map((f) => ({ ...f, friend: true }))]
+  const furthest = Math.max(1, ...people.map((p) => p.week.distanceM))
+  const unit = distanceUnit(units)
+  return people.map((p, i) => {
+    const distance = `${formatLongDistance(p.week.distanceM, units, 0)} ${unit}`
+    const rides = `${p.week.rides} ${p.week.rides === 1 ? 'ride' : 'rides'}`
+    return {
+      id: p.friend ? `friend-${p.id}` : p.id,
+      label: `${p.friend ? p.name : 'You'} this week: ${rides}, ${distance}, ${formatDurationShort(p.week.movingS)}`,
+      lapS: SLOW_LAP_S - (SLOW_LAP_S - FAST_LAP_S) * (p.week.distanceM / furthest),
+      lane: RIDER_LANES[i % RIDER_LANES.length],
+      head: p.head,
+      friend: p.friend || undefined,
+      tag: { name: p.friend ? p.name : 'You', value: distance },
+    }
+  })
+}

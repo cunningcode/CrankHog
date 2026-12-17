@@ -5,6 +5,7 @@ import { Battery, BatteryLow, BatteryMedium, Bike, Calendar, Flame, Gauge, Moon,
 import { computeAchievements, computeStreaks, type AchievementIcon, type AchievementRide } from '@core/metrics/achievements'
 import { suggestNextWorkout } from '@core/workout/suggest'
 import { countdown } from '@core/home/countdown'
+import { weekStart } from '@core/home/week-totals'
 import { activityGroup } from '@core/sport/group'
 import { dateKey, dateKeyToMs, todaysWorkout } from '@core/workout/schedule'
 import { listScheduled } from '../../plan/schedule-repo'
@@ -46,9 +47,10 @@ export function HomePage() {
 
   const data = useLiveQuery(async () => {
     const todayKey = dateKey(Date.now())
-    const [rides, ftp, profile, pmc, week, curve, schedule, events, todaysActivities] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), pmcSeries(1), weeklyLoad(1), powerCurve(), listScheduled(todayKey, todayKey), upcomingEvents(Date.now()), db().activities.where('startedAt').aboveOrEqual(dateKeyToMs(todayKey)).toArray()])
+    const [rides, ftp, profile, pmc, week, curve, schedule, events, weekActivities] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), pmcSeries(1), weeklyLoad(1), powerCurve(), listScheduled(todayKey, todayKey), upcomingEvents(Date.now()), db().activities.where('startedAt').aboveOrEqual(weekStart(Date.now())).toArray()])
     const eftpW = curve.eftp.method === 'cp' ? Math.round(curve.eftp.ftpW) : null
-    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, today: pmc.at(-1) ?? null, week: week.at(-1) ?? null, eftpW, schedule, events, todaysActivities }
+    const dayStart = dateKeyToMs(todayKey)
+    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, today: pmc.at(-1) ?? null, week: week.at(-1) ?? null, eftpW, schedule, events, weekActivities, todaysActivities: weekActivities.filter((a) => a.startedAt >= dayStart) }
   }, [])
 
   const derived = useMemo(() => {
@@ -81,7 +83,7 @@ export function HomePage() {
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-10">
       {/* clears the Mac window's top strip (the piggy bank and devices sit over the page); a phone has its own top bar */}
       <div className="pt-6 md:pt-12" />
-      <HomeHero rides={data?.rides ?? []} tsb={data?.today?.tsb ?? null} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
+      <HomeHero rides={data?.rides ?? []} activities={data?.weekActivities} tsb={data?.today?.tsb ?? null} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
 
       {/* Garmin's brand rules: Home's form, week and today count Garmin Connect's activities, so it credits them */}
       <div className="mt-4">

@@ -52,3 +52,16 @@ describe('the coach on the infield', () => {
     expect(screen.queryByTestId('velodrome-coach')).toBeNull()
   })
 })
+
+describe('name tags over the heads', () => {
+  it('shows each rider’s tag, and none over Sir Loin', () => {
+    const riders = [
+      { ...rider, tag: { name: 'You', value: '24 mi' } },
+      { id: 'friend-jo', label: 'Jo', lapS: 10, friend: true, tag: { name: 'Jo', value: '41 mi' } },
+    ]
+    render(<Velodrome riders={riders} hog={hog} head={<circle />} />)
+    const tags = screen.getAllByTestId('velodrome-tag')
+    expect(tags.map((t) => t.textContent)).toEqual(['You · 24 mi', 'Jo · 41 mi'])
+    expect(screen.getAllByTestId('velodrome-friend')).toHaveLength(1)
+  })
+})

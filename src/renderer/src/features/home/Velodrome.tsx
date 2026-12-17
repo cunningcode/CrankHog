@@ -6,8 +6,9 @@ import type { CoachBody, CoachTalk } from './infield-coach'
 import { CX1, CX2, CY, lanePoint, oval, VIEW, type TrackRider } from './track'
 
 // The velodrome from above (the brand mark's own geometry and colours), with
-// one rider on the boards for every ride this week (with the rider's own
-// face, if they added one). Harder rides lap faster. The coach stands in the
+// one rider on the boards for everyone who rode this week: you (with your own
+// face, if you added one) and your friends, each under a tag with how far
+// they've ridden (track.ts weekTrack). The further, the faster they lap. The coach stands in the
 // infield, roaming about and shouting at you (InfieldCoach.tsx), their eyes
 // on Sir Loin.
 //
@@ -18,6 +19,12 @@ import { CX1, CX2, CY, lanePoint, oval, VIEW, type TrackRider } from './track'
 // track, and whether it landed on him.
 
 const LANES = [128, 150, 172]
+/** How far over a head's middle its name tag sits, and the tag's height, in the picture's units. */
+const TAG_UP = 42
+const TAG_H = 26
+const TAG_PAD = 20
+/** A tag's width before it's measured (and where text can't be: tests): about a character's width each. */
+const guessTagW = (text: string) => text.length * 7.6 + TAG_PAD
 
 export function Velodrome({
   riders,
@@ -59,6 +66,23 @@ export function Velodrome({
     const svg = ref.current
     if (!svg) return
     const els = [...svg.querySelectorAll<SVGGElement>('[data-rider]')]
+    // name tags, sized to their words and kept inside the picture
+    const tags = new Map<number, { el: SVGGElement; w: number }>()
+    for (const el of svg.querySelectorAll<SVGGElement>('[data-tag]')) {
+      const i = Number(el.dataset.tag)
+      const text = el.querySelector('text')
+      const rect = el.querySelector('rect')
+      let w = guessTagW(text?.textContent ?? '')
+      try {
+        const measured = text?.getComputedTextLength?.()
+        if (measured && measured > 0) w = measured + TAG_PAD
+      } catch {
+        // not laid out (hidden, or no layout at all): keep the guess
+      }
+      rect?.setAttribute('x', String(-w / 2))
+      rect?.setAttribute('width', String(w))
+      tags.set(i, { el, w })
+    }
     // spread the pack out, then let each ride lap at its own pace
     onTrack.forEach((r, i) => laps.current.has(r.id) || laps.current.set(r.id, i / Math.max(1, onTrack.length)))
     const place = () =>
@@ -68,6 +92,11 @@ export function Velodrome({
         const p = lanePoint(laps.current.get(rider.id) ?? 0, rider.lane ?? LANES[i % LANES.length]!)
         if (rider.id === hogId) hogAt.current = p.x
         el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`)
+        const tag = tags.get(i)
+        if (tag) {
+          const x = Math.min(VIEW.x + VIEW.w - tag.w / 2 - 2, Math.max(VIEW.x + tag.w / 2 + 2, p.x))
+          tag.el.setAttribute('transform', `translate(${x.toFixed(1)} ${(p.y - TAG_UP * (rider.scale ?? 1)).toFixed(1)})`)
+        }
       })
     place()
     if (reduced) return
@@ -101,7 +130,7 @@ export function Velodrome({
         aria-label={
           riders.length === 0
             ? `The velodrome, with nobody on it but ${hog?.label ?? 'the hog'}`
-            : `The velodrome, with ${riders.length} rider${riders.length === 1 ? '' : 's'}`
+            : `The velodrome, with ${riders.length} rider${riders.length === 1 ? '' : 's'}: ${riders.map((r) => r.label).join('; ')}`
         }
       >
         <path d={`M${CX1} 413 L${CX2} 413 A99 99 0 0 1 ${CX2} 611 L${CX1} 611 A99 99 0 0 1 ${CX1} 413 Z`} fill="var(--color-stayer)" />
@@ -114,13 +143,33 @@ export function Velodrome({
         <path d={oval(182)} fill="none" stroke="var(--color-stayer)" strokeWidth={9} />
         {/* the finish line across the home straight */}
         <line x1={512} y1={CY - 204} x2={512} y2={CY - 96} stroke="var(--color-night)" strokeWidth={5} />
-        {onTrack.map((r) => (
-          <g key={r.id} data-rider data-hog={r.id === hog?.id || undefined} data-testid={r.id === hog?.id ? 'velodrome-hog' : 'velodrome-rider'}>
-            <title>{r.label}</title>
-            <circle r={26 * (r.scale ?? 1)} fill="var(--color-board)" stroke="var(--color-night)" strokeWidth={4} />
-            <g transform={`scale(${1.8 * (r.scale ?? 1)})`}>{r.head ?? head}</g>
-          </g>
-        ))}
+        {onTrack.map((r) => {
+          // a friend's head is a touch smaller than yours, with a softer rim, so yours is the one you find first
+          const s = (r.scale ?? 1) * (r.friend ? 0.85 : 1)
+          return (
+            <g key={r.id} data-rider data-hog={r.id === hog?.id || undefined} data-testid={r.id === hog?.id ? 'velodrome-hog' : r.friend ? 'velodrome-friend' : 'velodrome-rider'}>
+              <title>{r.label}</title>
+              <circle r={26 * s} fill="var(--color-board)" stroke={r.friend ? 'var(--color-line-strong)' : 'var(--color-night)'} strokeWidth={4} />
+              <g transform={`scale(${1.8 * s})`}>{r.head ?? head}</g>
+            </g>
+          )
+        })}
+        {/* name tags over the heads, drawn after every rider so none goes under someone else's head */}
+        {onTrack.map(
+          (r, i) =>
+            r.tag && (
+              <g key={`tag-${r.id}`} data-tag={i} data-testid="velodrome-tag" pointerEvents="none" aria-hidden>
+                <rect x={-guessTagW(`${r.tag.name} · ${r.tag.value}`) / 2} y={-TAG_H / 2} width={guessTagW(`${r.tag.name} · ${r.tag.value}`)} height={TAG_H} rx={TAG_H / 2} fill="var(--color-panel)" stroke="var(--color-line-strong)" strokeWidth={2} />
+                <text y={5} textAnchor="middle" fontSize={14} fontWeight={700} fill="var(--color-ink)">
+                  {r.tag.name}
+                  <tspan fontWeight={400} fill="var(--color-ink-dim)">
+                    {' · '}
+                    {r.tag.value}
+                  </tspan>
+                </text>
+              </g>
+            ),
+        )}
       </svg>
       {coach && <InfieldCoach talk={coach.talk} body={coach.body} hogX={hogX} onClick={coach.onClick} label={coach.label} />}
     </div>

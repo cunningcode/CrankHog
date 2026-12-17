@@ -18,7 +18,12 @@ import { useSettings } from '../../stores/settings'
 import { isNative } from '../../platform/native'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
-import { HOG_LANE, HOG_LAP_S, HOG_SCALE, weekRiders } from './track'
+import { myWeek } from '@core/home/week-totals'
+import type { OtherActivity } from '../../db/db'
+import { useFriendWeeks } from '../../community/friend-weeks'
+import { useCommunity } from '../../community/runtime'
+import { HOG_LANE, HOG_LAP_S, HOG_SCALE, ridesThisWeek, weekTrack } from './track'
+import { RidingNow } from './RidingNow'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { PlannedWorkoutDialog } from '../plan/PlannedWorkoutDialog'
 import { Velodrome } from './Velodrome'
@@ -36,6 +41,7 @@ const TwoWolves = onDemand(() => import('../../brand/hog/TwoWolves').then((m) =>
  */
 export function HomeHero({
   rides,
+  activities = [],
   tsb,
   now,
   suggested,
@@ -44,6 +50,8 @@ export function HomeHero({
   countdown = null,
 }: {
   rides: readonly RideSummary[]
+  /** This week's activities: the rides among them synced from intervals.icu or Garmin Connect count toward your week. */
+  activities?: readonly OtherActivity[]
   tsb: number | null
   now: number
   suggested: Workout | null
@@ -56,17 +64,28 @@ export function HomeHero({
   const [planOpen, setPlanOpen] = useState(false)
   const coach = useSettings((s) => s.coach)
   const persona = useCoachPack(coach.personaId)
-  const riders = useMemo(() => weekRiders(rides, now), [rides, now])
   const rider = useRider()
-  const words = heroWords({ now: new Date(now), ridesThisWeek: riders.length, ridesEver: rides.filter((r) => !r.simulated).length, tsb })
+  const units = useSettings((s) => s.units)
+  const mine = useMemo(() => ridesThisWeek(rides, now), [rides, now])
+  // one head for everyone who rode this week, you and your friends, each with how far they've gone
+  const friendRows = useCommunity((s) => s.friends)
+  const weeks = useFriendWeeks(now)
+  const riders = useMemo(() => {
+    const me = myWeek(rides, activities, now)
+    const friends = friendRows
+      .filter((f) => f.direction === 'friend' && weeks.has(f.userId))
+      .map((f) => ({ id: f.userId, name: f.name.split(/\s+/)[0] || f.name, week: weeks.get(f.userId)!, head: <RiderHead photo={f.photo} initials={riderInitials(f.name)} /> }))
+    return weekTrack(me ? { id: 'me', name: 'You', week: me } : null, friends, units)
+  }, [rides, activities, now, friendRows, weeks, units])
+  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: rides.filter((r) => !r.simulated).length, tsb })
   const first = rider.name?.split(/\s+/)[0] ?? null
   // Sir Loin is up on the stayers' line every week; on a week with no rides of
   // your own he has the place to himself, and your coach yells at him (and you)
   const [hogLabel] = useState(() => hogLine(TRACK_QUIPS))
-  const hog = { id: HOG.id, label: riders.length === 0 ? `${HOG.name}, doing laps while you don't` : hogLabel, lapS: HOG_LAP_S, lane: HOG_LANE, scale: HOG_SCALE, head: <HogHead /> }
+  const hog = { id: HOG.id, label: mine === 0 ? `${HOG.name}, doing laps while you don't` : hogLabel, lapS: HOG_LAP_S, lane: HOG_LANE, scale: HOG_SCALE, head: <HogHead /> }
   // fresh lines from whoever the rider picked, shouted from the infield: on a week with no rides, half of them at Sir
   // Loin (and you), the rest the coach's own get-on-the-bike lines, so a coach with few taunts isn't stuck on them
-  const noRides = riders.length === 0
+  const noRides = mine === 0
   const nextLine = useCallback(() => {
     const own = previewLine(persona, { spice: coach.spice, profanity: coach.profanity, trigger: 'ride_start', rideKinds: ['workout'], withoutFacts: ['workoutName'] })?.text ?? null
     return noRides && (own === null || Math.random() < 0.5) ? rivalTaunt(persona.meta.id) : own
@@ -115,6 +134,7 @@ export function HomeHero({
           suggested && reason && <p className="mt-2 max-w-md text-xs text-ink-faint">{reason}</p>
         )}
         {countdown && countdown.events.length > 0 && <RaceCountdown countdown={countdown} />}
+        <RidingNow now={now} />
         {today && planOpen && <PlannedWorkoutDialog entry={today} status="today" onClose={() => setPlanOpen(false)} />}
       </div>
       <div className="mx-auto flex w-full max-w-xl flex-col items-center">
