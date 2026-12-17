@@ -120,7 +120,7 @@ A rider can hear when a friend starts riding (December 2026, migration `*_friend
 
 Until all of that is in, the app offers no texts and the trigger calls nothing.
 
-**Notifications** (free; Ray, 16 December 2026: "add the push notifications for now"). Each device turns them on for itself under **Notify me when friends ride** (`src/renderer/src/community/friend-alerts.ts`):
+**Notifications** (free; Ray, 16 December 2026: "add the push notifications for now"; on by default from 17 December). The Mac app has them on from the start, the iPhone app asks iOS once by itself after sign-in (once the APNs key is set), and the web app turns them on with its switch, since browsers block a prompt nobody tapped for. Each device turns them off for itself under **Notify me when friends ride** (`src/renderer/src/community/friend-alerts.ts`):
 
 - **Web app:** Web Push. The page subscribes through its service worker with the function's VAPID public key and registers the subscription (`push_register`; `push_devices`, one row per device, 10 a rider, endpoints only on the browsers' own push services). The function encrypts each note (RFC 8291) and signs it (VAPID, RFC 8292) itself, no library; `sw.js` shows it, and a tap opens the friend's profile. On an iPhone, Safari offers push only to the web app added to the Home Screen; the setting says so.
 - **iPhone app:** Apple's push (APNs) through `@capacitor/push-notifications`; the device token is registered the same way. The function signs with the APNs key and tries Apple's sandbox once when production calls the token bad (a build from Xcode), remembering it (`push_sandbox`).

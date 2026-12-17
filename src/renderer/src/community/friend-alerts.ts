@@ -29,8 +29,12 @@ export function alertWay(): AlertWay {
   return 'none'
 }
 
+/** On unless the rider turned them off ('off'): on by default (Ray, December 2026). */
 const MAC_KEY = 'crankhog.friendRideAlerts'
 const APNS_KEY = 'crankhog.friendRideAlerts.apns'
+/** The iPhone app asked iOS once, on its own, for the default-on alerts; after that only the switch asks. */
+const APNS_ASKED_KEY = 'crankhog.friendRideAlerts.apnsAsked'
+const macOn = (): boolean => localStorage.getItem(profileKey(MAC_KEY)) !== 'off'
 /** The account this device turned them on for, so another account signing in here takes them off. */
 const OWNER_KEY = 'crankhog.friendRideAlerts.owner'
 
@@ -55,7 +59,7 @@ function bytes(b64url: string): Uint8Array<ArrayBuffer> {
 
 /** Whether this device gets them now. */
 export async function alertsOn(way: AlertWay): Promise<boolean> {
-  if (way === 'mac') return localStorage.getItem(profileKey(MAC_KEY)) === 'on'
+  if (way === 'mac') return macOn()
   if (way === 'web') {
     const reg = await navigator.serviceWorker.getRegistration()
     const sub = await reg?.pushManager.getSubscription()
@@ -98,7 +102,7 @@ export async function turnAlertsOn(way: AlertWay, webPushKey: string | null): Pr
 
 export async function turnAlertsOff(way: AlertWay): Promise<void> {
   if (way === 'mac') {
-    localStorage.removeItem(profileKey(MAC_KEY))
+    localStorage.setItem(profileKey(MAC_KEY), 'off')
     return
   }
   if (way === 'web') {
@@ -126,7 +130,6 @@ export async function dropAlertsHere(): Promise<void> {
   const way = alertWay()
   localStorage.removeItem(profileKey(OWNER_KEY))
   const work = (async () => {
-    if (way === 'mac') localStorage.removeItem(profileKey(MAC_KEY))
     if (way === 'web') {
       const reg = await navigator.serviceWorker.getRegistration()
       const sub = await reg?.pushManager.getSubscription()
@@ -150,7 +153,12 @@ function watchAccount(): void {
   const check = () => {
     const was = localStorage.getItem(profileKey(OWNER_KEY))
     const now = owner()
-    if (was && now && was !== now) void dropAlertsHere()
+    if (was && now && was !== now) {
+      // another account: back to the defaults (on), its own choice to make
+      localStorage.removeItem(profileKey(MAC_KEY))
+      localStorage.removeItem(profileKey(APNS_ASKED_KEY))
+      void dropAlertsHere()
+    }
   }
   cloudStore.subscribe((s, prev) => {
     if (s.status.email !== prev.status.email) check()
@@ -198,8 +206,41 @@ export function startFriendAlerts(open: (path: string) => void): void {
         }),
       )
       .catch(() => undefined)
+    askOnceOnIphone()
   }
-  if (way === 'mac') watchFriendsOnMac(open)
+  if (way === 'mac') {
+    markOwner()
+    cloudStore.subscribe((s, prev) => {
+      if (s.status.email !== prev.status.email) markOwner()
+    })
+    watchFriendsOnMac(open)
+  }
+}
+
+/**
+ * On by default in the iPhone app too: once signed in, and once CrankHog's server sends Apple's push, the app asks
+ * iOS one time (iOS's own question, which the rider can turn down) and registers if allowed. Never again by itself:
+ * after that only the switch asks, so a rider who said no or turned it off isn't asked over and over. Browsers
+ * block a notification prompt nobody tapped for, so the web app keeps its switch.
+ */
+function askOnceOnIphone(): void {
+  let trying = false
+  const tryNow = async () => {
+    if (trying || !cloudStore.getState().status.signedIn || localStorage.getItem(profileKey(APNS_ASKED_KEY))) return
+    trying = true
+    try {
+      const offered = await community.rideTextsAvailable().catch(() => null)
+      if (!offered?.apns) return
+      localStorage.setItem(profileKey(APNS_ASKED_KEY), '1')
+      await turnAlertsOn('apns', null).catch(() => undefined)
+    } finally {
+      trying = false
+    }
+  }
+  cloudStore.subscribe((s, prev) => {
+    if (s.status.signedIn && !prev.status.signedIn) void tryNow()
+  })
+  void tryNow()
 }
 
 const LOOK_MS = 60_000
@@ -207,7 +248,7 @@ const LOOK_MS = 60_000
 function watchFriendsOnMac(open: (path: string) => void): void {
   let riding: Set<string> | null = null
   const look = async () => {
-    if (!cloudStore.getState().status.signedIn || localStorage.getItem(profileKey(MAC_KEY)) !== 'on') {
+    if (!cloudStore.getState().status.signedIn || !macOn()) {
       riding = null
       return
     }
