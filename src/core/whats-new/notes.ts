@@ -18,6 +18,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.6.2',
+    title: 'Alerts when friends ride are on from the start.',
+    points: [
+      'Your Mac tells you when a friend starts riding without you turning anything on. Turn it off in Settings → Community → Alerts when friends ride.',
+    ],
+  },
+  {
     version: '2.6.1',
     title: 'Ride moments from every view, a flat road, and the countries you’ve ridden.',
     points: [
