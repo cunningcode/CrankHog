@@ -4,14 +4,16 @@
 // the passport.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Stamp } from 'lucide-react'
+import { Flag, MapPin, Stamp } from 'lucide-react'
 import type { FeedActivity } from '@core/community/activity'
 import { GARMIN_KIND, type SportShare } from '@core/community/garmin-share'
 import { timeAgo } from '@core/community/boards'
 import { FORM_DAYS, SPORT_BIT, formWord, funFacts, yearDays, type PassportEntry, type ProfileCard } from '@core/community/profile-card'
+import { placesRidden, type PlaceRidden } from '@core/journeys/countries'
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { useCourseOutline } from '../../../community/course-outline'
 import { CATALOGUE } from '../../../journeys/catalogue'
+import { useCourseBorders, useJourneyIdsByCourse } from '../../../journeys/passport-places'
 import { useSettings } from '../../../stores/settings'
 import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
@@ -340,14 +342,15 @@ export function CurveCompare({ theirs, mine, name }: { theirs: { s: number; w: n
 /** A journey's name from the catalogue this build ships, not the card's copy: a rider can't put words on a friend's screen this way. */
 const journeyName = (p: PassportEntry) => CATALOGUE.find((c) => c.id === p.courseId)?.name ?? p.name
 
-function PassportStamp({ p: entry, units }: { p: PassportEntry; units: UnitSystem }) {
+function PassportStamp({ p: entry, units, journeyId }: { p: PassportEntry; units: UnitSystem; journeyId?: string }) {
   const p = { ...entry, name: journeyName(entry) }
   const outline = useCourseOutline(p.courseId)
   const share = Math.min(1, p.progressM / Math.max(1, p.lengthM))
   const cut = outline ? Math.max(1, Math.round(share * (outline.length - 1))) : 0
   const pts = (xs: [number, number][]) => xs.map(([x, y]) => `${(6 + x * 52).toFixed(1)},${(6 + y * 52).toFixed(1)}`).join(' ')
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-line bg-panel-2 p-3">
+    <li>
+      <StampFrame journeyId={journeyId}>
       <svg viewBox="0 0 64 64" className="size-14 shrink-0" role="img" aria-label={`${p.name} route`}>
         <rect x={1} y={1} width={62} height={62} rx={8} className={cn('fill-none', p.finishedAt ? 'stroke-good' : 'stroke-line-strong')} strokeWidth={1.5} strokeDasharray={p.finishedAt ? undefined : '3 3'} />
         {outline && <polyline points={pts(outline)} fill="none" className="stroke-line-strong" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
@@ -366,20 +369,62 @@ function PassportStamp({ p: entry, units }: { p: PassportEntry; units: UnitSyste
           </div>
         )}
       </div>
+      </StampFrame>
     </li>
   )
 }
 
-/** The journeys a rider has ridden, each drawn as its route with how far they got. */
-export function Passport({ entries, units }: { entries: PassportEntry[]; units: UnitSystem }) {
+/** On your own Passport a stamp opens its journey's page (History → Journeys); a friend's is only to look at. */
+function StampFrame({ journeyId, children }: { journeyId?: string; children: React.ReactNode }) {
+  const cls = 'flex items-center gap-3 rounded-xl border border-line bg-panel-2 p-3'
+  if (!journeyId) return <div className={cls}>{children}</div>
+  return (
+    <Link to="/history/journey/$journeyId" params={{ journeyId }} className={cn(cls, 'transition-colors hover:border-line-strong hover:bg-panel-3')} data-testid="passport-stamp-link">
+      {children}
+    </Link>
+  )
+}
+
+/** Countries, or states and nations, as a row of stamps: each names the journeys that took the rider there. */
+function PlacesRow({ title, places, testId }: { title: string; places: PlaceRidden[]; testId: string }) {
+  if (places.length === 0) return null
+  const names = (ids: string[]) => ids.map((id) => CATALOGUE.find((c) => c.id === id)?.name ?? id).join(', ')
+  return (
+    <div data-testid={testId}>
+      <h3 className="eyebrow mb-1.5 text-ink-faint">
+        {title} · {places.length}
+      </h3>
+      <ul className="flex flex-wrap gap-1.5">
+        {places.map((p) => (
+          <li key={p.name} className="flex items-center gap-1.5 rounded-full border border-line bg-panel-2 px-2.5 py-1 text-sm" title={`Via ${names(p.via)}`}>
+            {p.country === p.name ? <Flag className="size-3 text-good" aria-hidden /> : <MapPin className="size-3 text-accent" aria-hidden />}
+            {p.name}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The journeys a rider has ridden, each drawn as its route with how far they got, and the countries they took them to. */
+export function Passport({ entries, units, mine = false }: { entries: PassportEntry[]; units: UnitSystem; mine?: boolean }) {
   const done = entries.filter((e) => e.finishedAt).length
+  const bordersOf = useCourseBorders(entries.map((e) => e.courseId))
+  const places = bordersOf ? placesRidden(entries, bordersOf) : null
+  const journeyIds = useJourneyIdsByCourse(mine)
   return (
     <Card>
       <CardHeader title="Passport" subtitle={`${done} of ${entries.length} ${plural(entries.length, 'journey')} ridden to the end`} />
       <CardBody>
+        {places && (places.countries.length > 0 || places.regions.length > 0) && (
+          <div className="mb-4 space-y-3">
+            <PlacesRow title={places.countries.length === 1 ? 'Country' : 'Countries'} places={places.countries} testId="passport-countries" />
+            <PlacesRow title="States and regions" places={places.regions} testId="passport-regions" />
+          </div>
+        )}
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {entries.map((p) => (
-            <PassportStamp key={p.courseId} p={p} units={units} />
+            <PassportStamp key={p.courseId} p={p} units={units} journeyId={journeyIds.get(p.courseId)} />
           ))}
         </ul>
       </CardBody>

@@ -271,7 +271,7 @@ export function Profile({ userId, embedded = false, view, onView }: { userId: st
             )}
             {card?.curve && card.curve.length > 1 && <CurveCompare theirs={card.curve} mine={mine ? null : myCurve} name={mine ? 'You' : shown.name} />}
           </div>
-          {card && card.passport.length > 0 && <Passport entries={card.passport} units={units} />}
+          {card && card.passport.length > 0 && <Passport entries={card.passport} units={units} mine={mine} />}
           <HillsHeld userId={shown.userId} name={mine ? 'You' : shown.name} card={card} now={state.now} />
           {card?.wrapped && <WrappedCard summary={card.wrapped} own={card.wrappedOwn ?? null} name={shown.name} mine={mine} userId={shown.userId} />}
           {!mine && <RecentRides rides={theirRides} onAll={() => onView('activities')} />}
