@@ -27,7 +27,7 @@ const LATEST = PROTOCOLS[PROTOCOLS.length - 1]
 const MAX_LINE = 4 * 1024 * 1024
 const CALL_TIMEOUT_MS = 180_000
 const OPEN_WAIT_MS = 45_000
-const FALLBACK_INSTRUCTIONS = "CrankHog is the athlete's training app on their Mac. Read get_training before you advise or change anything."
+const FALLBACK_INSTRUCTIONS = "CrankHog is the athlete's training app on their computer. Read get_training before you advise or change anything."
 
 const log = (...a) => process.stderr.write(`[crankhog-mcp] ${a.join(' ')}\n`)
 
@@ -149,16 +149,24 @@ async function ask(s, req, timeoutMs) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-/** The app, opened in the background if it's closed and Claude is turned on in it. */
+/**
+ * Opens the app. On Windows through Explorer, never as this process's child: Claude Desktop may be an MSIX package,
+ * and a program started from inside one gets that package's virtual AppData, where CrankHog would write its rides to
+ * a folder it never sees again. Explorer is already running outside it, and starts the app as a double-click does.
+ */
+function openApp(path) {
+  log('opening', path)
+  if (process.platform === 'win32') execFile(join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), [path], () => undefined)
+  else execFile('open', ['-g', path], () => undefined)
+}
+
+/** The app, opened in the background (on Windows, in front) if it's closed and Claude is turned on in it. */
 async function app() {
   const s = await tryConnect()
   if (s) return s
   const m = manifest()
   if (!m) return null
-  if (m.app) {
-    log('opening', m.app)
-    execFile('open', ['-g', m.app], () => undefined)
-  }
+  if (m.app) openApp(m.app)
   const until = Date.now() + (m.app ? OPEN_WAIT_MS : 0)
   while (Date.now() < until) {
     await sleep(500)
@@ -180,8 +188,8 @@ async function toolsList(id) {
 
 const closedText = () =>
   manifest()
-    ? "CrankHog isn't open, and didn't open. Ask the athlete to open CrankHog on their Mac, then try again."
-    : 'Claude is turned off in CrankHog. The athlete can turn it on in CrankHog: Settings, AI, Claude.'
+    ? "CrankHog isn't open, and didn't open. Ask the athlete to open CrankHog on their computer, then try again."
+    : 'Claude is turned off in CrankHog. The athlete can turn it on in CrankHog: Settings, Connections, Claude.'
 
 async function toolsCall(id, params) {
   const name = params && typeof params.name === 'string' ? params.name : null

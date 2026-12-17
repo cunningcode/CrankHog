@@ -341,6 +341,19 @@ npm install
 npm run dev
 ```
 
+### On Windows (beta)
+
+The same app, for 64-bit Windows 10 and 11, Claude Desktop and Claude Code included. It's new and hasn't been ridden with a real trainer yet, so expect rough edges. There's no download on the releases page yet: build the installer on a PC (Node 24+), or take the **CrankHog-windows** artifact from a CI run on GitHub.
+
+```bash
+npm install
+npm run dist:win
+```
+
+The installer is in `release/<version>/CrankHog-Setup-<version>-x64.exe`. It isn't signed, so Windows SmartScreen warns about it the first time: **More info → Run anyway**, if you built it or trust where it came from. It installs for your account only, with no administrator needed, and uninstalling it leaves your rides in place.
+
+What's different from the Mac: no in-app updates (install the new version over the old one), no Spotify or Music controls, and the mini-HUD can't float over every full-screen app.
+
 ### Updates
 
 From 0.5.0, the Mac app updates itself. It checks GitHub's releases a little after launch and every six hours, downloads a new version in the background, and installs it the next time you quit, or straight away from **Restart to update** in the sidebar. Nothing restarts during a ride. **Settings → About** has **Check for updates**, a switch to turn automatic updates off, and one for pre-releases (test builds published before a release; every release before 1.0 was one). The check only asks GitHub which release is newest; it sends nothing about you or your rides.
@@ -455,9 +468,9 @@ Garmin's developer program offers no way for an app like CrankHog to put rides i
 
 Claude, OpenAI and Grok propose changes and plans with their own tool calls. With Ollama any local model can, though a small one may struggle to write a long plan.
 
-**Claude Desktop and Claude Code** use CrankHog through its add-on rather than an API key: turn on **Claude** under **Settings → Connections**, then click **Add to Claude Desktop**, or run the command shown there once in Terminal for Claude Code (it needs Node.js). Only apps running on this Mac under your account can reach it. Claude gets what the coach chat gets, minus anything from Garmin: never your name, and never anything from Strava.
+**Claude Desktop and Claude Code** use CrankHog through its add-on rather than an API key: turn on **Claude** under **Settings → Connections**, then click **Add to Claude Desktop**, or run the command shown there once in Terminal (on Windows, Command Prompt) for Claude Code (it needs Node.js). Only apps running on this computer under your account can reach it. Claude gets what the coach chat gets, minus anything from Garmin: never your name, and never anything from Strava.
 
-Keys are encrypted with your macOS Keychain and never reach the app's UI process.
+Keys are encrypted with your macOS Keychain (on Windows, your Windows account) and never reach the app's UI process.
 
 **What the AI sees.** With each chat message it gets what's kept in CrankHog, fresh: your rides, runs, swims and other sports (activities from intervals.icu included), your plans and the week you're in, the calendar from four weeks back to up to twelve ahead, races, days off, and your custom coach's master prompt and your notes for every coach. A ride debrief gets that ride, and the fitness overview your fitness numbers, each with the master prompt and notes. A plan document goes only when you import one, on its own. Garmin activities and sleep and recovery go only with **Let my coach see Garmin data** on. Your name never leaves your Mac, and nothing from Strava ever goes to the AI.
 

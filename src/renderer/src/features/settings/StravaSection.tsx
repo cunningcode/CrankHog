@@ -7,6 +7,7 @@ import { useCloud } from '../../cloud/runtime'
 import { stravaBackfillRides } from '../../db/rides-repo'
 import { bridge } from '../../platform/bridge'
 import { isNative } from '../../platform/native'
+import { SECRET_HINT } from '../../platform/where'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
@@ -243,7 +244,7 @@ export function StravaSection() {
       <Field label="Client ID">
         <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={status?.clientId ?? '123456'} inputMode="numeric" className="max-w-xs" />
       </Field>
-      <Field label="Client Secret" hint="Stored encrypted in your Keychain; never shown again.">
+      <Field label="Client Secret" hint={SECRET_HINT}>
         <Input value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} type="password" placeholder={status?.configured ? '•••••• (saved)' : ''} className="max-w-md" />
       </Field>
       <Field label="">

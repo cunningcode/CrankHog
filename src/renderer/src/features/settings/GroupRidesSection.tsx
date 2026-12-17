@@ -5,6 +5,7 @@ import { DEFAULT_GROUP_RIDE_SERVER } from '@shared/settings'
 import { useGroupRide } from '../../group-ride/runtime'
 import { GroupRideStatus } from '../../group-ride/GroupRideStatus'
 import { bridge } from '../../platform/bridge'
+import { THIS_DEVICE } from '../../platform/where'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { BetaBadge } from '../../ui/BetaBadge'
 import { Button } from '../../ui/Button'
@@ -108,9 +109,9 @@ export function GroupRidesSection() {
               </Button>
             )}
           </div>
-          {!serverOk && <div className="mt-1 text-xs text-warn">Use wss://, or ws:// for a server on this Mac.</div>}
+          {!serverOk && <div className="mt-1 text-xs text-warn">Use wss://, or ws:// for a server on {THIS_DEVICE}.</div>}
         </Field>
-        <Field label="Simulated rides" hint="Rides on simulated devices stay off the public server, so nobody races a robot. They do join a server on this Mac, for testing.">
+        <Field label="Simulated rides" hint={`Rides on simulated devices stay off the public server, so nobody races a robot. They do join a server on ${THIS_DEVICE}, for testing.`}>
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-dim">
             <CheckCircle2 className="size-3.5 text-good" aria-hidden /> Always kept off servers other people use
           </div>

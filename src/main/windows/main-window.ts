@@ -16,8 +16,8 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
     minHeight: 700,
     show: false,
     backgroundColor: windowBackground(appearance()),
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 14 },
+    // Windows keeps its own title bar: its buttons would sit on the page's top-right corner
+    ...(process.platform === 'win32' ? {} : { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -29,6 +29,9 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
       spellcheck: false,
     },
   })
+
+  // Electron's default menu bar shows in the window on Windows, and its Ctrl+R would reload the page mid-ride
+  if (process.platform === 'win32') win.removeMenu()
 
   const stopFollowing = followTheme(win, appearance)
   win.on('closed', stopFollowing)

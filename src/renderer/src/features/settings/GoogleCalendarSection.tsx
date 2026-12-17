@@ -3,6 +3,7 @@ import { CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react'
 import type { GoogleStatus } from '@shared/ipc/contract'
 import { syncGoogleNow } from '../../plan/google-mirror'
 import { bridge } from '../../platform/bridge'
+import { SECRET_HINT } from '../../platform/where'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
@@ -100,7 +101,7 @@ export function GoogleCalendarSection() {
               <Field label="Client ID">
                 <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" aria-label="Google client ID" className="max-w-md" />
               </Field>
-              <Field label="Client secret" hint="Stored encrypted in your Keychain; never shown again.">
+              <Field label="Client secret" hint={SECRET_HINT}>
                 <Input value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} type="password" placeholder={status.configured ? '•••••• (saved)' : ''} aria-label="Google client secret" className="max-w-md" />
               </Field>
             </>

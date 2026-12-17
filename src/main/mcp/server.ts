@@ -1,4 +1,4 @@
-// CrankHog's side of the Claude add-on: a Unix socket the add-on connects
+// CrankHog's side of the Claude add-on: a local socket the add-on connects
 // to (resources/mcp/crankhog-mcp.mjs), and the mcp.json beside it that tells
 // the add-on where the socket is, what the tools are, and which app to open.
 //
@@ -6,10 +6,13 @@
 //  * off until the rider turns Claude on in Settings; turning it off removes
 //    the socket and mcp.json
 //  * a Unix socket in a folder only the rider's account can open (0700), the
-//    socket itself 0600: nothing on the network, nothing another user reaches
+//    socket itself 0600: nothing on the network, nothing another user reaches.
+//    On Windows a named pipe, which only the account that made it (and the
+//    PC's administrators) can write to, under a new random name each launch
+//    that's written only in mcp.json, in the rider's own AppData
 //  * every message checked with zod, every tool input against its schema, and
 //    a tool that changes things refused unless the rider allows changes
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -27,7 +30,7 @@ export interface McpServerOptions {
   dir: string
   /** The add-on script shipped with the app (resources/mcp/crankhog-mcp.mjs). */
   bridgeSource: string
-  /** The CrankHog.app the add-on opens when CrankHog is closed; null in development. */
+  /** The app the add-on opens when CrankHog is closed (CrankHog.app, or CrankHog.exe); null in development. */
   appPath: string | null
   allowChanges: () => boolean
   /** Runs a tool in the page, its input already checked. */
@@ -44,8 +47,12 @@ export interface McpServerState {
 /** macOS keeps a socket path under 104 bytes. */
 const MAX_SOCKET_PATH = 100
 
-/** The socket's path: in the folder when it fits, else in the rider's own temp folder. */
-export function socketPathFor(dir: string): string {
+/**
+ * The socket's path: in the folder when it fits, else in the rider's own temp folder. Windows has named pipes
+ * instead, which are in no folder: a random name, so no other program can be waiting under it for the add-on.
+ */
+export function socketPathFor(dir: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') return `\\\\.\\pipe\\crankhog-${randomBytes(16).toString('hex')}`
   const inDir = join(dir, 'crankhog.sock')
   if (Buffer.byteLength(inDir) <= MAX_SOCKET_PATH) return inDir
   return join(tmpdir(), `crankhog-${createHash('sha256').update(dir).digest('hex').slice(0, 12)}.sock`)
@@ -53,6 +60,21 @@ export function socketPathFor(dir: string): string {
 
 /** The add-on's copy for Claude Code, kept in the folder so its path never changes with the app's. */
 export const bridgeCopyPath = (dir: string) => join(dir, 'crankhog-mcp.mjs')
+
+/** The app at `execPath`, for the add-on to open: the bundle on a Mac, the .exe on Windows; null for anything else. */
+export function appToOpen(execPath: string, platform: NodeJS.Platform = process.platform): string | null {
+  if (platform === 'win32') return /\.exe$/i.test(execPath) ? execPath : null
+  return /^(.*?\.app)\/Contents\/MacOS\/[^/]+$/.exec(execPath)?.[1] ?? null
+}
+
+/**
+ * The command that adds CrankHog to Claude Code. On Windows the paths are only quoted: their backslashes are the
+ * path's own, and a Windows path can't hold a double quote.
+ */
+export function claudeCodeCommand(dir: string, platform: NodeJS.Platform = process.platform): string {
+  const quote = (s: string) => (platform === 'win32' ? `"${s}"` : `"${s.replace(/(["\\$`])/g, '\\$1')}"`)
+  return `claude mcp add --scope user crankhog -- node ${quote(bridgeCopyPath(dir))} --dir ${quote(dir)}`
+}
 
 export class McpSocketServer {
   private server: Server | null = null
@@ -75,7 +97,7 @@ export class McpSocketServer {
       chmodSync(this.o.dir, 0o700)
       copyFileSync(this.o.bridgeSource, bridgeCopyPath(this.o.dir))
       // one CrankHog per profile (the single-instance lock), so a socket left here is from a crash
-      rmSync(this.socketPath, { force: true })
+      this.removeSocket()
       const server = createServer((s) => this.accept(s))
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject)
@@ -84,7 +106,8 @@ export class McpSocketServer {
           resolve()
         })
       })
-      chmodSync(this.socketPath, 0o600)
+      // a pipe isn't a file: Node leaves it closed to other accounts unless asked (readableAll, writableAll)
+      if (process.platform !== 'win32') chmodSync(this.socketPath, 0o600)
       server.on('error', (e) => {
         this.error = e.message
         this.o.onChange?.()
@@ -110,9 +133,14 @@ export class McpSocketServer {
     for (const s of this.sockets) s.destroy()
     this.sockets.clear()
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()))
-    rmSync(this.socketPath, { force: true })
+    this.removeSocket()
     if (off) rmSync(join(this.o.dir, 'mcp.json'), { force: true })
     this.o.onChange?.()
+  }
+
+  /** Windows takes a pipe away itself once it's closed, or the app is gone. */
+  private removeSocket(): void {
+    if (process.platform !== 'win32') rmSync(this.socketPath, { force: true })
   }
 
   /** What Claude may do changed: mcp.json is rewritten and connected add-ons told to list the tools again. */

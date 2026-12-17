@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { MonitorUp, Smartphone } from 'lucide-react'
 import type { InvokeRes } from '@shared/ipc/contract'
 import { bridge } from '../../platform/bridge'
+import { SYSTEM } from '../../platform/where'
 import { Button } from '../../ui/Button'
 import { Field, Section, Switch } from '../../ui/form'
 
@@ -69,7 +70,7 @@ export function RemoteSection() {
         </Field>
         <Field label="" hint="">
           <div className="flex items-center gap-2 text-xs text-ink-faint">
-            <MonitorUp className="size-3.5" /> macOS may ask to allow CrankHog to find devices on your local network. Allow it.
+            <MonitorUp className="size-3.5" /> {SYSTEM} may ask to allow CrankHog to find devices on your local network. Allow it.
           </div>
         </Field>
       </Section>

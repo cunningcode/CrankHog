@@ -85,7 +85,7 @@ function uploadRequest(ride: RideSummary, provider: 'strava' | 'intervals', fitP
     rideId: ride.id,
     provider,
     fitPath,
-    fileName: ride.fit?.fileName ?? fitPath.split('/').pop()!,
+    fileName: ride.fit?.fileName ?? fitPath.split(/[\\/]/).pop()!,
     name: [...ride.name].slice(0, 200).join(''),
     description: description.slice(0, 5000),
   }

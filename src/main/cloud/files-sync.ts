@@ -48,6 +48,15 @@ export interface FilesSyncDeps {
   trash: (path: string) => Promise<void>
 }
 
+/**
+ * Whether Windows can hold a file under this key (its parts split by /). A Mac may have synced a name it can't: some
+ * characters are refused, a colon writes a hidden stream of another file, a trailing dot or space is dropped, and a
+ * few names are devices. Those files stay in the account and aren't brought to the PC.
+ */
+export function windowsCanHold(key: string): boolean {
+  return key.split('/').every((part) => !/[<>:"\\|?*\p{Cc}]/u.test(part) && !/[. ]$/.test(part) && !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(part))
+}
+
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const blobPath = fileBlobPath
 
@@ -61,8 +70,9 @@ export class FilesSync {
     return inside ? [{ prefix: '', dir: docs }] : [{ prefix: '', dir: docs }, { prefix: EXPORT_PREFIX, dir: exp }]
   }
 
-  /** Where a key lives on this Mac, or null when it would land outside its root. */
+  /** Where a key lives on this computer, or null when it would land outside its root, or Windows can't hold it. */
   pathOf(key: string): string | null {
+    if (process.platform === 'win32' && !windowsCanHold(key)) return null
     const isExport = key.startsWith(EXPORT_PREFIX)
     const root = resolve(isExport ? this.deps.exportDir() : this.deps.documents())
     const path = resolve(root, isExport ? key.slice(EXPORT_PREFIX.length) : key)

@@ -98,7 +98,8 @@ export function registerRideHandlers(deps: { journal: JournalStore; settings: Se
   handle('files.reveal', ({ path }) => {
     // A ride synced from another Mac names that Mac's folder: its FIT file came
     // along to this Mac's export folder under the same name (cloud/files-sync.ts).
-    const here = existsSync(path) ? path : join(exportDir(), basename(path))
+    // Either kind of slash: the other computer may be a PC, or a Mac.
+    const here = existsSync(path) ? path : join(exportDir(), path.split(/[\\/]/).pop()!)
     // Only reveal files inside our export folder or userData.
     if (!here.startsWith(exportDir()) && !here.startsWith(app.getPath('userData'))) return { ok: false }
     shell.showItemInFolder(here)
@@ -121,7 +122,6 @@ export function registerRideHandlers(deps: { journal: JournalStore; settings: Se
   })
   handle('files.readFit', async ({ name }) => {
     const { readFileSync, statSync } = await import('node:fs')
-    const { basename } = await import('node:path')
     if (basename(name) !== name) throw new Error('Plain file names only')
     const path = join(exportDir(), name)
     if ((statSync(path).size ?? 0) > 64 * 1024 * 1024) throw new Error('File too large')
@@ -137,7 +137,7 @@ export function registerRideHandlers(deps: { journal: JournalStore; settings: Se
     } catch {
       // no Zwift install
     }
-    if (dirs.length === 0) return { paths: [], error: 'No Zwift workouts folder found. Open Zwift once on this Mac, then try again.' }
+    if (dirs.length === 0) return { paths: [], error: 'No Zwift workouts folder found. Open Zwift once on this computer, then try again.' }
     const name = sanitizeFileName(fileName.replace(/\.zwo$/i, ''), '.zwo')
     const paths = dirs.map((d) => {
       const p = join(root, d, name)

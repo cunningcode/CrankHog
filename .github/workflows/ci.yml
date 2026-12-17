@@ -142,6 +142,38 @@ jobs:
             test-results/
           retention-days: 7
 
+  # The Windows app: what differs there (the Claude add-on's pipe, the
+  # installer, the packaged app booting), not every spec again.
+  windows:
+    name: Claude add-on + installer (Windows)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || github.event_name != 'pull_request'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run src/main/mcp src/renderer/src/platform/where.test.ts
+      - run: npm run build
+      - run: npx playwright test claude-mcp smoke
+      - run: npx electron-builder --win --publish never
+      - name: Self-test the packaged app
+        run: |
+          CRANKHOG_SELFTEST=1 CRANKHOG_TEST=1 CRANKHOG_USER_DATA="$(cygpath -w "$(mktemp -d)")" \
+            release/*/win-unpacked/CrankHog.exe | tee selftest.log
+          grep -q 'SELFTEST OK' selftest.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrankHog-windows
+          path: release/*/CrankHog-Setup-*.exe
+          retention-days: 14
+
   mac:
     name: E2E + DMG (macOS)
     needs: changes

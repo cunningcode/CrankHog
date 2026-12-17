@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { app, shell, type BrowserWindow } from 'electron'
 import type { McpStatus } from '@shared/ipc/contract'
 import { buildAddon, readOptional } from '../mcp/addon'
-import { bridgeCopyPath, McpSocketServer, type McpCallResult } from '../mcp/server'
+import { appToOpen, bridgeCopyPath, claudeCodeCommand, McpSocketServer, type McpCallResult } from '../mcp/server'
 import type { SettingsStore } from '../store/settings-store'
 import { emit, handle } from './register'
 
@@ -20,16 +20,6 @@ const READY_WAIT_MS = 30_000
 function resourcesDir(): string {
   return app.isPackaged ? join(process.resourcesPath, 'resources') : join(app.getAppPath(), 'resources')
 }
-
-/** The CrankHog.app this is, for the add-on to open; null when it isn't one (development). */
-function appBundle(): string | null {
-  if (!app.isPackaged) return null
-  const m = /^(.*?\.app)\/Contents\/MacOS\/[^/]+$/.exec(process.execPath)
-  return m?.[1] ?? null
-}
-
-/** A path as one shell word in double quotes. */
-const quote = (s: string) => `"${s.replace(/(["\\$`])/g, '\\$1')}"`
 
 export function registerMcpHandlers(o: { settings: SettingsStore; window: () => BrowserWindow | null; userData: string }): { pageReset: () => void } {
   const dir = join(o.userData, 'mcp')
@@ -67,14 +57,14 @@ export function registerMcpHandlers(o: { settings: SettingsStore; window: () => 
     return {
       enabled: o.settings.get().claude.enabled,
       ...s,
-      claudeCode: `claude mcp add --scope user crankhog -- node ${quote(bridgeCopyPath(dir))} --dir ${quote(dir)}`,
+      claudeCode: claudeCodeCommand(dir),
     }
   }
 
   const server = new McpSocketServer({
     dir,
     bridgeSource: join(resourcesDir(), 'mcp', 'crankhog-mcp.mjs'),
-    appPath: appBundle(),
+    appPath: app.isPackaged ? appToOpen(process.execPath) : null,
     allowChanges: () => o.settings.get().claude.changes,
     call,
     onChange: () => {
@@ -105,7 +95,7 @@ export function registerMcpHandlers(o: { settings: SettingsStore; window: () => 
       const script = readOptional(join(resourcesDir(), 'mcp', 'crankhog-mcp.mjs'))
       if (!script) return { ok: false, error: "This build of CrankHog is missing its Claude add-on." }
       const file = join(dir, 'CrankHog.mcpb')
-      writeFileSync(file, buildAddon({ version: app.getVersion(), dir, script, icon: readOptional(join(resourcesDir(), 'mcp', 'icon.png')) }))
+      writeFileSync(file, buildAddon({ version: app.getVersion(), dir, scriptPath: process.platform === 'win32' ? bridgeCopyPath(dir) : null, script, icon: readOptional(join(resourcesDir(), 'mcp', 'icon.png')) }))
       const error = await shell.openPath(file)
       return error ? { ok: false, error: `Claude Desktop didn't open the add-on (${error}). Is Claude Desktop installed?` } : { ok: true }
     } catch (e) {

@@ -3,9 +3,11 @@ import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { McpSocketServer, socketPathFor, type McpCallResult } from './server'
+import { appToOpen, claudeCodeCommand, McpSocketServer, socketPathFor, type McpCallResult } from './server'
 
 const BRIDGE = join(__dirname, '../../../resources/mcp/crankhog-mcp.mjs')
+/** Windows has no file modes, and its pipes aren't files. */
+const POSIX = process.platform !== 'win32'
 const dirs: string[] = []
 const servers: McpSocketServer[] = []
 
@@ -71,14 +73,16 @@ describe('the MCP socket server', () => {
     const { server, dir } = serve()
     await server.start()
     expect(server.state()).toMatchObject({ running: true, error: null })
-    expect(statSync(dir).mode & 0o777).toBe(0o700)
-    expect(statSync(server.socketPath).mode & 0o777).toBe(0o600)
+    if (POSIX) {
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+      expect(statSync(server.socketPath).mode & 0o777).toBe(0o600)
+      expect(statSync(join(dir, 'mcp.json')).mode & 0o777).toBe(0o600)
+    }
     const manifest = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8')) as { socket: string; app: string; tools: { name: string }[]; instructions: string }
     expect(manifest.socket).toBe(server.socketPath)
     expect(manifest.app).toBe('/Applications/CrankHog.app')
     expect(manifest.tools.map((t) => t.name)).toContain('make_changes')
     expect(manifest.instructions).toMatch(/get_training/)
-    expect(statSync(join(dir, 'mcp.json')).mode & 0o777).toBe(0o600)
     // the add-on's copy for Claude Code
     expect(readFileSync(join(dir, 'crankhog-mcp.mjs'), 'utf8')).toBe(readFileSync(BRIDGE, 'utf8'))
   })
@@ -128,17 +132,42 @@ describe('the MCP socket server', () => {
     const a = serve()
     await a.server.start()
     await a.server.stop(false)
-    expect(existsSync(a.server.socketPath)).toBe(false)
+    await expect(client(a.server.socketPath)).rejects.toThrow()
+    if (POSIX) expect(existsSync(a.server.socketPath)).toBe(false)
     expect(existsSync(join(a.dir, 'mcp.json'))).toBe(true)
     await a.server.start()
     await a.server.stop(true)
     expect(existsSync(join(a.dir, 'mcp.json'))).toBe(false)
   })
 
-  it('keeps a socket path macOS can open', () => {
+  it.runIf(POSIX)('keeps a socket path macOS can open', () => {
     expect(socketPathFor('/Users/me/Library/Application Support/CrankHog/mcp')).toBe('/Users/me/Library/Application Support/CrankHog/mcp/crankhog.sock')
     const long = socketPathFor(`/Users/${'x'.repeat(120)}/mcp`)
     expect(Buffer.byteLength(long)).toBeLessThanOrEqual(104)
     expect(long).toMatch(/crankhog-[0-9a-f]{12}\.sock$/)
+  })
+
+  it('on Windows, is a named pipe under a name nobody can guess, new each launch', () => {
+    const dir = 'C:\\Users\\me\\AppData\\Roaming\\CrankHog\\mcp'
+    const a = socketPathFor(dir, 'win32')
+    expect(a).toMatch(/^\\\\\.\\pipe\\crankhog-[0-9a-f]{32}$/)
+    expect(socketPathFor(dir, 'win32')).not.toBe(a)
+  })
+})
+
+describe('what the add-on and Claude Code are given', () => {
+  it('names the app to open: the bundle on a Mac, the .exe on Windows', () => {
+    expect(appToOpen('/Applications/CrankHog.app/Contents/MacOS/CrankHog', 'darwin')).toBe('/Applications/CrankHog.app')
+    expect(appToOpen('C:\\Users\\me\\AppData\\Local\\Programs\\CrankHog\\CrankHog.exe', 'win32')).toBe('C:\\Users\\me\\AppData\\Local\\Programs\\CrankHog\\CrankHog.exe')
+    expect(appToOpen('/opt/crankhog/crankhog', 'linux')).toBeNull()
+  })
+
+  it.runIf(POSIX)('escapes a Mac path for the shell', () => {
+    expect(claudeCodeCommand('/Users/me/$a "b"/mcp', 'darwin')).toBe('claude mcp add --scope user crankhog -- node "/Users/me/\\$a \\"b\\"/mcp/crankhog-mcp.mjs" --dir "/Users/me/\\$a \\"b\\"/mcp"')
+  })
+
+  it("leaves a Windows path's backslashes as they are", () => {
+    const dir = 'C:\\Users\\Me Too\\AppData\\Roaming\\CrankHog\\mcp'
+    expect(claudeCodeCommand(dir, 'win32')).toContain(`--dir "${dir}"`)
   })
 })

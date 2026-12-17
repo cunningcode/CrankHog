@@ -3,13 +3,14 @@ import { CheckCircle2, Copy } from 'lucide-react'
 import type { McpStatus } from '@shared/ipc/contract'
 import { undoChange, useClaudeChanges } from '../../mcp/changes'
 import { bridge } from '../../platform/bridge'
+import { IS_WINDOWS, THIS_DEVICE } from '../../platform/where'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Section, Switch } from '../../ui/form'
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
-/** Claude Desktop and Claude Code on this Mac, using CrankHog through its add-on (src/main/mcp). Desktop app only. */
+/** Claude Desktop and Claude Code on this Mac or PC, using CrankHog through its add-on (src/main/mcp). Desktop app only. */
 export function ClaudeSection() {
   const claude = useSettings((s) => s.claude)
   const changes = useClaudeChanges()
@@ -58,9 +59,9 @@ export function ClaudeSection() {
   return (
     <Section
       title="Claude"
-      description="Use your training in Claude Desktop and Claude Code on this Mac: ask about it, change your calendar, and build plans together. Claude gets what the coach chat gets, never your name or Strava data. CrankHog has to be open, and Claude opens it when it needs it."
+      description={`Use your training in Claude Desktop and Claude Code on ${THIS_DEVICE}: ask about it, change your calendar, and build plans together. Claude gets what the coach chat gets, never your name or Strava data. CrankHog has to be open, and Claude opens it when it needs it.`}
     >
-      <Field label="Let Claude use CrankHog" hint="Only apps on this Mac, under your account, can reach it.">
+      <Field label="Let Claude use CrankHog" hint={`Only apps on ${THIS_DEVICE}, under your account, can reach it.`}>
         <Switch checked={claude.enabled} onChange={(v) => void patchSettings({ claude: { ...claude, enabled: v } })} label={claude.enabled ? 'On' : 'Off'} />
         {claude.enabled && status && (
           <div className="mt-2 flex items-center gap-2 text-xs text-ink-dim" data-testid="claude-status">
@@ -87,7 +88,7 @@ export function ClaudeSection() {
           </Button>
         </div>
       </Field>
-      <Field label="Claude Code" hint="Run this once in Terminal, and CrankHog is in every Claude Code session. Claude Code runs the add-on with Node.js.">
+      <Field label="Claude Code" hint={`Run this once in ${IS_WINDOWS ? 'Command Prompt' : 'Terminal'}, and CrankHog is in every Claude Code session. Claude Code runs the add-on with Node.js.`}>
         {status && (
           <div className="flex items-start gap-2 pt-1">
             <code className="block min-w-0 flex-1 break-all rounded-lg bg-panel-2 px-3 py-2 font-mono text-xs text-ink-dim" data-testid="claude-code-command">

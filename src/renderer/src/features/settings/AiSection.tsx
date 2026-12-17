@@ -10,6 +10,7 @@ import { useCloud } from '../../cloud/runtime'
 import { aiConsentAccount, aiConsentFor } from '../../platform/ai-consent'
 import { bridge } from '../../platform/bridge'
 import { isNative } from '../../platform/native'
+import { COMPUTER, KEYCHAIN, THIS_DEVICE } from '../../platform/where'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Select } from '../../ui/form'
 
@@ -27,7 +28,7 @@ const PROVIDERS: { id: Exclude<Provider, 'crankhog'> | 'off'; name: string; blur
   { id: 'anthropic', name: 'Claude (Anthropic)', blurb: 'Default model: Claude Opus 5.5. Best analysis and workout design.' },
   { id: 'openai', name: 'OpenAI', blurb: 'Any GPT model your key can use.' },
   { id: 'grok', name: 'Grok (xAI)', blurb: 'Any Grok model your key can use.' },
-  { id: 'ollama', name: 'Ollama (local)', blurb: 'Free and private: runs on your Mac. Install from ollama.com.' },
+  { id: 'ollama', name: 'Ollama (local)', blurb: `Free and private: runs on your ${COMPUTER}. Install from ollama.com.` },
 ]
 
 /**
@@ -549,7 +550,7 @@ export function AiSection() {
           hint={
             WEB
               ? `Kept encrypted in your CrankHog account and used only by CrankHog’s server to call ${PROVIDER_NAME[provider]}. CrankHog never sends it back to this device; the Mac app signed in to your account gets it too.`
-              : 'Encrypted with your Keychain and only used from the main process.'
+              : `Encrypted with your ${KEYCHAIN} and only used from the main process.`
           }
         >
           <div className="flex items-center gap-2">
@@ -564,7 +565,7 @@ export function AiSection() {
       )}
 
       {!WEB && provider === 'ollama' && (
-        <Field label="Ollama host" hint="Where Ollama is listening. The default works if it runs on this Mac.">
+        <Field label="Ollama host" hint={`Where Ollama is listening. The default works if it runs on ${THIS_DEVICE}.`}>
           <div className="flex items-center gap-2">
             <Input value={host} onChange={(e) => setHost(e.target.value)} placeholder={status?.ollamaHost ?? 'http://127.0.0.1:11434'} className="max-w-sm" />
             <Button size="sm" disabled={!host} onClick={() => void configure({ ollamaHost: host })}>

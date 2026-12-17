@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { NO_ALERTS, NO_RIDE_TEXTS, numberWords, phoneE164, type AlertsAvailable, type RideTexts } from '@core/community/ride-texts'
 import { community } from '../../community/client'
 import { alertsOn, alertWay, turnAlertsOff, turnAlertsOn } from '../../community/friend-alerts'
-import { THIS_DEVICE } from '../../platform/where'
+import { COMPUTER, THIS_DEVICE } from '../../platform/where'
 import { useCloud } from '../../cloud/runtime'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -100,14 +100,14 @@ export function RideTextsSection() {
       title="Alerts when friends ride"
       description={
         way === 'mac'
-          ? 'Hear when a friend starts riding, so you can jump on and ride with them or watch. This Mac tells you while CrankHog is open, even in the background. At most one about the same friend every 6 hours.'
+          ? `Hear when a friend starts riding, so you can jump on and ride with them or watch. This ${COMPUTER} tells you while CrankHog is open, even in the background. At most one about the same friend every 6 hours.`
           : 'Hear when a friend starts riding, so you can jump on and ride with them or watch. Never between 9 PM and 7 AM your time, at most one about the same friend every 6 hours, and 10 a day.'
       }
     >
       {pushHere && (
         <Field
           label="Notify me when friends ride"
-          hint={way === 'mac' ? 'A notification on this Mac while CrankHog is open. Turn it on on your phone too to hear when it’s closed.' : `A notification on ${THIS_DEVICE}, even when CrankHog is closed. Turn it on on each device you want them on.`}
+          hint={way === 'mac' ? `A notification on ${THIS_DEVICE} while CrankHog is open. Turn it on on your phone too to hear when it’s closed.` : `A notification on ${THIS_DEVICE}, even when CrankHog is closed. Turn it on on each device you want them on.`}
         >
           <Switch checked={notify} disabled={busy} onChange={(v) => void setNotifyHere(v)} label={notify ? 'On' : 'Off'} />
         </Field>

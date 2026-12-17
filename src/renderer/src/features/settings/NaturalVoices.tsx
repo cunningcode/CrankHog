@@ -9,9 +9,12 @@ import type { VoiceHintLike } from '../../audio/tts'
 import { Button } from '../../ui/Button'
 import { Field, Select } from '../../ui/form'
 import { Segmented, type SegmentedOption } from '../../ui/Segmented'
+import { IS_WINDOWS, SYSTEM, THIS_DEVICE } from '../../platform/where'
 
+/** Whose voices the coach has without the natural ones. */
+const VOICES_OF = IS_WINDOWS ? 'Windows' : 'Mac'
 const ENGINES: SegmentedOption<CoachPrefs['voiceEngine']>[] = [
-  { value: 'mac', label: 'Mac voices' },
+  { value: 'mac', label: `${VOICES_OF} voices` },
   { value: 'natural', label: 'Natural voices' },
 ]
 
@@ -33,8 +36,8 @@ export function VoiceEngineField({
       label="Voices"
       hint={
         engine === 'natural'
-          ? `Natural voices sound like people. They are made on this Mac as the coach talks, from a one-time ${size} download (the Kokoro voices, from Hugging Face), and nothing of yours leaves the Mac.`
-          : 'The voices built into macOS.'
+          ? `Natural voices sound like people. They are made on ${THIS_DEVICE} as the coach talks, from a one-time ${size} download (the Kokoro voices, from Hugging Face), and nothing of yours leaves it.`
+          : `The voices built into ${SYSTEM}.`
       }
     >
       <Segmented ariaLabel="Voices" value={engine} options={ENGINES} onChange={onEngine} className="flex-wrap" />
@@ -59,7 +62,7 @@ function DownloadState({ status }: { status: Exclude<NaturalVoicesStatus, { stat
               <Trash2 className="size-3.5" /> Remove
             </Button>
           ) : null}
-          <span className="text-xs text-ink-faint">Until they're here, the coach uses a Mac voice.</span>
+          <span className="text-xs text-ink-faint">Until they're here, the coach uses a {VOICES_OF} voice.</span>
         </div>
       )
     case 'downloading': {
@@ -97,7 +100,7 @@ function DownloadState({ status }: { status: Exclude<NaturalVoicesStatus, { stat
     case 'error':
       return (
         <div className="mt-3 flex flex-col gap-2" data-testid="voices-error">
-          <span className="text-xs text-bad">The natural voices didn't load, so the coach is using a Mac voice.</span>
+          <span className="text-xs text-bad">The natural voices didn't load, so the coach is using a {VOICES_OF} voice.</span>
           <span className="text-xs text-ink-faint">{status.error}</span>
           <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" onClick={() => warmNaturalVoices({ retry: true })} data-testid="voices-retry">
@@ -144,7 +147,7 @@ export function NaturalVoiceSelect({
   onChange: (voice: string | null) => void
 }) {
   const own = resolveNaturalVoice(null, hint)
-  const ownLabel = own ? kokoroVoice(own)!.name : `${macFallback ?? 'a Mac voice'}, a Mac voice`
+  const ownLabel = own ? kokoroVoice(own)!.name : `${macFallback ?? `a ${VOICES_OF} voice`}, a ${VOICES_OF} voice`
   return (
     <Select aria-label="Natural voice" className="min-w-0 max-w-sm flex-1" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">

@@ -21,6 +21,7 @@ import { CommunitySection } from './CommunitySection'
 import { useCloud } from '../../cloud/runtime'
 import { ProfilesSection } from '../profiles/ProfilesSection'
 import { isNative } from '../../platform/native'
+import { KEYCHAIN, THIS_DEVICE } from '../../platform/where'
 import { settingsTabShown } from './tabs-shown'
 
 const PROFILES_ANCHOR = 'settings-profiles'
@@ -80,7 +81,7 @@ export function SettingsPage() {
       clearTimeout(later)
     }
   }, [tab])
-  const where = isNative() ? 'on this iPhone' : __CRANKHOG_WEB__ ? 'in this browser, on this device' : 'on this Mac'
+  const where = isNative() ? 'on this iPhone' : __CRANKHOG_WEB__ ? 'in this browser, on this device' : `on ${THIS_DEVICE}`
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-12">
       <PageHeader
@@ -90,7 +91,7 @@ export function SettingsPage() {
             ? `Everything is stored ${where}, and synced to your CrankHog account (${cloud.email ?? 'signed in'}).`
             : __CRANKHOG_WEB__
               ? `Everything is stored ${where}.`
-              : 'Everything is stored on this Mac. Keys and tokens are encrypted with your macOS Keychain.'
+              : `Everything is stored ${where}. Keys and tokens are encrypted with your ${KEYCHAIN}.`
         }
       />
       {/* the URL says which tab is open, so a link to another tab works while Settings is already open (the route stays

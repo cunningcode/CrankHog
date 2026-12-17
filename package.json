@@ -27,6 +27,7 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "e2e": "npm run build && playwright test",
     "dist": "npm run build && electron-builder --mac --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never",
     "dist:signed": "node scripts/dist-signed.mjs",
     "licenses": "node scripts/check-licenses.mjs",
     "selftest:packaged": "CRANKHOG_SELFTEST=1 CRANKHOG_TEST=1 CRANKHOG_USER_DATA=$(mktemp -d) release/$npm_package_version/mac-arm64/CrankHog.app/Contents/MacOS/CrankHog",

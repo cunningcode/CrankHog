@@ -16,6 +16,7 @@ import { CoachToon } from '../../coach/toon/CoachToon'
 import { toonFor } from '../../coach/toon/heads'
 import { getRuntime } from '../../runtime/composition'
 import { isNative } from '../../platform/native'
+import { SYSTEM, THIS_DEVICE } from '../../platform/where'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Section, Select, Slider, Switch } from '../../ui/form'
@@ -60,7 +61,7 @@ const ON_ROAD: SegmentedOption<CoachPrefs['onRoad']>[] = [
 ]
 
 /** Where the coach's voice is made: the system's own voices, on the device. */
-const speaksOn = () => (isNative() ? { device: 'this iPhone', system: 'iOS' } : { device: 'this Mac', system: 'macOS' })
+const speaksOn = () => (isNative() ? { device: 'this iPhone', system: 'iOS' } : { device: __CRANKHOG_WEB__ ? 'this Mac' : THIS_DEVICE, system: SYSTEM })
 
 const SPICE_OPTIONS: SegmentedOption<string>[] = SPICE.map((s, i) => ({ value: String(i + 1), label: `${i + 1} ${s.label}`, hint: s.hint }))
 

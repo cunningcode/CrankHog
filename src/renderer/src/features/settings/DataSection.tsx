@@ -5,6 +5,7 @@ import { customCoachStore, mergeCustomCoachesAfterRestore } from '../../coach/cu
 import { describeImport, importFitFiles } from '../../db/fit-import'
 import { bridge } from '../../platform/bridge'
 import { isNative } from '../../platform/native'
+import { COMPUTER } from '../../platform/where'
 import { Button } from '../../ui/Button'
 import { Field, Section } from '../../ui/form'
 import { saveBackup } from './save-backup'
@@ -69,7 +70,7 @@ export function DataSection() {
       description={
         iphone
           ? "Rides live in this app's database and as FIT files in the Files app. Back up the database to keep a safety copy or move it to another device."
-          : "Rides live in this app's database and as FIT files in your export folder. Back up the database to move to another Mac or keep a safety copy."
+          : `Rides live in this app's database and as FIT files in your export folder. Back up the database to move to another ${COMPUTER} or keep a safety copy.`
       }
     >
       <Field label="Backup" hint="Everything: rides with every second of data, workouts, routes, FTP history and profile.">
@@ -84,7 +85,7 @@ export function DataSection() {
         </Button>
       </Field>
       {!iphone && (
-        <Field label="Rebuild from FIT folder" hint="Adds every ride file in your export folder that isn't in the app yet (e.g. after moving to a new Mac).">
+        <Field label="Rebuild from FIT folder" hint={`Adds every ride file in your export folder that isn't in the app yet (e.g. after moving to a new ${COMPUTER}).`}>
           <Button size="sm" disabled={busy} onClick={() => void rebuild()}>
             <RefreshCw className="size-3.5" /> Scan ride folder
           </Button>

@@ -35,6 +35,8 @@ import { registerProfileHandlers } from './ipc/profile-handlers'
 
 // ---- pre-ready setup -------------------------------------------------------
 app.setName('CrankHog')
+// Windows shows notifications, and groups the taskbar, by this: electron-builder.yml's appId, which the installer's shortcut carries
+if (process.platform === 'win32') app.setAppUserModelId('io.github.raytfitzgerald.freegaz')
 configureUserData()
 registerAppScheme()
 

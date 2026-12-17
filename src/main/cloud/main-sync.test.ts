@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { recordId, type CloudRecord, type RecordPush } from '@core/cloud/records'
 import { SecretStore, type Cipher } from '../secrets/secret-store'
 import { SecretsSync, type SecretsCloud } from './secrets-sync'
-import { FilesSync, type FilesCloud } from './files-sync'
+import { FilesSync, type FilesCloud, windowsCanHold } from './files-sync'
 
 const plain: Cipher = { isAvailable: () => true, encrypt: (s) => Buffer.from(s, 'utf8'), decrypt: (b) => b.toString('utf8') }
 
@@ -196,5 +196,14 @@ describe('files sync', () => {
     const a = macFiles('a')
     expect(a.sync.pathOf('../../etc/passwd')).toBeNull()
     expect(a.sync.pathOf('Rides/x.fit')).toBe(join(a.docs, 'Rides', 'x.fit'))
+  })
+})
+
+describe('files a PC can hold', () => {
+  it('takes the names CrankHog gives its own files', () => {
+    for (const k of ['Rides/2026-12-16 Over-unders.fit', 'Rides/Père Noël.fit', 'export/a.b.fit', 'console.fit']) expect(windowsCanHold(k), k).toBe(true)
+  })
+  it('leaves out the ones Windows refuses, cuts short or takes for a device', () => {
+    for (const k of ['Rides/10:30 ride.fit', 'what?.txt', 'a\\b.fit', 'notes./x.fit', 'x ', 'Rides/CON', 'aux.fit', 'com1.txt']) expect(windowsCanHold(k), k).toBe(false)
   })
 })

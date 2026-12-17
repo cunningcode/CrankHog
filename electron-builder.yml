@@ -1,4 +1,4 @@
-# Packaging for macOS (Apple Silicon). Builds an ad-hoc signed, un-notarized DMG.
+# Packaging for macOS (Apple Silicon) and Windows (x64, unsigned: see win below). On a Mac it builds an ad-hoc signed, un-notarized DMG.
 # For stable macOS permission grants across rebuilds, sign with a self-signed
 # identity instead:  CSC_NAME="CrankHog Local" npm run dist   (see README).
 appId: io.github.raytfitzgerald.freegaz
@@ -23,15 +23,12 @@ extraResources:
     filter:
       - "**/*"
   # The natural voices' engine, ONNX Runtime (MIT), for the voice process only
-  # (src/main/voices/kokoro-worker.ts). Apple Silicon binary only; the library
-  # is shipped once (the binding links libonnxruntime.1.dylib).
+  # (src/main/voices/kokoro-worker.ts). The binary for each system is under mac and win.
   - from: node_modules/onnxruntime-node
     to: kokoro-runtime/node_modules/onnxruntime-node
     filter:
       - package.json
       - dist/*.js
-      - bin/napi-v6/darwin/arm64/onnxruntime_binding.node
-      - bin/napi-v6/darwin/arm64/libonnxruntime.1.dylib
   - from: node_modules/onnxruntime-common
     to: kokoro-runtime/node_modules/onnxruntime-common
     filter:
@@ -54,6 +51,13 @@ mac:
     # The in-app updater (electron-updater / Squirrel.Mac) installs from the zip.
     - target: zip
       arch: [arm64]
+  # Apple Silicon only; the library is shipped once (the binding links libonnxruntime.1.dylib)
+  extraResources:
+    - from: node_modules/onnxruntime-node
+      to: kokoro-runtime/node_modules/onnxruntime-node
+      filter:
+        - bin/napi-v6/darwin/arm64/onnxruntime_binding.node
+        - bin/napi-v6/darwin/arm64/libonnxruntime.1.dylib
   category: public.app-category.healthcare-fitness
   identity: "-"
   hardenedRuntime: false
@@ -68,6 +72,27 @@ mac:
 dmg:
   title: CrankHog ${version}
   artifactName: CrankHog-${version}-${arch}.dmg
+
+# `npm run dist:win`. Unsigned, so SmartScreen asks before the first run. The
+# installer is per user (no administrator), into AppData/Local/Programs, and
+# uninstalling leaves the rides (AppData/Roaming/CrankHog) where they are.
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # CPU only: the voices never use the GPU, and onnxruntime.dll loads DirectML.dll (Microsoft's own licence) only for that
+  extraResources:
+    - from: node_modules/onnxruntime-node
+      to: kokoro-runtime/node_modules/onnxruntime-node
+      filter:
+        - bin/napi-v6/win32/x64/onnxruntime_binding.node
+        - bin/napi-v6/win32/x64/onnxruntime.dll
+
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  artifactName: CrankHog-Setup-${version}-${arch}.${ext}
 
 electronFuses:
   runAsNode: false
