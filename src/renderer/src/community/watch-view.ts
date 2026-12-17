@@ -29,6 +29,7 @@ import { hasBlockedWords } from '@core/community/filter'
 import { onSkyHere, skyHere } from '../hogbucks/sky'
 import { hogbucksCloud } from '../hogbucks/client'
 import { hogbucksStore } from '../hogbucks/store'
+import { isNative } from '../platform/native'
 import { community } from './client'
 import { communityStore } from './runtime'
 import { EMPTY_SKY, sameWatchers, tidySky, withCheer, withMoment, withoutWatcher, type SkyState } from './watch-sky'
@@ -125,7 +126,7 @@ function showWatchers(): void {
     const friend = id === self ? (communityStore.getState().profile?.displayName ?? null) : (friends.find((f) => f.userId === id)?.name ?? null)
     // this rider's own as they have it on (what the room's told), everyone else's as the database passed it on
     const sky = id === self ? mine : skies.get(id)
-    return { id, name: id === self ? 'You' : (friend ?? 'Someone'), avatar: avatars.get(id) ?? null, ride: rideOf(sky?.ride), entrance: entranceOf(sky?.entrance), sign: skyName(friend, hasBlockedWords) }
+    return { id, name: id === self ? 'You' : (friend ?? 'Someone'), avatar: avatars.get(id) ?? null, ride: rideOf(sky?.ride, isNative()), entrance: entranceOf(sky?.entrance), sign: skyName(friend, hasBlockedWords) }
   })
   // set only when someone came, went or changed: the page doesn't redraw every second for nothing
   if (!sameWatchers(watchers, s.watchers)) {

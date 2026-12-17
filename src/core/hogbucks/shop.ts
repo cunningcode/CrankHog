@@ -104,6 +104,8 @@ export const SHOP: readonly ShopItem[] = [
   S('cloud', 'cloud-blimp', 'Blimp', 3_750, 'keep', 'A little blimp with your name on the side.', { ready: true }),
   S('cloud', 'cloud-ufo', 'UFO', 6_000, 'keep', 'Gifts come down a tractor beam.', { ready: true }),
   S('cloud', 'cloud-throne', 'Floating throne', 11_250, 'keep', 'For people who watch more than they ride.', { ready: true }),
+  // Ray's ask (December 2026): not in the iPhone build, for App Review (sky.ts draws it there as a plain cloud)
+  S('cloud', 'cloud-chair', 'Cuck chair', 4_500, 'keep', 'A leather armchair in the corner, and a lamp. You just watch.', { noPhone: true, ready: true }),
   S('cloud', 'entrance-lightning', 'Lightning entrance', 600, 'keep', 'You arrive on a bolt of lightning.', { ready: true }),
   S('cloud', 'entrance-parachute', 'Parachute entrance', 600, 'keep', 'You float down under a canopy.', { ready: true }),
   S('cloud', 'entrance-rocket', 'Rocket entrance', 600, 'keep', 'You blast in on a rocket.', { ready: true }),

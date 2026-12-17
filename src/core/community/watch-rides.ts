@@ -15,13 +15,13 @@ import { alpha, hex, pack, type Pixel } from '../pixel-road/color'
 import { drawText, hasGlyph, textWidth } from '../pixel-road/font'
 import { Raster } from '../pixel-road/raster'
 
-export type SkyRide = 'storm' | 'tub' | 'blimp' | 'ufo' | 'throne'
-export const SKY_RIDE_KINDS: readonly SkyRide[] = ['storm', 'tub', 'blimp', 'ufo', 'throne']
+export type SkyRide = 'storm' | 'tub' | 'blimp' | 'ufo' | 'throne' | 'chair'
+export const SKY_RIDE_KINDS: readonly SkyRide[] = ['storm', 'tub', 'blimp', 'ufo', 'throne', 'chair']
 
 /** Every ride's height, art px: the plain cloud's. */
 export const RIDE_H = 52
 /** Each ride's width, art px (the plain cloud is 52 across). */
-const WIDTH: Readonly<Record<SkyRide, number>> = { storm: 52, tub: 60, blimp: 72, ufo: 60, throne: 60 }
+const WIDTH: Readonly<Record<SkyRide, number>> = { storm: 52, tub: 60, blimp: 72, ufo: 60, throne: 60, chair: 70 }
 export const rideW = (ride: SkyRide | null | undefined): number => (ride ? WIDTH[ride] : 52)
 
 /** What a ride is drawn from this frame, besides the watcher. */
@@ -415,6 +415,92 @@ function throneFront(out: Art, bob: number, f: RideFrame): void {
   }
 }
 
+// ---------- the chair in the corner ----------
+
+const LEATHER = hex('#7a2e2a')
+const LEATHER_LIGHT = hex('#94403a')
+const LEATHER_DARK = hex('#5a2020')
+const BUTTON = hex('#43171a')
+const BRASS = hex('#c9a14a')
+const LEG = hex('#4a2f1e')
+const LAMP_SHADE = hex('#e8d9b0')
+const LAMP_SHADE_DARK = hex('#c9b78a')
+const LAMP_POLE = hex('#3a3d44')
+
+/** The wingback: its middle (the watcher's), the back's top, the seat, and the lamp's pole beside it. */
+const CHAIR = { cx: 35, top: 7, seat: 31, pole: 65 }
+
+function chairBack(out: Art, bob: number): void {
+  kept(out, `chair:back:${bob}`, (a) => {
+    const layer = layerFor(a)
+    const t = CHAIR.top + bob
+    const s = CHAIR.seat + bob
+    // the wings either side, darker, then the tall back between them, its top rounded
+    for (const side of [-1, 1] as const) {
+      const x = side < 0 ? CHAIR.cx - 23 : CHAIR.cx + 17
+      layer.rect(x, t + 9, 7, s - t - 9, LEATHER_DARK)
+      layer.ellipse(x + 3, t + 9, 3.5, 3, LEATHER_DARK)
+    }
+    layer.rect(CHAIR.cx - 17, t + 5, 35, s - t - 5, LEATHER)
+    layer.ellipse(CHAIR.cx, t + 5, 17.5, 5, LEATHER)
+    layer.ellipse(CHAIR.cx, t + 3, 12, 1.5, LEATHER_LIGHT)
+    stamp(a, layer)
+    // the buttons, tufted in a diamond pattern (mostly behind them)
+    for (let row = 0; row < 3; row++)
+      for (let k = -2; k <= 2; k++) {
+        const x = CHAIR.cx + k * 7 + (row % 2 ? 3 : 0)
+        if (x > CHAIR.cx - 16 && x < CHAIR.cx + 17) a.dot(x, t + 7 + row * 6, BUTTON)
+      }
+  })
+}
+
+function chairFront(out: Art, bob: number): void {
+  kept(out, `chair:front:${bob}`, (a) => {
+    const s = CHAIR.seat + bob
+    // a little cloud under it, so it floats, and its short legs standing on it
+    littleCloud(a, CHAIR.cx, 44 + bob, 29)
+    const layer = layerFor(a)
+    for (const x of [CHAIR.cx - 20, CHAIR.cx + 19]) layer.rect(x, s + 11, 2, 4, LEG)
+    // the skirt, the seat's cushion over it, and the rolled arms either side
+    layer.rect(CHAIR.cx - 21, s + 4, 43, 7, LEATHER_DARK)
+    layer.rect(CHAIR.cx - 17, s, 35, 5, LEATHER_LIGHT)
+    layer.rect(CHAIR.cx - 16, s + 1, 33, 1, LEATHER)
+    for (const side of [-1, 1] as const) {
+      const x = side < 0 ? CHAIR.cx - 25 : CHAIR.cx + 17
+      layer.rect(x, s - 4, 9, 15, LEATHER)
+      layer.ellipse(x + 4, s - 4, 5, 3, LEATHER_LIGHT)
+    }
+    stamp(a, layer)
+    // the arms' scrolls, and brass nailheads along the skirt
+    for (const side of [-1, 1] as const) {
+      const x = side < 0 ? CHAIR.cx - 21 : CHAIR.cx + 21
+      a.dot(x, s - 4, LEATHER_DARK)
+      a.dot(x + side, s - 4, LEATHER_DARK)
+      a.dot(x, s - 3, LEATHER_DARK)
+    }
+    for (let x = CHAIR.cx - 19; x <= CHAIR.cx + 19; x += 3) a.dot(x, s + 9, BRASS)
+    // the floor lamp beside it: a pole, a foot, a shade, and a soft warm light under it
+    const lamp = layerFor(a)
+    lamp.rect(CHAIR.pole, 16 + bob, 1, 28, LAMP_POLE)
+    lamp.ellipse(CHAIR.pole, 44 + bob, 3, 1, LAMP_POLE)
+    lamp.poly(
+      [
+        [CHAIR.pole - 4, 16 + bob],
+        [CHAIR.pole - 2, 9 + bob],
+        [CHAIR.pole + 2, 9 + bob],
+        [CHAIR.pole + 4, 16 + bob],
+      ],
+      LAMP_SHADE,
+    )
+    lamp.rect(CHAIR.pole - 4, 15 + bob, 9, 1, LAMP_SHADE_DARK)
+    stamp(a, lamp)
+    for (let y = 18; y < 26; y++) {
+      const half = 2 + ((y - 18) >> 1)
+      for (let x = CHAIR.pole - half; x <= CHAIR.pole + half; x++) if (!alpha(a.get(x, y + bob))) a.dot(x, y + bob, pack(255, 236, 170, 60 - (y - 18) * 6))
+    }
+  })
+}
+
 // ---------- the layers ----------
 
 /** What goes behind the watcher's figure on their ride (nothing, for a cloud). */
@@ -428,6 +514,9 @@ export function drawRideBack(out: Art, bob: number, f: RideFrame): void {
       break
     case 'throne':
       throneBack(out, bob)
+      break
+    case 'chair':
+      chairBack(out, bob)
       break
     default:
       break
@@ -451,6 +540,9 @@ export function drawRideFront(out: Art, bob: number, f: RideFrame): void {
       break
     case 'throne':
       throneFront(out, bob, f)
+      break
+    case 'chair':
+      chairFront(out, bob)
       break
   }
 }

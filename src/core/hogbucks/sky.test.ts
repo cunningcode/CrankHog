@@ -27,6 +27,7 @@ describe('Your cloud', () => {
       'cloud-blimp': 3_750,
       'cloud-ufo': 6_000,
       'cloud-throne': 11_250,
+      'cloud-chair': 4_500,
       'entrance-lightning': 600,
       'entrance-parachute': 600,
       'entrance-rocket': 600,
@@ -35,11 +36,21 @@ describe('Your cloud', () => {
   })
 
   it('draws every ride and plays every entrance it sells', () => {
-    expect(SKY_RIDE_IDS.map(rideOf).sort()).toEqual([...SKY_RIDE_KINDS].sort())
+    expect(SKY_RIDE_IDS.map((id) => rideOf(id)).sort()).toEqual([...SKY_RIDE_KINDS].sort())
     expect(SKY_ENTRANCE_IDS.map(entranceOf).sort()).toEqual([...SKY_ENTRANCE_KINDS].sort())
     // a newer build's is a plain cloud, floating in
     expect(rideOf('cloud-unicorn')).toBeNull()
     expect(entranceOf('entrance-teleport')).toBeNull()
+  })
+
+  it('keeps the cuck chair out of the iPhone build: never told to a room there, and drawn there as a plain cloud', () => {
+    expect(shopItem('cloud-chair')!.noPhone).toBe(true)
+    expect(rideOf('cloud-chair')).toBe('chair')
+    expect(rideOf('cloud-chair', true)).toBeNull()
+    expect(rideOf('cloud-throne', true)).toBe('throne')
+    const c = { ride: 'cloud-chair', entrance: 'entrance-rocket' }
+    expect(skyNow(c, own('cloud-chair', 'entrance-rocket'), 0)).toEqual(c)
+    expect(skyNow(c, own('cloud-chair', 'entrance-rocket'), 0, true)).toEqual({ ride: null, entrance: 'entrance-rocket' })
   })
 
   it('takes the same ids as the database does', () => {

@@ -4,6 +4,7 @@ import { setSkyItem, useSkyChoice } from '../../hogbucks/sky'
 import { useHogbucks } from '../../hogbucks/store'
 import { Field, Section, Select, Switch } from '../../ui/form'
 import { useNow } from '../../ui/useNow'
+import { isNative } from '../../platform/native'
 
 // Your ride in the sky: which of the shop's rides the rider watches friends
 // from, and which entrance they arrive by (kv `hogbucks.cloud`, synced). One of
@@ -35,7 +36,7 @@ export function YourCloudSection() {
   const owned = useHogbucks((s) => s.owned)
   const choice = useSkyChoice()
   const now = useNow(60_000)
-  const rides = SKY_RIDE_IDS.filter((id) => owns(owned, id, now))
+  const rides = SKY_RIDE_IDS.filter((id) => owns(owned, id, now) && !(isNative() && shopItem(id)?.noPhone))
   const entrances = SKY_ENTRANCE_IDS.filter((id) => owns(owned, id, now))
   if (rides.length === 0 && entrances.length === 0) return null
   return (

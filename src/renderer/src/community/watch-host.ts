@@ -72,6 +72,7 @@ import { CUE_SHOW_MS, rideStore, riderSpeedKmh } from '../stores/ride'
 import { coachTalkStore } from '../coach/talk'
 import { packById, PRIORITY } from '@core/persona'
 import { settingsStore } from '../stores/settings'
+import { isNative } from '../platform/native'
 import { community } from './client'
 import { communityStore } from './runtime'
 import { EMPTY_SKY, sameWatchers, tidySky, withCheer, withMoment, withoutWatcher, type SkyState } from './watch-sky'
@@ -315,7 +316,7 @@ function showWatchers(now: number): void {
   const watchers = ids.map((id) => {
     const friend = friends.find((f) => f.userId === id)?.name ?? null
     const sky = skies.get(id)
-    return { id, name: friend ?? 'A friend', avatar: avatars.get(id) ?? null, ride: rideOf(sky?.ride), entrance: entranceOf(sky?.entrance), sign: skyName(friend, hasBlockedWords) }
+    return { id, name: friend ?? 'A friend', avatar: avatars.get(id) ?? null, ride: rideOf(sky?.ride, isNative()), entrance: entranceOf(sky?.entrance), sign: skyName(friend, hasBlockedWords) }
   })
   const sky = watchHostStore.getState()
   if (sameWatchers(watchers, sky.watchers)) return

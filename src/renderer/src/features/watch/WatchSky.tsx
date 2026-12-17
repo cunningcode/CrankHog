@@ -403,6 +403,8 @@ function rideWords(ride: RideFrame['ride'] | null): string {
       return 'a UFO'
     case 'throne':
       return 'a floating throne'
+    case 'chair':
+      return 'the chair in the corner'
     default:
       return 'a cloud'
   }

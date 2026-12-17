@@ -9,7 +9,10 @@ const migration = readFileSync(new URL('../../../supabase/migrations/20261223010
 // prices changed by later migrations, in order: `update public.hogbucks_prices set price = N where item in (…)`
 const MIGRATIONS = new URL('../../../supabase/migrations/', import.meta.url)
 const repriced = new Map<string, number>()
-for (const f of readdirSync(MIGRATIONS).filter((n) => n > '20261223010000_hogbucks_shop.sql' && n.endsWith('.sql')).sort()) {
+const LATER = readdirSync(MIGRATIONS).filter((n) => n > '20261223010000_hogbucks_shop.sql' && n.endsWith('.sql')).sort()
+// items added to the shop by later migrations: their `insert into public.hogbucks_prices` rows, in the first one's shape
+const added = LATER.flatMap((f) => [...readFileSync(new URL(f, MIGRATIONS), 'utf8').matchAll(/insert into public\.hogbucks_prices[^;]*;/g)].map((m) => m[0])).join('\n')
+for (const f of LATER) {
   for (const m of readFileSync(new URL(f, MIGRATIONS), 'utf8').matchAll(/update public\.hogbucks_prices set price = (\d+) where item in \(([^)]*)\)/g)) {
     for (const id of m[2]!.matchAll(/'([a-z0-9-]+)'/g)) repriced.set(id[1]!, Number(m[1]))
   }
@@ -26,7 +29,10 @@ describe('the shop’s catalogue', () => {
   })
 
   it('charges what the database charges, and sells only what’s drawn: the migration seeds every item the same', () => {
-    const rows = [...migration.matchAll(/\('([a-z0-9-]+)', (null|\d+), '([a-z]+)', (null|\d+), (true|false), (true|false)\)/g)].map((m) => ({
+    const shop = new Set(SHOP.map((i) => i.id))
+    const seeded = (sql: string) => [...sql.matchAll(/\('([a-z0-9-]+)', (null|\d+), '([a-z]+)', (null|\d+), (true|false), (true|false)\)/g)]
+    // the first migration's rows, and the shop's items later ones add (not the dares' boars or the earned titles)
+    const rows = [...seeded(migration), ...seeded(added).filter((m) => shop.has(m[1]!))].map((m) => ({
       id: m[1]!,
       price: repriced.get(m[1]!) ?? (m[2] === 'null' ? null : Number(m[2])),
       kind: m[3]!,

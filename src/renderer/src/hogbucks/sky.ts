@@ -10,6 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { createStore, useStore } from 'zustand'
 import { NO_SKY_CHOICE, readSkyChoice, sameSky, skyNow, withSkyItem, type SkyChoice } from '@core/hogbucks/sky'
 import { db } from '../db/db'
+import { isNative } from '../platform/native'
 import { hogbucksStore } from './store'
 
 /** The rider's ride and entrance, on or off (SkyChoice), synced. */
@@ -47,7 +48,7 @@ export function skyHere(): SkyChoice {
   const choice = skyStore.getState().choice
   const owned = hogbucksStore.getState().owned
   if (here.choice !== choice || here.owned !== owned) {
-    const out = skyNow(choice, owned, Date.now())
+    const out = skyNow(choice, owned, Date.now(), isNative())
     here = { choice, owned, out: sameSky(out, here.out) ? here.out : out }
   }
   return here.out
