@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.6.1',
+    title: 'Ride moments from every view, a flat road, and the countries you’ve ridden.',
+    points: [
+      'Ride moments now come from the map and 3D too, in the panel or the full window. Anything of your own, like road packs, friends alongside or your own route, stays out of the picture.',
+      'The route card has a Road or Flat switch, for a ride with no hills where speed is just what your power gives.',
+      'Your Passport lists the countries, states and regions your journeys have taken you through, and a stamp opens that journey.',
+      'On an iPhone Home Screen app added before the top bar fix, the note to add it again waits until everything is in your account, and says FIT files from the last 30 days don’t come back.',
+    ],
+  },
+  {
     version: '2.6.0',
     title: 'Know when friends start riding.',
     points: [
