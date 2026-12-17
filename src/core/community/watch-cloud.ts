@@ -25,8 +25,11 @@ const FIGURE_TO = 36
 /** Clear rows kept over the tip of whatever's on their head. */
 const OVER_GAP = 2
 
-/** Arms for a figure lounging on a cloud: a hand on the hip, a chin on the other. */
-export const LOUNGE: { armL: ArmPose; armR: ArmPose } = { armL: 'hip', armR: 'chin' }
+/**
+ * Arms for a figure lounging on a cloud: hands on the hips, down in the cloud. Never a hand on the chin: with the whole
+ * face over the cloud, it sat over the mouth (December 2026, Ray: the clouds still obscured friends' faces).
+ */
+export const LOUNGE: { armL: ArmPose; armR: ArmPose } = { armL: 'hip', armR: 'hip' }
 
 /**
  * Where a watcher's figure goes on their cloud: `top` is the row of drawFigure's picture at the cloud's top row, so the

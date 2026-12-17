@@ -25,7 +25,7 @@ import {
   type WatchTick,
 } from './watch'
 import { CATALOG } from '../wardrobe/catalog'
-import { CLOUD_H, CLOUD_W, cloudHead, drawWatcherCloud, watcherCloud, watcherCloudScene } from './watch-cloud'
+import { CLOUD_H, CLOUD_W, cloudHead, drawWatcherCloud, LOUNGE, watcherCloud, watcherCloudScene } from './watch-cloud'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -301,7 +301,7 @@ describe('emotes and clouds', () => {
     const look = resolveLook({}, '#2456c9')
     const pose = new AvatarClock(1, 0.5).pose(0, true)
     const head = cloudHead(look, pose)
-    const lounging = drawWatcherCloud(look, { ...pose, armL: 'hip', armR: 'chin' }, head, 0)
+    const lounging = drawWatcherCloud(look, { ...pose, ...LOUNGE }, head, 0)
     const cheering = drawWatcherCloud(look, { ...pose, armL: 'up', armR: 'up' }, head, 0)
     // the cloud's box, and the helmet's top over it
     expect(head.over).toBeGreaterThan(0)
@@ -326,7 +326,7 @@ describe('emotes and clouds', () => {
       const look = resolveLook({ [item.slot]: item.id }, '#2456c9')
       const head = cloudHead(look, pose)
       for (const bob of [0, 1] as const) {
-        const art = drawWatcherCloud(look, { ...pose, armL: 'hip', armR: 'chin' }, head, bob)
+        const art = drawWatcherCloud(look, { ...pose, ...LOUNGE }, head, bob)
         // nothing cut off over the top
         expect([...art.px.slice(0, art.w)].some((p) => p >>> 24 > 0), item.id).toBe(false)
         // the chin is out of the cloud: down the middle, from the top of the head to the chin, never the cloud
@@ -334,6 +334,17 @@ describe('emotes and clouds', () => {
         // and the cloud is where it always was, at the bottom
         expect(cloud.has(art.px[(head.over + 40 + bob) * art.w + (art.w >> 1)]!), item.id).toBe(true)
       }
+    }
+  })
+
+  it('keeps their hands off their face while they lounge: the face is as it is with arms down', () => {
+    const pose = new AvatarClock(1, 0.5).pose(0, true)
+    for (const look of [resolveLook({}, '#2456c9'), resolveLook({ hat: 'hat.party' }, '#2456c9')]) {
+      const head = cloudHead(look, pose)
+      const lounging = drawWatcherCloud(look, { ...pose, ...LOUNGE }, head, 0)
+      const down = drawWatcherCloud(look, { ...pose, armL: 'down', armR: 'down' }, head, 0)
+      // every row down to the chin
+      expect(lounging.px.slice(0, (head.over + 22) * CLOUD_W)).toEqual(down.px.slice(0, (head.over + 22) * CLOUD_W))
     }
   })
 

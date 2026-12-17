@@ -247,7 +247,7 @@ function Cloud({
   const lastEmote = emotes.at(-1)?.at ?? null
   useEffect(() => {
     if (!cheer) return
-    moment.current = { armL: 'pump', armR: 'chin', until: performance.now() + 1_400 }
+    moment.current = { armL: 'pump', armR: 'hip', until: performance.now() + 1_400 }
     rumbleAt.current = cheer.at
   }, [cheer])
   useEffect(() => {
