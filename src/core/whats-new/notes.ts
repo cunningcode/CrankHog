@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.8.0',
+    title: 'Shift from your phone, and lay out the phone remote your way.',
+    points: [
+      'The phone remote has Shift − and + that work like a Zwift Click: a virtual gear on Slope or Level, the target in ERG.',
+      'The phone page has a new look, with a big first number, bars for the interval and the target, and a two-column view sideways.',
+      'Choose which numbers and buttons the phone shows, and in what order, in Settings → Remote & mini-HUD.',
+      'Home’s headline and Sir Loin’s label now count rides synced from elsewhere, so an outdoor week counts.',
+    ],
+  },
+  {
     version: '2.7.0',
     title: 'See your friends’ week on Home, and who’s riding now.',
     points: [
