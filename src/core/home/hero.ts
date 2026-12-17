@@ -32,7 +32,7 @@ export function partOfDay(h: number): string {
 export function heroWords(i: HeroInput): HeroWords {
   const eyebrow = `${DAYS[i.now.getDay()]} ${partOfDay(i.now.getHours())}`
   const n = i.ridesThisWeek
-  if (i.ridesEver === 0) return { eyebrow, title: "You're not on the track yet.", sub: `Your first ride puts you on it, one rider per ride. ${HOG.name} is already out there.` }
+  if (i.ridesEver === 0) return { eyebrow, title: "You're not on the track yet.", sub: `Your first ride puts you on it. ${HOG.name} is already out there.` }
   if (n === 0) return { eyebrow, title: "You're not on the track this week.", sub: `Lap one is the hardest one. ${HOG.name} is on about his eleventh.` }
   const laps = `${n} ride${n === 1 ? '' : 's'} on the track this week.`
   if (i.tsb !== null && i.tsb < -25) return { eyebrow, title: "You've earned an easy one.", sub: `${laps} Your form is ${Math.round(i.tsb)}: spin, don't sprint.` }

@@ -1,8 +1,7 @@
 // The velodrome's geometry (the brand mark's, in its own viewBox) and this
 // week's rides as riders on it.
 import type { ReactNode } from 'react'
-import type { RideSummary } from '@core/ride/types'
-import { weekStart, type WeekTotals } from '@core/home/week-totals'
+import type { WeekTotals } from '@core/home/week-totals'
 import { distanceUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { formatDurationShort } from '../../ui/format'
 
@@ -76,12 +75,6 @@ export interface TrackRider {
 export const HOG_LANE = 172
 export const HOG_LAP_S = 8.5
 export const HOG_SCALE = 1.3
-
-/** Your real rides since Monday: how many the headline counts. */
-export function ridesThisWeek(rides: readonly Pick<RideSummary, 'startedAt' | 'simulated'>[], now: number): number {
-  const from = weekStart(now)
-  return rides.filter((r) => !r.simulated && r.startedAt >= from && r.startedAt <= now).length
-}
 
 // ---- One head per rider who rode this week: you and your friends, with their distance over their head
 

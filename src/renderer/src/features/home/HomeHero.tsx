@@ -22,7 +22,7 @@ import { myWeek } from '@core/home/week-totals'
 import type { OtherActivity } from '../../db/db'
 import { useFriendWeeks } from '../../community/friend-weeks'
 import { useCommunity } from '../../community/runtime'
-import { HOG_LANE, HOG_LAP_S, HOG_SCALE, ridesThisWeek, weekTrack } from './track'
+import { HOG_LANE, HOG_LAP_S, HOG_SCALE, weekTrack } from './track'
 import { RidingNow } from './RidingNow'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { PlannedWorkoutDialog } from '../plan/PlannedWorkoutDialog'
@@ -66,18 +66,19 @@ export function HomeHero({
   const persona = useCoachPack(coach.personaId)
   const rider = useRider()
   const units = useSettings((s) => s.units)
-  const mine = useMemo(() => ridesThisWeek(rides, now), [rides, now])
   // one head for everyone who rode this week, you and your friends, each with how far they've gone
   const friendRows = useCommunity((s) => s.friends)
   const weeks = useFriendWeeks(now)
+  // your week counts rides here and rides synced from elsewhere alike, so the words agree with your head on the track
+  const me = useMemo(() => myWeek(rides, activities, now), [rides, activities, now])
+  const mine = me?.rides ?? 0
   const riders = useMemo(() => {
-    const me = myWeek(rides, activities, now)
     const friends = friendRows
       .filter((f) => f.direction === 'friend' && weeks.has(f.userId))
       .map((f) => ({ id: f.userId, name: f.name.split(/\s+/)[0] || f.name, week: weeks.get(f.userId)!, head: <RiderHead photo={f.photo} initials={riderInitials(f.name)} /> }))
     return weekTrack(me ? { id: 'me', name: 'You', week: me } : null, friends, units)
-  }, [rides, activities, now, friendRows, weeks, units])
-  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: rides.filter((r) => !r.simulated).length, tsb })
+  }, [me, friendRows, weeks, units])
+  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb })
   const first = rider.name?.split(/\s+/)[0] ?? null
   // Sir Loin is up on the stayers' line every week; on a week with no rides of
   // your own he has the place to himself, and your coach yells at him (and you)
