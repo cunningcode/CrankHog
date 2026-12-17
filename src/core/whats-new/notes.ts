@@ -18,6 +18,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.6.3',
+    title: 'Your saved workout rides show heart rate and power over the workout.',
+    points: [
+      'A saved workout ride’s page now has the ride screen’s chart: the workout’s blocks with your power and heart rate over them.',
+    ],
+  },
+  {
     version: '2.6.2',
     title: 'Alerts when friends ride are on from the start.',
     points: [
