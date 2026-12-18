@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.9.0',
+    title: 'A secret mission, for riders who look closely.',
+    points: [
+      'Something new is hidden off the bike. Find it, and ride it as a workout with its own footage.',
+      'How hard you pedal sets the pace of the story. Finish it on a real ride for a new kit in your Locker.',
+    ],
+  },
+  {
     version: '2.8.0',
     title: 'Shift from your phone, and lay out the phone remote your way.',
     points: [
