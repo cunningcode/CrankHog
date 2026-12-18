@@ -558,6 +558,7 @@ smack board's bubbles) is ordinary theme tokens.
   - Only public-domain or openly licensed photos, approved file by file.
   - Cut to the head, never distorted.
   - Credited in `src/renderer/src/coach/toon/heads/ATTRIBUTION.md`.
+  - **The PokéHog title screen** (`features/pokehog/`): Ray's own generated art for the Hogfather's Debt campaign, kept on its night page, with a live layer drawn over it in the art's own colours (`title-motion.ts`) and Sir Loin's line under it glowing in sprinter red, the art's red. Not in the iPhone app.
 
 ## Accessibility checklist
 

@@ -1,6 +1,7 @@
 import {
   Activity,
   Bluetooth,
+  Gamepad2,
   CalendarDays,
   Hammer,
   History,
@@ -21,12 +22,14 @@ import {
 export type NavGroup = 'top' | 'plan' | 'progress' | 'people' | 'setup'
 
 export interface NavItem {
-  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings' | '/trough'
+  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings' | '/trough' | '/pokehog'
   label: string
   icon: LucideIcon
   group: NavGroup
   /** Only in builds with a cloud project (accounts). */
   cloud?: boolean
+  /** Left out of the iPhone app (App Review). */
+  notOnPhone?: boolean
 }
 
 /** The labels over the sidebar's groups (top and setup have none). */
@@ -40,6 +43,9 @@ export const GROUP_LABEL: Partial<Record<NavGroup, string>> = { plan: 'Plan', pr
 export const NAV: NavItem[] = [
   { to: '/', label: 'Home', icon: LayoutDashboard, group: 'top' },
   { to: '/trough', label: 'Trough', icon: Store, group: 'top', cloud: true },
+  // the Hogfather's Debt campaign's title screen, a teaser until the game is built (Ray, December 2026); not on the
+  // iPhone, as the title art is bloody and the name plays on a guarded one
+  { to: '/pokehog', label: 'PokéHog', icon: Gamepad2, group: 'top', notOnPhone: true },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, group: 'plan' },
   { to: '/workouts', label: 'Workouts', icon: ListChecks, group: 'plan' },
   { to: '/builder', label: 'Builder', icon: Hammer, group: 'plan' },

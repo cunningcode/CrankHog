@@ -170,6 +170,16 @@ const adminRoute = createRoute({
   component: lazyRouteComponent(() => import('../features/admin/AdminPage'), 'AdminPage'),
 })
 
+// PokéHog: the Hogfather's Debt campaign's title screen, coming soon (fetched only when opened; not in the iPhone app)
+const pokehogRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pokehog',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: lazyRouteComponent(() => import('../features/pokehog/PokeHogPage'), 'PokeHogPage'),
+})
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   rideRoute,
@@ -197,6 +207,7 @@ const routeTree = rootRoute.addChildren([
   builderRoute,
   routesRoute,
   adminRoute,
+  pokehogRoute,
 ])
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })
