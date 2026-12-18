@@ -6,6 +6,8 @@
  */
 
 export const ART_W = 1280
+/** How fast the scene plays: a little under real time (Ray: "a tiny bit slower"). */
+export const PACE = 0.8
 export const ART_H = 720
 
 // where things are in the art (1280 × 720)
@@ -98,7 +100,9 @@ export function titleMotion(seed = 7): TitleMotion {
   }
 
   return {
-    frame(ctx, t, dt) {
+    frame(ctx, now, step) {
+      const t = now * PACE
+      const dt = step * PACE
       ctx.clearRect(0, 0, ART_W, ART_H)
       ctx.globalCompositeOperation = 'lighter'
 
