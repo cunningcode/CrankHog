@@ -27,6 +27,7 @@ import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
 import { WhoIsRiding } from '../features/profiles/WhoIsRiding'
 import { useCommunity } from '../community/runtime'
+import { PlayCorner } from './PlayCorner'
 
 export function AppShell() {
   useGlobalHotkeys()
@@ -57,7 +58,7 @@ export function AppShell() {
         <RideButton />
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2 [@media(max-height:500px)]:shrink-0 [@media(max-height:500px)]:basis-auto" aria-label="Main">
           {nav
-            .filter((n) => n.group !== 'setup')
+            .filter((n) => n.group !== 'setup' && n.group !== 'play')
             .map((n, i, all) => (
               <Fragment key={n.to}>
                 {/* a group's label over its first tab */}
@@ -67,6 +68,8 @@ export function AppShell() {
               </Fragment>
             ))}
         </nav>
+        {/* games, apart from the training above (Ray's pick, December 2026) */}
+        <PlayCorner items={nav.filter((n) => n.group === 'play')} />
         {/* reporting a bug and the bike fund, as two icons spread across above the line */}
         <div className="flex items-center justify-evenly px-2 pb-1">
           <ReportBugLink />
