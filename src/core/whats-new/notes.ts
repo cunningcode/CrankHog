@@ -18,6 +18,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.9.1',
+    title: 'PokéHog: a first look at the Hogfather campaign.',
+    points: [
+      'A new PokéHog tab under Home, in the Mac and web apps, shows the title screen of Sir Loin’s coming campaign.',
+    ],
+  },
+  {
     version: '2.9.0',
     title: 'A secret mission, for riders who look closely.',
     points: [
