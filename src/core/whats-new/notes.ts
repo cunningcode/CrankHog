@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.9.2',
+    title: 'PokéHog moves to a Play corner of its own.',
+    points: [
+      'PokéHog is now a small card near the foot of the sidebar, apart from your training, in the Mac and web apps.',
+      'It opens on a choice: the Hogfather campaign or Hoggeymon battles against other riders. Both are coming soon.',
+    ],
+  },
+  {
     version: '2.9.1',
     title: 'PokéHog: a first look at the Hogfather campaign.',
     points: [
