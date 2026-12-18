@@ -391,7 +391,8 @@ export class WorkoutPlan implements RidePlan {
    */
   private baseRoad(step: TimelineStep): ErgOffDesired {
     const flat = step.kind === 'freeride' && step.flatRoad !== false && !this.effortSpec(step)
-    return flat || this.opts.ergOff?.mode === 'resistance' ? (this.opts.ergOff ?? FLAT_ROAD) : CLIMB
+    if (flat || this.opts.ergOff?.mode === 'resistance') return this.opts.ergOff ?? FLAT_ROAD
+    return step.kind === 'freeride' && step.gradePct !== undefined ? { mode: 'sim', gradePct: clamp(step.gradePct, GRADE_MIN, GRADE_MAX) } : CLIMB
   }
 
   private road(step: TimelineStep): ErgOffDesired {

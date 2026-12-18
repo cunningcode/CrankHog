@@ -8,6 +8,9 @@ import { RideLauncher } from './RideLauncher'
 import { RouteRideView } from './RouteRideView'
 import { WorkoutRideView } from './WorkoutRideView'
 import { useRideMoments } from '../../moments/useRideMoments'
+import { HoarfrostDialog } from '../missions/HoarfrostDialog'
+import { HoarfrostScreen } from '../missions/HoarfrostScreen'
+import { useHoarfrostChord } from '../../missions/use-chord'
 import { chooseRide, isRideChoice, useRideChoice, type RideChoice } from './setup'
 
 /**
@@ -24,6 +27,9 @@ export function RidePage() {
   const { choose } = useSearch({ from: '/ride' })
   const navigate = useNavigate()
   useRideMoments()
+  const mission = useRide((s) => s.mission)
+  // Operation Hoarfrost's second way in: the shifter's (or the arrow keys') Easier and Harder held, before a ride
+  useHoarfrostChord(!active)
 
   // a link can pick the kind (Home's "Just ride" goes straight to a free ride)
   useEffect(() => {
@@ -36,8 +42,11 @@ export function RidePage() {
     if (kind) chooseRide(kind)
   }, [kind])
 
-  if (workout) return <WorkoutRideView />
-  if (route) return <RouteRideView />
-  if (active || choice === 'free') return <FreeRidePage />
-  return <RideLauncher choice={choice} />
+  return (
+    <>
+      {workout ? <WorkoutRideView /> : route ? <RouteRideView /> : active || choice === 'free' ? <FreeRidePage /> : <RideLauncher choice={choice} />}
+      {mission === 'hoarfrost' && <HoarfrostScreen />}
+      <HoarfrostDialog />
+    </>
+  )
 }

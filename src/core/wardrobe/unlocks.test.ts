@@ -21,6 +21,17 @@ const input = (over: Partial<UnlockInput> = {}): UnlockInput => ({ rides: [], ac
 const free = CATALOG.filter((i) => i.unlock.kind === 'free').map((i) => i.id)
 
 describe('computeUnlocks', () => {
+  it('opens the Hoarfrost kit with a real ride of the mission to its end, and never a simulated one', () => {
+    const kit = ['helmet.hoarfrost', 'jersey.hoarfrost', 'pants.hoarfrost', 'bike.hoarfrost']
+    const none = computeUnlocks(input({ rides: [ride()] }))
+    for (const id of kit) expect(none.unlocked.has(id)).toBe(false)
+    expect(none.progress['helmet.hoarfrost']).toBeUndefined()
+    const sim = computeUnlocks(input({ rides: [ride({ mission: 'hoarfrost', simulated: true })] }))
+    expect(sim.unlocked.has('bike.hoarfrost')).toBe(false)
+    const done = computeUnlocks(input({ rides: [ride({ mission: 'hoarfrost' })] }))
+    for (const id of kit) expect(done.unlocked.has(id)).toBe(true)
+  })
+
   it('opens only the free items for a new rider', () => {
     expect([...computeUnlocks(input()).unlocked].sort()).toEqual([...free].sort())
   })

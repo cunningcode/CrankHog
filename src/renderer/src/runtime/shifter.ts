@@ -12,6 +12,7 @@ import type { Runtime } from './composition'
 
 const listeners = new Set<(direction: ShiftDirection) => void>()
 const pressListeners = new Set<(press: ShifterPress) => void>()
+const releaseListeners = new Set<(press: ShifterPress) => void>()
 
 /** Calls `listener` with 'up' (harder) or 'down' (easier) for each shift press that isn't a gear change. */
 export function onShift(listener: (direction: ShiftDirection) => void): () => void {
@@ -23,6 +24,12 @@ export function onShift(listener: (direction: ShiftDirection) => void): () => vo
 export function onShifterPress(listener: (press: ShifterPress) => void): () => void {
   pressListeners.add(listener)
   return () => pressListeners.delete(listener)
+}
+
+/** Every button coming back up, from a shifter that says so (a hold: the mission's chord). */
+export function onShifterRelease(listener: (press: ShifterPress) => void): () => void {
+  releaseListeners.add(listener)
+  return () => releaseListeners.delete(listener)
 }
 
 /** Moves the virtual gear one up or down and hands it to the trainer. */
@@ -63,7 +70,12 @@ export function startShifter(rt: Pick<Runtime, 'devices' | 'controller'>): () =>
     offs = rt.devices
       .drivers('shifter')
       .filter(isShifterDriver)
-      .map((d) => d.onPress((p) => handlePress(rt, p)))
+      .flatMap((d) => [
+        d.onPress((p) => handlePress(rt, p)),
+        d.onRelease?.((p) => {
+          for (const l of releaseListeners) l(p)
+        }) ?? (() => undefined),
+      ])
   }
   const offEvents = rt.devices.onEvent((e) => {
     if (e.role === 'shifter' && (e.type === 'connected' || e.type === 'reconnected')) bind()

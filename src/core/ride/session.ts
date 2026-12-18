@@ -39,6 +39,11 @@ export interface SessionOptions {
   layer?: PlanLayer
   /** Best powers before this ride, for live PR detection. */
   bests?: Partial<Record<number, number>>
+  /**
+   * A new lap at each of the plan's segments (true unless said otherwise). A mission (core/missions) laps by scene
+   * itself, through lap().
+   */
+  segmentLaps?: boolean
 }
 
 export interface SessionDeps {
@@ -435,7 +440,7 @@ export class RideSession {
     if (tick.desired) this.deps.controller.setDesired(tick.desired)
     if (tick.segmentIndex !== null && tick.segmentIndex !== this.lastSegment) {
       // a skip while waiting just changes where the ride begins
-      if (this.lastSegment !== null && this.state !== 'waiting') this.recorder.requestLap()
+      if (this.lastSegment !== null && this.state !== 'waiting' && this.options.segmentLaps !== false) this.recorder.requestLap()
       this.lastSegment = tick.segmentIndex
       this.logEvent('segment', { index: tick.segmentIndex, label: tick.segmentLabel })
       this.emit({ type: 'segment', index: tick.segmentIndex, label: tick.segmentLabel, kind: tick.segmentKind })

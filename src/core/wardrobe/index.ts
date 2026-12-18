@@ -73,7 +73,7 @@ export {
   spinAt,
 } from './bike-kinds'
 export { DEFAULT_OUTFIT, grownBy, resolveLook, type Outfit } from './outfit'
-export { MINUTES_FROM, type Unlock } from './unlock'
+export { hiddenUntilOpen, MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'
 export { minutesShown, troughCost } from './trough-cost'
 export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'

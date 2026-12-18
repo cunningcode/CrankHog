@@ -17,6 +17,8 @@ export const INVOKE_CHANNELS = [
   'voices.hush',
   'voices.warm',
   'voices.check',
+  'mission.footage',
+  'mission.clip',
   'settings.get',
   'settings.patch',
   'ble.prepare',

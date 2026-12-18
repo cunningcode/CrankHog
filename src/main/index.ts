@@ -17,6 +17,7 @@ import { registerGroupRideHandlers } from './ipc/group-ride-handlers'
 import { registerCloudHandlers } from './ipc/cloud-handlers'
 import { registerWatchHandlers } from './ipc/watch-handlers'
 import { registerVoiceHandlers } from './ipc/voice-handlers'
+import { registerMissionHandlers } from './ipc/mission-handlers'
 import { holdForRide } from './voices/natural-voices'
 import { CloudService } from './cloud/service'
 import { cloudConfig } from './cloud/config'
@@ -142,6 +143,8 @@ void app.whenReady().then(() => {
     // a ride's journal is open from its start to its finish (and closed if the page goes away)
     hold: () => holdForRide(journal.riding, settings.get().coach),
   })
+  // the mission's footage, one download for every profile on this Mac
+  registerMissionHandlers({ base: profilesBase() })
   mainWindow = createMainWindow(() => settings.get().appearance)
   chooser.attach(mainWindow.webContents)
   // A renderer that crashed or reloaded left its ride's journal open; close it

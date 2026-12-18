@@ -55,7 +55,7 @@ const fmt = (v: number) => v.toLocaleString()
 const isSecret = (id: string): boolean => {
   const shop = shopItem(id)
   const worn = itemById(id) ?? (shop?.wardrobe ? itemById(shop.wardrobe) : undefined)
-  return !!shop?.secret || !!(worn && ('secret' in worn ? worn.secret : false)) || worn?.unlock.kind === 'secret'
+  return !!shop?.secret || !!(worn && ('secret' in worn ? worn.secret : false)) || worn?.unlock.kind === 'secret' || worn?.unlock.kind === 'mission'
 }
 /** An item's name: the shop's, a watcher's send's, a dare's or a boar's, a wardrobe item's, else its id. */
 const itemName = (id: string) =>

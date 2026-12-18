@@ -43,6 +43,8 @@ export interface TimelineStep {
   ergOff: boolean
   /** Freeride only: keep the trainer on a flat road (resolved, default true). */
   flatRoad?: boolean
+  /** A climbing free ride's own grade, % (`FreeRideSegment.gradePct`). */
+  gradePct?: number
   /** Ramp steps only. */
   role?: 'warmup' | 'cooldown' | 'ramp'
 }
@@ -93,6 +95,7 @@ export function compileWorkout(w: Workout): Timeline {
           showAverage: d.showAverage,
           ergOff: d.ergOff,
           flatRoad: d.flatRoad,
+          gradePct: d.gradePct,
           role: d.role,
         }),
       )
@@ -202,6 +205,7 @@ function segmentSteps(seg: Segment): StepDraft[] {
           showAverage,
           ergOff: true,
           flatRoad: seg.flatRoad ?? true,
+          gradePct: seg.flatRoad === false ? seg.gradePct : undefined,
         },
       ]
     case 'maxeffort':

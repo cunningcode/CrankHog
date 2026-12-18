@@ -18,6 +18,8 @@ export interface UnlockRide {
   simulated: boolean
   /** Minutes east of UTC where the ride began. */
   utcOffsetMin: number
+  /** A hidden mission this ride rode to its end (core/missions), like 'hoarfrost'. */
+  mission?: string
 }
 
 export interface UnlockInput {
@@ -152,6 +154,8 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return at(solo[u.id], SOLO_TARGET[u.id])
       case 'secret':
         return { open: input.secrets.includes(u.id), progress: null }
+      case 'mission':
+        return { open: rides.some((r) => r.mission === u.id), progress: null }
       case 'bought':
         // decided per item, below
         return { open: false, progress: null }

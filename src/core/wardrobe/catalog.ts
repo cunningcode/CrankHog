@@ -38,6 +38,10 @@ type AnyItem = { [S in Slot]: WardrobeItem<S> }[Slot]
 const FREE: Unlock = { kind: 'free' }
 const SPQR: Unlock = { kind: 'secret', id: 'spqr' }
 const MOG: Unlock = { kind: 'secret', id: 'mog' }
+/** Operation Hoarfrost ridden to the ridge (core/missions/hoarfrost). */
+const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
+const SNOW = '#eef2f5'
+const ICE_GREY = '#8d98a3'
 const BRONZE = '#b8862b'
 const ROMAN_RED = '#a8212b'
 const GOLD = '#d4a72c'
@@ -71,6 +75,8 @@ const helmets: WardrobeItem<'helmet'>[] = [
   item('helmet', 'visor-gold', 'Track visor, gold', { shape: 'visor', shell: '#1b1d22', trim: GOLD }, achievement('wkg-4.5')),
   item('helmet', 'chrome', 'Chrome', { shape: 'road', shell: CHROME, trim: '#3a3d44' }, { kind: 'rides', count: 250 }),
   // a full-face bronze helm with an eye slot and nose guard, and a tall plume front to back
+  // Operation Hoarfrost's kit: snow white, ice grey, for the north face
+  item('helmet', 'hoarfrost', 'Hoarfrost helmet', { shape: 'mtb', shell: SNOW, trim: ICE_GREY }, HOARFROST),
   item('helmet', 'crested', 'Centurion helm', { shape: 'crested', shell: BRONZE, trim: '#7a5a1e', crest: ROMAN_RED }, SPQR),
 ]
 
@@ -94,6 +100,8 @@ const jerseys: WardrobeItem<'jersey'>[] = [
   item('jersey', 'checker', 'Chequered', { pattern: 'checker', base: '#f2f2ee', trim: ['#1b1d22'] }, { kind: 'journeys', count: 5 }),
   item('jersey', 'flames', 'Flames', { pattern: 'flames', base: '#1b1d22', trim: ['#d7263d', '#f2c230'] }, achievement('kj-1000')),
   item('jersey', 'gold', 'Gold', { pattern: 'band', base: GOLD, trim: ['#1b1d22'] }, { kind: 'distance', km: 10_000 }),
+  // white with grey blotches, as snow camo
+  item('jersey', 'hoarfrost', 'Snow camo', { pattern: 'dots', base: SNOW, trim: [ICE_GREY] }, HOARFROST),
   // trims: the sculpting's shadow, then its shine
   item('jersey', 'cuirass', 'Breastplate and cape', { pattern: 'cuirass', base: BRONZE, trim: ['#7a5a1e', '#e8c374'], cape: ROMAN_RED }, SPQR),
 ]
@@ -111,6 +119,7 @@ const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'tweed', 'Tweed knickers', { pattern: 'knickers', base: '#6e6a60', trim: '#d7263d', socks: '#1f9d55' }, { kind: 'distance', km: 3000 }),
   item('pants', 'panel-gold', 'Side panel, gold', { pattern: 'panel', base: '#17191e', trim: GOLD, socks: '#f1f1ee' }, { kind: 'hours', hours: 150 }),
   item('pants', 'tights-navy', 'Tights, navy', { pattern: 'tights', base: '#1b2a4a', trim: '#3a3d44', socks: '#1b2a4a' }, { kind: 'distance', km: 4000 }),
+  item('pants', 'hoarfrost', 'Hoarfrost bibs', { pattern: 'bibs', base: SNOW, trim: ICE_GREY, socks: SNOW }, HOARFROST),
   // a red tunic under bronze shin guards, and leather sandal straps
   item('pants', 'greaves', 'Leg armour', { pattern: 'greaves', base: ROMAN_RED, trim: BRONZE, socks: '#6b3f22' }, SPQR),
 ]
@@ -128,6 +137,8 @@ const bikes: WardrobeItem<'bike'>[] = [
   item('bike', 'mtb', 'Mountain bike', { frame: 'mtb', colour: '#ec7a1c', trim: '#1b1d22', wheels: 'spoked' }, { kind: 'climb', m: 10_000 }),
   item('bike', 'track-gold', 'Track, gold', { frame: 'track', colour: GOLD, trim: '#1b1d22', wheels: 'deep' }, { kind: 'journeys', count: 10 }),
   item('bike', 'chrome', 'Chrome', { frame: 'road', colour: CHROME, trim: '#1b1d22', wheels: 'deep' }, { kind: 'distance', km: 20_000 }),
+  // a mountain bike, all in white: the fatbike off the sled
+  item('bike', 'hoarfrost', 'White fatbike', { frame: 'mtb', colour: SNOW, trim: ICE_GREY, wheels: 'spoked' }, HOARFROST),
   item('bike', 'chariot', 'War chariot', { frame: 'chariot', colour: '#3a2414', trim: BRONZE, wheels: 'spoked', spokes: ROMAN_RED }, SPQR),
 ]
 

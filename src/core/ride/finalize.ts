@@ -35,6 +35,8 @@ export interface FinalizeInput {
   lapLabels?: string[]
   /** What only the ride could see (its journey, Sir Loin's race, bridges, climbs); left off when there's none. */
   extras?: RideExtras
+  /** A hidden mission ridden (core/missions), and whether it was ridden to its end. */
+  mission?: RideSummary['mission']
 }
 
 export interface FinalizedRide {
@@ -175,6 +177,7 @@ export function finalizeRide(input: FinalizeInput): FinalizedRide {
     recovered: input.recovered,
     ...(input.imported ? { imported: input.imported } : {}),
     ...(input.extras ? { extras: input.extras } : {}),
+    ...(input.mission ? { mission: input.mission } : {}),
     createdAt: input.now,
     updatedAt: input.now,
   }

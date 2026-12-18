@@ -27,6 +27,7 @@ import { FtpResultCard } from './FtpResultCard'
 import { FriendGhostReadout } from './FriendGhostReadout'
 import { RideWithFriendsLine, RidingWithFriends } from './RidingWithFriends'
 import { SavedRideCard } from './SavedRideCard'
+import { IceAxe } from '../missions/IceAxe'
 import { chooseRide } from './setup'
 
 type Mode = Exclude<TrainerMode, 'idle'>
@@ -210,7 +211,11 @@ export function FreeRidePage() {
       )}
       <div className="mb-4 space-y-3">
         <CueBanner />
-        <RideViews />
+        <div className="relative">
+          <RideViews />
+          {/* stuck in the corner of the road before the ride: Operation Hoarfrost */}
+          {!recording && <IceAxe className="absolute right-1.5 bottom-1.5" />}
+        </div>
         <FriendGhostReadout />
         <RidingWithFriends />
         <FtpResultCard />

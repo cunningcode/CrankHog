@@ -86,6 +86,16 @@ export const UpdateStatusSchema = z.discriminatedUnion('state', [
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>
 
 /** The natural coach voices (Kokoro, src/main/voices): downloaded once per Mac, then spoken on it. */
+/** Operation Hoarfrost's footage (core/missions/hoarfrost): downloaded once, then kept. */
+export const MissionFootageStatusSchema = z.object({
+  state: z.enum(['absent', 'downloading', 'ready', 'failed', 'unsupported']),
+  receivedBytes: z.number(),
+  totalBytes: z.number(),
+  error: z.string().optional(),
+})
+export type MissionFootageStatus = z.infer<typeof MissionFootageStatusSchema>
+const MissionClipId = z.enum(['climb', 'gust', 'slip', 'top-out', 'creep', 'close-call', 'mount-up', 'alarm', 'sled', 'sprint', 'jump', 'medal'])
+
 export const NaturalVoicesStatusSchema = z.discriminatedUnion('state', [
   /** The web and iPhone builds: Mac voices only. */
   z.object({ state: z.literal('unsupported') }),
@@ -783,6 +793,12 @@ export const invoke = {
   'voices.warm': { req: z.object({ retry: z.boolean().optional() }).strict(), res: Ok },
   /** Whether the voice engine loads in this build (the packaged-app self-test). */
   'voices.check': { req: Empty, res: z.object({ ok: z.boolean(), runtime: z.string().nullable(), error: z.string().nullable() }) },
+
+  // ---- Operation Hoarfrost (src/main/missions) ----
+  /** The footage's state, or (`download`) start fetching it; progress is read by asking again. */
+  'mission.footage': { req: z.object({ op: z.enum(['status', 'download']) }).strict(), res: MissionFootageStatusSchema },
+  /** One clip's bytes, checked against its SHA-256, for the page to play from a blob. */
+  'mission.clip': { req: z.object({ clip: MissionClipId }).strict(), res: z.object({ bytes: z.instanceof(Uint8Array) }) },
 
   // ---- settings (main-owned JSON) ----
   'settings.get': { req: Empty, res: AppSettingsSchema },

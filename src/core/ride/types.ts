@@ -104,6 +104,11 @@ export interface RideSummary {
   debrief?: string
   /** What only the ride could see: its journey, Sir Loin's race, bridges, climbs, the coach's shout-out (core/community/extras.ts). */
   extras?: RideExtras
+  /**
+   * A hidden mission this ride was (core/missions): Operation Hoarfrost, and whether it was ridden to the ridge, which
+   * opens its kit in the wardrobe (on every device, since the ride syncs).
+   */
+  mission?: { id: 'hoarfrost'; complete: boolean }
   fit?: { fileName: string; path?: string; bytes: number }
   uploads?: {
     strava?: { status: 'queued' | 'uploading' | 'done' | 'error' | 'skipped'; activityId?: string; error?: string; at?: number }

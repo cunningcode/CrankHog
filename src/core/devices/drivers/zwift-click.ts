@@ -14,6 +14,7 @@ export class ZwiftClickDriver implements ShifterDriver {
   private unsubs: (() => Promise<void>)[] = []
   private held = new Set<ZwiftButton>()
   private readonly listeners = new Set<(p: ShifterPress) => void>()
+  private readonly releaseListeners = new Set<(p: ShifterPress) => void>()
   /** Set once the Click answers the handshake. */
   answered = false
   battery: number | null = null
@@ -58,6 +59,11 @@ export class ZwiftClickDriver implements ShifterDriver {
     return () => this.listeners.delete(listener)
   }
 
+  onRelease(listener: (p: ShifterPress) => void): () => void {
+    this.releaseListeners.add(listener)
+    return () => this.releaseListeners.delete(listener)
+  }
+
   private onAsync(dv: DataView): void {
     const ctx = this.ctx
     ctx?.capture({ dir: 'rx', service: this.service, characteristic: CHAR.zwiftAsync, hex: toHex(dv) })
@@ -68,6 +74,11 @@ export class ZwiftClickDriver implements ShifterDriver {
     else if (frame.kind === 'buttons') {
       // the Click repeats a frame several times a press: act on a button going down only
       const now = new Set(frame.pressed)
+      for (const b of this.held) {
+        if (now.has(b)) continue
+        const release: ShifterPress = { button: b, direction: shiftFor(b), t: ctx?.now() ?? 0 }
+        for (const l of this.releaseListeners) l(release)
+      }
       for (const b of now) {
         if (this.held.has(b)) continue
         const direction: ShiftDirection | null = shiftFor(b)

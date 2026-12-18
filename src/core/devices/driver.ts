@@ -79,6 +79,8 @@ export interface ShifterPress {
 
 export interface ShifterDriver extends Driver {
   onPress(listener: (p: ShifterPress) => void): () => void
+  /** Each button coming back up, where the device says so (a button held down: the mission's chord, core/missions). */
+  onRelease?(listener: (p: ShifterPress) => void): () => void
 }
 
 export const isShifterDriver = (d: Driver): d is ShifterDriver => 'onPress' in d

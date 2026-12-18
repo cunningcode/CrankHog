@@ -75,6 +75,8 @@ interface RideStoreState {
   planFinished: boolean
   ftpTest: FtpTestOutcome | null
   toasts: Toast[]
+  /** The hidden mission this ride is (Operation Hoarfrost plays its footage over the ride screen), or null. */
+  mission: 'hoarfrost' | null
 }
 
 export const rideStore = createStore<RideStoreState>(() => ({
@@ -96,6 +98,7 @@ export const rideStore = createStore<RideStoreState>(() => ({
   planFinished: false,
   ftpTest: null,
   toasts: [],
+  mission: null,
 }))
 
 /**

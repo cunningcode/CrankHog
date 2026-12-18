@@ -27,6 +27,11 @@ export type Unlock =
   | { kind: 'solo'; id: 'journey' | 'workout-2h' | 'climb-2000' | 'streak-7' }
   /** Found, not earned: the Roman set's word typed on the Wardrobe, or the brainrot one typed anywhere. */
   | { kind: 'secret'; id: 'spqr' | 'mog' }
+  /**
+   * A hidden mission ridden to its end on a real ride (Operation Hoarfrost, core/missions/hoarfrost): its kit stays
+   * unlisted until then, like a secret, and opens from the saved ride on every device.
+   */
+  | { kind: 'mission'; id: 'hoarfrost' }
   /** Bought with Hogbucks in the shop (core/hogbucks/shop.ts): open once the database says the rider owns it. `price` is for its card. */
   | { kind: 'bought'; price: number }
 
@@ -34,4 +39,7 @@ export type Unlock =
  * Which minutes the minutes ladder counts: rides only (moving time, as `hours` does), or the other sports CrankHog
  * keeps too (runs, swims and the rest, from FIT files and intervals.icu). Ray's call; rides only until he makes it.
  */
+/** Items that stay out of the lists until they're open: found secrets and the missions' kit. */
+export const hiddenUntilOpen = (u: Unlock): boolean => u.kind === 'secret' || u.kind === 'mission'
+
 export const MINUTES_FROM: 'rides' | 'all' = 'rides'

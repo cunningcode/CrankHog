@@ -80,6 +80,13 @@ describe('WorkoutPlan', () => {
     expect(at(plan, 70).desired).toEqual(CLIMB)
   })
 
+  it('rides a climbing free ride at its own grade when it gives one', () => {
+    const wall: Workout = { ...W, segments: [{ kind: 'freeride', durationS: 60, flatRoad: false, gradePct: 6 }, { kind: 'freeride', durationS: 60, gradePct: 6 }] }
+    const plan = new WorkoutPlan(wall, { ftpW: FTP })
+    expect(at(plan, 10).desired).toEqual({ mode: 'sim', gradePct: 6 })
+    expect(at(plan, 70).desired).toEqual(FLAT_ROAD) // a grade on a flat road means nothing
+  })
+
   it('lets the rider change the road under an ERG-off step, and reports it on the tick', () => {
     const plan = new WorkoutPlan(W, { ftpW: FTP })
     expect(at(plan, 10)).toMatchObject({ manual: null, road: null })

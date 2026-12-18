@@ -31,6 +31,7 @@ import {
   DEFAULT_OUTFIT,
   EXTRA_SLOTS,
   HAIR_COLOURS,
+  hiddenUntilOpen,
   inscribes,
   itemById,
   itemsFor,
@@ -765,7 +766,7 @@ function LockerSlot({ slot, units, found, newHere, loaded }: { slot: Slot; units
   const navigate = useNavigate()
   // a secret's items aren't listed until it's found; one bought behind a secret (the shop's secret rider) shows once
   // it's found, bought or not. A shop item the rider hasn't bought is the Trough's, never the Locker's
-  const items = itemsFor(slot).filter((i) => (i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id)) && (!i.secret || unlocks.unlocked.has(i.id) || found.includes(i.secret)) && (i.unlock.kind !== 'bought' || unlocks.unlocked.has(i.id)))
+  const items = itemsFor(slot).filter((i) => (!hiddenUntilOpen(i.unlock) || unlocks.unlocked.has(i.id)) && (!i.secret || unlocks.unlocked.has(i.id) || found.includes(i.secret)) && (i.unlock.kind !== 'bought' || unlocks.unlocked.has(i.id)))
   // least to get first, as in the Trough
   const costOf = useCostOf()
   const mine = items.filter((i) => unlocks.unlocked.has(i.id)).sort(byCost(costOf))
@@ -859,7 +860,7 @@ function TroughSlot({ part, forSale, trying, onTry, balance, units, found }: { p
           (i) =>
             !i.swatch &&
             !bodies.has(i.id) &&
-            (i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id)) &&
+            (!hiddenUntilOpen(i.unlock) || unlocks.unlocked.has(i.id)) &&
             (!i.secret || unlocks.unlocked.has(i.id) || found.includes(i.secret)) &&
             (i.unlock.kind !== 'bought' || unlocks.unlocked.has(i.id) || sale.has(i.id)),
         )

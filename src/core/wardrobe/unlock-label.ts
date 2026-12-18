@@ -87,6 +87,7 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
     case 'solo':
       return SOLO[rule.id](units)
     case 'secret':
+    case 'mission':
       return 'Hidden'
     case 'bought':
       return `In the shop for ${group(rule.price)} Hogbucks`

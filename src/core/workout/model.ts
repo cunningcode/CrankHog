@@ -74,6 +74,11 @@ export interface FreeRideSegment extends SegmentBase {
   durationS: number
   /** Zwift FlatRoad: keep the trainer on a flat 0 % grade (default true). A workout has no course, so false means a climb. */
   flatRoad?: boolean
+  /**
+   * The climb's grade when `flatRoad` is false, % (default `CLIMB_GRADE_PCT`, 3 %). Only built-in workouts set it
+   * (Operation Hoarfrost's ice wall); the file formats don't carry it.
+   */
+  gradePct?: number
 }
 
 /** All-out effort, ERG off (Zwift MaxEffort). */

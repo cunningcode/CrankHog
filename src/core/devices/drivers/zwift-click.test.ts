@@ -51,6 +51,18 @@ describe('ZwiftClickDriver', () => {
     ])
   })
 
+  it('says when a held button comes back up', async () => {
+    const f = fakeSession()
+    const d = new ZwiftClickDriver()
+    await d.attach(f.session, f.ctx)
+    const up: ShifterPress[] = []
+    d.onRelease((p) => up.push(p))
+    const plus = '23 08 ff df ff ff 0f'
+    const idle = '23 08 ff ff ff ff 0f'
+    for (const hex of [plus, plus, plus, idle, idle]) f.send(CHAR.zwiftAsync, hex)
+    expect(up.map((p) => [p.button, p.direction])).toEqual([['plus', 'up']])
+  })
+
   it('writes with a response when the Click refuses one without', async () => {
     const f = fakeSession()
     const sent: string[] = []

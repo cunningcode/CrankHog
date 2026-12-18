@@ -38,7 +38,7 @@ function memoryJournal(opts: { failFirstAppend?: boolean } = {}) {
   return { sink, files, seqs }
 }
 
-function setup(opts: { autoPause?: boolean; plan?: RidePlan; layer?: PlanLayer; bests?: Record<number, number>; failFirstAppend?: boolean } = {}) {
+function setup(opts: { autoPause?: boolean; plan?: RidePlan; layer?: PlanLayer; bests?: Record<number, number>; failFirstAppend?: boolean; segmentLaps?: boolean } = {}) {
   const clock = new FakeClock(Date.UTC(2026, 8, 29, 13, 0, 0))
   const hub = new SensorHub()
   const controller = new TrainerController()
@@ -56,6 +56,7 @@ function setup(opts: { autoPause?: boolean; plan?: RidePlan; layer?: PlanLayer; 
       plan: opts.plan,
       ...(opts.layer ? { layer: opts.layer } : {}),
       bests: opts.bests,
+      ...(opts.segmentLaps !== undefined ? { segmentLaps: opts.segmentLaps } : {}),
     },
   )
   const events: SessionEvent[] = []
@@ -263,6 +264,28 @@ describe('RideSession', () => {
     expect(events.filter((e) => e.type === 'event' && e.kind !== 'segment')).toHaveLength(1) // the skip
     expect(events.every((e) => e.ts >= j.meta!.startedAt)).toBe(true)
     expect(j.events.filter((e) => e.type === 'event').every((e) => e.ts >= j.meta!.startedAt)).toBe(true)
+  })
+
+  it('laps only when asked with segment laps off (a mission laps by scene)', async () => {
+    const plan: RidePlan = {
+      kind: 'workout',
+      name: 'Three blocks',
+      tick: ({ movingS }) => {
+        const seg = Math.min(2, Math.floor(movingS / 20))
+        return {
+          desired: { mode: 'erg', watts: 200 }, targetW: 200, segmentIndex: seg, segmentLabel: `Block ${seg}`,
+          segmentKind: 'steady', segmentRemainingS: null, segmentElapsedS: null, nextLabel: null, remainingS: 60 - movingS, finished: false,
+        }
+      },
+      command: () => false,
+    }
+    const { session, ride } = setup({ plan, segmentLaps: false })
+    session.start()
+    await ride(30, 200)
+    session.lap()
+    await ride(30, 200)
+    const { records } = await session.finish()
+    expect([...new Set(records.map((r) => r.lap))]).toEqual([0, 1])
   })
 
   it('starts a bike with only a speed sensor on its wheel, and auto-pauses and resumes by it', async () => {

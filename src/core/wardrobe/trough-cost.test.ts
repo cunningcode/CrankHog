@@ -36,10 +36,10 @@ describe('what an item costs in the Trough', () => {
     for (const i of CATALOG) if (i.unlock.kind === 'achievement') for (const id of i.unlock.ids) expect(ACHIEVEMENT_MIN[id], `${i.id}: ${id}`).toBeGreaterThan(0)
   })
 
-  it('has a cost for every item a rider can see, and never one for a secret', () => {
+  it('has a cost for every item a rider can see, and never one for a secret or for a mission’s kit', () => {
     for (const i of CATALOG) {
       const c = troughCost(i.unlock)
-      if (i.unlock.kind === 'secret') expect(c, i.id).toBe(Infinity)
+      if (i.unlock.kind === 'secret' || i.unlock.kind === 'mission') expect(c, i.id).toBe(Infinity)
       else expect(Number.isFinite(c) && c >= 0, i.id).toBe(true)
     }
   })
