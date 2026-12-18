@@ -3,13 +3,18 @@
 // each file checked against its SHA-256 before it's kept and again as it's
 // read. The host has to let a browser fetch it (CORS): raw.githubusercontent.com
 // does, a release download does not. Without Cache Storage it's kept in memory until the page goes.
-import { FOOTAGE_BASE_URL, FOOTAGE_BYTES, FOOTAGE_FILES, FOOTAGE_VERSION, footageUrl, type ClipId, type FootageFile } from '@core/missions/hoarfrost'
+import { FOOTAGE_BASE_URL, FOOTAGE_VERSION, footageBytes, footageFiles, footageUrl, type ClipId, type FootageFile } from '@core/missions/hoarfrost'
 import type { MissionFootageStatus } from '@shared/ipc/contract'
+import { isNative } from './native'
 
 const CACHE = `crankhog-footage-hoarfrost-v${FOOTAGE_VERSION}`
+// the App Store build never fetches the clips it leaves out (core/missions/hoarfrost/footage.ts); asked when used,
+// never as this module loads, which is before a test's mock of native.ts can answer
+const files = () => footageFiles(isNative())
+const total = () => footageBytes(isNative())
 
 const memory = new Map<string, Uint8Array<ArrayBuffer>>()
-let state: MissionFootageStatus = { state: 'absent', receivedBytes: 0, totalBytes: FOOTAGE_BYTES }
+let state: MissionFootageStatus = { state: 'absent', receivedBytes: 0, totalBytes: 0 } // the real total once footageStatus has run
 let running: Promise<void> | null = null
 
 const hasCaches = (): boolean => typeof caches !== 'undefined'
@@ -48,8 +53,8 @@ async function keep(f: FootageFile, bytes: Uint8Array<ArrayBuffer>): Promise<voi
 export async function footageStatus(): Promise<MissionFootageStatus> {
   if (running) return state
   let have = 0
-  for (const f of FOOTAGE_FILES) if (await has(f)) have += f.size
-  state = have === FOOTAGE_BYTES ? { state: 'ready', receivedBytes: have, totalBytes: FOOTAGE_BYTES } : state.state === 'failed' ? state : { state: 'absent', receivedBytes: have, totalBytes: FOOTAGE_BYTES }
+  for (const f of files()) if (await has(f)) have += f.size
+  state = have === total() ? { state: 'ready', receivedBytes: have, totalBytes: total() } : state.state === 'failed' ? state : { state: 'absent', receivedBytes: have, totalBytes: total() }
   return state
 }
 
@@ -65,7 +70,7 @@ async function fetchOne(f: FootageFile, done: number): Promise<void> {
     if (n + value.length > f.size) throw new Error(`${f.path} is bigger than expected`)
     bytes.set(value, n)
     n += value.length
-    state = { state: 'downloading', receivedBytes: done + n, totalBytes: FOOTAGE_BYTES }
+    state = { state: 'downloading', receivedBytes: done + n, totalBytes: total() }
   }
   if (n !== f.size) throw new Error(`${f.path}: the download stopped at ${n} of ${f.size} bytes`)
   if ((await sha256(bytes)) !== f.sha256) throw new Error(`${f.path} didn't match its checksum`)
@@ -76,19 +81,19 @@ export async function downloadFootage(): Promise<MissionFootageStatus> {
   if (running) return state
   const s = await footageStatus()
   if (s.state === 'ready') return s
-  state = { state: 'downloading', receivedBytes: s.receivedBytes, totalBytes: FOOTAGE_BYTES }
+  state = { state: 'downloading', receivedBytes: s.receivedBytes, totalBytes: total() }
   running = (async () => {
     let done = 0
-    for (const f of FOOTAGE_FILES) {
+    for (const f of files()) {
       if (!(await has(f))) await fetchOne(f, done)
       done += f.size
     }
   })()
     .then(() => {
-      state = { state: 'ready', receivedBytes: FOOTAGE_BYTES, totalBytes: FOOTAGE_BYTES }
+      state = { state: 'ready', receivedBytes: total(), totalBytes: total() }
     })
     .catch((e: unknown) => {
-      state = { state: 'failed', receivedBytes: state.receivedBytes, totalBytes: FOOTAGE_BYTES, error: e instanceof Error ? e.message : String(e) }
+      state = { state: 'failed', receivedBytes: state.receivedBytes, totalBytes: total(), error: e instanceof Error ? e.message : String(e) }
     })
     .finally(() => {
       running = null
@@ -97,7 +102,7 @@ export async function downloadFootage(): Promise<MissionFootageStatus> {
 }
 
 export async function footageClip(clip: ClipId): Promise<Uint8Array<ArrayBuffer>> {
-  const f = FOOTAGE_FILES.find((x) => x.clip === clip)
+  const f = files().find((x) => x.clip === clip)
   if (!f) throw new Error(`No clip called ${clip}`)
   const bytes = await kept(f)
   if (!bytes) throw new Error('The mission’s footage isn’t downloaded.')

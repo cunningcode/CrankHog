@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FOOTAGE_BYTES, FOOTAGE_FILES, footageUrl } from './footage'
+import { FOOTAGE_BYTES, FOOTAGE_FILES, footageBytes, footageFiles, footageUrl } from './footage'
 
 describe('the footage', () => {
   it('pins every clip once, by SHA-256, about 50 MB in all', () => {
@@ -20,5 +20,11 @@ describe('the footage', () => {
   it('builds each address under the base, with or without its slash', () => {
     expect(footageUrl({ path: 'gust.mp4' }, 'https://example.com/hf')).toBe('https://example.com/hf/gust.mp4')
     expect(footageUrl({ path: 'gust.mp4' }, 'https://example.com/hf/')).toBe('https://example.com/hf/gust.mp4')
+  })
+
+  it('leaves the medal ceremony out of the App Store build, and only that', () => {
+    expect(footageFiles(false)).toEqual(FOOTAGE_FILES)
+    expect(footageFiles(true).map((f) => f.clip)).toEqual(FOOTAGE_FILES.map((f) => f.clip).filter((c) => c !== 'medal'))
+    expect(footageBytes(true)).toBe(FOOTAGE_BYTES - FOOTAGE_FILES.find((f) => f.clip === 'medal')!.size)
   })
 })

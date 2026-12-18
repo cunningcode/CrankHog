@@ -6,7 +6,7 @@ import { createStore, useStore } from 'zustand'
 import { PRIORITY } from '@core/persona'
 import { WorkoutPlan } from '@core/ride/workout-plan'
 import {
-  FOOTAGE_FILES,
+  footageFiles,
   HoarfrostDirector,
   hoarfrostWorkout,
   LAP_LABELS,
@@ -23,6 +23,7 @@ import { liveStore } from '../stores/live'
 import { rideStore } from '../stores/ride'
 import { requiredUpdateNow } from '../stores/updates'
 import { chooseRide } from '../features/ride/setup'
+import { isNative } from '../platform/native'
 
 export interface HoarfrostState {
   /** The launch dialog is open. */
@@ -76,9 +77,9 @@ export async function downloadFootage(): Promise<MissionFootageStatus> {
 
 const clipUrls = new Map<ClipId, string>()
 
-/** Every clip, read and checked, as an object URL (kept until the mission ride ends). */
+/** Every clip this build plays, read and checked, as an object URL (kept until the mission ride ends). A clip left out has none, and the screen holds the last frame. */
 export async function loadClips(): Promise<void> {
-  for (const f of FOOTAGE_FILES) {
+  for (const f of footageFiles(isNative())) {
     if (clipUrls.has(f.clip)) continue
     const { bytes } = await bridge().invoke('mission.clip', { clip: f.clip })
     clipUrls.set(f.clip, URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' })))

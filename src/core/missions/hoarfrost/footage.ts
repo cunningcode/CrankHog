@@ -48,6 +48,22 @@ export const FOOTAGE_FILES: readonly FootageFile[] = [
 /** Bytes to download, all told. */
 export const FOOTAGE_BYTES = FOOTAGE_FILES.reduce((s, f) => s + f.size, 0)
 
+/**
+ * Clips the App Store build leaves out, never downloading them (Ray, December 2026). The medal ceremony's Hog
+ * President caricatures a real politician, and App Review can reject caricatures of real people, which is why the
+ * parody coaches stay off the iPhone too (renderer `coach/available.ts`). Without it the ceremony holds on the last
+ * frame before it, under the ceremony's words; the Mac and web apps keep it.
+ */
+export const LEFT_OUT_ON_PHONE: ReadonlySet<ClipId> = new Set<ClipId>(['medal'])
+
+/** The clips this build downloads and plays: all of them, or (`phone`, the App Store build) all but those left out there. */
+export function footageFiles(phone: boolean): readonly FootageFile[] {
+  return phone ? FOOTAGE_FILES.filter((f) => !LEFT_OUT_ON_PHONE.has(f.clip)) : FOOTAGE_FILES
+}
+
+/** Bytes this build downloads. */
+export const footageBytes = (phone: boolean): number => footageFiles(phone).reduce((s, f) => s + f.size, 0)
+
 export function clipFile(clip: ClipId): FootageFile {
   return FOOTAGE_FILES.find((f) => f.clip === clip)!
 }

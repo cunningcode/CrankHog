@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { FOOTAGE_BYTES } from '@core/missions/hoarfrost'
+import { footageBytes } from '@core/missions/hoarfrost'
+import { isNative } from '../../platform/native'
 import { closeHoarfrost, downloadFootage, startHoarfrost, useHoarfrost } from '../../missions/hoarfrost'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -41,7 +42,7 @@ export function HoarfrostDialog() {
             Not now
           </Button>
           <Button variant="primary" onClick={() => void go()} disabled={busy} data-testid="hoarfrost-start">
-            {downloading ? `Downloading ${mb(footage.receivedBytes)} of ${mb(footage.totalBytes)}` : busy ? 'Starting' : ready ? 'Start the mission' : `Download ${mb(FOOTAGE_BYTES)} and start`}
+            {downloading ? `Downloading ${mb(footage.receivedBytes)} of ${mb(footage.totalBytes)}` : busy ? 'Starting' : ready ? 'Start the mission' : `Download ${mb(footageBytes(isNative()))} and start`}
           </Button>
         </>
       }
@@ -49,7 +50,7 @@ export function HoarfrostDialog() {
       <div className="space-y-3 text-sm text-ink-dim" data-testid="hoarfrost-briefing">
         <p>Climb the north face of Tusk Ridge at 80 to 95 % of your FTP, and hold on through the gusts. Slip into the boar fuel depot under 60 %, or they hear you. Then outrun them on the sled: three sprints, all out, and a jump.</p>
         <p>It rides as a workout, saved with a lap for each scene. Finish it on a real ride and the Hoarfrost kit is yours.</p>
-        {!ready && <p>The footage downloads once ({mb(FOOTAGE_BYTES)}) and stays on this device for next time.</p>}
+        {!ready && <p>The footage downloads once ({mb(footageBytes(isNative()))}) and stays on this device for next time.</p>}
         {error && (
           <p className="text-bad" role="alert">
             {error}
