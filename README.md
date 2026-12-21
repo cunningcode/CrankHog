@@ -100,6 +100,8 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 <p align="center"><img src="docs/screenshots/builder-run.png" alt="The run builder: Threshold 5x5 in warm-up, main set and cool-down sections, each step with its length and a heart-rate or threshold-pace target, and the session's time and load beside it" width="900"></p>
 
+**Find out what you can race on.** After a long session, log what you ate and drank and how your stomach was. CrankHog reads it as so much an hour, remembers the most that's sat well, and tells your coach.
+
 **Real roads, real gradients.** Import a GPX or TCX and the trainer climbs when the road does. A real road gets the 3D view and the map too. CrankHog reads the map along it once for its bridges, the towns on the way and any heights the file left out, so a bridge is a deck under your wheels and not a dip. Race a ghost of your last attempt if you're feeling brave, or send the route to your Garmin as a course.
 
 <p align="center"><img src="docs/screenshots/route.png" alt="A route ride on a 6 % climb: the Pixel Road climbing with it, Sir Loin wheel to wheel, speed, grade and power, and the next mile of elevation" width="900"></p>

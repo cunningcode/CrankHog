@@ -305,3 +305,14 @@ describe('recovery from Garmin', () => {
     expect(short.recovery!.nights.at(-1)!.date).toBe('2026-11-17')
   })
 })
+
+describe('fuel', () => {
+  it('goes with the session it was logged for, an hour’s worth', () => {
+    const base = input({})
+    const r = base.rides.at(-1)!
+    const c = JSON.parse(athleteContext(input({ fuel: new Map([[r.id, { carbsG: Math.round((r.movingS / 3600) * 60), gut: 'good' as const }]]) }))) as AthleteContextJson
+    expect(c.rides.at(-1)!.fuel).toMatchObject({ stomach: 'good' })
+    expect(c.rides.at(-1)!.fuel!.carbsGPerH).toBeCloseTo(60, -1)
+    expect(c.rides.slice(0, -1).every((x) => x.fuel === undefined)).toBe(true)
+  })
+})
