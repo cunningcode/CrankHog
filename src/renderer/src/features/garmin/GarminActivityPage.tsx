@@ -25,6 +25,7 @@ import { quietly } from '../../app/stale-build'
 import { hrZonesNow } from '../../db/athlete-repo'
 import { db, type OtherActivity } from '../../db/db'
 import { loadGarminDetail, type GarminDetail } from '../../plan/garmin-detail'
+import { FuelLogCard } from '../fuel/FuelLogCard'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
@@ -120,6 +121,7 @@ export function ActivityView({ a, detail, friend }: { a: OtherActivity; detail: 
           </div>
         ))}
       </div>
+      {!friend && <FuelLogCard session={a} />}
       {!friend && detail === null && a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Reading the rest from your account…</p>}
       {!friend && detail?.problem && (
         <p className="mt-4 text-sm text-ink-dim" data-testid="garmin-detail-problem">

@@ -31,6 +31,7 @@ import { appleMobileBrowser } from '../../platform/web-io'
 import { phoneFilesPlace } from '../../platform/web-profiles'
 import { RideLevelsCard } from '../progression/RideLevels'
 import { RideWorkoutCard } from './RideWorkoutCard'
+import { FuelLogCard } from '../fuel/FuelLogCard'
 import { StravaSendButton, StravaSendNote } from './StravaSend'
 import { useStravaSend } from './use-upload'
 import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
@@ -107,6 +108,7 @@ export function RideDetailPage() {
       </div>
       <RideLevelsCard ride={ride} />
       <Notes r={ride} />
+      {!ride.simulated && <FuelLogCard session={ride} />}
       <DebriefCard ride={ride} />
       <Dialog
         open={confirmDelete}
