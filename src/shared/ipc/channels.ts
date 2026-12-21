@@ -64,6 +64,7 @@ export const INVOKE_CHANNELS = [
   'google.setApp',
   'google.connect',
   'google.disconnect',
+  'google.busy',
   'google.calendar.sync',
   'uploads.enqueue',
   'uploads.list',

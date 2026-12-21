@@ -1,7 +1,9 @@
 // Google: sign-in (loopback redirect with PKCE) and the one calendar CrankHog
 // keeps there, named "CrankHog", where planned training is mirrored as
 // all-day events (core/calendar-mirror). The scope only reaches calendars
-// this app created, never the rider's own.
+// this app created, never the rider's own. A rider who turns on Plan around my
+// calendar signs in again with one scope more, which says when they're busy and
+// nothing about why (core/calendar-busy).
 //
 // The Google app (a Desktop OAuth client) is built in when the build has
 // one (google-app.ts); otherwise the rider makes their own and pastes it in,
@@ -30,6 +32,8 @@ export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
 
 /** Make secondary calendars, and manage the events on the ones this app made. Nothing else in the rider's calendar. */
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created'
+/** When the rider's calendars have them busy: free or busy times, never an event's name, place or people. */
+export const FREEBUSY_SCOPE = 'https://www.googleapis.com/auth/calendar.freebusy'
 export const GOOGLE_SCOPES = ['openid', 'email', CALENDAR_SCOPE]
 
 export const MIRROR_CALENDAR_NAME = 'CrankHog'
@@ -45,6 +49,8 @@ export interface GoogleTokens {
   /** epoch seconds */
   expiresAt: number
   email?: string
+  /** Signed in with FREEBUSY_SCOPE. */
+  busy?: boolean
 }
 
 /** The calendar CrankHog made, and for which account (the shape before calendars were kept per account). */
@@ -109,9 +115,9 @@ export class GoogleClient {
     return this.tokens() !== null
   }
 
-  account(): { configured: boolean; builtInApp: boolean; connected: boolean; email?: string } {
+  account(): { configured: boolean; builtInApp: boolean; connected: boolean; email?: string; busy?: boolean } {
     const t = this.tokens()
-    return { configured: this.app() !== null, builtInApp: this.builtIn !== null, connected: t !== null, ...(t?.email ? { email: t.email } : {}) }
+    return { configured: this.app() !== null, builtInApp: this.builtIn !== null, connected: t !== null, ...(t?.email ? { email: t.email } : {}), ...(t?.busy ? { busy: true } : {}) }
   }
 
   /** Signs out: Google is told to drop the grant (best effort), and the tokens go. The calendar stays in Google. */
@@ -131,11 +137,13 @@ export class GoogleClient {
   /**
    * Opens the system browser at Google's consent page and waits for the
    * redirect on a one-shot loopback listener. PKCE (S256) binds the code to
-   * this attempt, as Google asks of desktop apps.
+   * this attempt, as Google asks of desktop apps. `busy` asks for the busy
+   * times too; a rider already allowing them keeps that on any new sign-in.
    */
-  async connect(openExternal: (url: string) => Promise<void>, timeoutMs = 5 * 60_000): Promise<GoogleTokens> {
+  async connect(openExternal: (url: string) => Promise<void>, timeoutMs = 5 * 60_000, opts: { busy?: boolean } = {}): Promise<GoogleTokens> {
     const app = this.app()
     if (!app) throw new Error('Add your Google app’s client ID and secret first')
+    const wantsBusy = opts.busy === true || this.tokens()?.busy === true
     const state = randomBytes(24).toString('hex')
     const verifier = randomBytes(48).toString('base64url')
     const challenge = createHash('sha256').update(verifier).digest('base64url')
@@ -152,7 +160,7 @@ export class GoogleClient {
       url.searchParams.set('client_id', app.clientId)
       url.searchParams.set('redirect_uri', redirect)
       url.searchParams.set('response_type', 'code')
-      url.searchParams.set('scope', GOOGLE_SCOPES.join(' '))
+      url.searchParams.set('scope', [...GOOGLE_SCOPES, ...(wantsBusy ? [FREEBUSY_SCOPE] : [])].join(' '))
       url.searchParams.set('state', state)
       url.searchParams.set('code_challenge', challenge)
       url.searchParams.set('code_challenge_method', 'S256')
@@ -167,7 +175,7 @@ export class GoogleClient {
       if (res.scope !== undefined && !res.scope.split(' ').includes(CALENDAR_SCOPE)) {
         throw new GoogleAuthError('CrankHog needs permission to manage its own calendar. Sign in again and leave the calendar box ticked.')
       }
-      const tokens: GoogleTokens = { accessToken: res.access_token, refreshToken: res.refresh_token, expiresAt: this.nowS() + res.expires_in, ...emailOf(res.id_token) }
+      const tokens: GoogleTokens = { accessToken: res.access_token, refreshToken: res.refresh_token, expiresAt: this.nowS() + res.expires_in, ...emailOf(res.id_token), ...(wantsBusy && res.scope?.split(' ').includes(FREEBUSY_SCOPE) ? { busy: true } : {}) }
       this.secrets.setJson(SECRET_TOKENS, tokens)
       return tokens
     } finally {
@@ -202,6 +210,21 @@ export class GoogleClient {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(params).toString(),
     })
+  }
+
+  // ---- when the rider is busy ----------------------------------------------
+
+  /** The rider's main calendar's busy times between two moments (epoch ms). Needs a sign-in with FREEBUSY_SCOPE. */
+  async busy(from: number, to: number): Promise<{ start: number; end: number }[]> {
+    if (!this.tokens()?.busy) throw new GoogleAuthError('Turn on Plan around my calendar in Settings → Connections first.')
+    const res = await this.api<{ calendars?: { primary?: { busy?: { start?: string; end?: string }[]; errors?: unknown[] } } }>('POST', '/freeBusy', {
+      timeMin: new Date(from).toISOString(),
+      timeMax: new Date(to).toISOString(),
+      items: [{ id: 'primary' }],
+    })
+    const cal = res?.calendars?.primary
+    if (!cal || (cal.errors?.length ?? 0) > 0) throw new Error('Google Calendar didn’t say when you’re busy.')
+    return (cal.busy ?? []).map((b) => ({ start: Date.parse(b.start ?? ''), end: Date.parse(b.end ?? '') })).filter((b) => b.end > b.start)
   }
 
   // ---- the CrankHog calendar ----------------------------------------------

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { googleEventId, type MirrorEvent } from '@core/calendar-mirror/mirror'
 import { SecretStore, type Cipher } from '../secrets/secret-store'
-import { CALENDAR_SCOPE, GoogleAuthError, GoogleClient, type GoogleEndpoints } from './google'
+import { CALENDAR_SCOPE, FREEBUSY_SCOPE, GoogleAuthError, GoogleClient, type GoogleEndpoints } from './google'
 import { GoogleCalendarSync, googleReason, type SyncTimers } from './google-calendar-sync'
 
 const plainCipher: Cipher = { isAvailable: () => true, encrypt: (s) => Buffer.from(s, 'utf8'), decrypt: (b) => b.toString('utf8') }
@@ -38,6 +38,8 @@ interface MockState {
   email: string
   /** Event titles Google refuses outright (400), one change at a time. */
   refuseTitles: Set<string>
+  /** What freeBusy answers. */
+  freeBusy?: unknown
 }
 
 const idToken = (claims: object) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`
@@ -89,6 +91,7 @@ async function startMock(state: MockState): Promise<{ server: Server; base: stri
       state.calendars.set(id, new Map())
       return send(200, { id, summary: JSON.parse(body).summary })
     }
+    if (path[0] === 'freeBusy' && req.method === 'POST') return send(200, state.freeBusy)
     const cal = state.calendars.get(path[1] ?? '')
     if (!cal) return send(404, { error: { message: 'Not Found' } })
     if (path.length === 2 && req.method === 'GET') return send(200, { id: path[1], summary: 'CrankHog' })
@@ -214,6 +217,33 @@ describe('Google sign-in', () => {
     nowS += 4000
     await expect(g.accessToken()).rejects.toBeInstanceOf(GoogleAuthError)
     expect(g.connected()).toBe(false)
+  })
+
+  it('asks for busy times only when the rider wants them, and knows whether Google allowed it', async () => {
+    const g = await signedIn()
+    expect(g.account().busy).toBeUndefined()
+    await expect(g.busy(0, 1)).rejects.toBeInstanceOf(GoogleAuthError)
+    // the box left unticked: signed in all the same, without it
+    await g.connect(fakeBrowser, undefined, { busy: true })
+    expect(lastAuthUrl.searchParams.get('scope')).toBe(`openid email ${CALENDAR_SCOPE} ${FREEBUSY_SCOPE}`)
+    expect(g.account().busy).toBeUndefined()
+    state.grantedScope = `openid ${CALENDAR_SCOPE} ${FREEBUSY_SCOPE}`
+    await g.connect(fakeBrowser, undefined, { busy: true })
+    expect(g.account().busy).toBe(true)
+    // signing in again keeps it
+    await g.connect(fakeBrowser)
+    expect(lastAuthUrl.searchParams.get('scope')).toContain(FREEBUSY_SCOPE)
+  })
+
+  it('reads busy times from the main calendar, dropping what isn’t a time', async () => {
+    state.grantedScope = `openid ${CALENDAR_SCOPE} ${FREEBUSY_SCOPE}`
+    const g = client()
+    await g.connect(fakeBrowser, undefined, { busy: true })
+    state.freeBusy = { calendars: { primary: { busy: [{ start: '2026-12-21T14:00:00Z', end: '2026-12-21T15:00:00Z' }, { start: 'x', end: 'y' }] } } }
+    const at = Date.UTC(2026, 11, 21, 14)
+    expect(await g.busy(at, at + 86_400_000)).toEqual([{ start: at, end: at + 3_600_000 }])
+    state.freeBusy = { calendars: { primary: { errors: [{ reason: 'notFound' }] } } }
+    await expect(g.busy(at, at + 1)).rejects.toThrow(/didn’t say when/)
   })
 
   it('revokes the grant on disconnect', async () => {

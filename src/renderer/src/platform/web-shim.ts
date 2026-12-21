@@ -295,6 +295,7 @@ export function createWebShim(): CrankHogBridge {
     'google.setApp': () => ({ ok: false }),
     'google.connect': () => ({ ok: false, error: 'Google Calendar needs the Mac app, which keeps your sign-in safe.' }),
     'google.disconnect': () => ({ ok: true }),
+    'google.busy': () => ({ ok: false }),
     'google.calendar.sync': () => ({ ok: false }),
     'minihud.toggle': () => ({ open: false }),
     'minihud.setClickThrough': () => ({ ok: true }),

@@ -24,12 +24,13 @@ export function registerGoogleHandlers(deps: {
     sync.reset()
     return { ok: true }
   })
-  handle('google.connect', async () => {
+  handle('google.connect', async ({ busy }) => {
     try {
       const t = await google.connect(async (url) => {
         await shell.openExternal(url)
-      })
-      deps.onConnected?.()
+      }, undefined, { busy })
+      // asked only to see busy times, and signed in already: whether training is sent stays as the rider had it
+      if (!busy) deps.onConnected?.()
       sync.reset()
       return { ok: true, ...(t.email ? { email: t.email } : {}) }
     } catch (e) {
@@ -40,6 +41,13 @@ export function registerGoogleHandlers(deps: {
     await google.disconnect()
     sync.reset()
     return { ok: true }
+  })
+  handle('google.busy', async ({ from, to }) => {
+    try {
+      return { ok: true, busy: await google.busy(from, to) }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
   })
   handle('google.calendar.sync', ({ windowStart, events, calendarHint }) => {
     if (!deps.syncEnabled() || !google.connected()) return { ok: false }

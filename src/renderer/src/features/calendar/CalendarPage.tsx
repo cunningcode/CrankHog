@@ -9,6 +9,7 @@ import { ActivitySync } from './ActivitySync'
 import { GoogleCalendarLink } from './GoogleCalendarLink'
 import { IntervalsImport } from './IntervalsImport'
 import { DayDialog, type DayMode } from './DayDialog'
+import { TightDaysNote } from './TightDaysNote'
 import { TrainingCalendar } from './TrainingCalendar'
 import { importWorkoutFiles, SESSION_IMPORT_EXTENSIONS, type ImportLine } from '../../workouts/session-import'
 import { FormatGuideLink } from '../sessions/FormatGuide'
@@ -107,6 +108,7 @@ export function CalendarPage() {
         </div>
       )}
       {report && <ImportReport lines={report} onDismiss={() => setReport(null)} />}
+      <TightDaysNote />
       <TrainingCalendar onDay={(d, mode) => setDay({ day: d, mode })} />
       {day && <DayDialog day={day.day} mode={day.mode} onClose={() => setDay(null)} />}
     </div>
