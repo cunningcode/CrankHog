@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.10.0',
+    title: 'WHOOP on the readiness card, warnings about your load, and a fuel log.',
+    points: [
+      'Connect WHOOP in Settings → Connections: recovery, sleep and strain on Home, with a morning note once your recovery is in.',
+      'Home warns you when a long run, a week of running or your load jumps well past what you have done lately.',
+      'Plan around my calendar: Google says when you are busy, so the Calendar and your coach know which days have room.',
+      'Log what you ate and drank on a session over 75 minutes, and see how much an hour has sat well.',
+    ],
+  },
+  {
     version: '2.9.2',
     title: 'PokéHog moves to a Play corner of its own.',
     points: [
