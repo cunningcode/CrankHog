@@ -163,7 +163,7 @@ export function GoogleCalendarSection() {
       </Field>
       <Field
         label="Plan around my calendar"
-        hint="Google tells CrankHog when your main calendar has you busy over the next two weeks, and nothing else: never an event’s name, place or people. The Calendar says when a planned session has no gap long enough, and your coach gets each day’s longest gap, so it can plan around work and travel."
+        hint="Google tells CrankHog when your main calendar has you busy over the next two weeks, and nothing else: never an event’s name, place or people. The Calendar says when a planned session has no gap long enough, and your coach gets each day’s longest gap, so it can plan around work and travel. So do Claude Desktop and Claude Code, if you’ve turned Claude on."
       >
         <Switch checked={planAround && !!status?.busy} disabled={!status?.connected || busy} onChange={(v) => void turnPlanAround(v)} label={planAround && status?.busy ? 'On' : 'Off'} />
       </Field>

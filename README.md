@@ -440,7 +440,7 @@ CrankHog only uploads. It never reads your Strava data. Without connecting, use 
 
 **Google Calendar.** Open **Settings → Connections** and press **Sign in with Google**.
 - **What you get.** CrankHog makes a calendar named CrankHog in your Google account and keeps it matching your plan: every planned workout and session from 30 days ago onward, as an all-day event with its length, TSS or load, and notes. A ride's event lists its steps, so a workout the coach changes shows its new steps there too. Runs, swims and other sessions carry their whole `.txt` file, header lines and steps. Add, move, rename or remove one in CrankHog and Google follows within seconds, plans and intervals.icu imports included. Changes made while offline go across the next time CrankHog can reach Google.
-- **Plan around my calendar.** Off until you turn it on, in **Settings → Connections**: Google asks once more, and then tells CrankHog when your main calendar has you busy over the next two weeks, never what an event is. The Calendar says when a planned session has no gap long enough, and your coach sees each day's longest gap, so "I'm travelling Thursday" goes without saying.
+- **Plan around my calendar.** Off until you turn it on, in **Settings → Connections**: Google asks once more, and then tells CrankHog when your main calendar has you busy over the next two weeks, never what an event is. The Calendar says when a planned session has no gap long enough, and your coach, and Claude if you've turned it on, sees each day's longest gap, so "I'm travelling Thursday" goes without saying.
 - **Only its own calendar.** CrankHog asks for permission to manage calendars it created, nothing else. Your other calendars and events are never read or touched. Events you add to the CrankHog calendar yourself are left alone.
 - **CrankHog is the plan.** Drag an event to another day in Google and it goes back to its day in CrankHog. Move it in CrankHog instead.
 - **Your own Google app.** Official builds carry CrankHog's own Google app, so you just sign in. A build without it (a local build, or a fork) shows a short setup: make a free Google Cloud project, enable the Calendar API, create a *Desktop app* OAuth client, and paste its client ID and secret.
@@ -530,6 +530,8 @@ Ad-hoc signatures change on every build, so macOS forgets permission grants such
    ```
 
    `CRANKHOG_GOOGLE_CLIENT_ID` and `CRANKHOG_GOOGLE_CLIENT_SECRET` override them. Without the app, the DMG would send every rider off to make their own Google Cloud project, so the script refuses to build, and it checks the built app really carries it.
+
+   The Google app's consent screen (Google Cloud Console → **Google Auth Platform → Data Access**) needs both scopes riders are asked for: `calendar.app.created`, and `calendar.freebusy` for Plan around my calendar. Google counts `calendar.freebusy` as sensitive: add it, and have the app verified again if Google asks, before a release that carries it. Until then a rider who turns it on may be warned that the app isn't verified, or refused; the rest of Google Calendar is as it was.
 
 The script checks all three before it builds. Then it signs, notarizes and staples the app and the DMG, builds the zip and `latest-mac.yml` that the in-app updater installs from, and runs `spctl` the way Gatekeeper will. Notarization usually takes a few minutes. CI keeps building the ad-hoc DMG, because the certificate never leaves your Mac. To release:
 
