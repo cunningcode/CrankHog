@@ -13,6 +13,7 @@ import { toIntervalsText } from '@core/workout/io/intervals-text'
 import { addDays, dateKey, isBikeWorkout, type ScheduledWorkout } from '@core/workout/schedule'
 import { isoDay, otherActivities, pmcSeries, powerCurve, realRides, weeklyLoad } from '../db/fitness'
 import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory, hrZonesNow } from '../db/athlete-repo'
+import { allFuel } from '../db/fuel-repo'
 import { db } from '../db/db'
 import { calendarRooms } from '../plan/calendar-busy'
 import { bridge } from '../platform/bridge'
@@ -162,6 +163,7 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     weeks,
     rides,
     activities,
+    fuel: await allFuel(),
     loadHistory: dailyLoad({ rides, activities: activities.map((a) => ({ startedAt: a.startedAt, load: activityLoad(a) })) }),
     plans,
     schedule,
