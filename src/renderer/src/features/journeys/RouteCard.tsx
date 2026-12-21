@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
 import { Check, Flag, MapPinned, Route as RouteIcon, Shuffle, Upload } from 'lucide-react'
@@ -8,7 +8,7 @@ import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journ
 import { shownDefault } from '../../journeys/ride'
 import { listRoutes, type RouteEntry } from '../../routes/routes-repo'
 import { routeThumb, type RouteThumb } from '../../routes/route-codec'
-import { useSettings } from '../../stores/settings'
+import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { Dialog } from '../../ui/Dialog'
@@ -16,12 +16,16 @@ import { ElevationThumb } from '../routes/ElevationThumb'
 import { Segmented } from '../../ui/Segmented'
 import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
 import { useRideableJourneys } from './rideable'
+import { FLAT_COURSES, NO_FLAT_COURSE, flatCourse, type FlatCourse } from '@core/journeys/flat-courses'
+import { FlatCourseThumb } from './FlatCourseThumb'
 
 // The route for the next ride, as one short card across the page: the road it's on (your journey, if you have one going,
 // else somewhere random) with its climbs at a glance, and Change to pick another: a saved route (race courses first),
 // a famous start, a new grand journey, or none. In a workout's dialog, by Ride it. Road or Flat on the card itself (Ray,
 // December 2026: riders off a course wondered why their speed looked the way it did): Flat rides no route and no map, so
-// the speed is what the power gives on a level road, and Road goes back to the road it was on.
+// the speed is what the power gives on a level road, and Road goes back to the road it was on. A Flat ride goes round
+// a flat course in CrankHogLandia on Strava's map (Ray: "let the user select this under the flat courses choices"):
+// picked in the chooser's Flat group, kept as `journeys.flatCourse`, and only with Map on Strava on.
 
 const AHEAD_M = 40_000
 
@@ -38,6 +42,8 @@ async function aheadThumb(courseId: string, fromM: number): Promise<RouteThumb |
 
 const sameChoice = (a: JourneyChoice, b: JourneyChoice) => JSON.stringify(a) === JSON.stringify(b)
 
+const setFlatCourse = (id: string) => void patchSettings({ journeys: { ...settingsStore.getState().journeys, flatCourse: id } })
+
 export function RouteCard({ className }: { className?: string }) {
   const prefs = useSettings((s) => s.journeys)
   const units = useSettings((s) => s.units)
@@ -50,6 +56,8 @@ export function RouteCard({ className }: { className?: string }) {
   const km = (m: number) => `${formatLongDistance(m, units, m < 10_000 ? 1 : 0)} ${distanceUnit(units)}`
 
   const picked = chosen ?? shownDefault(prefs, journeys)
+  // the flat course a Flat ride goes round, none with Map on Strava off
+  const flat = prefs.gps ? flatCourse(prefs.flatCourse) : null
   // with Journeys off a ride only goes somewhere random for the view, or nowhere
   const choice: JourneyChoice = prefs.enabled || picked.kind === 'none' ? picked : { kind: 'drop', courseId: null }
   const journey = choice.kind === 'continue' ? journeys.find((j) => j.id === choice.journeyId) : undefined
@@ -99,12 +107,9 @@ export function RouteCard({ className }: { className?: string }) {
         thumb: ahead,
       }
     if (choice.kind === 'none')
-      return {
-        name: 'Flat road',
-        line: 'No hills, no map: speed as on a level road',
-        tag: null,
-        thumb: null,
-      }
+      return flat
+        ? { name: flat.name, line: `Flat · a ${km(flat.lapM)} lap on Strava’s map`, tag: null, thumb: null }
+        : { name: 'Flat road', line: prefs.gps ? 'No hills, no map: speed as on a level road' : 'No hills; Map on Strava is off', tag: null, thumb: null }
     return {
       name: 'Somewhere random',
       line: 'A famous road, new each ride: the Stelvio, Shibuya, the Golden Gate…',
@@ -139,12 +144,16 @@ export function RouteCard({ className }: { className?: string }) {
         onChange={roadOrFlat}
         options={[
           { value: 'road', label: 'Road', hint: 'A journey, a route or somewhere random, with its hills' },
-          { value: 'flat', label: 'Flat', hint: 'No route: a level road, no map' },
+          { value: 'flat', label: 'Flat', hint: 'No hills: a level road, round a flat course on Strava’s map' },
         ]}
       />
       <div className="hidden h-10 w-28 shrink-0 overflow-hidden rounded-lg bg-panel-3 sm:block">
         {shown.thumb ? (
           <ElevationThumb thumb={shown.thumb} height={40} />
+        ) : choice.kind === 'none' && flat ? (
+          <div className="h-full p-1">
+            <FlatCourseThumb course={flat} height={32} />
+          </div>
         ) : (
           <div className="grid h-full place-items-center text-ink-faint">{choice.kind === 'none' ? <Flag className="size-4" aria-hidden /> : <Shuffle className="size-4" aria-hidden />}</div>
         )}
@@ -182,7 +191,13 @@ export function RouteCard({ className }: { className?: string }) {
           km={km}
           units={units}
           enabled={prefs.enabled}
+          gps={prefs.gps}
+          flat={flat}
           onPick={pick}
+          onPickFlat={(id) => {
+            setFlatCourse(id)
+            pick({ kind: 'none' })
+          }}
           onClose={() => setOpen(false)}
           onCloseAutoFocus={(e) => {
             // opened without a trigger: focus goes back to Change (ui/Dialog.tsx)
@@ -202,7 +217,10 @@ function RouteChooser({
   km,
   units,
   enabled,
+  gps,
+  flat,
   onPick,
+  onPickFlat,
   onClose,
   onCloseAutoFocus,
 }: {
@@ -219,7 +237,10 @@ function RouteChooser({
   km: (m: number) => string
   units: UnitSystem
   enabled: boolean
+  gps: boolean
+  flat: FlatCourse | null
   onPick: (c: JourneyChoice) => void
+  onPickFlat: (id: string) => void
   onClose: () => void
   onCloseAutoFocus: (e: Event) => void
 }) {
@@ -246,7 +267,29 @@ function RouteChooser({
         )}
         <Group label="Ride somewhere" />
         <Row current={current} onPick={onPick} c={{ kind: 'drop', courseId: null }} title="Somewhere random" line="A famous road, new each ride" icon="random" />
-        <Row current={current} onPick={onPick} c={{ kind: 'none' }} title="Flat road" line="No hills and no map: speed as on the flat" icon="none" />
+        <Group label="Flat" />
+        {gps &&
+          FLAT_COURSES.map((f) => (
+            <Row
+              current={current}
+              onPick={() => onPickFlat(f.id)}
+              on={current.kind === 'none' && flat?.id === f.id}
+              key={f.id}
+              c={{ kind: 'none' }}
+              title={f.name}
+              line={`${km(f.lapM)} a lap · ${f.line}`}
+              art={<FlatCourseThumb course={f} height={30} />}
+            />
+          ))}
+        <Row
+          current={current}
+          onPick={() => onPickFlat(NO_FLAT_COURSE)}
+          on={current.kind === 'none' && !flat}
+          c={{ kind: 'none' }}
+          title="Flat road"
+          line={gps ? 'No hills and no map: speed as on the flat' : 'No hills; turn on Map on Strava for a flat course'}
+          icon="none"
+        />
         {enabled && (
           <>
             <Group label="Your routes" />
@@ -307,6 +350,8 @@ function Row({
   thumb,
   tag,
   icon,
+  art,
+  on: onOverride,
 }: {
   c: JourneyChoice
   current: JourneyChoice
@@ -316,8 +361,12 @@ function Row({
   thumb?: RouteThumb | null
   tag?: string
   icon?: 'random' | 'none' | 'place' | 'journey'
+  /** A picture in the thumbnail's place. */
+  art?: ReactNode
+  /** Whether it's the one picked, where the choice alone doesn't say. */
+  on?: boolean
 }) {
-  const on = sameChoice(c, current)
+  const on = onOverride ?? sameChoice(c, current)
   return (
     <button
       type="button"
@@ -329,7 +378,9 @@ function Row({
       )}
     >
       <span className="h-9 w-24 shrink-0 overflow-hidden rounded-md bg-panel-3">
-        {thumb ? (
+        {art ? (
+          <span className="block h-full p-1">{art}</span>
+        ) : thumb ? (
           <ElevationThumb thumb={thumb} height={36} />
         ) : (
           <span className="grid h-full place-items-center text-ink-faint">

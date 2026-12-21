@@ -77,7 +77,7 @@ export function JourneysSection() {
             ]}
           />
         </Field>
-        <Field label="Map on Strava" hint="Writes the road you rode into the FIT file as GPS, so Strava draws the map. It stays a virtual ride. Off: the journey stays in CrankHog.">
+        <Field label="Map on Strava" hint="Writes the road you rode into the FIT file as GPS, so Strava draws the map. Flat rides go round the flat course you pick under Flat, out in CrankHogLandia's open ocean. It stays a virtual ride. Off: the ride has no map.">
           <Switch checked={prefs.gps} onChange={(v) => setPrefs({ gps: v })} label={prefs.gps ? 'On' : 'Off'} />
         </Field>
         <Field

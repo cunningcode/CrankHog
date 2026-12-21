@@ -142,8 +142,10 @@ export const JourneyPrefsSchema = z.object({
    * (a free ride's default on a journey, and a workout's ERG-off blocks), flat on flat terrain; never on scenery.
    */
   terrain: z.enum(['real', 'flat']).default('real'),
-  /** Write the track into the FIT file, so Strava draws the map. */
+  /** Write the track into the FIT file, so Strava draws the map: a journey's road, or a Flat ride's flat course. */
   gps: z.boolean().default(true),
+  /** The flat course a Flat ride goes round on Strava's map, with `gps` on (core/journeys/flat-courses.ts), or 'none'. An id this build doesn't know rides the default. */
+  flatCourse: z.string().max(40).default('big-fat-hog'),
   /** The journey "continue" carries on. */
   activeId: z.string().max(80).nullable().default(null),
   /** What the ride screen's panel shows on a journey: the 2D view ('road', the Pixel Road since it replaced the old flat ride-along), the map, or the map in 3D. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BIKE, steadySpeedForPower } from '../physics/bike'
 import { FlatRoadLayer } from './flat-road'
+import { flatCourse, flatCourseAt } from '../journeys/flat-courses'
 import { IDLE_TICK, type PlanInput, type PlanTick } from './plan'
 
 const input = (movingS: number, power: number | null): PlanInput => ({ now: movingS * 1000, movingS, dtS: 0.25, power, cadence: 90, hr: 140 })
@@ -59,5 +60,37 @@ describe('FlatRoadLayer', () => {
   it('passes a route straight through: it sets its own speed', () => {
     const route: PlanTick = { ...IDLE_TICK, speed: 4.2, freewheels: true }
     expect(new FlatRoadLayer().tick(input(1, 300), route)).toBe(route)
+  })
+
+  it('has no place without a flat course', () => {
+    const last = ride(new FlatRoadLayer(), 0, 60, 200).at(-1)!
+    expect(last.lat).toBeUndefined()
+    expect(last.lon).toBeUndefined()
+  })
+
+  it('goes round its flat course as far as it has ridden, flat and with no other change', () => {
+    const hog = flatCourse('big-fat-hog')!
+    const plain = ride(new FlatRoadLayer(), 0, 300, 200).at(-1)!
+    const ticks = ride(new FlatRoadLayer({}, hog), 0, 300, 200)
+    const last = ticks.at(-1)!
+    expect(last.speed).toBe(plain.speed)
+    expect(last.grade).toBeUndefined()
+    // the distance it moved is the speeds it rode at, a quarter second at a time
+    const distM = ticks.reduce((sum, t) => sum + t.speed! * 0.25, 0)
+    const there = flatCourseAt(hog, distM)
+    expect(last.lat).toBeCloseTo(there.lat, 6)
+    expect(last.lon).toBeCloseTo(there.lon, 6)
+  })
+
+  it('goes round on the wheel when there is no power', () => {
+    const hog = flatCourse('big-fat-hog')!
+    const last = ride(new FlatRoadLayer({}, hog), 0, 100, null, { ...IDLE_TICK }).at(-1)!
+    expect(last.lat).toBeCloseTo(flatCourseAt(hog, 0).lat, 9)
+    const rolling = new FlatRoadLayer({}, hog)
+    let t: PlanTick = IDLE_TICK
+    for (let k = 1; k <= 40; k++) t = rolling.tick({ ...input(k / 4, null), speed: 10 }, IDLE_TICK)
+    const there = flatCourseAt(hog, 100)
+    expect(t.lat).toBeCloseTo(there.lat, 6)
+    expect(t.lon).toBeCloseTo(there.lon, 6)
   })
 })

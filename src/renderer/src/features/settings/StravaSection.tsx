@@ -360,7 +360,7 @@ export function StravaSection() {
       <Field label="Auto-upload" hint="Upload every real (non-simulated) ride when you finish.">
         <Switch checked={autoUpload.strava} disabled={!status?.connected} onChange={(v) => void patchSettings({ autoUpload: { ...autoUpload, strava: v } })} label={autoUpload.strava ? 'On' : 'Off'} />
       </Field>
-      <Field label="Map on Strava" hint="Journey rides write the road you rode into the FIT file as GPS, so Strava draws the map. It stays a virtual ride. Off: the journey stays in CrankHog. The same switch is in Settings → Journeys.">
+      <Field label="Map on Strava" hint="Journey rides write the road you rode into the FIT file as GPS, so Strava draws the map. Flat rides go round the flat course you pick under Flat, out in CrankHogLandia's open ocean. It stays a virtual ride. Off: the ride has no map. The same switch is in Settings → Journeys.">
         <Switch checked={journeys.gps} onChange={(v) => void patchSettings({ journeys: { ...journeys, gps: v } })} label={journeys.gps ? 'On' : 'Off'} />
       </Field>
       <RideDescriptionFields />
