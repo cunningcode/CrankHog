@@ -14,6 +14,15 @@ export interface WhoopStatus {
   connectedAt: number | null
 }
 
+/** The morning check-in (supabase/migrations/*_whoop_morning.sql): what's on, and where it could go. */
+export interface WhoopMorning {
+  notify: boolean
+  text: boolean
+  /** The rider's devices that take notifications. */
+  devices: number
+  hasNumber: boolean
+}
+
 /** What Disconnect did at WHOOP's end: removed there too, couldn't reach WHOOP (finish in the WHOOP app), or nothing was connected. */
 export type WhoopDisconnect = 'removed' | 'not-reached' | 'none'
 
@@ -59,6 +68,17 @@ export class WhoopApi {
     return (await this.call<{ read?: unknown }>({ op: 'sync' })).read === true
   }
 
+  async morning(): Promise<WhoopMorning> {
+    const r = ((await this.check(this.client.rpc('whoop_morning'))) as { notify: boolean; by_text: boolean; devices: number; has_number: boolean }[] | null)?.[0]
+    return { notify: r?.notify === true, text: r?.by_text === true, devices: r?.devices ?? 0, hasNumber: r?.has_number === true }
+  }
+
+  /** The notification and the text on or off; null leaves one as it is. */
+  async setMorning(notify: boolean | null, text: boolean | null, zone: string | null): Promise<WhoopMorning> {
+    await this.check(this.client.rpc('whoop_set_morning', { p_notify: notify, p_text: text, p_zone: zone }))
+    return this.morning()
+  }
+
   /** The rider's days from `from` ('YYYY-MM-DD') on, oldest first (core/health/readiness.ts reads `data`). */
   async health(from: string): Promise<{ day: string; data: unknown }[]> {
     const data = await this.check(this.client.from('whoop_health').select('day,data').gte('day', from).order('day', { ascending: true }).limit(400))
@@ -91,6 +111,10 @@ export async function runWhoopOp(api: WhoopApi, op: WhoopOp): Promise<unknown> {
       return { whoop: await api.disconnect() }
     case 'sync':
       return { read: await api.sync() }
+    case 'morning':
+      return api.morning()
+    case 'setMorning':
+      return api.setMorning(op.notify, op.text, op.zone)
     case 'health':
       return api.health(op.from)
   }

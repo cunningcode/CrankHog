@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { bodyBatteryWords, hm, learningWords, READINESS_WORDS, type HealthSource, type Readiness } from '@core/health/readiness'
 import { dateKey } from '@core/workout/schedule'
 import { todaysReadiness } from '../../health/recovery'
-import { hardToday, SwapChanged, swapMade, swapToday, undoSwap, type SwapDone, type SwapOffer } from '../../health/readiness-swap'
+import { hardToday, keepPlan, keptToday, SwapChanged, swapMade, swapToday, undoSwap, type SwapDone, type SwapOffer } from '../../health/readiness-swap'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
@@ -21,6 +21,8 @@ export function ReadinessCard() {
   // on a low day, today's hard session swapped for an easier one, with one tap and an undo (as a coach card does it)
   const [offer, setOffer] = useState<SwapOffer | null>(null)
   const [applied, setApplied] = useState<SwapDone | null>(null)
+  // the rider's own call to keep it as planned: no more offers today
+  const [kept, setKept] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
@@ -33,6 +35,7 @@ export function ReadinessCard() {
       const made = await swapMade().catch(() => null)
       if (!live) return
       setApplied(made)
+      setKept(await keptToday().catch(() => false))
       if (!made && x) setOffer(await hardToday(x.readiness.level).catch(() => null))
     })
     return () => {
@@ -106,9 +109,18 @@ export function ReadinessCard() {
               </Button>
             </>
           ) : offer ? (
-            <Button size="sm" disabled={busy} onClick={() => void swap()} data-testid="readiness-swap">
-              Make today’s {offer.name} {r.level === 'rest' ? 'an easy spin' : 'steady'}
-            </Button>
+            <>
+              <Button size="sm" disabled={busy} onClick={() => void swap()} data-testid="readiness-swap">
+                Make today’s {offer.name} {r.level === 'rest' ? (offer.sport === 'ride' ? 'an easy spin' : 'easy') : 'steady'}
+              </Button>
+              {kept ? (
+                <span className="text-ink-dim">Kept as planned.</span>
+              ) : (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void keepPlan().then(() => setKept(true))} data-testid="readiness-keep">
+                  Keep it as planned
+                </Button>
+              )}
+            </>
           ) : null}
           {problem && <span className="text-bad">{problem}</span>}
         </div>

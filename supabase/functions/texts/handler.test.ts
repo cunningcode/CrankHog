@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { codeHash, handle, rideWords, sameText, type Db, type Deps } from './handler'
+import { codeHash, handle, MORNING_NOTE, MORNING_TEXT, rideWords, sameText, type Db, type Deps } from './handler'
 
 const SECRET = 'a-very-long-texts-secret-0123456789'
 const twilio = { accountSid: 'AC123', authToken: 'tok', from: '+18005550100' }
@@ -139,5 +139,41 @@ describe('the texts function', () => {
     const here = readFileSync(new URL('./filter.ts', import.meta.url), 'utf8')
     const app = readFileSync(new URL('../../../src/core/community/filter.ts', import.meta.url), 'utf8')
     expect(here).toBe(app)
+  })
+
+  describe('the morning check-in', () => {
+    const ask = (d: Deps, key = SECRET) => handle(post({ rider: RIDER }, null, `/texts/morning/${key}`), d)
+
+    it('texts the rider’s own number, only on the secret path, saying nothing about their health', async () => {
+      const { db, calls } = fakeDb({ whoop_morning_due: [{ notify: false, phone: '+15550000001' }] })
+      const { sent, fetchImpl } = fakeTwilio()
+      expect((await ask(deps(db, fetchImpl), 'wrong')).status).toBe(404)
+      expect(calls).toHaveLength(0)
+      expect((await ask(deps(db, fetchImpl))).status).toBe(202)
+      expect(sent.map((s) => [s.form.get('To'), s.form.get('Body')])).toEqual([['+15550000001', MORNING_TEXT]])
+      // no notification asked for: their devices aren't even looked up
+      expect(calls.map((c) => c.fn)).toEqual(['whoop_morning_due'])
+    })
+
+    it('sends nothing when none is due, and switches off a number that replied STOP', async () => {
+      const none = fakeDb({ whoop_morning_due: [] })
+      const quiet = fakeTwilio()
+      await ask(deps(none.db, quiet.fetchImpl))
+      expect(quiet.sent).toHaveLength(0)
+      const stopped = fakeDb({ whoop_morning_due: [{ notify: false, phone: '+15550000001' }] })
+      await ask(deps(stopped.db, fakeTwilio(() => new Response(JSON.stringify({ code: 21610 }), { status: 400 })).fetchImpl))
+      expect(stopped.calls.at(-1)).toEqual({ fn: 'ride_texts_stopped', args: { p_phone: '+15550000001' } })
+    })
+
+    it('looks up only the rider’s own devices for the notification', async () => {
+      const { db, calls } = fakeDb({ whoop_morning_due: [{ notify: true, phone: null }], morning_devices: [] })
+      await ask(deps(db, fakeTwilio().fetchImpl, { twilio: null, apns: { keyId: 'k', teamId: 't', key: '', topic: 'x' } }))
+      expect(calls.at(-1)).toEqual({ fn: 'morning_devices', args: { p_user: RIDER } })
+    })
+
+    it('opens Home from a notification that says nothing about their health either', () => {
+      expect(MORNING_NOTE.path).toBe('/')
+      for (const words of [MORNING_TEXT, MORNING_NOTE.title, MORNING_NOTE.body]) expect(words).not.toMatch(/\d|%|red|yellow|green/)
+    })
   })
 })

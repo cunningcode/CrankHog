@@ -185,9 +185,9 @@ async function apnsToken(): Promise<string> {
   })
 }
 
-/** Where a tapped note goes: one of this app's own routes, nothing else. */
+/** Where a tapped note goes: a friend's profile or Home (the morning check-in), nothing else. */
 export function notePath(path: unknown): string | null {
-  return typeof path === 'string' && /^\/community\/rider\/[0-9a-f-]{36}$/.test(path) ? path : null
+  return typeof path === 'string' && /^\/(community\/rider\/[0-9a-f-]{36})?$/.test(path) ? path : null
 }
 
 /**

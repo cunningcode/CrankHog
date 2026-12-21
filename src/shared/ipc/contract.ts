@@ -306,6 +306,9 @@ export const WhoopOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('disconnect') }),
   // asks the server to read WHOOP again (it does so at most every 15 minutes)
   z.object({ op: z.literal('sync') }),
+  // the morning check-in: as it is, and turned on or off (null leaves one as it is)
+  z.object({ op: z.literal('morning') }),
+  z.object({ op: z.literal('setMorning'), notify: z.boolean().nullable(), text: z.boolean().nullable(), zone: z.string().max(64).nullable() }),
   // the rider's days from `from` on (core/health/readiness.ts)
   z.object({ op: z.literal('health'), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
 ])

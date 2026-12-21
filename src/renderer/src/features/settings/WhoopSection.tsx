@@ -21,7 +21,14 @@ interface Status {
   connectedAt: number | null
 }
 
-async function whoop<T>(op: { op: 'status' } | { op: 'start' } | { op: 'finish'; claim: string } | { op: 'disconnect' }): Promise<T> {
+interface Morning {
+  notify: boolean
+  text: boolean
+  devices: number
+  hasNumber: boolean
+}
+
+async function whoop<T>(op: { op: 'morning' } | { op: 'setMorning'; notify: boolean | null; text: boolean | null; zone: string | null } | { op: 'status' } | { op: 'start' } | { op: 'finish'; claim: string } | { op: 'disconnect' }): Promise<T> {
   const r = await bridge().invoke('whoop', op)
   if (!r.ok) throw new Error(r.error ?? 'WHOOP didn’t answer.')
   return r.data as T
@@ -213,6 +220,7 @@ export function WhoopSection() {
           <Field label="Recovery" hint="With Garmin Connect sharing sleep too, the readiness card goes by WHOOP whenever it has last night, and by Garmin when it doesn’t. The two are never mixed: they measure HRV and sleep differently. Friends never see either.">
             <p className="pt-2 text-sm text-ink-dim">Recovery score, HRV, resting heart rate, SpO2, sleep and its stages, breathing and strain.</p>
           </Field>
+          <MorningField />
           <Field
             label="Let my coach see WHOOP data"
             hint="Your last few weeks of the numbers above go to your AI provider when you chat with the coach, so it can plan around your recovery, and to Claude Desktop and Claude Code if you’ve turned Claude on. Drafts of a whole plan, debriefs, ride lines and anything friends or your crew see never get them. Off, they’re left out of everything the AI gets."
@@ -231,5 +239,56 @@ export function WhoopSection() {
         </div>
       )}
     </Section>
+  )
+}
+
+const zone = (): string | null => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    return null
+  }
+}
+
+/** One note each morning once the recovery is in, opening Home's readiness card; hidden where the server is too old for it. */
+function MorningField() {
+  const navigate = useNavigate()
+  const [m, setM] = useState<Morning | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    whoop<Morning>({ op: 'morning' })
+      .then((x) => live && setM(x))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
+  if (!m) return null
+  const set = async (notify: boolean | null, text: boolean | null) => {
+    setError(null)
+    try {
+      setM(await whoop<Morning>({ op: 'setMorning', notify, text, zone: zone() }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That didn’t work. Try again in a minute.')
+    }
+  }
+  return (
+    <Field label="Morning check-in" hint="Once WHOOP has scored your night, one note between 5 and 11 AM. Tap it to keep today’s session or make it easier. Neither says anything about your health: your score waits on Home.">
+      <div className="space-y-2" data-testid="whoop-morning">
+        <Switch checked={m.notify} onChange={(v) => void set(v, null)} label="Notification" />
+        <Switch checked={m.text} disabled={!m.hasNumber && !m.text} onChange={(v) => void set(null, v)} label="Text" />
+        {((m.notify && m.devices === 0) || !m.hasNumber) && (
+          <p className="text-xs text-ink-faint">
+            {m.notify && m.devices === 0 ? 'None of your phones or browsers takes CrankHog’s notifications yet. ' : ''}
+            {!m.hasNumber ? 'A text needs your number. ' : ''}
+            <button type="button" className="text-accent underline" onClick={() => void navigate({ to: '/settings', search: { tab: 'community' } })}>
+              Set them up in Settings → Community
+            </button>
+          </p>
+        )}
+        {error && <p className="text-xs text-bad">{error}</p>}
+      </div>
+    </Field>
   )
 }
