@@ -27,6 +27,14 @@ export const USAGE_EVENTS = {
   'shop.look': ['item'],
   /** The rider sent the coach chat a message (never what it said): the coach's id. */
   'coach.chat': ['coach'],
+  /** The rider connected WHOOP (never a number from it). */
+  'whoop.connect': [],
+  /** The rider logged what they ate and drank on a session (never the amounts, or how it sat). */
+  'fuel.log': [],
+  /** Home warned about training load, once a day for the same warnings: their kinds (`long-run,run-volume`), never the numbers. */
+  'load.warning': ['kinds'],
+  /** The rider pressed Got it on them: the same kinds. */
+  'load.seen': ['kinds'],
 } as const satisfies Record<string, readonly string[]>
 
 export type UsageName = keyof typeof USAGE_EVENTS

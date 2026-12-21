@@ -5,17 +5,29 @@ import type { LoadWarning } from '@core/metrics/load-watch'
 import { dateKey } from '@core/workout/schedule'
 import { dismissLoadWarnings, unseenLoadWarnings } from '../../db/load-watch'
 import { Button } from '../../ui/Button'
+import { track } from '../../usage/track'
 import { useNow } from '../../ui/useNow'
 
 // Home's load warnings (core/metrics/load-watch.ts): there only when there's something to say, each with the numbers
 // behind it, and gone for a week with Got it. `changed` asks again when a session comes in or the plan moves.
+/** The warnings' kinds for the usage stats, and the last ones counted: Home opens many times a day. */
+const kindsOf = (w: readonly LoadWarning[]) => w.map((x) => x.kind).join(',')
+let counted = ''
+
 export function LoadWarningsCard({ changed }: { changed?: unknown }) {
   const [warnings, setWarnings] = useState<LoadWarning[]>([])
   const today = dateKey(useNow())
   useEffect(() => {
     let live = true
     void unseenLoadWarnings()
-      .then((w) => live && setWarnings(w))
+      .then((w) => {
+        if (!live) return
+        setWarnings(w)
+        const now = `${today} ${kindsOf(w)}`
+        if (w.length === 0 || now === counted) return
+        counted = now
+        track('load.warning', { kinds: kindsOf(w) })
+      })
       .catch(() => undefined)
     return () => {
       live = false
@@ -36,7 +48,10 @@ export function LoadWarningsCard({ changed }: { changed?: unknown }) {
         <Link to="/calendar" className="text-sm text-accent underline underline-offset-2">
           Look at your week
         </Link>
-        <Button size="sm" variant="ghost" onClick={() => void dismissLoadWarnings(warnings.map((w) => w.kind)).then(() => setWarnings([]))}>
+        <Button size="sm" variant="ghost" onClick={() => {
+            track('load.seen', { kinds: kindsOf(warnings) })
+            void dismissLoadWarnings(warnings.map((w) => w.kind)).then(() => setWarnings([]))
+          }}>
           Got it
         </Button>
       </div>

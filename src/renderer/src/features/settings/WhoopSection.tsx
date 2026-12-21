@@ -5,6 +5,7 @@ import { useCloud } from '../../cloud/runtime'
 import { setWhoopConsent, useWhoopConsent, WHOOP_COACH_KEY } from '../../health/whoop-consent'
 import { forgetWhoopHealth } from '../../health/whoop-health'
 import { bridge } from '../../platform/bridge'
+import { track } from '../../usage/track'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
 
@@ -47,6 +48,7 @@ export function WhoopSection() {
   const [msg, setMsg] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const live = useRef(true)
+  const finished = useRef(false)
   const [claimed] = useState(claimInUrl)
 
   const signedIn = cloud.available && cloud.signedIn
@@ -74,6 +76,8 @@ export function WhoopSection() {
     setMsg(null)
     try {
       await whoop({ op: 'finish', claim })
+      finished.current = true
+      track('whoop.connect')
       setCode('')
       forgetWhoopHealth()
       await refresh()
@@ -96,6 +100,7 @@ export function WhoopSection() {
     setBusy(true)
     setMsg(null)
     try {
+      finished.current = false
       const { url } = await whoop<{ url: string }>({ op: 'start' })
       void bridge().invoke('files.openUrl', { url })
       setMsg(__CRANKHOG_WEB__ ? 'Finish on WHOOP’s page, then follow its link back here, or type the code it shows below.' : 'Finish on WHOOP’s page in your browser, then come back here.')
@@ -106,6 +111,8 @@ export function WhoopSection() {
         await new Promise((r) => setTimeout(r, 2_000))
         const s = await refresh().catch(() => null)
         if (s?.connected && !s.refused) {
+          // finished by the Mac's loopback: a code typed here meanwhile counted itself
+          if (!finished.current) track('whoop.connect')
           forgetWhoopHealth()
           setMsg(CONNECTED)
           return
