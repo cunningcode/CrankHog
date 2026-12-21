@@ -4,6 +4,8 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 import { settingsStore } from '../stores/settings'
 import { db } from '../db/db'
 import { actionWorld } from './coach-actions'
+import { setWhoopConsent, WHOOP_COACH_KEY } from '../health/whoop-consent'
+import { forgetWhoopHealth } from '../health/whoop-health'
 import { forgetGarminHealth } from '../health/garmin-health'
 import { coachContext, coachVoiceForFriends, coachVoiceNow } from './client'
 
@@ -53,6 +55,27 @@ describe('Garmin data and the AI', () => {
       send: () => undefined,
     } as never
     expect(JSON.parse(await coachContext(Date.now(), undefined, undefined, { garmin: true })).recovery).toBeFalsy()
+  })
+
+  it('gives WHOOP’s sleep and recovery in place of Garmin’s, only with the say-so and where a caller asks', async () => {
+    await db().delete()
+    await db().open()
+    const day = new Date().toLocaleDateString('en-CA')
+    window.crankhog = {
+      invoke: async (c: string, req: { op: string }) =>
+        req.op === 'status' ? { ok: true, data: { connected: true, refused: false, permissions: ['HEALTH_EXPORT'], connectedAt: 0 } } : req.op === 'health' ? { ok: true, data: [{ day, data: c === 'whoop' ? { recovery: 41, hrv: 70 } : { hrv: 61 } }] } : { ok: true, data: { read: true } },
+      on: () => () => undefined,
+      send: () => undefined,
+    } as never
+    forgetGarminHealth()
+    forgetWhoopHealth()
+    const recovery = async (opts: { garmin?: boolean; whoop?: boolean }) => JSON.parse(await coachContext(Date.now(), undefined, undefined, opts)).recovery
+    expect(await recovery({ whoop: true })).toBeFalsy()
+    expect(await recovery({ garmin: true, whoop: true })).toMatchObject({ source: 'Garmin' })
+    await setWhoopConsent(WHOOP_COACH_KEY, true)
+    expect(await recovery({ garmin: true, whoop: true })).toMatchObject({ source: 'WHOOP', nights: [{ whoopRecovery: 41, hrv: 70 }] })
+    // a crew race note friends read asks for neither
+    expect(await recovery({})).toBeFalsy()
   })
 
   it('marks nothing done from a Garmin activity for a coach card without the say-so', async () => {

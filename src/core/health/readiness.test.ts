@@ -36,6 +36,25 @@ describe('readiness', () => {
   })
 })
 
+describe('WHOOP’s recovery score', () => {
+  const last = (recovery: number, over: Partial<HealthDay> = {}) => readiness([...week, { day: '2026-12-11', hrv: 53, restingHr: 48, sleepS: 27500, recovery, ...over }], '2026-12-11')!
+
+  it('rests in the red, whatever the rider’s own numbers say', () => {
+    expect(last(33)).toMatchObject({ level: 'rest', reasons: ['WHOOP recovery 33 %, in the red'], today: { recovery: 33 } })
+    expect(last(0).level).toBe('rest')
+  })
+
+  it('leaves yellow and green to the rider’s own numbers', () => {
+    expect(last(34)).toMatchObject({ level: 'ready', reasons: [] })
+    expect(last(90, { hrv: 46 }).level).toBe('steady')
+  })
+
+  it('is enough on its own, and left out where there’s none (Garmin)', () => {
+    expect(readiness([{ day: '2026-12-11', recovery: 20 }], '2026-12-11')!.level).toBe('rest')
+    expect(readiness([...week, { day: '2026-12-11', hrv: 53 }], '2026-12-11')!.today).not.toHaveProperty('recovery')
+  })
+})
+
 describe('readHealthDay', () => {
   it('reads a row and drops what isn’t a number', () => {
     expect(readHealthDay('2026-12-11', { hrv: 44, sleepS: 'long' })).toMatchObject({ day: '2026-12-11', hrv: 44, sleepS: null })

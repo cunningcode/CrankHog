@@ -9,7 +9,7 @@
 import { refOf } from '../coach-actions/refs'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
-import { intensityMinutes, type HealthDay, type Readiness } from '../health/readiness'
+import { intensityMinutes, type HealthDay, type HealthSource, type Readiness } from '../health/readiness'
 import type { HrZones } from '../metrics/hr-zones5'
 import { storedHrZones } from '../ride/hr-zones'
 import type { RideSummary } from '../ride/types'
@@ -141,6 +141,8 @@ export interface ContextHogbucks {
 }
 
 export interface ContextRecovery {
+  /** Whose numbers they are (Garmin's unless said): the coach is told, as Garmin's brand rules ask. */
+  source?: HealthSource
   readiness: Readiness | null
   /** Oldest first. */
   days: readonly HealthDay[]
@@ -468,14 +470,17 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
           boarsCaughtThem: input.hogbucks.boars?.caught,
         }
       : undefined,
-    // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given
+    // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given, or their WHOOP
     recovery: input.recovery
       ? {
-          source: 'Garmin',
+          source: input.recovery.source === 'whoop' ? 'WHOOP' : 'Garmin',
           today: input.recovery.readiness ? { level: input.recovery.readiness.level, reasons: input.recovery.readiness.reasons, baseline: input.recovery.readiness.baseline } : undefined,
           // missing is not zero: a 0 Garmin sent for a night it didn't measure is left out, as readiness() leaves it
           nights: input.recovery.days.slice(-d.nights).map((h) => ({
             date: h.day,
+            // WHOOP's own: recovery 0 to 100 (red under 34, green from 67), strain 0 to 21. Strain isn't training load
+            whoopRecovery: h.recovery ?? undefined,
+            whoopStrain: h.strain ?? undefined,
             sleepH: hours(h.sleepS),
             sleepScore: pos(h.sleepScore),
             deepH: hours(h.deepS),

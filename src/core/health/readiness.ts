@@ -10,6 +10,8 @@
 //   night (under 6 h, or a sleep score under 60) are each a flag.
 // - No flags: ready. One: take it steady. Two or more, or HRV far down (two
 //   spreads and 15 %): an easy day or rest.
+// - From WHOOP (src/cloud/whoop.ts), its own recovery score counts too: red (under 34) is an easy day or rest
+//   whatever the rest says. Yellow and green leave it to the numbers above: yellow is an ordinary day for many riders.
 // - Until three nights are in there's nothing to read them against: the card shows
 //   last night's numbers without a verdict (`learning`, `learningWords`).
 // Missing is not zero: a number Garmin didn't send is left out, never counted as low.
@@ -103,7 +105,13 @@ export interface HealthDay {
   snapStress?: number | null
   snapSpo2?: number | null
   snapBreaths?: number | null
+  /** WHOOP's recovery score for the morning, 0 to 100, and the day's strain so far, 0 to 21 (WHOOP's days only). */
+  recovery?: number | null
+  strain?: number | null
 }
+
+/** Where a day's numbers came from. One rider's Garmin and WHOOP read HRV and sleep differently, so days of the two are never mixed. */
+export type HealthSource = 'garmin' | 'whoop'
 
 /**
  * Garmin's intensity minutes for a day: moderate minutes, and vigorous ones counting double, as Garmin counts them.
@@ -124,7 +132,7 @@ export interface Readiness {
    * Today's numbers and their baselines, for the card and the coach. Body Battery: `bodyBattery` is what it charged
    * today, `bbWake` its level on waking and `bbSleep` what the night's sleep charged, each null when Garmin didn't say.
    */
-  today: { day: string; sleepS: number | null; sleepScore: number | null; hrv: number | null; restingHr: number | null; bodyBattery: number | null; bbWake: number | null; bbSleep: number | null }
+  today: { day: string; sleepS: number | null; sleepScore: number | null; hrv: number | null; restingHr: number | null; bodyBattery: number | null; bbWake: number | null; bbSleep: number | null; recovery?: number | null }
   baseline: { hrv: number | null; restingHr: number | null; sleepS: number | null }
   /** How many of the last seven nights had sleep, HRV or resting heart rate for the baselines (they need three). */
   baselineDays: number
@@ -143,6 +151,8 @@ const SHORT_SLEEP_S = 6 * 3600
 const POOR_SCORE = 60
 /** Skin temperature this far above the rider's usual overnight often comes before a cold or worse. */
 const WARM_SKIN_C = 0.5
+/** WHOOP's recovery score under this is red. */
+const RED_RECOVERY = 34
 
 const num = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
 
@@ -169,7 +179,9 @@ export function readiness(days: readonly HealthDay[], today: string): Readiness 
   const sleepScore = num(t?.sleepScore)
   const hrv = num(t?.hrv)
   const restingHr = num(t?.restingHr)
-  if (!t || (sleepS === null && hrv === null && restingHr === null)) return null
+  // 0 is a score WHOOP can give, unlike a night of 0 hours
+  const recovery = typeof t?.recovery === 'number' && Number.isFinite(t.recovery) ? t.recovery : null
+  if (!t || (sleepS === null && hrv === null && restingHr === null && recovery === null)) return null
   const before = days.filter((d) => d.day < today).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, BASELINE_DAYS)
   const hrvBase = stats(before.map((d) => num(d.hrv)).filter((v): v is number => v !== null))
   const rhrBase = stats(before.map((d) => num(d.restingHr)).filter((v): v is number => v !== null))
@@ -178,6 +190,8 @@ export function readiness(days: readonly HealthDay[], today: string): Readiness 
   const reasons: string[] = []
   let flags = 0
   let farDown = false
+  const red = recovery !== null && recovery < RED_RECOVERY
+  if (red) reasons.push(`WHOOP recovery ${Math.round(recovery)} %, in the red`)
   if (hrv !== null && hrvBase) {
     const drop = (hrvBase.mean - hrv) / hrvBase.mean
     if (hrv < hrvBase.mean - Math.max(hrvBase.sd, 1) && drop >= 0.05) {
@@ -199,13 +213,13 @@ export function readiness(days: readonly HealthDay[], today: string): Readiness 
     flags++
     reasons.push(`skin temperature ${skin.toFixed(1)} °C above your usual, which can come before getting ill`)
   }
-  const level: ReadinessLevel = flags >= 2 || farDown ? 'rest' : flags === 1 ? 'steady' : 'ready'
+  const level: ReadinessLevel = flags >= 2 || farDown || red ? 'rest' : flags === 1 ? 'steady' : 'ready'
   const baselineDays = before.filter((d) => num(d.hrv) !== null || num(d.restingHr) !== null || num(d.sleepS) !== null).length
   const bbSleep = typeof t.bbSleep === 'number' && Number.isFinite(t.bbSleep) ? t.bbSleep : null
   return {
     level,
     reasons,
-    today: { day: today, sleepS, sleepScore, hrv, restingHr, bodyBattery: num(t.bbCharged), bbWake: num(t.bbWake), bbSleep },
+    today: { day: today, sleepS, sleepScore, hrv, restingHr, bodyBattery: num(t.bbCharged), bbWake: num(t.bbWake), bbSleep, ...(recovery !== null ? { recovery } : {}) },
     baseline: { hrv: hrvBase ? Math.round(hrvBase.mean) : null, restingHr: rhrBase ? Math.round(rhrBase.mean) : null, sleepS: sleepBase ? Math.round(sleepBase.mean) : null },
     baselineDays,
     learning: baselineDays < MIN_BASELINE,
@@ -239,7 +253,7 @@ export const READINESS_WORDS: Record<ReadinessLevel, { title: string; advice: st
   rest: { title: 'Easy day', advice: 'Recovery looks low: an easy spin or a day off will do more than intervals today.' },
 }
 
-/** Reads one row of `garmin_health` as the server wrote it ({ day, data }); anything malformed is null. */
+/** Reads one row of `garmin_health` or `whoop_health` as the server wrote it ({ day, data }); anything malformed is null. */
 export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day.slice(0, 10)) || !data || typeof data !== 'object') return null
   const o = data as Record<string, unknown>
@@ -316,6 +330,8 @@ export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
     snapStress: n('snapStress'),
     snapSpo2: n('snapSpo2'),
     snapBreaths: n('snapBreaths'),
+    recovery: n('recovery'),
+    strain: n('strain'),
   }
 }
 

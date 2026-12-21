@@ -77,6 +77,8 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 <p align="center"><img src="docs/screenshots/fitness.png" alt="The Fitness page: fitness, fatigue and form, training levels from endurance to sprint, and power skills as a ring of twelve durations from 15 seconds to an hour" width="900"></p>
 
+**WHOOP too.** Connect your WHOOP and the readiness card goes by its recovery score, HRV and sleep. In the red, one tap makes today's hard session easier. Let your coach see it, and it plans around your recovery.
+
 **Workouts you can see before they hurt you.** Bike, Run and Swim each get a tab, and Bike has three shelves: CrankHog's own workouts, your Custom ones, and your Training plans.
 
 <p align="center">
@@ -427,6 +429,12 @@ CrankHog only uploads. It never reads your Strava data. Without connecting, use 
 - **Garmin first.** Connect your Garmin to intervals.icu directly (on intervals.icu: Settings, Connections), or connect Garmin Connect to CrankHog (below). Activities intervals.icu got from Strava can't be passed on, and CrankHog still never reads Strava itself. While Garmin Connect is connected, Garmin's copy of an activity takes the place of intervals.icu's (keeping intervals.icu's load and eFTP), and the intervals.icu card folds to one line that names what else it brings in. Folding turns nothing off.
 - **And the AI.** Activities and planned workouts from intervals.icu go to your AI provider with your coach chat, like everything else kept in CrankHog. Nothing from Strava ever does, since intervals.icu never passes Strava activities on.
 - **Planned sessions to your watch.** Open a planned run or swim on the Calendar and press **Send to intervals.icu**. intervals.icu reads the steps and puts the workout on your Garmin, if your Garmin connection there allows planned workouts. Moving or removing the session in CrankHog changes it there too. **Import from intervals.icu** brings the runs and swims you plan there onto CrankHog's calendar.
+
+**WHOOP.** Sign in to your CrankHog account, then press **Connect WHOOP** on the WHOOP card in **Settings → Connections** and allow it on WHOOP's own page. It works in the Mac app and the web app alike.
+- **What comes in.** Each morning's recovery score, HRV and resting heart rate, the night's sleep and its stages, and the day's strain: a few numbers a day, never your workouts. CrankHog never changes anything in WHOOP.
+- **Readiness.** The card on Home goes by WHOOP whenever it has last night, and by Garmin when it doesn't, each against its own week. A recovery in the red (under 34 %) is an easy day. Strain is shown to the coach but never counts as training load, which your rides, runs and swims already do.
+- **Who sees it.** Your coach, and Claude if you've turned it on, only with **Let my coach see WHOOP data** on (it starts off). Friends and crews never do.
+- **Disconnecting** deletes everything CrankHog got from WHOOP.
 
 **Google Calendar.** Open **Settings → Connections** and press **Sign in with Google**.
 - **What you get.** CrankHog makes a calendar named CrankHog in your Google account and keeps it matching your plan: every planned workout and session from 30 days ago onward, as an all-day event with its length, TSS or load, and notes. A ride's event lists its steps, so a workout the coach changes shows its new steps there too. Runs, swims and other sessions carry their whole `.txt` file, header lines and steps. Add, move, rename or remove one in CrankHog and Google follows within seconds, plans and intervals.icu imports included. Changes made while offline go across the next time CrankHog can reach Google.

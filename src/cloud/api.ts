@@ -10,6 +10,7 @@ import { BillingApi } from './billing'
 import { WatchApi } from './watch'
 import { CommunityApi } from './community'
 import { GarminApi } from './garmin'
+import { WhoopApi } from './whoop'
 import { StravaAccountApi } from './strava'
 
 export interface CloudConfig {
@@ -114,6 +115,8 @@ export class CloudApi {
   readonly watch: WatchApi
   /** Garmin Connect, through CrankHog's server (garmin.ts). */
   readonly garmin: GarminApi
+  /** WHOOP, through CrankHog's server (whoop.ts). */
+  readonly whoop: WhoopApi
   /** Strava through the account, for the web and iPhone apps (strava.ts). */
   readonly strava: StravaAccountApi
   /** The rider's AI provider through the account, for the web and iPhone apps (ai.ts), and AI set up for you on the Mac too. */
@@ -130,6 +133,7 @@ export class CloudApi {
     this.community = new CommunityApi(this.client, () => this.userId(), check)
     this.watch = new WatchApi(this.client, check)
     this.garmin = new GarminApi(this.client, check)
+    this.whoop = new WhoopApi(this.client, check)
     this.strava = new StravaAccountApi(this.client, check)
     this.ai = new AiAccountApi(this.client)
     this.billing = new BillingApi(this.client)
@@ -297,6 +301,8 @@ export class CloudApi {
     // Garmin is told first, as Disconnect does (its rules: deleting the account takes back the consent). Deleting the
     // account deletes the connection and its activities whatever Garmin said (supabase/migrations/*_garmin.sql).
     if ((await this.garmin.status().catch(() => null))?.connected) await this.garmin.disconnect().catch(() => undefined)
+    // and WHOOP the same (supabase/migrations/*_whoop.sql)
+    if ((await this.whoop.status().catch(() => null))?.connected) await this.whoop.disconnect().catch(() => undefined)
     // Strava through the account too, so the rider doesn't keep a place among CrankHog's Strava app's riders
     if ((await this.strava.status().catch(() => null))?.connected) await this.strava.disconnect().catch(() => undefined)
     // AI set up for you ends with the account, rather than charging for nothing (should this fail, Paddle's next event

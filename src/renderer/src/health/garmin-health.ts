@@ -7,7 +7,7 @@
 // becomes their weight (`followGarminWeight`) and Garmin's heart rate fills
 // resting and max HR (`followGarminHeartRate`).
 import { addDays, dateKey } from '@core/workout/schedule'
-import { latestWeight, readHealthDay, readiness, type HealthDay, type Readiness } from '@core/health/readiness'
+import { latestWeight, readHealthDay, type HealthDay } from '@core/health/readiness'
 import { maxHrPeaks, REST_MOVE_BPM, steadyRestingHr, type HrActivity, type SteadyRest } from '@core/health/garmin-heart'
 import { currentProfile, updateProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -47,13 +47,6 @@ export async function garminHealthDays(now = Date.now(), back = DAYS_BACK): Prom
   } catch {
     return []
   }
-}
-
-/** Today's readiness from Garmin, or null when there's nothing from last night. */
-export async function todaysReadiness(now = Date.now()): Promise<{ readiness: Readiness; days: HealthDay[] } | null> {
-  const days = await garminHealthDays(now)
-  const r = readiness(days, dateKey(now))
-  return r ? { readiness: r, days } : null
 }
 
 /** A Garmin weigh-in: its day and the weight, to a tenth of a kilo. */
