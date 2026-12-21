@@ -565,6 +565,8 @@ describe('forgetGarminHere', () => {
       { key: 'garmin.restingHr.applied', value: { day: '2026-12-11', from: 0 } },
       { key: 'garmin.maxHr.applied', value: { id: 'garmin-1', from: 0 } },
       { key: 'garmin.consent.coach', value: true },
+      { key: 'whoop.consent.coach', value: true },
+      { key: 'calendar.planAround', value: true },
       { key: 'someone.else', value: 1 },
     ])
     await forgetGarminHere(d)

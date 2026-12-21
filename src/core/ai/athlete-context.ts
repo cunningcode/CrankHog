@@ -19,6 +19,7 @@ import { activityLoad, type Effort } from '../sport/load'
 import { formatPace } from '../sport/session-input'
 import { isCrewRaceMark, weekdayOf, type DayMark, type TrainingPlan } from '../workout/plan'
 import { addDays, completions, dateKey, dateKeyToMs, entrySport, scheduleStatus, type DateKey, type ScheduledWorkout } from '../workout/schedule'
+import type { DayRoom } from '../calendar-busy/busy'
 
 /** The rider's profile as of today. */
 export interface ContextProfile {
@@ -132,6 +133,8 @@ export interface AthleteContextInput {
    * private: never a crew race note friends read, never Claude for now). Never a friend's name.
    */
   hogbucks?: ContextHogbucks | null
+  /** How much room the rider's own calendar leaves each day ahead (core/calendar-busy/busy.ts), when they plan around it. */
+  rooms?: readonly DayRoom[] | null
   /** The rider's heart-rate zones now: Garmin's five, from the best source there is (core/metrics/hr-zones5.ts). */
   hrZones?: HrZones | null
 }
@@ -461,6 +464,8 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 30)
       .map((m) => ({ ref: refOf('m', m.id), date: day(m.date), kind: m.kind, note: clip(m.note, 120) })),
+    // the longest stretch free in one go each day, from the rider's own calendar: a session needs about 20 minutes more
+    roomToTrain: input.rooms?.length ? input.rooms.map((r) => ({ date: day(r.date), longestGapMin: r.longestFreeMin, from: r.freeFrom ?? undefined })) : undefined,
     calendar: calendarFacts(input, prep, d),
     rides: rides.map((r, i) => ({ ...rideFacts(r, i >= rides.length - d.laps ? 30 : 0), fuel: fuelOf(r) })),
     otherActivities: input.activities

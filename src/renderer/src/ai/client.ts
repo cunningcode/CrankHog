@@ -15,6 +15,7 @@ import { isoDay, otherActivities, pmcSeries, powerCurve, realRides, weeklyLoad }
 import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory, hrZonesNow } from '../db/athlete-repo'
 import { allFuel } from '../db/fuel-repo'
 import { db } from '../db/db'
+import { calendarRooms } from '../plan/calendar-busy'
 import { bridge } from '../platform/bridge'
 import { coachPack, customCoach } from '../coach/custom'
 import { settingsStore } from '../stores/settings'
@@ -117,7 +118,7 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
  * stored ride, other sport, plan and calendar entry; never Strava data, and
  * Garmin Connect's activities only when the rider allows it.
  */
-export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; whoop?: boolean; hogbucks?: boolean } = {}): Promise<string> {
+export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; whoop?: boolean; calendar?: boolean; hogbucks?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
   // Garmin Connect's data only where a caller says so: the coach chat and its plans, with the rider's say-so (Settings →
   // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
@@ -170,6 +171,8 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     schedule,
     planned,
     marks,
+    // never a crew race note friends read: only where a caller says so
+    rooms: opts.calendar ? await calendarRooms(now) : null,
     workouts,
     ...(draft !== undefined ? { draft } : {}),
     progression: await progressionContext(now),

@@ -60,6 +60,8 @@ export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
     await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor', 'garmin.consent.coach', 'garmin.consent.autoSend', 'garmin.autoSend.last', 'garmin.autoSend.fails', 'garmin.edits.fails'])
     // WHOOP is the account's too: the say-so for the coach goes with it
     await d.kv.delete('whoop.consent.coach')
+    // and Plan around my calendar: whose calendar is read is the old rider's say-so
+    await d.kv.delete('calendar.planAround')
     // with the library workouts sent to that Garmin Connect
     await clearLater(d)
   })

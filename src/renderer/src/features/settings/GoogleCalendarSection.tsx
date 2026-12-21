@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react'
 import type { GoogleStatus } from '@shared/ipc/contract'
+import { setPlanAround, usePlanAround } from '../../plan/calendar-busy'
 import { syncGoogleNow } from '../../plan/google-mirror'
 import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
@@ -18,6 +19,7 @@ const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: '
 /** Google sign-in, and the CrankHog calendar planned training is mirrored to. Desktop app only. */
 export function GoogleCalendarSection() {
   const sync = useSettings((s) => s.googleCalendar)
+  const planAround = usePlanAround()
   const [status, setStatus] = useState<GoogleStatus | null>(null)
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
@@ -58,6 +60,22 @@ export function GoogleCalendarSection() {
     setBusy(false)
     setMsg(r.ok ? `Signed in${r.email ? ` as ${r.email}` : ''}. Your planned training is on its way to a calendar named CrankHog.` : (r.error ?? 'Sign-in failed'))
     await refresh()
+  }
+
+  /** On: signs in again if Google hasn't let CrankHog see busy times yet. Off: CrankHog stops reading them. */
+  const turnPlanAround = async (on: boolean) => {
+    setMsg(null)
+    if (on && !status?.busy) {
+      setBusy(true)
+      setMsg('Finish in your browser: Google asks once more, for when you’re busy…')
+      const r = await bridge().invoke('google.connect', { busy: true })
+      const s = await bridge().invoke('google.status', {})
+      setBusy(false)
+      setStatus(s)
+      if (!r.ok || !s.busy) return setMsg(r.error ?? 'Google didn’t allow it. Try again and leave the availability box ticked.')
+      setMsg(null)
+    }
+    await setPlanAround(on)
   }
 
   const disconnect = async () => {
@@ -142,6 +160,12 @@ export function GoogleCalendarSection() {
             </Button>
           </div>
         )}
+      </Field>
+      <Field
+        label="Plan around my calendar"
+        hint="Google tells CrankHog when your main calendar has you busy over the next two weeks, and nothing else: never an event’s name, place or people. The Calendar says when a planned session has no gap long enough, and your coach gets each day’s longest gap, so it can plan around work and travel. So do Claude Desktop and Claude Code, if you’ve turned Claude on."
+      >
+        <Switch checked={planAround && !!status?.busy} disabled={!status?.connected || busy} onChange={(v) => void turnPlanAround(v)} label={planAround && status?.busy ? 'On' : 'Off'} />
       </Field>
       {msg && <div className="py-2 text-sm text-ink-dim">{msg}</div>}
     </Section>
