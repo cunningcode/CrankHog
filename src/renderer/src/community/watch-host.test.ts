@@ -173,6 +173,17 @@ describe('friends arriving', () => {
     expect(h.modes).toEqual(['wave', 'off'])
   })
 
+  it('takes the shield down as a ride ends, and keeps one put up before the start', async () => {
+    const { setShield, shieldStore } = await import('../hogbucks/shield')
+    rideStore.setState({ active: false })
+    setShield(true)
+    rideStore.setState({ active: true })
+    expect(shieldStore.getState().on).toBe(true)
+    rideStore.setState({ active: false })
+    expect(shieldStore.getState().on).toBe(false)
+    rideStore.setState({ active: true })
+  })
+
   it('floats each new cloud in with a chime, a banner and the coach saying who came; bunches within ten seconds', async () => {
     here(A)
     expect(watchHostStore.getState().arrived[A]).toBeDefined()

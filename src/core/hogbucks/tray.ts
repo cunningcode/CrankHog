@@ -17,17 +17,19 @@ import { PET_FULL } from '../wardrobe/pet-growth'
 
 /** Settings → Community → Watching you ride → Dares: what watchers may send while the rider rides. */
 export type DareMode = 'off' | 'pranks' | 'wave' | 'anytime'
+/** What Settings offers: After I wave went when the shield switch came (Ray, December 2026), and reads as Anytime. */
+export const DARE_CHOICES: readonly DareMode[] = ['anytime', 'pranks', 'off']
 /** Off · Pranks and gifts only · After I wave · Anytime. Gifts and pranks land in every mode but Off; the others differ only for dares. */
 export const DARE_MODES: readonly DareMode[] = ['off', 'pranks', 'wave', 'anytime']
-/** The default (Ray's pick): After I wave. */
+/** What a rider who never chose has: read as Anytime (dares.ts daresOpen). Left as it was, so no device's copy differs. */
 export const DEFAULT_DARE_MODE: DareMode = 'wave'
 export const isDareMode = (v: unknown): v is DareMode => typeof v === 'string' && (DARE_MODES as readonly string[]).includes(v)
 
 export const DARE_MODE_LABELS: Readonly<Record<DareMode, string>> = {
   off: 'Off',
   pranks: 'Pranks and gifts only',
-  wave: 'After I wave',
-  anytime: 'Anytime',
+  wave: 'Anything, while my shield is off',
+  anytime: 'Anything, while my shield is off',
 }
 
 /** Whether gifts and pranks land on the rider's ride in this mode: everything but Off. */

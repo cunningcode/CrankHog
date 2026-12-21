@@ -179,7 +179,7 @@ const HerdOnWire = z.array(BoarTagSchema).max(4).optional().catch(undefined)
 
 /**
  * The rider's dares as watchers' trays need them (core/hogbucks/dares.ts), sent as they change and with each hello:
- * whether dares land now (After I wave and not waved yet: no), why shields are up, what fits how they ride, the dare
+ * whether dares land now (from an app before the shield switch, After I wave and not waved yet: no), why shields are up, what fits how they ride, the dare
  * playing and the queue, and the storm's pool.
  */
 export const DareRoomSchema = z.object({

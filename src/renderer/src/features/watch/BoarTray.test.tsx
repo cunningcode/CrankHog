@@ -63,6 +63,18 @@ describe('the boar tray', () => {
     watching(room({ open: false }))
     render(<BoarTray name="Jack" />)
     expect(screen.getByTestId('boar-boar-wild').getAttribute('title')).toContain('Dares open once Jack waves')
+    // said once over the boars, in words, not only on hover
+    expect(screen.getByTestId('boar-locked').textContent).toBe('Dares open once Jack waves.')
+    expect(screen.queryByTestId('boar-why-boar-wild')).toBeNull()
+    cleanup()
+    // a reason of one boar's own stands on that one
+    watching(room({ offer: OFFER.filter((i) => i !== 'boar-father') }))
+    render(<BoarTray name="Jack" />)
+    expect(screen.queryByTestId('boar-locked')).toBeNull()
+    expect(screen.getByTestId('boar-why-boar-father').textContent).toBe('That doesn’t fit how Jack is riding right now.')
+    cleanup()
+    watching(room({ open: false }))
+    render(<BoarTray name="Jack" />)
     expect((screen.getByTestId('boar-boar-wild') as HTMLButtonElement).disabled).toBe(true)
   })
 

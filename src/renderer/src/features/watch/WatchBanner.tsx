@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Eye, Hand, Heart, PawPrint, Shield, X, Zap } from 'lucide-react'
 import { boarLabel, isChaseItem, SHIFT_DOWN } from '@core/hogbucks/boars'
-import { itemName, SHIELD_WORDS, shieldWayOut } from '@core/hogbucks/dares'
+import { daresOpen, itemName, SHIELD_WORDS, shieldWayOut } from '@core/hogbucks/dares'
 import { watchingWords } from '@core/hogbucks/arrivals'
 import { endDareNow, noteShown, toggleShields, useWatchHost, waveNow } from '../../community/watch-host'
+import { useShield } from '../../hogbucks/shield'
 import type { DareView } from '../../hogbucks/dare-host'
 import { useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
@@ -84,7 +85,7 @@ const nowMs = (): number => Date.now()
 function DareBanner({ view, solid, compact }: { view: DareView; solid: boolean; compact: boolean }) {
   const live = view.live!
   const [now, setNow] = useState(nowMs)
-  // no keyboard (an iPhone or iPad): the warning names the Shields button rather than W
+  // no keyboard (an iPhone or iPad): the warning names the Shield button rather than W
   const [touch] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
   useEffect(() => {
     const t = setInterval(() => setNow(nowMs()), 250)
@@ -161,25 +162,26 @@ function useNameOf(id: string | null): string {
   return useWatchHost((s) => s.watchers.find((w) => w.id === id)?.name ?? 'A friend')
 }
 
-/** Shields: up for the rider's chosen time, or down again; and why they're up when it's automatic. The banner shows it while dares are on. */
+/**
+ * The rider's shield, all ride long: off, anything friends send goes; on, nothing that changes the resistance. While a
+ * shield of the app's own is up (an FTP test, a hard interval, a high heart rate, a safety check), it says that too.
+ */
 export function ShieldButton({ className }: { className?: string }) {
-  const dares = useWatchHost((s) => s.dares)
+  const auto = useWatchHost((s) => (s.dares.shield && s.dares.shield.reason !== 'manual' ? s.dares.shield.reason : null))
+  const on = useShield()
   const mode = useSettings((s) => s.community.watchers.dares)
-  // while anyone's watching, or a dare is still playing or waiting (its sender gone, the shield still needed)
-  const watching = useWatchHost((s) => s.watchers.length > 0 || s.dares.live !== null || s.dares.line.length > 0)
-  if (!watching || mode === 'off' || mode === 'pranks') return null
-  const sh = dares.shield
+  if (!daresOpen(mode)) return null
   return (
     <button
       type="button"
       onClick={toggleShields}
-      className={cn('inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-sm font-semibold', sh ? 'border-accent bg-accent/15 text-ink' : 'border-line bg-panel text-ink-dim hover:text-ink', className)}
-      title={sh ? `${SHIELD_WORDS[sh.reason]}. ${sh.reason === 'manual' ? 'Tap to take them down.' : ''}` : 'Pause dares (or hold W). Pranks and gifts still land.'}
-      aria-pressed={sh?.reason === 'manual'}
+      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1 text-sm font-semibold', on ? 'border-accent bg-accent/15 text-ink' : 'border-line bg-panel text-ink-dim hover:text-ink', className)}
+      title={`${on ? 'Nothing friends send changes your resistance. Click to let dares, boars and tailwinds land' : 'Friends’ dares, boars and tailwinds can change your resistance. Click to stop them'} (or hold W).${auto ? ` ${SHIELD_WORDS[auto]}.` : ''}`}
+      aria-pressed={on}
       data-testid="dare-shield"
     >
       <Shield className="size-4" aria-hidden />
-      {sh ? (sh.reason === 'manual' ? 'Shields up' : 'Shields (auto)') : 'Shields'}
+      {on ? 'Shield on' : auto ? 'Shield (auto)' : 'Shield off'}
     </button>
   )
 }

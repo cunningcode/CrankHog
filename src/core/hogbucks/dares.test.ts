@@ -232,7 +232,7 @@ describe('the ride-safety review', () => {
     expect(p.verdict()).toBe('fail')
   })
   it('raises the new shields: a safety call, HR-ERG, a max effort, a manual ERG over 120 %', () => {
-    const at = { movingS: 900, ftpTest: false, hr: 150, maxHr: 190, targetW: null, ftpW: 250, manualUntil: 0, now: 1_000 }
+    const at = { ftpTest: false, hr: 150, maxHr: 190, targetW: null, ftpW: 250, manual: false, now: 1_000 }
     expect(shieldNow({ ...at, safetyUntil: 2_000 })).toBe('safety')
     expect(shieldNow({ ...at, hrErg: true })).toBe('hard')
     expect(shieldNow({ ...at, maxEffort: true })).toBe('hard')
@@ -243,14 +243,13 @@ describe('the ride-safety review', () => {
 })
 
 describe('shields, the budget and the storm’s split', () => {
-  const at = { movingS: 900, ftpTest: false, hr: 150, maxHr: 190, targetW: 200, ftpW: 250, manualUntil: 0, now: 1_000 }
-  it('raises shields for a test, a high heart rate, a hard step and the first five minutes', () => {
+  const at = { ftpTest: false, hr: 150, maxHr: 190, targetW: 200, ftpW: 250, manual: false, now: 1_000 }
+  it('raises shields for a test, a high heart rate, a hard step and the rider’s own switch', () => {
     expect(shieldNow(at)).toBeNull()
     expect(shieldNow({ ...at, ftpTest: true })).toBe('test')
     expect(shieldNow({ ...at, hr: 182 })).toBe('hr')
     expect(shieldNow({ ...at, targetW: 310 })).toBe('hard')
-    expect(shieldNow({ ...at, movingS: 120 })).toBe('start')
-    expect(shieldNow({ ...at, manualUntil: 5_000 })).toBe('manual')
+    expect(shieldNow({ ...at, manual: true })).toBe('manual')
     expect(stopsRunning('hr')).toBe(true)
     expect(stopsRunning('manual')).toBe(false)
   })

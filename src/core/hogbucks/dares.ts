@@ -159,21 +159,21 @@ export const DARES_OPEN_WORDS = 'Dares open after your first ride in CrankHog.'
 
 export type ShieldReason = 'manual' | 'test' | 'start' | 'hr' | 'hard' | 'safety'
 
-/** The automatic shields: the first five minutes, an FTP test, heart rate over 95 % of max, a step over 120 % of FTP. */
-export const START_SHIELD_S = 300
+/** The automatic shields: an FTP test, heart rate over 95 % of max, a step over 120 % of FTP. */
 export const HR_SHIELD = 0.95
 export const HARD_SHIELD = 1.2
 
 export const SHIELD_WORDS: Readonly<Record<ShieldReason, string>> = {
-  manual: 'Shields up',
+  manual: 'Your shield’s up',
   test: 'Shields up for the FTP test',
+  // only from an app before 2.11: Ray, December 2026, "if the shield is off, then anything is good to go"
   start: 'Shields up for the first five minutes',
   hr: 'Shields up while your heart rate is high',
   hard: 'Shields up for this interval',
   safety: 'Shields up for a while after that',
 }
 
-/** After distress or a safety line, shields stay up at least this long (or the rider's own shield length, if longer). */
+/** After distress or a safety line, shields stay up at least this long. */
 export const SAFETY_SHIELD_MS = 5 * 60_000
 
 /**
@@ -182,7 +182,6 @@ export const SAFETY_SHIELD_MS = 5 * 60_000
  * (it chases a heart rate, never a dare), and any max effort or test effort.
  */
 export function shieldNow(c: {
-  movingS: number
   ftpTest: boolean
   hr: number | null
   maxHr: number | null
@@ -195,7 +194,8 @@ export function shieldNow(c: {
   /** A max-effort step, or a test's effort. */
   maxEffort?: boolean
   ftpW: number
-  manualUntil: number
+  /** The rider's own shield switch (renderer hogbucks/shield.ts). */
+  manual: boolean
   /** Distress or a safety line raised shields until then, ms. */
   safetyUntil?: number
   now: number
@@ -206,8 +206,7 @@ export function shieldNow(c: {
   if (c.hrErg || c.maxEffort) return 'hard'
   if (c.targetW !== null && c.ftpW > 0 && c.targetW > c.ftpW * HARD_SHIELD) return 'hard'
   if (c.ergW !== null && c.ergW !== undefined && c.ftpW > 0 && c.ergW > c.ftpW * HARD_SHIELD) return 'hard'
-  if (c.movingS < START_SHIELD_S) return 'start'
-  if (c.manualUntil > c.now) return 'manual'
+  if (c.manual) return 'manual'
   return null
 }
 
@@ -228,7 +227,13 @@ export function modeAllows(mode: 'off' | 'pranks' | 'wave' | 'anytime', item: Li
 }
 
 /**
- * Whether a wave is the rider's own say-so (After I wave, taking a double dare): W, the button or the cloud menu, or a
+ * Whether dares land with no more ado: every mode that takes them. 'wave' (After I wave) is what every rider's settings
+ * held before the shield switch took its place (Ray, December 2026), so it reads as Anytime; it's never written now.
+ */
+export const daresOpen = (mode: 'off' | 'pranks' | 'wave' | 'anytime'): boolean => mode === 'wave' || mode === 'anytime'
+
+/**
+ * Whether a wave is the rider's own say-so (taking a double dare): W, the button or the cloud menu, or a
  * hands-free wave that really greeted someone waiting. A spin-up in a cadence drill greets nobody, and Auto-wave is the
  * app's, never the rider's.
  */
@@ -644,9 +649,9 @@ export const isLineItem = (id: string): id is LineItem => isDareId(id) || id ===
 
 /**
  * The way out of a dare that isn't a fail, said on its warning: shields up before it begins calls it off with every stake
- * back (End dare, or ending the ride, fails it). Where there's no keyboard (an iPhone or iPad), the Shields button.
+ * back (End dare, or ending the ride, fails it). Where there's no keyboard (an iPhone or iPad), the Shield button.
  */
-export const shieldWayOut = (touch: boolean): string => (touch ? 'Tap Shields to skip it' : 'Hold W for shields to skip it')
+export const shieldWayOut = (touch: boolean): string => (touch ? 'Tap Shield to skip it' : 'Hold W for your shield to skip it')
 
 /** A line item's name. */
 export const itemName = (item: LineItem): string => (isChaseItem(item) ? chaseName(item) : item === 'gift-tailwind' ? TAILWIND.name : item === 'counter-storm' ? STORM.name : dareDef(item)!.name)
@@ -695,6 +700,8 @@ export function dareProblem(item: LineItem, stake: number, a: DareAsk): string |
   // never why: their meter and their account's age are theirs
   if (!gift && a.room.staked === false) return `${a.name} can’t take staked dares yet. Gifts and pranks still land.`
   if (!gift && !a.room.open && !a.room.shield) return `Dares open once ${a.name} waves.`
+  // the rider's own shield keeps the tailwind off too: their app takes it out of the offer
+  if (a.room.shield === 'manual' && (!gift || !a.room.offer.includes(item))) return `${a.name}’s shield is up, so nothing that changes their resistance.`
   if (!gift && a.room.shield) return SHIELD_WORDS[a.room.shield].replace('Shields up', `${a.name}’s shields are up`).replace(' your ', ' their ')
   // a stand-in FTP, or an ERG-only trainer for a chase: said, rather than "doesn't fit"
   if (a.room.ftp === false && ftpPaced(item)) return `${a.name} hasn’t set an FTP yet, so nothing paced by it.`

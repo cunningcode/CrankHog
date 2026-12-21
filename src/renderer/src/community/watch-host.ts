@@ -28,9 +28,9 @@
 // what they own and have on, so nobody shows off one they haven't bought.
 //
 // Dares (core/hogbucks/dares.ts) run in hogbucks/dare-host.ts, fed from here:
-// the database's `dare` and `storm` in the stands, the rider's waves (After I
-// wave opens the room; a wave takes a double dare), the coach's safety calls,
-// and the ride's end; holding W raises shields. The hands-free reactions (a
+// the database's `dare` and `storm` in the stands, the rider's waves (a
+// wave takes a double dare), the coach's safety calls,
+// and the ride's end; holding W raises the shield. The hands-free reactions (a
 // flex for a sprint over 150 % FTP, a thumbs up for two quick spin-ups) play
 // for the clouds and the room hears them.
 import { createStore, useStore } from 'zustand'
@@ -63,6 +63,7 @@ import { hogbucksCloud } from '../hogbucks/client'
 import { fullUp, setPetFed } from '../hogbucks/pets'
 import { refreshShop } from '../hogbucks/shop'
 import { hogbucksStore } from '../hogbucks/store'
+import { setShield } from '../hogbucks/shield'
 import { recapDare, recapSend, recapStore, recapWatcher, saveRecap, startRecap } from '../hogbucks/watch-recap'
 import { DareHost, NO_DARES, type DareView } from '../hogbucks/dare-host'
 import { getRuntime } from '../runtime/composition'
@@ -518,8 +519,8 @@ export function waveNow(how: 'button' | 'key' | 'hands-free' | 'auto' = 'button'
   const now = Date.now()
   const sky = watchHostStore.getState()
   const waiting = board.waiting()
-  // After I wave: the rider's own wave opens the room for dares and takes a double dare on offer (a hands-free one only
-  // when it greets someone waiting; Auto-wave never)
+  // the rider's own wave takes a double dare on offer (a hands-free one only when it greets someone waiting; Auto-wave
+  // never)
   dares.onWave(how, now, waiting.length > 0)
   if ((how === 'hands-free' || how === 'auto') && waiting.length === 0) return
   // a wave still going greets nobody new: a second press during it does nothing
@@ -672,7 +673,11 @@ export function startWatchHost(opts: { simulated: boolean }): void {
   rideStore.subscribe((s, prev) => {
     // the ride is being saved: the dare being ridden fails (quitting mid-dare); the rest are called off
     if (on && s.saving && !prev.saving) dares.rideSaving(Date.now())
-    if (s.active !== prev.active) check()
+    if (s.active !== prev.active) {
+      check()
+      // every ride starts with the shield down, unless it's put up before the start (hogbucks/shield.ts)
+      if (!s.active) setShield(false)
+    }
     // pedalling again after a long pause: the door as this ride has it, in case another device's launch closed it
     // while "Riding now" had lapsed
     else if (on && s.snapshot?.state === 'riding' && prev.snapshot?.state === 'paused') room(watchHostStore.getState().open, false)
@@ -720,12 +725,11 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     if (gone.length > 0) leaveBehind(gone)
   })
   // W waves at everyone waiting (Space already pauses the ride), only while friends are watching; held a second, it
-  // raises (or lowers) shields instead
+  // raises (or lowers) the shield instead, whoever is watching
   let wDown: { at: number; timer: ReturnType<typeof setTimeout> } | null = null
   window.addEventListener('keydown', (e) => {
     if ((e.key !== 'w' && e.key !== 'W') || !isShortcut(e) || dialogOpen()) return
-    // while anyone's watching, or a dare is still playing or waiting (its sender gone, the shield still needed)
-    if (!on || (roster.present(Date.now()).length === 0 && !dares.busy())) return
+    if (!on) return
     e.preventDefault()
     if (e.repeat || wDown) return
     const timer = setTimeout(() => {
@@ -738,7 +742,7 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     if ((e.key !== 'w' && e.key !== 'W') || !wDown) return
     clearTimeout(wDown.timer)
     wDown = null
-    waveNow('key')
+    if (roster.present(Date.now()).length > 0 || dares.busy()) waveNow('key')
   })
   // distress or a safety line calls a dare off at once, stakes back
   try {
@@ -817,10 +821,10 @@ function rideFtp(): number {
   }
 }
 
-/** Shields up for the rider's chosen time (the banner's button, holding W), or down again. */
+/** The rider's shield up, or down again (the button by the door, holding W). */
 export function toggleShields(): void {
   if (!hosting) return
-  dares.toggleShield(Date.now())
+  dares.toggleShield()
 }
 
 /** The banner's End dare: ending a dare early counts as failing it. */

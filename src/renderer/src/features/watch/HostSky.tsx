@@ -87,7 +87,7 @@ export function WatchDoor({ className, compact = false }: { className?: string; 
     : `Closed: nobody new can join this ride${count ? `. ${count} still watching` : ''}. Click to let friends watch again.`
   return (
     <span className={cn(className, 'inline-flex items-center gap-1.5')}>
-      {/* shields for dares (hogbucks/dare-host.ts): beside the door, while anyone's watching and dares are on */}
+      {/* the rider's shield (hogbucks/shield.ts): beside the door all ride long, unless Settings has dares off */}
       <ShieldButton className={cn('rounded-full bg-panel/85 shadow-lg backdrop-blur-sm', compact ? 'h-7 px-2 text-xs' : 'h-9')} />
       <button
         type="button"

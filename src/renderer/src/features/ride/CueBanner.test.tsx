@@ -241,20 +241,20 @@ describe('what friends watching sent, in the banner', () => {
     expect(screen.getByTestId('watch-banner')).toBeTruthy()
   })
 
-  it('names the way out that isn’t a fail on a dare’s warning: hold W, or tap Shields with no keyboard', () => {
+  it('names the way out that isn’t a fail on a dare’s warning: hold W, or tap Shield with no keyboard', () => {
     const live = { entry: { id: 'd2', item: 'dare-bolt' as const, from: null, stake: 50, double: false, crowd: [], capped: false, heardAt: 0 }, phase: 'warn' as const, at: Date.now(), effortAt: Date.now() + 3_000, endAt: Date.now() + 13_000, control: 'erg' as const, targetW: 280, words: '280 W', state: null, bolt: null, serverEnd: null, segment: null, mode: 'erg', showOnly: false, firstWarn: Date.now(), momentId: 'd2', held: false, restarts: 0 }
     act(() => {
       rideStore.setState({ cue: null, snapshot: { coachLine: null } as LiveRide })
       watchHostStore.setState({ dares: { line: [], live, shield: null, open: true, pool: 0 } })
     })
     const first = render(<CueBanner />)
-    expect(screen.getByTestId('dare-banner').textContent).toContain('in 3. Hold W for shields to skip it')
+    expect(screen.getByTestId('dare-banner').textContent).toContain('in 3. Hold W for your shield to skip it')
     first.unmount()
     const was = globalThis.matchMedia
     globalThis.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia
     try {
       render(<CueBanner />)
-      expect(screen.getByTestId('dare-banner').textContent).toContain('Tap Shields to skip it')
+      expect(screen.getByTestId('dare-banner').textContent).toContain('Tap Shield to skip it')
     } finally {
       globalThis.matchMedia = was
       act(() => watchHostStore.setState({ dares: { line: [], live: null, shield: null, open: true, pool: 0 } }))

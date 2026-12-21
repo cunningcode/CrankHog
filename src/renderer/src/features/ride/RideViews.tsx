@@ -5,6 +5,7 @@ import { RideAlongClock } from '../../coach/ride-along/GapReadout'
 import { useRide } from '../../stores/ride'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
+import { WatchDoor } from '../watch/HostSky'
 import { JourneyMap } from '../journeys/JourneyMap'
 import { PixelRoad } from '../pixel-road/PixelRoad'
 import { ExpandedRide } from './ExpandedRide'
@@ -62,7 +63,8 @@ export function RideViews() {
     return () => window.removeEventListener('keydown', onKey)
   }, [expandable, expanded, setExpanded])
 
-  if (shown === null) return null
+  // no view to carry it: the door and the rider's shield still have their place all ride long
+  if (shown === null) return <WatchDoor className="flex justify-end" compact />
   const switcher = views.length > 1 ? <Segmented ariaLabel="Ride view" value={shown} onChange={choose} options={views.map((v) => ({ value: v, ...VIEW_LABELS[v] }))} /> : null
   const expand = expandable ? () => setExpanded(true) : undefined
   if (shown === 'road' && !expanded) return <PixelRoad switcher={switcher} onExpand={expand} />

@@ -81,6 +81,7 @@ vi.mock('../stores/settings', async () => {
 })
 
 const { DareHost, NO_DARES } = await import('./dare-host')
+const { setShield } = await import('./shield')
 const { liveStore } = await import('../stores/live')
 const { rideStore } = await import('../stores/ride')
 const { settingsStore } = await import('../stores/settings')
@@ -142,6 +143,7 @@ beforeEach(() => {
   h.effective = null
   h.watts = 200
   h.banner = false
+  setShield(false)
   ;(settingsStore as unknown as { setState: (p: unknown) => void }).setState((st: { community: { watchers: object } }) => ({ community: { ...st.community, watchers: { ...st.community.watchers, dares: 'anytime' } } }))
   rideStore.setState({ active: true, snapshot: { state: 'riding', movingS: 900 } as never, plan: { targetW: 200 } as never })
   liveStore.setState({ power: 200, power3s: 200, cadence: 90, hr: 140, trainer: { ...liveStore.getState().trainer, connected: true, targetW: 200 } } as never)
@@ -411,15 +413,15 @@ describe('the way out that isn’t a fail', () => {
     d.heardDare(bolt('dddddddd-0000-4000-8000-000000000171'), Date.now())
     await ride(d, 1_000)
     expect(view.live?.phase).toBe('warn')
-    d.toggleShield(Date.now())
+    d.toggleShield()
     await ride(d, 250)
     expect(h.results.at(-1)).toEqual(['dddddddd-0000-4000-8000-000000000171', 'void'])
     expect(h.overlays.filter((o) => o !== null)).toHaveLength(0)
-    d.toggleShield(Date.now())
+    d.toggleShield()
     d.heardDare(bolt('dddddddd-0000-4000-8000-000000000172'), Date.now())
     await ride(d, 4_500 + 3_500)
     expect(view.live?.phase).toBe('effort')
-    d.toggleShield(Date.now())
+    d.toggleShield()
     await ride(d, 500)
     expect(view.live?.entry.id).toBe('dddddddd-0000-4000-8000-000000000172')
   })
@@ -489,43 +491,51 @@ describe('saying how it went', () => {
 })
 
 describe('what the database is told', () => {
-  it('opens After I wave with a wave of the rider’s own (never Auto-wave), and says shields', async () => {
-    ;(settingsStore as unknown as { setState: (p: unknown) => void }).setState((s: { community: { watchers: object } }) => ({ community: { ...s.community, watchers: { ...s.community.watchers, dares: 'wave' } } }))
+  it('is open with no wave on every rider’s old setting, until the shield goes up', async () => {
+    setDares('wave')
     const d = host()
+    rideStore.setState({ snapshot: { state: 'riding', movingS: 20 } as never })
     d.tick(Date.now())
-    expect(h.gates.at(-1)?.[0]).toBe(false)
-    d.onWave('auto', Date.now())
-    d.tick(Date.now())
-    expect(h.gates.at(-1)?.[0]).toBe(false)
-    // a spin-up that greeted nobody (a cadence drill) is no say-so
-    d.onWave('hands-free', Date.now(), false)
-    d.tick(Date.now())
-    expect(h.gates.at(-1)?.[0]).toBe(false)
-    d.onWave('hands-free', Date.now(), true)
-    d.tick(Date.now())
-    expect(h.gates.at(-1)?.[0]).toBe(true)
-    d.toggleShield(Date.now())
+    // open from the first minute
+    expect(h.gates.at(-1)?.slice(0, 2)).toEqual([true, false])
+    expect(h.gates.at(-1)?.[3]).toContain('gift-tailwind')
+    // in ERG the paparazzi isn't offered
+    expect(h.gates.at(-1)?.[3]).not.toContain('dare-paparazzi')
+    d.toggleShield()
     d.tick(Date.now())
     expect(h.gates.at(-1)?.[1]).toBe(true)
+    // nothing that changes the resistance: no boars, no tailwind
+    expect(h.gates.at(-1)?.[3]).toEqual([])
+    expect(view.shield).toEqual({ reason: 'manual', until: null })
+    expect(d.room()).toMatchObject({ open: false, shield: 'manual', offer: [] })
+    // it stays up until the rider takes it down
+    await ride(d, 60_000)
     expect(view.shield?.reason).toBe('manual')
-    // in ERG the paparazzi isn't offered; in an FTP test nothing is
-    expect(h.gates.at(-1)?.[3]).not.toContain('dare-paparazzi')
+    d.toggleShield()
+    d.tick(Date.now())
+    expect(view.shield).toBeNull()
+    expect(d.room()).toMatchObject({ open: true, shield: null })
     h.kind = 'ftp-test'
     d.tick(Date.now())
     expect(h.gates.at(-1)?.[3]).toEqual([])
-    ;(settingsStore as unknown as { setState: (p: unknown) => void }).setState((s: { community: { watchers: object } }) => ({ community: { ...s.community, watchers: { ...s.community.watchers, dares: 'anytime' } } }))
+    setDares('anytime')
   })
 
-  it('keeps a waiting dare waiting while shields are up', async () => {
+  it('sends back whatever is waiting once the shield goes up, tailwinds too', async () => {
     const d = host()
-    d.toggleShield(Date.now())
+    h.banner = true
     d.heardDare(bolt('dddddddd-0000-4000-8000-000000000041'), Date.now())
-    await ride(d, 6_000)
-    expect(h.starts).toHaveLength(0)
-    expect(view.line).toHaveLength(1)
-    d.toggleShield(Date.now())
+    d.heardDare({ ...bolt('dddddddd-0000-4000-8000-000000000042'), item: 'gift-tailwind', stake: 30 }, Date.now())
     await ride(d, 500)
-    expect(h.starts).toEqual(['dddddddd-0000-4000-8000-000000000041'])
+    expect(view.line).toHaveLength(2)
+    d.toggleShield()
+    await ride(d, 500)
+    expect(view.line).toHaveLength(0)
+    expect(h.starts).toHaveLength(0)
+    expect(h.results).toEqual([
+      ['dddddddd-0000-4000-8000-000000000041', 'void'],
+      ['dddddddd-0000-4000-8000-000000000042', 'void'],
+    ])
   })
 })
 
@@ -676,31 +686,16 @@ describe('the ride-safety verification', () => {
     expect(said.filter((t) => t === 'Bolt from Dana in 3… 2… 1.')).toHaveLength(2)
   })
 
-  it('holds staked dares, after a switch to After I wave, until the rider waves', async () => {
-    const d = host()
-    h.banner = true
-    d.heardDare(bolt(id(61)), Date.now())
-    await ride(d, 500)
-    setDares('wave')
-    h.banner = false
-    await ride(d, 5_000)
-    expect(h.starts).toHaveLength(0)
-    expect(view.line).toHaveLength(1)
-    d.onWave('key', Date.now())
-    await ride(d, 500)
-    expect(h.starts).toEqual([id(61)])
-    setDares('anytime')
-  })
-
-  it('merges a shield pressed under a safety shield into it, and keeps a safety shield over a new ride', async () => {
+  it('keeps a safety shield over a new ride, whatever the rider’s own shield says', async () => {
     const d = host()
     d.safety(Date.now())
-    d.toggleShield(Date.now())
-    expect(notes.at(-1)).toContain('already up')
+    d.toggleShield()
+    d.toggleShield()
+    d.tick(Date.now())
+    expect(view.shield?.reason).toBe('safety')
     d.reset()
     d.tick(Date.now())
     expect(view.shield?.reason).toBe('safety')
-    // once its time is up, nothing pressed under it is left behind
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000)
     d.tick(Date.now())
     expect(view.shield).toBeNull()

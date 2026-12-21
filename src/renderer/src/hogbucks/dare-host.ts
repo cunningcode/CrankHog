@@ -31,6 +31,7 @@ import type { RideSession } from '@core/ride/session'
 import {
   chaseFits,
   controlOf,
+  daresOpen,
   deliberateWave,
   fitsStep,
   modeAllows,
@@ -69,6 +70,7 @@ import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { hogbucksCloud } from './client'
 import { hogbucksStore } from './store'
+import { setShield, shieldStore } from './shield'
 
 /** A dare waiting its turn or playing. */
 export interface LineEntry {
@@ -123,7 +125,7 @@ export interface DareView {
   line: LineEntry[]
   live: LiveDare | null
   shield: { reason: ShieldReason; until: number | null } | null
-  /** Dares land now: Anytime, or After I wave once they've waved this ride. */
+  /** Dares land, shields aside: the rider's Dares take them (core/hogbucks/dares.ts daresOpen). */
   open: boolean
   pool: number
   /** Hogbucks in the stampede's pool so far. */
@@ -193,8 +195,6 @@ export class DareHost {
   private bolts: ('pass' | 'fail' | null)[] = []
   private line: LineEntry[] = []
   private readonly heard = new Set<string>()
-  private waved = false
-  private manualUntil = 0
   private safetyUntil = 0
   private lastEnded = 0
   /** Dares started in the budget's window, as the database counts them (a dare called off comes back out). */
@@ -231,8 +231,6 @@ export class DareHost {
     this.bolts = []
     this.line = []
     this.heard.clear()
-    this.waved = false
-    this.manualUntil = 0
     // a safety shield outlives the ride it came up on, until its time is up
     this.lastEnded = 0
     this.started = []
@@ -303,25 +301,19 @@ export class DareHost {
 
   /**
    * The rider waved. Only their own say-so (W, the button, the cloud menu, or a hands-free wave that really greeted
-   * someone waiting; never a spin-up in a cadence drill, never Auto-wave) opens After I wave or takes a double dare.
+   * someone waiting; never a spin-up in a cadence drill, never Auto-wave) takes a double dare.
    */
   onWave(how: 'button' | 'key' | 'hands-free' | 'auto', now: number, greeted = false): void {
     if (!deliberateWave(how, greeted)) return
-    if (!this.waved) {
-      this.waved = true
-      this.publish()
-    }
     if (this.live?.phase === 'offer') this.warn(now)
   }
 
-  /** Shields up for the rider's chosen time (a tap, or holding W); again takes them down. */
-  toggleShield(now: number): void {
-    const min = settingsStore.getState().community.watchers.shieldMin
-    // under a safety shield the two are one: pressing it neither hides behind it nor outlasts it
-    if (this.safetyUntil > now) {
-      this.manualUntil = 0
-      this.deps.note('Shields are already up for a while after that safety check.')
-    } else this.manualUntil = this.manualUntil > now ? 0 : now + min * 60_000
+  /**
+   * The rider's shield, up or down (the button, or holding W): it stays until they change it. Up, whatever is waiting (or
+   * only warned of) goes back at the next tick; a dare already being ridden is theirs to finish or end.
+   */
+  toggleShield(): void {
+    setShield(!shieldStore.getState().on)
     this.publish()
   }
 
@@ -341,8 +333,7 @@ export class DareHost {
    * every one waiting, with every stake back, and shields stay up at least five minutes.
    */
   safety(now: number): void {
-    const min = settingsStore.getState().community.watchers.shieldMin
-    this.safetyUntil = Math.max(this.safetyUntil, now + Math.max(SAFETY_SHIELD_MS, min * 60_000))
+    this.safetyUntil = Math.max(this.safetyUntil, now + SAFETY_SHIELD_MS)
     if (this.busy()) this.callOffAll(now, 'Dares called off for safety, and shields are up for a while. Stakes back.')
     else this.publish()
   }
@@ -427,8 +418,8 @@ export class DareHost {
     this.ftpOk = athlete.ftpDefault !== true
     this.simOk = controller?.takesSim !== false
     const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest, ftp: this.ftpOk, sim: this.simOk }
+    const shielded = shieldStore.getState().on
     const reason = shieldNow({
-      movingS: ride.snapshot?.movingS ?? 0,
       ftpTest,
       hr: live.hr,
       maxHr: athlete.maxHr ?? null,
@@ -437,18 +428,20 @@ export class DareHost {
       hrErg: desired === 'hr',
       maxEffort,
       ftpW,
-      manualUntil: this.manualUntil,
+      manual: shielded,
       safetyUntil: this.safetyUntil,
       now,
     })
     const w = settingsStore.getState().community.watchers
-    const open = w.dares === 'anytime' || (w.dares === 'wave' && this.waved)
-    const offer = offerNow(fit).filter((i) => modeAllows(w.dares, i) !== 'no')
+    const open = daresOpen(w.dares)
+    // with the rider's shield up, nothing that touches the resistance: the tailwind neither
+    const offer = shielded ? [] : offerNow(fit).filter((i) => modeAllows(w.dares, i) !== 'no')
     this.gate(open, reason !== null, w.dareBudgetS, offer)
 
-    // the rider's say-so, asked again every tick: Dares turned Off (or to gifts only) calls off whatever it no longer allows
+    // the rider's say-so, asked again every tick: Dares turned Off (or to gifts only) calls off whatever it no longer allows, and so
+    // does their shield, tailwinds too
     for (const e of [...this.line]) {
-      if (modeAllows(w.dares, e.item) !== 'no') continue
+      if (!shielded && modeAllows(w.dares, e.item) !== 'no') continue
       this.line = this.line.filter((x) => x !== e)
       this.callOff(e)
     }
@@ -475,7 +468,7 @@ export class DareHost {
       else if (l.phase !== 'offer' && !gift && stopsRunning(reason)) this.finish('void', now, 'Shields came up, so the dare is off. Stakes back.')
       // shields raised in a dare's warning are the way out that isn't a fail (the warning says so): off, stakes back. Once
       // it's under way, a shield only holds back what's still to come
-      else if (l.phase === 'warn' && !gift && reason === 'manual') this.finish('void', now, 'Shields up, so that dare is off. Stakes back.')
+      else if (l.phase !== 'effort' && shielded) this.finish(l.phase === 'offer' ? 'declined' : 'void', now, gift ? 'Your shield’s up, so the tailwind is off.' : 'Your shield’s up, so that dare is off. Stakes back.')
       // a new step or a new mode under it: never a dare's load carried onto what the ride does next
       else if (l.phase !== 'offer' && ((plan?.segmentIndex ?? null) !== l.segment || desired !== l.mode)) this.finish('void', now, 'The ride moved on under it, so the dare is off. Stakes back.')
       else {
@@ -513,8 +506,6 @@ export class DareHost {
       } else if (
         control !== null &&
         (gift || reason === null) &&
-        // switched to After I wave before waving: staked dares hold until the rider waves
-        (gift || w.dares !== 'wave' || this.waved) &&
         !settling &&
         !this.deps.bannerHeld() &&
         // room in the step for all of it (a double's ten seconds to answer counted too)
@@ -987,11 +978,13 @@ export class DareHost {
     let r = reason === undefined ? (this.deps.view().shield?.reason ?? null) : reason
     // a safety call raises shields at once, ahead of the next tick (only a test's comes before it)
     if (this.safetyUntil > Date.now() && r !== 'test') r = 'safety'
+    if (!r && shieldStore.getState().on) r = 'manual'
+    if (r === 'manual' && !shieldStore.getState().on) r = null
     const view: DareView = {
       line: this.line,
       live: this.live ? { ...this.live } : null,
-      shield: r ? { reason: r, until: r === 'manual' ? this.manualUntil : r === 'safety' ? this.safetyUntil : null } : null,
-      open: w.dares === 'anytime' || (w.dares === 'wave' && this.waved),
+      shield: r ? { reason: r, until: r === 'safety' ? this.safetyUntil : null } : null,
+      open: daresOpen(w.dares),
       pool: this.pool,
       herd: this.herdPool,
     }
@@ -1003,8 +996,9 @@ export class DareHost {
       this.deps.setView(view)
     }
     const room: DareRoom = {
-      open: view.open && !view.shield,
-      shield: view.shield?.reason ?? null,
+      open: view.open && !view.shield && !shieldStore.getState().on,
+      // the rider's own shield first: it's what a watcher waits on, and it keeps the tailwind off as well
+      shield: shieldStore.getState().on ? 'manual' : (view.shield?.reason ?? null),
       offer: [...this.offer],
       line: [...(this.live ? [this.live.entry] : []), ...this.line].slice(0, 8).map((x) => ({ id: x.id, item: x.item, from: x.from, double: x.double })),
       pool: Math.min(1000, this.pool),

@@ -267,11 +267,11 @@ export const ActivityListPrefsSchema = z.object({
 
 /**
  * Friends who come to watch a ride (core/hogbucks: arrivals, waving, the tray): what they may send, how the rider waves
- * back, and whether the coach says who came. Ray's defaults: Dares After I wave, hands-free waving on, waving by
+ * back, and whether the coach says who came. Ray's defaults: anything may be sent (his shield switch, hogbucks/shield.ts, is per ride), hands-free waving on, waving by
  * coasting off (ERG sags and Road mode coasts by itself), auto-wave off, the coach announcing arrivals.
  */
 export const WatchersPrefsSchema = z.object({
-  /** Off · Pranks and gifts only · After I wave · Anytime (core/hogbucks/tray.ts DareMode). The database is told too. */
+  /** Off · Pranks and gifts only · Anytime; 'wave' (After I wave, the default from before the shield switch) reads as Anytime (core/hogbucks/tray.ts DareMode). The database is told too. */
   dares: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]).default(DEFAULT_DARE_MODE).catch(DEFAULT_DARE_MODE),
   /** Spin up 15 rpm over the last ten seconds, held for two, to wave (core/hogbucks/wave.ts). */
   handsFreeWave: z.boolean().default(true),
@@ -283,7 +283,7 @@ export const WatchersPrefsSchema = z.object({
   announce: z.boolean().default(true),
   /** Forced effort from dares in any ten minutes, s: 0 to 3 minutes (core/hogbucks/dares.ts). The database is told too. */
   dareBudgetS: z.number().int().min(0).max(180).catch(60).default(60),
-  /** How long shields stay up once raised (a tap, or holding W), min. */
+  /** Not used since the shield became a switch (hogbucks/shield.ts); kept, so older versions read what they wrote. */
   shieldMin: z.number().int().min(1).max(30).catch(5).default(5),
 })
 

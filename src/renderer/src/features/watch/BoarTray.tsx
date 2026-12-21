@@ -100,6 +100,11 @@ export function BoarTray({ name }: { name: string }) {
     }
   }
 
+  // one reason stopping every boar (no wave yet, shields up) is said once, over them; otherwise each says its own
+  const problems = BOARS.filter((b) => b.ready).map((b) => dareProblem(b.id, (prices.get(b.id) ?? b.price) * (double ? 2 : 1), ask))
+  const shared = problems[0] && problems.every((p) => p === problems[0]) ? problems[0] : null
+  const herdWhy = dareProblem(STAMPEDE.id, Math.max(STAMPEDE_CHIP_MIN, chip), ask)
+
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-3" role="group" aria-label={`Send ${name} a boar`} data-testid="boar-tray">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -113,6 +118,11 @@ export function BoarTray({ name }: { name: string }) {
         </label>
       </div>
       <ChaseGap name={name} />
+      {shared && (
+        <p className="text-sm text-warn" role="status" data-testid="boar-locked">
+          {shared}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {BOARS.filter((b) => b.ready).map((b) => {
           const price = (prices.get(b.id) ?? b.price) * (double ? 2 : 1)
@@ -133,6 +143,12 @@ export function BoarTray({ name }: { name: string }) {
                 <span className="text-xs text-ink-dim">
                   <HogAmount n={price} /> each
                 </span>
+                {/* why it's greyed out, as words, as the dares say it (an iPhone never shows a hover title) */}
+                {problem && !shared && (
+                  <span className="line-clamp-2 text-xs text-ink-dim" data-testid={`boar-why-${b.id}`}>
+                    {problem}
+                  </span>
+                )}
               </span>
             </button>
           )
@@ -145,9 +161,10 @@ export function BoarTray({ name }: { name: string }) {
           {room?.herd ?? 0} of {STAMPEDE_POOL} pooled
         </span>
         <input type="number" min={STAMPEDE_CHIP_MIN} max={STAMPEDE_POOL} step={10} value={chip} onChange={(e) => setChip(Number(e.target.value))} aria-label="Chip in, Hogbucks" className="h-8 w-20 rounded-lg border border-line bg-panel-2 px-2 font-display tabular-nums" />
-        <button type="button" disabled={busy || dareProblem(STAMPEDE.id, Math.max(STAMPEDE_CHIP_MIN, chip), ask) !== null} onClick={() => void stampede()} className="h-8 rounded-lg border border-line bg-panel-2 px-3 font-semibold hover:border-accent disabled:opacity-50" title={STAMPEDE.blurb} data-testid="boar-stampede-chip">
+        <button type="button" disabled={busy || herdWhy !== null} onClick={() => void stampede()} className="h-8 rounded-lg border border-line bg-panel-2 px-3 font-semibold hover:border-accent disabled:opacity-50" title={STAMPEDE.blurb} data-testid="boar-stampede-chip">
           Chip in
         </button>
+        {herdWhy && herdWhy !== shared && <span className="basis-full text-xs text-ink-dim">{herdWhy}</span>}
       </div>
       {said && (
         <p className={cn('text-sm', said.bad ? 'text-bad' : 'text-good')} role={said.bad ? 'alert' : 'status'} data-testid="boar-said">

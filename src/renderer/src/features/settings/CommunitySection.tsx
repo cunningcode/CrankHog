@@ -9,7 +9,7 @@ import { WORDS_REFUSED } from '@cloud/community'
 import type { AppSettings } from '@shared/settings'
 import type { SharePrefs } from '@core/community/share'
 import { TERMS_URL } from '@core/support/contact'
-import { DARE_MODE_LABELS, DARE_MODES, type DareMode } from '@core/hogbucks/tray'
+import { DARE_CHOICES, DARE_MODE_LABELS, type DareMode } from '@core/hogbucks/tray'
 import { community } from '../../community/client'
 import { bookShown } from '../../community/crew-race'
 import { publishNow, refreshCommunity, useCommunity } from '../../community/runtime'
@@ -302,12 +302,12 @@ function WatchingSection() {
   )
 }
 
-/** What each Dares mode means for now (the last two differ only for the dares to come). */
+const ANYTHING = 'Gifts, pranks, dares, boars and tailwinds, after a friend’s first 20 seconds. Your shield is a switch beside the start button and all through the ride (or hold W): on, nothing that changes your resistance lands. It starts off for every ride. Dares hold off by themselves in FTP tests, with your heart rate over 95 % of max, in steps over 120 % of FTP and for five minutes after a safety check.'
 const DARE_HINTS: Record<DareMode, string> = {
   off: 'Friends can watch and cheer, but can’t send you gifts, pranks or dares.',
-  pranks: 'Friends watching can send gifts and pranks for Hogbucks: a water bottle, tips, confetti, a cowbell, fog, a mustache and more. No dares.',
-  wave: 'Gifts and pranks land as with Pranks and gifts only. Dares (a bolt, a headwind, a wall…) wait until your first wave of the ride. You both put up a stake.',
-  anytime: 'Gifts and pranks land as with Pranks and gifts only. Dares can come without a wave, after a friend’s first 20 seconds.',
+  pranks: 'Friends watching can send gifts and pranks for Hogbucks: a water bottle, tips, confetti, a cowbell, fog, a mustache and more. Nothing that changes your resistance, on any ride.',
+  wave: ANYTHING,
+  anytime: ANYTHING,
 }
 
 /** Friends who come to watch (core/hogbucks): what they may send, waving back, and the coach saying who came. */
@@ -316,9 +316,9 @@ function WatchersFields({ off }: { off: boolean }) {
   const set = (patch: Partial<typeof w>) => void patchSettings({ community: { watchers: { ...w, ...patch } } })
   return (
     <>
-      <Field label="Dares" hint={DARE_HINTS[w.dares]}>
-        <Select value={w.dares} disabled={off} onChange={(e) => set({ dares: e.target.value as DareMode })} aria-label="Dares" data-testid="watchers-dares">
-          {DARE_MODES.map((m) => (
+      <Field label="What friends can send" hint={DARE_HINTS[w.dares]}>
+        <Select value={w.dares === 'wave' ? 'anytime' : w.dares} disabled={off} onChange={(e) => set({ dares: e.target.value as DareMode })} aria-label="What friends can send" data-testid="watchers-dares">
+          {DARE_CHOICES.map((m) => (
             <option key={m} value={m}>
               {DARE_MODE_LABELS[m]}
             </option>
@@ -342,15 +342,6 @@ function WatchersFields({ off }: { off: boolean }) {
           {[0, 30, 60, 90, 120, 150, 180].map((sec) => (
             <option key={sec} value={sec}>
               {sec === 0 ? 'None' : sec % 60 === 0 ? `${sec / 60} min` : `${Math.floor(sec / 60) ? `${Math.floor(sec / 60)} min ` : ''}${sec % 60} s`}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Shield length" hint="How long dares pause once you raise shields (the Shields button, or hold W). Pranks and gifts still land. Shields go up by themselves in FTP tests, the first five minutes, with your heart rate over 95 % of max, and in steps over 120 % of FTP.">
-        <Select value={String(w.shieldMin)} disabled={off || w.dares === 'off' || w.dares === 'pranks'} onChange={(e) => set({ shieldMin: Number(e.target.value) })} aria-label="Shield length" data-testid="watchers-shield">
-          {[1, 2, 3, 5, 10, 15, 20, 30].map((m) => (
-            <option key={m} value={m}>
-              {m} min
             </option>
           ))}
         </Select>

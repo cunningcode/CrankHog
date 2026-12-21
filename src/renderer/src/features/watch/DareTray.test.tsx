@@ -54,7 +54,7 @@ describe('the dare tray', () => {
     expect((screen.getByTestId('dare-gift-tailwind') as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('waits for After I wave, holds off while shields are up, and says an app that can’t take dares', () => {
+  it('waits for a wave where an older app asks for one, holds off while shields are up, and says an app that can’t take dares', () => {
     watching(room({ open: false }))
     const { unmount } = render(<DareTray name="Jack" />)
     expect(screen.getByTestId('dare-dare-bolt').getAttribute('title')).toContain('Dares open once Jack waves')
@@ -65,6 +65,11 @@ describe('the dare tray', () => {
     const second = render(<DareTray name="Jack" />)
     expect(screen.getByTestId('dare-dare-bolt').getAttribute('title')).toContain('Jack’s shields are up while their heart rate is high')
     second.unmount()
+    // the rider's own shield: the tailwind neither
+    watching(room({ open: false, shield: 'manual', offer: [] }))
+    const third = render(<DareTray name="Jack" />)
+    for (const id of ['dare-dare-bolt', 'dare-gift-tailwind']) expect(screen.getByTestId(id).getAttribute('title')).toContain('Jack’s shield is up, so nothing that changes their resistance.')
+    third.unmount()
     watching(null)
     render(<DareTray name="Jack" />)
     expect(screen.getByTestId('dare-dare-bolt').getAttribute('title')).toContain('can’t take dares')

@@ -5,6 +5,7 @@ import type { LiveRide } from '@shared/live'
 import { cloudStore } from '../../cloud/runtime'
 import { community as client } from '../../community/client'
 import { rideWithFriendsStore } from '../../community/ride-with-friends'
+import { setShield, shieldStore } from '../../hogbucks/shield'
 import { rideStore } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
 import { RideWithFriendsLine, RidingWithFriends } from './RidingWithFriends'
@@ -31,6 +32,29 @@ afterEach(() => {
   settingsStore.setState(SETTINGS, true)
 })
 
+describe('the shield before a ride', () => {
+  const watchers = SETTINGS.community.watchers
+  it('starts off, on the same card, and goes on from its switch', () => {
+    vi.spyOn(client, 'friendsRidingWithFriends').mockResolvedValue([])
+    render(<RideWithFriendsLine />)
+    expect(screen.getByTestId('shield-line').textContent).toContain('Shield off')
+    fireEvent.click(screen.getByRole('switch', { name: 'Shield' }))
+    expect(shieldStore.getState().on).toBe(true)
+    expect(screen.getByTestId('shield-line').textContent).toContain('no dares, boars or tailwinds')
+    act(() => setShield(false))
+  })
+
+  it('stands without Ride with friends, and goes where nobody could send a dare', () => {
+    community({ rideWithFriends: { on: false, watts: true } })
+    const { rerender } = render(<RideWithFriendsLine />)
+    expect(screen.queryByTestId('ride-with-friends-line')).toBeNull()
+    expect(screen.getByTestId('shield-line')).toBeTruthy()
+    act(() => community({ rideWithFriends: { on: false, watts: true }, watchers: { ...watchers, dares: 'pranks' } }))
+    rerender(<RideWithFriendsLine />)
+    expect(screen.queryByTestId('shield-line')).toBeNull()
+  })
+})
+
 describe('RideWithFriendsLine', () => {
   const out = (names: string[]) => vi.spyOn(client, 'friendsRidingWithFriends').mockResolvedValue(names.map((name, i) => ({ userId: `u${i}`, name })))
 
@@ -45,7 +69,7 @@ describe('RideWithFriendsLine', () => {
     out([])
     render(<RideWithFriendsLine />)
     await waitFor(() => expect(screen.getByTestId('ride-with-friends-line').textContent).toContain('No friends riding right now'))
-    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Ride with friends' }))
     expect(rideWithFriendsStore.getState().withFriends).toBe(false)
     expect(screen.getByTestId('ride-with-friends-title').textContent).toBe('Riding solo')
   })
