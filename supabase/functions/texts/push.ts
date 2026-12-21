@@ -173,7 +173,7 @@ export async function sendApns(token: string, sandbox: boolean, note: PushNote, 
         'apns-collapse-id': note.tag.slice(0, 64),
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ aps: { alert: { title: note.title, body: note.body }, sound: 'default', 'thread-id': 'friends-riding' }, path: note.path }),
+      body: JSON.stringify({ aps: { alert: { title: note.title, body: note.body }, sound: 'default', 'thread-id': note.tag === 'morning' ? 'morning' : 'friends-riding' }, path: note.path }),
       signal: AbortSignal.timeout(10_000),
     })
     if (res.ok) return 'ok'

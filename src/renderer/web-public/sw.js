@@ -59,8 +59,9 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
-// A friend started riding (the texts function, Web Push): the note, and the
-// friend's profile when it's tapped. Only a path to one of the app's own
+// A friend started riding, or the rider's own morning check-in (the texts
+// function, Web Push): the note, and the friend's profile, or Home, when it's
+// tapped. Only a path to one of the app's own
 // pages is ever opened.
 self.addEventListener('push', (event) => {
   let note
@@ -77,7 +78,7 @@ self.addEventListener('push', (event) => {
       body: typeof note.body === 'string' ? note.body : 'Open CrankHog to ride along or watch.',
       tag: typeof note.tag === 'string' ? note.tag : undefined,
       icon: 'icons/icon-192.png',
-      data: { path: typeof note.path === 'string' && /^\/community\/rider\/[0-9a-f-]{36}$/.test(note.path) ? note.path : '/community' },
+      data: { path: typeof note.path === 'string' && /^\/(community\/rider\/[0-9a-f-]{36})?$/.test(note.path) ? note.path : '/community' },
     }),
   )
 })

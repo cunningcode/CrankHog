@@ -15,6 +15,11 @@
 //   whom to text and ride_push_due which devices to notify (push.ts: Web Push
 //   and APNs, free), recording each as it hands it out. A friend texted isn't
 //   also notified.
+// - POST /morning/<TEXTS_SECRET> {rider}: from the database's trigger when a
+//   rider's WHOOP recovery comes in and they have the morning check-in on
+//   (*_whoop_morning.sql). whoop_morning_due hands it out once a day: a
+//   notification to their own devices, and a text if they asked for one, which
+//   never says anything about their health.
 // Texts need Twilio; push needs VAPID keys (web) or an APNs key (iPhone). Each
 // works without the others, and status says which are set up.
 // Phone numbers and codes are never logged. A number Twilio says replied STOP
@@ -76,8 +81,10 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { message: 'POST only' })
   const path = new URL(req.url).pathname.replace(/\/+$/, '')
   const ride = /\/ride\/([^/]+)$/.exec(path)
+  const morning = /\/morning\/([^/]+)$/.exec(path)
   const body = await readBody(req)
-  if (ride) return rideStarted(ride[1]!, body, deps)
+  if (ride) return fromDatabase(ride[1]!, body, deps, textFriends)
+  if (morning) return fromDatabase(morning[1]!, body, deps, checkIn)
   if (body === null) return json(400, { message: 'Bad request' })
   const ready = deps.db !== null && deps.twilio !== null
   if (body.op === 'status') {
@@ -144,12 +151,13 @@ function randomCode(): string {
 
 // A friend started riding --------------------------------------------------------------------------------
 
-async function rideStarted(key: string, body: Record<string, unknown> | null, deps: Deps): Promise<Response> {
+/** A call from one of the database's triggers about `rider`, on a secret path: answered at once, the work after. */
+async function fromDatabase(key: string, body: Record<string, unknown> | null, deps: Deps, send: (rider: string, deps: Deps) => Promise<void>): Promise<Response> {
   if (!deps.secret || !sameText(key, deps.secret)) return json(404, { message: 'Not found' })
   const rider = body?.rider
   if (typeof rider !== 'string' || !UUID.test(rider)) return json(400, { message: 'Bad request' })
   if (!deps.db || !(deps.twilio || deps.vapid || deps.apns)) return json(503, { message: 'Texts aren’t set up on this server.' })
-  const work = textFriends(rider, deps).catch((e) => console.error('ride texts:', e instanceof Error ? e.message : 'failed'))
+  const work = send(rider, deps).catch((e) => console.error('ride texts:', e instanceof Error ? e.message : 'failed'))
   if (deps.waitUntil) deps.waitUntil(work)
   else await work
   return json(202, { ok: true })
@@ -176,22 +184,28 @@ async function textFriends(rider: string, deps: Deps): Promise<void> {
   if (deps.vapid || deps.apns) await notifyFriends(rider, deps)
 }
 
-interface PushDue {
+interface Device {
   endpoint: string
   kind: 'web' | 'apns'
   p256dh: string | null
   auth: string | null
   sandbox: boolean
+}
+
+interface PushDue extends Device {
   rider_name: string
 }
 
 async function notifyFriends(rider: string, deps: Deps): Promise<void> {
+  const due = (await deps.db!.rpc<PushDue[] | null>('ride_push_due', { p_rider: rider })) ?? []
+  if (due.length > 0) await notify(due, rideNote(rider, due[0]!.rider_name), deps)
+}
+
+/** The note to each device; one that's gone is forgotten. */
+async function notify(devices: Device[], note: PushNote, deps: Deps): Promise<void> {
   const db = deps.db!
-  const due = (await db.rpc<PushDue[] | null>('ride_push_due', { p_rider: rider })) ?? []
-  if (due.length === 0) return
-  const note = rideNote(rider, due[0]!.rider_name)
   const f = deps.fetch ?? fetch
-  await fewAtATime(due, async (d) => {
+  await fewAtATime(devices, async (d) => {
     let sent: string = 'failed'
     if (d.kind === 'web' && deps.vapid && d.p256dh && d.auth) sent = await sendWebPush({ endpoint: d.endpoint, p256dh: d.p256dh, auth: d.auth }, note, deps.vapid, f)
     if (d.kind === 'apns' && deps.apns) {
@@ -233,6 +247,28 @@ export function sameText(a: string, b: string): boolean {
   let diff = x.length ^ y.length
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0)
   return diff === 0
+}
+
+// The morning check-in ------------------------------------------------------------------------------------
+
+async function checkIn(rider: string, deps: Deps): Promise<void> {
+  const db = deps.db!
+  const due = (await db.rpc<{ recovery: number; notify: boolean; phone: string | null }[] | null>('whoop_morning_due', { p_user: rider }))?.[0]
+  if (!due) return
+  if (due.phone && deps.twilio) {
+    const sent = await sendText(due.phone, MORNING_TEXT, deps)
+    if (sent === 'stopped') await db.rpc('ride_texts_stopped', { p_phone: due.phone }).catch(() => undefined)
+  }
+  if (due.notify && (deps.vapid || deps.apns)) await notify((await db.rpc<Device[] | null>('morning_devices', { p_user: rider })) ?? [], morningNote(due.recovery), deps)
+}
+
+/** Nothing about the rider's health: a text goes through Twilio and the carriers, and sits on a lock screen. */
+export const MORNING_TEXT = 'CrankHog: your recovery is in. Open CrankHog to keep today’s plan or make it easier. Reply STOP to stop these texts.'
+
+/** The notification, by WHOOP's own bands (red under 34, green from 67): tapping it opens Home, where the readiness card is. */
+export function morningNote(recovery: number): PushNote {
+  const body = recovery < 34 ? 'In the red. Open CrankHog to make today easier, or keep the plan.' : recovery < 67 ? 'In the yellow. Open CrankHog to look over today’s plan.' : 'In the green: today’s plan stands.'
+  return { title: `Recovery ${Math.round(recovery)} %`, body, path: '/', tag: 'morning' }
 }
 
 // Twilio -------------------------------------------------------------------------------------------------

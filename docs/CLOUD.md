@@ -427,6 +427,8 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
      curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"start"}'
      ```
 
+   The **morning check-in** goes through the `texts` function (above, "Texts when friends ride"): run `*_whoop_morning.sql` after `*_whoop.sql` and `*_friend_ride_texts.sql`, then deploy `texts` again. The trigger calls `texts.ride_url` with `/morning/` for `/ride/`, so nothing new goes in Vault, and until texts are set up it calls nothing. Its texts count against `texts.daily_cap`; the toll-free verification's sample messages should have this one too.
+
    A rider's refresh tokens rotate, so refreshes take turns (`whoop_lock_refresh`). Once WHOOP refuses the newest one the row is marked (`refused_at`) and the card asks the rider to connect again; the days already in stay until they disconnect.
 
 ## Developing and testing

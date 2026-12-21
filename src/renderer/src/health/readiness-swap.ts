@@ -20,6 +20,7 @@ export interface SwapOffer {
   /** The calendar entry it changes (the same entry afterwards: a plan's keeps its id through the re-lay). */
   entryId: string
   name: string
+  sport: TodaySession['sport']
   action: CoachAction
 }
 
@@ -70,7 +71,7 @@ export async function hardToday(level: ReadinessLevel, now = Date.now()): Promis
       }
     }
     const action = easierAction(s, level)
-    if (action) return { entryId: e.id, name: e.name, action }
+    if (action) return { entryId: e.id, name: e.name, sport, action }
   }
   return null
 }
@@ -120,4 +121,15 @@ export async function undoSwap(): Promise<void> {
   }
   await undoSteps(v.undo)
   await db().kv.delete(SWAP_KEY)
+}
+
+/** The day the rider said to keep the plan as it is, so the card stops offering until tomorrow. */
+export const KEPT_KEY = 'readiness.kept'
+
+export async function keepPlan(now = Date.now()): Promise<void> {
+  await db().kv.put({ key: KEPT_KEY, value: dateKey(now) })
+}
+
+export async function keptToday(now = Date.now()): Promise<boolean> {
+  return (await db().kv.get(KEPT_KEY))?.value === dateKey(now)
 }

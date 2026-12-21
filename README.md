@@ -433,6 +433,7 @@ CrankHog only uploads. It never reads your Strava data. Without connecting, use 
 **WHOOP.** Sign in to your CrankHog account, then press **Connect WHOOP** on the WHOOP card in **Settings → Connections** and allow it on WHOOP's own page. It works in the Mac app and the web app alike.
 - **What comes in.** Each morning's recovery score, HRV and resting heart rate, the night's sleep and its stages, and the day's strain: a few numbers a day, never your workouts. CrankHog never changes anything in WHOOP.
 - **Readiness.** The card on Home goes by WHOOP whenever it has last night, and by Garmin when it doesn't, each against its own week. A recovery in the red (under 34 %) is an easy day. Strain is shown to the coach but never counts as training load, which your rides, runs and swims already do.
+- **Morning check-in.** Turn it on on the WHOOP card, and once WHOOP has scored your night you get one note between 5 and 11 AM, as a notification or a text. Tap it to make today's session easier, or press **Keep it as planned**. A text never says anything about your health.
 - **Who sees it.** Your coach, and Claude if you've turned it on, only with **Let my coach see WHOOP data** on (it starts off). Friends and crews never do.
 - **Disconnecting** deletes everything CrankHog got from WHOOP.
 

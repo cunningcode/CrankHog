@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readiness, type HealthDay } from '@core/health/readiness'
 import { dateKey } from '@core/workout/schedule'
@@ -11,8 +11,11 @@ vi.mock('../../health/recovery', () => ({
     return r ? { readiness: r, days: days.now, source: days.now.some((d) => d.recovery != null) ? 'whoop' : 'garmin' } : null
   },
 }))
+const plan = { offer: null as unknown, kept: false }
 vi.mock('../../health/readiness-swap', () => ({
-  hardToday: async () => null,
+  hardToday: async () => plan.offer,
+  keptToday: async () => plan.kept,
+  keepPlan: async () => void (plan.kept = true),
   swapMade: async () => null,
   swapToday: async () => null,
   undoSwap: async () => undefined,
@@ -52,5 +55,21 @@ describe('ReadinessCard', () => {
     expect(text).toContain('From your WHOOP, last night')
     expect(text).toContain('Recovery 28 %')
     expect(text).toContain('WHOOP recovery 28 %, in the red')
+  })
+
+  it('takes no for an answer: kept as planned, with the easier session still there to pick', async () => {
+    days.now = [{ day: dateKey(Date.now()), recovery: 20 }]
+    plan.offer = { entryId: 'e', name: 'Tempo run', sport: 'run', action: {} }
+    render(<ReadinessCard />)
+    expect((await screen.findByTestId('readiness-swap')).textContent).toBe('Make today’s Tempo run easy')
+    fireEvent.click(screen.getByTestId('readiness-keep'))
+    await screen.findByText('Kept as planned.')
+    expect(screen.getByTestId('readiness-swap')).toBeTruthy()
+    cleanup()
+    // and again on coming back to Home
+    render(<ReadinessCard />)
+    await screen.findByText('Kept as planned.')
+    plan.offer = null
+    plan.kept = false
   })
 })

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { db } from '../db/db'
-import { hardToday, SwapChanged, swapMade, swapToday, undoSwap } from './readiness-swap'
+import { hardToday, keepPlan, keptToday, SwapChanged, swapMade, swapToday, undoSwap } from './readiness-swap'
 
 const day = new Date().toLocaleDateString('en-CA')
 const at = (h: number) => new Date(`${day}T${String(h).padStart(2, '0')}:00:00`).getTime()
@@ -22,6 +22,16 @@ beforeEach(async () => {
   await db().delete()
   await db().open()
   await db().ftpHistory.add({ date: 0, ftpW: 250, source: 'manual' } as never)
+})
+
+describe('keeping the plan', () => {
+  it('holds for the day it was said, and not the next', async () => {
+    const now = new Date(2026, 11, 20, 7).getTime()
+    expect(await keptToday(now)).toBe(false)
+    await keepPlan(now)
+    expect(await keptToday(now + 3_600_000)).toBe(true)
+    expect(await keptToday(now + 86_400_000)).toBe(false)
+  })
 })
 
 describe('the readiness swap', () => {
