@@ -7,6 +7,7 @@
 // stays out (it never goes to an AI provider). Cut to a budget by dropping detail
 // (laps, steps, far days) before anything else.
 import { refOf } from '../coach-actions/refs'
+import { fuelFacts, type FuelLog } from '../metrics/fuel'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
 import { intensityMinutes, type HealthDay, type HealthSource, type Readiness } from '../health/readiness'
@@ -103,6 +104,8 @@ export interface AthleteContextInput {
   rides: readonly RideSummary[]
   /** Other sports over the same span, oldest first. */
   activities: readonly ContextActivity[]
+  /** What the rider logged eating and drinking, by ride or activity id (core/metrics/fuel.ts). */
+  fuel?: ReadonlyMap<string, FuelLog>
   /** Each day's load from every sport, all time: for fitness now and on race day. */
   loadHistory: readonly PmcDay[]
   plans: readonly TrainingPlan[]
@@ -436,6 +439,10 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
   const plans = [...input.plans].sort((a, b) => Number(b.onCalendar) - Number(a.onCalendar) || b.updatedAt - a.updatedAt).slice(0, d.plans)
   const from = addDays(today, -d.pastDays)
   const to = addDays(today, d.aheadDays)
+  const fuelOf = (s: { id: string; movingS: number }) => {
+    const log = input.fuel?.get(s.id)
+    return log ? fuelFacts(log, s.movingS) : undefined
+  }
   return {
     today: day(today),
     riderUnits: input.units,
@@ -452,11 +459,11 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
       .slice(0, 30)
       .map((m) => ({ ref: refOf('m', m.id), date: day(m.date), kind: m.kind, note: clip(m.note, 120) })),
     calendar: calendarFacts(input, prep, d),
-    rides: rides.map((r, i) => rideFacts(r, i >= rides.length - d.laps ? 30 : 0)),
+    rides: rides.map((r, i) => ({ ...rideFacts(r, i >= rides.length - d.laps ? 30 : 0), fuel: fuelOf(r) })),
     otherActivities: input.activities
       .filter((a) => a.startedAt >= recent)
       .slice(-d.activities)
-      .map(activityFacts),
+      .map((a) => ({ ...activityFacts(a), fuel: fuelOf(a) })),
     trainingLevels: input.progression ? progressionFacts(input.progression) : undefined,
     hogbucks: input.hogbucks
       ? {
