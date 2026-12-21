@@ -3,8 +3,8 @@
 -- turns it on (Settings → Connections → WHOOP → Morning check-in).
 --
 -- It goes through the texts function (*_friend_ride_texts.sql, supabase/functions/texts): a notification to each
--- of the rider's own devices registered in push_devices and, if they ask for it, a text to their proven number. A
--- text never says anything about their health; a notification says the recovery score. Once a day, from 5 AM to
+-- of the rider's own devices registered in push_devices and, if they ask for it, a text to their proven number. Neither
+-- ever says anything about their health, since both sit on a lock screen. Once a day, from 5 AM to
 -- 11 AM on the rider's own clock, for that morning's recovery only. A text counts against CrankHog's daily ceiling
 -- (ride_texts_cap), and a number that replied STOP gets none.
 -- Run once over the schema; it can run again safely.
@@ -58,17 +58,16 @@ end $$;
 -- The texts function (service role only) ---------------------------------------------------------------
 
 /**
- * This morning's check-in for p_user, if one is due: the recovery score, and the number to text (null for no text).
+ * This morning's check-in for p_user, if one is due: whether to notify their devices, and the number to text (null for no text). The score stays here.
  * Marked as sent as it's handed out, so asking twice never sends twice. The devices come from morning_devices.
  */
 create or replace function public.whoop_morning_due(p_user uuid)
-returns table (recovery integer, notify boolean, phone text)
+returns table (notify boolean, phone text)
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
   l public.whoop_links%rowtype;
   today date;
-  score integer;
   num text;
 begin
   select * into l from public.whoop_links w where w.user_id = p_user for update;
@@ -79,8 +78,7 @@ begin
   if l.morning_day = today or extract(hour from now() at time zone l.morning_zone) not between 5 and 10 then
     return;
   end if;
-  select (h.data ->> 'recovery')::integer into score from public.whoop_health h where h.user_id = p_user and h.day = today;
-  if score is null then
+  if not exists (select 1 from public.whoop_health h where h.user_id = p_user and h.day = today and h.data ->> 'recovery' is not null) then
     return;
   end if;
   if l.morning_text and public.ride_texts_room() then
@@ -91,7 +89,7 @@ begin
     end if;
   end if;
   update public.whoop_links w set morning_day = today where w.user_id = p_user;
-  return query select score, l.morning_notify, num;
+  return query select l.morning_notify, num;
 end $$;
 
 /** The rider's own devices, for a note to themselves. */

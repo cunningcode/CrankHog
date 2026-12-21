@@ -274,7 +274,7 @@ function MorningField() {
     }
   }
   return (
-    <Field label="Morning check-in" hint="Once WHOOP has scored your night, one note between 5 and 11 AM. Tap it to keep today’s session or make it easier. The notification shows your recovery score; a text never says anything about your health.">
+    <Field label="Morning check-in" hint="Once WHOOP has scored your night, one note between 5 and 11 AM. Tap it to keep today’s session or make it easier. Neither says anything about your health: your score waits on Home.">
       <div className="space-y-2" data-testid="whoop-morning">
         <Switch checked={m.notify} onChange={(v) => void set(v, null)} label="Notification" />
         <Switch checked={m.text} disabled={!m.hasNumber && !m.text} onChange={(v) => void set(null, v)} label="Text" />

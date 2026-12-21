@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { codeHash, handle, MORNING_TEXT, morningNote, rideWords, sameText, type Db, type Deps } from './handler'
+import { codeHash, handle, MORNING_NOTE, MORNING_TEXT, rideWords, sameText, type Db, type Deps } from './handler'
 
 const SECRET = 'a-very-long-texts-secret-0123456789'
 const twilio = { accountSid: 'AC123', authToken: 'tok', from: '+18005550100' }
@@ -145,13 +145,12 @@ describe('the texts function', () => {
     const ask = (d: Deps, key = SECRET) => handle(post({ rider: RIDER }, null, `/texts/morning/${key}`), d)
 
     it('texts the rider’s own number, only on the secret path, saying nothing about their health', async () => {
-      const { db, calls } = fakeDb({ whoop_morning_due: [{ recovery: 28, notify: false, phone: '+15550000001' }] })
+      const { db, calls } = fakeDb({ whoop_morning_due: [{ notify: false, phone: '+15550000001' }] })
       const { sent, fetchImpl } = fakeTwilio()
       expect((await ask(deps(db, fetchImpl), 'wrong')).status).toBe(404)
       expect(calls).toHaveLength(0)
       expect((await ask(deps(db, fetchImpl))).status).toBe(202)
       expect(sent.map((s) => [s.form.get('To'), s.form.get('Body')])).toEqual([['+15550000001', MORNING_TEXT]])
-      expect(MORNING_TEXT).not.toMatch(/28|red|%/)
       // no notification asked for: their devices aren't even looked up
       expect(calls.map((c) => c.fn)).toEqual(['whoop_morning_due'])
     })
@@ -161,22 +160,20 @@ describe('the texts function', () => {
       const quiet = fakeTwilio()
       await ask(deps(none.db, quiet.fetchImpl))
       expect(quiet.sent).toHaveLength(0)
-      const stopped = fakeDb({ whoop_morning_due: [{ recovery: 50, notify: false, phone: '+15550000001' }] })
+      const stopped = fakeDb({ whoop_morning_due: [{ notify: false, phone: '+15550000001' }] })
       await ask(deps(stopped.db, fakeTwilio(() => new Response(JSON.stringify({ code: 21610 }), { status: 400 })).fetchImpl))
       expect(stopped.calls.at(-1)).toEqual({ fn: 'ride_texts_stopped', args: { p_phone: '+15550000001' } })
     })
 
     it('looks up only the rider’s own devices for the notification', async () => {
-      const { db, calls } = fakeDb({ whoop_morning_due: [{ recovery: 70, notify: true, phone: null }], morning_devices: [] })
+      const { db, calls } = fakeDb({ whoop_morning_due: [{ notify: true, phone: null }], morning_devices: [] })
       await ask(deps(db, fakeTwilio().fetchImpl, { twilio: null, apns: { keyId: 'k', teamId: 't', key: '', topic: 'x' } }))
       expect(calls.at(-1)).toEqual({ fn: 'morning_devices', args: { p_user: RIDER } })
     })
 
-    it('says what the score means by WHOOP’s bands, and opens Home', () => {
-      expect(morningNote(33)).toMatchObject({ title: 'Recovery 33 %', path: '/' })
-      expect(morningNote(33).body).toMatch(/^In the red/)
-      expect(morningNote(34).body).toMatch(/^In the yellow/)
-      expect(morningNote(67).body).toMatch(/^In the green/)
+    it('opens Home from a notification that says nothing about their health either', () => {
+      expect(MORNING_NOTE.path).toBe('/')
+      for (const words of [MORNING_TEXT, MORNING_NOTE.title, MORNING_NOTE.body]) expect(words).not.toMatch(/\d|%|red|yellow|green/)
     })
   })
 })

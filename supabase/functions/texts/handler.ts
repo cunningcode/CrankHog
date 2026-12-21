@@ -18,8 +18,8 @@
 // - POST /morning/<TEXTS_SECRET> {rider}: from the database's trigger when a
 //   rider's WHOOP recovery comes in and they have the morning check-in on
 //   (*_whoop_morning.sql). whoop_morning_due hands it out once a day: a
-//   notification to their own devices, and a text if they asked for one, which
-//   never says anything about their health.
+//   notification to their own devices, and a text if they asked for one. Neither
+//   says anything about their health.
 // Texts need Twilio; push needs VAPID keys (web) or an APNs key (iPhone). Each
 // works without the others, and status says which are set up.
 // Phone numbers and codes are never logged. A number Twilio says replied STOP
@@ -253,23 +253,20 @@ export function sameText(a: string, b: string): boolean {
 
 async function checkIn(rider: string, deps: Deps): Promise<void> {
   const db = deps.db!
-  const due = (await db.rpc<{ recovery: number; notify: boolean; phone: string | null }[] | null>('whoop_morning_due', { p_user: rider }))?.[0]
+  const due = (await db.rpc<{ notify: boolean; phone: string | null }[] | null>('whoop_morning_due', { p_user: rider }))?.[0]
   if (!due) return
   if (due.phone && deps.twilio) {
     const sent = await sendText(due.phone, MORNING_TEXT, deps)
     if (sent === 'stopped') await db.rpc('ride_texts_stopped', { p_phone: due.phone }).catch(() => undefined)
   }
-  if (due.notify && (deps.vapid || deps.apns)) await notify((await db.rpc<Device[] | null>('morning_devices', { p_user: rider })) ?? [], morningNote(due.recovery), deps)
+  if (due.notify && (deps.vapid || deps.apns)) await notify((await db.rpc<Device[] | null>('morning_devices', { p_user: rider })) ?? [], MORNING_NOTE, deps)
 }
 
-/** Nothing about the rider's health: a text goes through Twilio and the carriers, and sits on a lock screen. */
+/** Nothing about the rider's health, in the text or the notification: both sit on a lock screen, and go through others to get there. */
 export const MORNING_TEXT = 'CrankHog: your recovery is in. Open CrankHog to keep today’s plan or make it easier. Reply STOP to stop these texts.'
 
-/** The notification, by WHOOP's own bands (red under 34, green from 67): tapping it opens Home, where the readiness card is. */
-export function morningNote(recovery: number): PushNote {
-  const body = recovery < 34 ? 'In the red. Open CrankHog to make today easier, or keep the plan.' : recovery < 67 ? 'In the yellow. Open CrankHog to look over today’s plan.' : 'In the green: today’s plan stands.'
-  return { title: `Recovery ${Math.round(recovery)} %`, body, path: '/', tag: 'morning' }
-}
+/** Tapping it opens Home, where the readiness card has the score. */
+export const MORNING_NOTE: PushNote = { title: 'Your recovery is in', body: 'Open CrankHog to keep today’s plan or make it easier.', path: '/', tag: 'morning' }
 
 // Twilio -------------------------------------------------------------------------------------------------
 
