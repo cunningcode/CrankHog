@@ -1,4 +1,5 @@
 import { Bluetooth, Loader2 } from 'lucide-react'
+import { isKickrClimb } from '@core/devices/kickr-climb'
 import { ROLE_LABEL, type DeviceRole } from '@core/devices/types'
 import { bridge } from '../../platform/bridge'
 import { useDevices } from '../../stores/devices'
@@ -35,7 +36,12 @@ export function ChooserDialog() {
             <Loader2 className="size-4 animate-spin" /> Scanning for devices…
           </div>
         )}
-        {chooser.devices.map((d) => (
+        {chooser.devices.map((d) => role === 'trainer' && isKickrClimb(d.name) ? (
+          <div key={d.id} className="rounded-xl border border-line px-4 py-3" data-testid="chooser-climb">
+            <div className="font-medium text-ink-dim">{d.name}</div>
+            <p className="mt-1 text-xs text-ink-dim">Pairs with your KICKR, not with CrankHog. Pick the KICKR here.</p>
+          </div>
+        ) : (
           <button
             key={d.id}
             type="button"

@@ -14,6 +14,7 @@ import {
   isTrainerDriver,
   sourceIdFor,
 } from './driver'
+import { CLIMB_NOT_A_TRAINER, isKickrClimb } from './kickr-climb'
 import type { ConnectionState, DeviceInfo, DeviceRole, DriverKind } from './types'
 
 export interface ManagedDevice {
@@ -124,6 +125,9 @@ export class DeviceManager {
       optionalServices: ALL_OPTIONAL_SERVICES,
       preferredChooserId: opts.preferredChooserId,
     })
+
+    // a browser's own list can't leave the CLIMB out: turn it down before the trainer in use is let go
+    if (role === 'trainer' && isKickrClimb(peripheral.name)) throw new BleError(CLIMB_NOT_A_TRAINER, 'not-found')
 
     this.disconnect(role)
     const slot: Slot = {

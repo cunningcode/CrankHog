@@ -10,7 +10,7 @@ import { DeviceManager, type DeviceEvent } from './manager'
 class FakePeripheral implements BlePeripheral {
   readonly id = 'p1'
   readonly chooserId = 'chooser-1'
-  readonly name = 'KICKR TEST'
+  name = 'KICKR TEST'
   connected = false
   failConnects = 0
   connectCount = 0
@@ -120,6 +120,16 @@ describe('DeviceManager', () => {
     expect(transport.lastRequest?.optionalServices.length).toBeGreaterThan(5)
     expect(hub.value('hr', 0)).toBe(120)
     expect(attaches[0]?.sourceId).toBe('hr:hrs')
+  })
+
+  it('turns a KICKR CLIMB down as the trainer, and keeps the trainer already connected', async () => {
+    const peripheral = new FakePeripheral()
+    const mgr = new DeviceManager({ transport: new FakeTransport(peripheral), hub: new SensorHub(), clock: new FakeClock(), driverFactory: fakeDriverFactory([]) })
+    await mgr.connect('trainer')
+    peripheral.name = 'KICKR CLIMB 1A2B'
+    await expect(mgr.connect('trainer')).rejects.toThrow(/pairs with your KICKR/)
+    expect(mgr.get('trainer')).toMatchObject({ name: 'KICKR TEST', state: 'connected' })
+    expect(peripheral.connectCount).toBe(1)
   })
 
   it('reconnects with backoff after a drop and re-attaches drivers', async () => {

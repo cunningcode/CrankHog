@@ -226,6 +226,14 @@ describe('the wardrobe setting', () => {
   })
 })
 
+describe('a KICKR CLIMB remembered as the trainer', () => {
+  it('is forgotten on load, and a KICKR is kept', () => {
+    const saved = (name: string) => migrateStoredSettings({ rememberedDevices: [{ role: 'trainer', chooserId: 't', name, lastConnectedAt: 1 }] })
+    expect(AppSettingsSchema.parse(saved('KICKR CLIMB 1A2B')).rememberedDevices).toEqual([])
+    expect(AppSettingsSchema.parse(saved('KICKR CORE 1A2B')).rememberedDevices).toHaveLength(1)
+  })
+})
+
 describe('the remembered shifter', () => {
   const click = { chooserId: 'c1', name: 'Zwift Click', lastConnectedAt: 1 }
 

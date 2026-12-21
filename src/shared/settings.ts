@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { HARDNESS, INPUT_LIMITS, inputOk, NO_INPUTS, type Hardness } from '@core/crew-race/inputs'
 import { RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
+import { isKickrClimb } from '@core/devices/kickr-climb'
 import { DARE_MODES, DEFAULT_DARE_MODE, type DareMode } from '@core/hogbucks/tray'
 import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
 import { DEFAULT_REMOTE_LAYOUT } from '@core/remote/layout'
@@ -600,7 +601,7 @@ export const DEFAULT_SETTINGS: AppSettings = AppSettingsSchema.parse({})
  * before AppSettingsSchema parses it (the schema itself stays a plain object,
  * since AppSettingsPatchSchema is built from its shape).
  *
- * Three jobs:
+ * Four jobs:
  *  - settings saved before speed and weight had their own units get them from
  *    `units`, so an imperial rider keeps mph and lb;
  *  - settings saved before `units` existed at all are pinned to metric, which
@@ -609,7 +610,9 @@ export const DEFAULT_SETTINGS: AppSettings = AppSettingsSchema.parse({})
  *    would come back to a different app;
  *  - a coach saved before `coach.onRoad` existed keeps riding the ride-along at
  *    the target pace, as it did then (a race to win); new installs get the
- *    coach alongside.
+ *    coach alongside;
+ *  - a KICKR CLIMB remembered as the trainer is forgotten: it pairs with the
+ *    KICKR, never with an app, and would be picked again at every launch.
  */
 export function migrateStoredSettings(raw: unknown): unknown {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw
@@ -625,7 +628,7 @@ export function migrateStoredSettings(raw: unknown): unknown {
     weightUnit: r.weightUnit === 'kg' || r.weightUnit === 'lb' ? r.weightUnit : imperial ? 'lb' : 'kg',
     ...(coach && coach.onRoad === undefined ? { coach: { ...coach, onRoad: 'target' } } : {}),
     // a device this build can't read (a role from a newer build) is forgotten alone, never the whole file
-    ...(Array.isArray(r.rememberedDevices) ? { rememberedDevices: r.rememberedDevices.filter((d) => RememberedDeviceSchema.safeParse(d).success) } : {}),
+    ...(Array.isArray(r.rememberedDevices) ? { rememberedDevices: r.rememberedDevices.filter((d) => { const p = RememberedDeviceSchema.safeParse(d); return p.success && !(p.data.role === 'trainer' && isKickrClimb(p.data.name)) }) } : {}),
   }
 }
 

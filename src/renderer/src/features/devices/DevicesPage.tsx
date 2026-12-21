@@ -158,6 +158,13 @@ export function DevicesPage() {
         </div>
       )}
 
+      <p className="mt-4 text-sm text-ink-dim" data-testid="climb-note">
+        <span className="font-medium text-ink">Have a KICKR CLIMB?</span> It pairs with your KICKR, not with CrankHog, so it has no card here. Hold the center button on its remote for 3 seconds, then hold the remote near the KICKR until the white light stays on. Tap the center button to unlock it before each ride. It follows the grade in Road and Slope, and doesn't tilt in ERG.{' '}
+        <a href="https://support.wahoofitness.com/hc/en-us/articles/115001263184-Pair-the-CLIMB-to-a-Wahoo-smart-trainer" target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
+          Wahoo's steps
+        </a>
+      </p>
+
       {notices.length > 0 && (
         <Card className="mt-8">
           <CardHeader
