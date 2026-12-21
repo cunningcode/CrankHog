@@ -23,7 +23,7 @@ import { Notice, type NoticeMessage } from '../builder/Notice'
 import { RouteDetailDialog } from '../routes/RouteDetailDialog'
 import { WorkoutDetailDialog } from '../workouts/WorkoutDetailDialog'
 import { startWorkout } from '../workouts/start'
-import { WhereTo } from '../journeys/WhereTo'
+import { RouteCard } from '../journeys/RouteCard'
 import { FtpResultCard } from './FtpResultCard'
 import { SavedRideCard } from './SavedRideCard'
 import { setDemoMode } from '../../platform/demo'
@@ -84,12 +84,8 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
         <Readiness />
         <RideWithFriendsLine />
       </div>
-      {/* a workout's route is chosen in its dialog, by Ride it (RouteCard) */}
-      {choice === 'time' && (
-        <div className="mb-4">
-          <WhereTo />
-        </div>
-      )}
+      {/* a workout's route is chosen in its dialog, by Ride it; a ride for time's here, with Road or Flat (Ray, December 2026) */}
+      {choice === 'time' && <RouteCard className="mb-4" />}
       {current ? (
         <div className="rounded-2xl border border-line bg-panel p-5">
           {choice === 'time' && <TimeSetup />}

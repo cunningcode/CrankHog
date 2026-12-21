@@ -137,39 +137,10 @@ export function WorkoutDetailDialog({
           </div>
         )}
 
-        {/* Ray's pick (December 2026, mockup "Buttons A"): what you came for on top, keeping and sending it quieter below */}
+        {/* Ray (December 2026): the road and who's out, then keeping and sending it (Garmin beside Zwift), and Ride it with the calendar last, by itself and big */}
         <div className="space-y-3 border-t border-line pt-4">
           {!riding && <RouteCard className="bg-panel-2" />}
           {!riding && <RideWithFriendsLine className="bg-panel-2" />}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" disabled={busy || riding} onClick={() => void ride()} title={riding ? 'Finish the ride in progress first' : undefined} data-testid="ride-workout">
-              <Bike className="size-4" /> Ride it
-            </Button>
-            <Input type="date" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} aria-label="Day to ride it" className="h-10 w-44" data-testid="schedule-date" />
-            <Button
-              disabled={busy || !isDateKey(scheduleDate)}
-              onClick={() =>
-                void run(async () => {
-                  await scheduleWorkout(scheduleDate, { id: w.id, name: w.name })
-                  onNotice({ tone: 'good', text: `Planned ${w.name} for ${SCHEDULE_DAY.format(dateKeyToMs(scheduleDate))}. It's on your Calendar.` })
-                  onClose()
-                })
-              }
-              data-testid="schedule-workout"
-            >
-              <CalendarPlus className="size-4" /> Add to calendar
-            </Button>
-            <div className="ml-auto flex items-center gap-1">
-              <Button size="icon" variant="ghost" aria-pressed={entry.favorite} aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void setFavorite(entry, !entry.favorite)}>
-                <Star className={entry.favorite ? 'size-4 fill-current text-warn' : 'size-4'} />
-              </Button>
-              {!entry.builtin && (
-                <Button size="icon" variant="ghost" className="hover:text-bad" aria-label="Delete workout" onClick={() => setConfirmDelete(true)}>
-                  <Trash2 className="size-4" />
-                </Button>
-              )}
-            </div>
-          </div>
           <div className="-ml-3 flex flex-wrap items-center gap-1" data-testid="workout-more">
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void edit()}>
               {entry.builtin ? <Copy className="size-4" /> : <PencilLine className="size-4" />}
@@ -209,9 +180,38 @@ export function WorkoutDetailDialog({
                 })
               }
             />
+            <SendToGarmin target={garminTarget} revision={w} ftpW={ftpW} layout="inline" deletable={!entry.builtin} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" size="lg" className="px-8 shadow-lg shadow-accent/25 ring-2 ring-accent/30 ring-offset-2 ring-offset-panel" disabled={busy || riding} onClick={() => void ride()} title={riding ? 'Finish the ride in progress first' : undefined} data-testid="ride-workout">
+              <Bike className="size-5" /> Ride it
+            </Button>
+            <Input type="date" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} aria-label="Day to ride it" className="h-10 w-44" data-testid="schedule-date" />
+            <Button
+              disabled={busy || !isDateKey(scheduleDate)}
+              onClick={() =>
+                void run(async () => {
+                  await scheduleWorkout(scheduleDate, { id: w.id, name: w.name })
+                  onNotice({ tone: 'good', text: `Planned ${w.name} for ${SCHEDULE_DAY.format(dateKeyToMs(scheduleDate))}. It's on your Calendar.` })
+                  onClose()
+                })
+              }
+              data-testid="schedule-workout"
+            >
+              <CalendarPlus className="size-4" /> Add to calendar
+            </Button>
+            <div className="ml-auto flex items-center gap-1">
+              <Button size="icon" variant="ghost" aria-pressed={entry.favorite} aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void setFavorite(entry, !entry.favorite)}>
+                <Star className={entry.favorite ? 'size-4 fill-current text-warn' : 'size-4'} />
+              </Button>
+              {!entry.builtin && (
+                <Button size="icon" variant="ghost" className="hover:text-bad" aria-label="Delete workout" onClick={() => setConfirmDelete(true)}>
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
-        <SendToGarmin target={garminTarget} revision={w} ftpW={ftpW} layout="row" deletable={!entry.builtin} />
         {confirmDelete && (
           <div className="flex items-center justify-between rounded-xl border border-bad/40 bg-bad/10 px-4 py-2 text-sm">
             Delete “{w.name}” from your library? Rides you did with it keep their copy.

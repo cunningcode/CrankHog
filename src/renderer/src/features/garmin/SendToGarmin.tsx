@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Loader2, Send } from 'lucide-react'
+import { Info, Loader2, Send } from 'lucide-react'
 import { db } from '../../db/db'
 import { bridge } from '../../platform/bridge'
 import { garminTakesWorkouts } from '../../plan/garmin-push'
@@ -8,7 +8,8 @@ import { libraryChangedSince, LIBRARY_SENT_PREFIX, sendLibraryToGarmin, type Lib
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 
-// Send to Garmin for a workout in the library: a card in the builder, a row in the Workouts page's dialogs. Shown only
+// Send to Garmin for a workout in the library: a card in the builder, a button beside Send to Zwift in the Workouts
+// page's dialog (`inline`, Ray, December 2026), a row in the sessions panel. Shown only
 // while the rider's Garmin Connect is connected and lets CrankHog send workouts. It goes into the rider's Garmin
 // Connect workouts, with no day (plan/garmin-library.ts); the card says when it's there and when it has changed since,
 // and Garmin's notice and privacy link sit under the button (Garmin's agreement §4.5: say where it goes, link Garmin's
@@ -44,8 +45,12 @@ export interface SendToGarminProps {
   blocked?: string
   /** A bike workout: its power goes in watts from this FTP. */
   ftpW?: number
-  /** `card`: the builder's side column. `row`: under a dialog's buttons. */
-  layout?: 'card' | 'row'
+  /**
+   * `card`: the builder's side column. `row`: under a dialog's buttons. `inline`: a quiet button among others in a
+   * wrapping flex row, its status and Garmin's notice on a line of their own under them (`basis-full`); the notice is
+   * open until the workout has been sent once, then folds behind an i beside the button.
+   */
+  layout?: 'card' | 'row' | 'inline'
   /** It can be deleted here (not a built-in workout), which takes Garmin's copy too. */
   deletable?: boolean
 }
@@ -60,6 +65,10 @@ export function SendToGarmin({ target, revision, dirty = false, mustSave = false
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [justSent, setJustSent] = useState(false)
+  // the inline layout's notice folds behind an i by the button (Ray, December 2026), but stays open until this workout
+  // has gone to Garmin once, so nobody sends without seeing it (agreement §4.5); null: the rider hasn't touched the i
+  const [noticeOpen, setNoticeOpen] = useState<boolean | null>(null)
+  const showNotice = noticeOpen ?? sent === null
 
   useEffect(() => {
     let live = true
@@ -124,6 +133,34 @@ export function SendToGarmin({ target, revision, dirty = false, mustSave = false
       applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.{sent && deletable ? ' Deleting it here takes it out of Garmin Connect too.' : ''}
     </p>
   )
+  if (layout === 'inline') {
+    return (
+      <>
+        <span className="inline-flex items-center">
+          <Button size="sm" variant="ghost" disabled={busy || !!blocked} onClick={() => void send()} title={blocked} data-testid="garmin-send">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {label}
+          </Button>
+          <Button
+            size="iconSm"
+            variant="ghost"
+            aria-label="What Send to Garmin does"
+            title="What goes to Garmin, and Garmin's privacy policy"
+            aria-expanded={showNotice}
+            onClick={() => setNoticeOpen(!showNotice)}
+            data-testid="garmin-send-info"
+          >
+            <Info className="size-4" />
+          </Button>
+        </span>
+        {(status || showNotice) && (
+          <div className="order-last basis-full space-y-1 pl-3 pt-1" data-testid="garmin-send-row">
+            {status}
+            {showNotice && notice}
+          </div>
+        )}
+      </>
+    )
+  }
   const button = (
     <Button className={cn(layout === 'card' && 'w-full')} disabled={busy || !!blocked} onClick={() => void send()} title={blocked} data-testid="garmin-send">
       {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {label}
