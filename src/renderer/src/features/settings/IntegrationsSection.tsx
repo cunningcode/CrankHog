@@ -8,6 +8,7 @@ import { Field, Section } from '../../ui/form'
 import { GoogleCalendarSection } from './GoogleCalendarSection'
 import { ClaudeSection } from './ClaudeSection'
 import { GarminSection } from './GarminSection'
+import { WhoopSection } from './WhoopSection'
 import { IntervalsSection } from './IntervalsSection'
 import { StravaSection } from './StravaSection'
 
@@ -37,6 +38,7 @@ export function IntegrationsSection() {
     <>
       <StravaSection />
       <GarminSection onConnected={setGarmin} />
+      <WhoopSection />
       <IntervalsSection garminConnected={signedIn && garmin} />
 
       {!__CRANKHOG_WEB__ && <GoogleCalendarSection />}

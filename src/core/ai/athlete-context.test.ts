@@ -242,6 +242,13 @@ describe('athleteContext', () => {
   })
 })
 
+describe('recovery from WHOOP', () => {
+  it('names WHOOP, with its recovery and strain', () => {
+    const c = JSON.parse(athleteContext(input({ recovery: { source: 'whoop', readiness: null, days: [{ day: '2026-11-17', recovery: 0, strain: 12.4, hrv: 60 }] } }))) as AthleteContextJson
+    expect(c.recovery).toEqual({ source: 'WHOOP', nights: [{ date: '2026-11-17', whoopRecovery: 0, whoopStrain: 12.4, hrv: 60 }] })
+  })
+})
+
 describe('recovery from Garmin', () => {
   it('gives the coach the whole day Garmin sent, credited, and leaves out what it didn’t measure', () => {
     const day = {

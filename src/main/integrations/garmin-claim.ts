@@ -5,16 +5,20 @@
 // started it). Listening from Start until a claim links or 15 minutes pass: a
 // claim that fails (mistyped, run out) leaves it listening for the next, and
 // only a request addressed to 127.0.0.1 itself is taken (a page that points a
-// name at this computer can't reach it).
+// name at this computer can't reach it). WHOOP's sign-in works the same way,
+// at /whoop/claim (crankhog.app/whoop/).
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { BRAND_COLORS, wordmarkSvg } from '@shared/brand'
 
-const PATH = '/garmin/claim'
 const WAIT_MS = 15 * 60_000
 
+const NAME = { garmin: 'Garmin Connect', whoop: 'WHOOP' } as const
+
+export const listenForGarminClaim = (finish: (claim: string) => Promise<string>) => listenForClaim('garmin', finish)
+
 /** Listens for one claim; `finish` links with it and answers with words for the browser tab. Resolves with the port. */
-export function listenForGarminClaim(finish: (claim: string) => Promise<string>): Promise<number> {
+export function listenForClaim(service: keyof typeof NAME, finish: (claim: string) => Promise<string>): Promise<number> {
   return new Promise((resolve, reject) => {
     let done = false
     let busy = false
@@ -22,7 +26,7 @@ export function listenForGarminClaim(finish: (claim: string) => Promise<string>)
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       const claim = url.searchParams.get('claim') ?? ''
       const host = req.headers.host ?? ''
-      if (url.pathname !== PATH || done || busy || !/^127\.0\.0\.1:\d+$/.test(host) || !/^[A-Za-z0-9-]{10,20}$/.test(claim)) {
+      if (url.pathname !== `/${service}/claim` || done || busy || !/^127\.0\.0\.1:\d+$/.test(host) || !/^[A-Za-z0-9-]{10,20}$/.test(claim)) {
         res.writeHead(404).end()
         return
       }
@@ -33,7 +37,7 @@ export function listenForGarminClaim(finish: (claim: string) => Promise<string>)
             done = true
             return words
           },
-          (e: unknown) => (e instanceof Error ? e.message : 'Garmin Connect didn’t connect. Try again from CrankHog.'),
+          (e: unknown) => (e instanceof Error ? e.message : `${NAME[service]} didn’t connect. Try again from CrankHog.`),
         )
         .then((words) => {
           busy = false

@@ -20,6 +20,8 @@ import { settingsStore } from '../stores/settings'
 import { describeWorkout, getWorkout, loadLibrary, plannedStatsOf } from '../workouts/library'
 import { listSessionWorkouts, plannedFrom, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
 import { garminHealthDays } from '../health/garmin-health'
+import { whoopHealthDays } from '../health/whoop-health'
+import { WHOOP_COACH_KEY, whoopConsent } from '../health/whoop-consent'
 import { hogbucksCloud } from '../hogbucks/client'
 import { hogbucksStore } from '../hogbucks/store'
 import { readiness } from '@core/health/readiness'
@@ -113,10 +115,11 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
  * stored ride, other sport, plan and calendar entry; never Strava data, and
  * Garmin Connect's activities only when the rider allows it.
  */
-export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; hogbucks?: boolean } = {}): Promise<string> {
+export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; whoop?: boolean; hogbucks?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
   // Garmin Connect's data only where a caller says so: the coach chat and its plans, with the rider's say-so (Settings →
   // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
+  // (WHOOP's sleep and recovery likewise, with `whoop`: Claude too, if the rider lets their coach see it)
   const garmin = opts.garmin === true
   const [ftps, profile, curve, weeks, rides, activities, plans, schedule, marks, sessions, thresholds] = await Promise.all([
     ftpHistory(),
@@ -166,8 +169,8 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     workouts,
     ...(draft !== undefined ? { draft } : {}),
     progression: await progressionContext(now),
-    // sleep and recovery from the rider's Garmin: with their say-so only, as everything from Garmin
-    recovery: garmin ? await recoveryContext(now) : null,
+    // sleep and recovery from the rider's WHOOP or Garmin, each with their say-so only
+    recovery: await recoveryContext(now, { garmin, whoop: opts.whoop === true }),
     // the piggy bank and today's dares: the coach chat only (the balance is private)
     hogbucks: opts.hogbucks ? await hogbucksContext(now) : null,
     // the rider's heart-rate zones, Garmin's five (core/metrics/hr-zones5.ts)
@@ -212,8 +215,16 @@ async function hogbucksContext(now: number): Promise<ContextHogbucks | null> {
   }
 }
 
-/** The rider's Garmin sleep and recovery for the coach: today's readiness and the nights behind it, or null. */
-async function recoveryContext(now: number): Promise<ContextRecovery | null> {
+/**
+ * The rider's sleep and recovery for the coach: today's readiness and the nights behind it, or null. From WHOOP when
+ * it's connected and they let their coach see it, else from Garmin on the same terms; never the two mixed.
+ */
+async function recoveryContext(now: number, may: { garmin: boolean; whoop: boolean }): Promise<ContextRecovery | null> {
+  if (may.whoop && (await whoopConsent(WHOOP_COACH_KEY))) {
+    const days = await whoopHealthDays(now)
+    if (days.length > 0) return { source: 'whoop', readiness: readiness(days, dateKey(now)), days }
+  }
+  if (!may.garmin) return null
   const days = await garminHealthDays(now)
   if (days.length === 0) return null
   return { readiness: readiness(days, dateKey(now)), days }

@@ -296,6 +296,21 @@ export const GarminOpSchema = z.discriminatedUnion('op', [
 ])
 export type GarminOp = z.infer<typeof GarminOpSchema>
 
+/** WHOOP through the rider's CrankHog account (src/cloud/whoop.ts): one channel, one op per call. */
+export const WhoopOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('status') }),
+  // `port`: the Mac's loopback listener for the sign-in's claim (main sets it, never the page)
+  z.object({ op: z.literal('start'), port: z.number().int().min(1024).max(65535).optional() }),
+  // the one-time claim WHOOP's landing page gave the rider's browser: links the account for this session only
+  z.object({ op: z.literal('finish'), claim: z.string().min(1).max(40) }),
+  z.object({ op: z.literal('disconnect') }),
+  // asks the server to read WHOOP again (it does so at most every 15 minutes)
+  z.object({ op: z.literal('sync') }),
+  // the rider's days from `from` on (core/health/readiness.ts)
+  z.object({ op: z.literal('health'), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+])
+export type WhoopOp = z.infer<typeof WhoopOpSchema>
+
 /** Friends, the feed, kudos, comments and challenges (src/cloud/community.ts): one channel, one op per call. */
 const ActivityPushSchema = z.object({
   rideId: z.string().min(1).max(80),
@@ -1100,6 +1115,7 @@ export const invoke = {
   /** A community call (see CommunityOpSchema); `data` is what src/cloud/community.ts returns for the op. */
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'garmin': { req: GarminOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
+  'whoop': { req: WhoopOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
   /** Watching a friend ride, live (see WatchOpSchema): what the rooms say comes back as watch.heard. */
   'watch': {

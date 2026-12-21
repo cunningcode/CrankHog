@@ -5,10 +5,10 @@ import { dateKey } from '@core/workout/schedule'
 import { ReadinessCard } from './ReadinessCard'
 
 const days: { now: HealthDay[] } = { now: [] }
-vi.mock('../../health/garmin-health', () => ({
+vi.mock('../../health/recovery', () => ({
   todaysReadiness: async () => {
     const r = readiness(days.now, dateKey(Date.now()))
-    return r ? { readiness: r, days: days.now } : null
+    return r ? { readiness: r, days: days.now, source: days.now.some((d) => d.recovery != null) ? 'whoop' : 'garmin' } : null
   },
 }))
 vi.mock('../../health/readiness-swap', () => ({
@@ -42,5 +42,15 @@ describe('ReadinessCard', () => {
     await waitFor(() => expect(screen.getByTestId('readiness-card').textContent).toContain('Ready to train'))
     expect(screen.getByTestId('readiness-card').textContent).toContain('Body Battery +62 charged today')
     expect(screen.queryByTestId('readiness-learning')).toBeNull()
+  })
+
+  it('says whose numbers they are, with WHOOP’s recovery first', async () => {
+    days.now = [{ day: dateKey(Date.now()), recovery: 28, hrv: 40, sleepS: 27000 }]
+    render(<ReadinessCard />)
+    await waitFor(() => expect(screen.getByTestId('readiness-card').textContent).toContain('Easy day'))
+    const text = screen.getByTestId('readiness-card').textContent!
+    expect(text).toContain('From your WHOOP, last night')
+    expect(text).toContain('Recovery 28 %')
+    expect(text).toContain('WHOOP recovery 28 %, in the red')
   })
 })

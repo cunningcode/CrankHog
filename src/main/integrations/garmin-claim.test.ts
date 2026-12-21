@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listenForGarminClaim } from './garmin-claim'
+import { listenForClaim, listenForGarminClaim } from './garmin-claim'
 
 describe('the Mac’s end of a Garmin sign-in', () => {
   it('finishes with the claim the landing page hands over, once, and says how it went', async () => {
@@ -33,5 +33,11 @@ describe('the Mac’s end of a Garmin sign-in', () => {
       request({ host: '127.0.0.1', port, path: '/garmin/claim?claim=ABCDEFGHJK', headers: { host: `evil.example:${port}` } }, (r) => resolve(r.statusCode ?? 0)).end()
     })
     expect(status).toBe(404)
+  })
+
+  it('takes WHOOP’s at its own path, never Garmin’s', async () => {
+    const port = await listenForClaim('whoop', async () => 'WHOOP is connected.')
+    expect((await fetch(`http://127.0.0.1:${port}/garmin/claim?claim=ABCDEFGHJK`)).status).toBe(404)
+    expect(await (await fetch(`http://127.0.0.1:${port}/whoop/claim?claim=ABCDEFGHJK`)).text()).toContain('WHOOP is connected.')
   })
 })

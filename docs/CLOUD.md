@@ -411,6 +411,24 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - Going live: make the live catalogue, API key and notification destination as for the sandbox, set the live secrets with `PADDLE_ENV=live`, and change `PADDLE_TOKEN` on the site's checkout page from the sandbox's `test_…` to the live `live_…` in the same change: a sandbox token against the live server (or the other way round) opens checkouts that never reach it.
    - Try it end to end in the sandbox with Paddle's test card: Set it up for me → pay → back in the app the card says In use → the coach answers → Manage or cancel → cancelled at the period's end.
 
+12. **WHOOP.** Riders connect WHOOP through the `whoop-oauth` Edge Function, which keeps the tokens in Vault and a few numbers a day in `whoop_health` (`src/cloud/whoop.ts`, `src/core/health/readiness.ts`). Until its secrets are in, Connect says WHOOP isn't set up on this server and nothing else changes.
+   - Make an app at developer-dashboard.whoop.com (sign in with a WHOOP account): scopes `read:recovery`, `read:sleep`, `read:cycles` and `read:profile`, the redirect URL `$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth/callback`, and the webhook URL `$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth/webhook`, model version v2. WHOOP allows 10 members until it approves the app; ask from the dashboard.
+   - Set its secrets (**Edge Functions → Secrets**): `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`. The secret also signs WHOOP's webhooks, so there's nothing else to set.
+   - Run the migration `*_whoop.sql` in the SQL editor, then deploy with JWT checks off (WHOOP's redirect and webhooks carry no session; the rider's own calls are checked in the function):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy whoop-oauth --no-verify-jwt
+     ```
+
+   - The site needs a page at `crankhog.app/whoop/`, a copy of `/garmin/`'s: it reads `?finish=1#claim=…&port=…` (or `?error=expired`, `declined`, `whoop` or `server`), hands the claim to `http://127.0.0.1:<port>/whoop/claim?claim=…` when there's a port, and otherwise links to the web app at `#/settings?tab=connections&whoop=<claim>` and shows the code to type. Until it's there, `WHOOP_DONE_URL` can point somewhere else. The privacy page needs a WHOOP section too.
+   - Check it answers (401 without a CrankHog session means it's set up; 503 means a secret is missing):
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"start"}'
+     ```
+
+   A rider's refresh tokens rotate, so refreshes take turns (`whoop_lock_refresh`). Once WHOOP refuses the newest one the row is marked (`refused_at`) and the card asks the rider to connect again; the days already in stay until they disconnect.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:

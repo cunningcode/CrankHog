@@ -108,6 +108,7 @@ export const INVOKE_CHANNELS = [
   'community',
   'watch',
   'garmin',
+  'whoop',
   'profiles.list',
   'profiles.create',
   'profiles.rename',

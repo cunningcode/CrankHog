@@ -5,8 +5,9 @@
 import { toCloudError } from '@cloud/api'
 import { runCommunityOp } from '@cloud/community-ops'
 import { runGarminOp } from '@cloud/garmin'
+import { runWhoopOp } from '@cloud/whoop'
 import type { CloudService } from '../cloud/service'
-import { listenForGarminClaim } from '../integrations/garmin-claim'
+import { listenForClaim, listenForGarminClaim } from '../integrations/garmin-claim'
 import { handle } from './register'
 
 async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boolean; error?: string; code?: string } & Partial<T>> {
@@ -58,6 +59,19 @@ export function registerCloudHandlers(cloud: CloudService): void {
         return { data: { url: await api().garmin.start(port) } }
       }
       return { data: await runGarminOp(api().garmin, op) }
+    }),
+  )
+  handle('whoop', (op) =>
+    result(async () => {
+      // as Garmin's: a loopback takes the claim back from WHOOP's landing page, and main finishes it
+      if (op.op === 'start') {
+        const port = await listenForClaim('whoop', async (claim) => {
+          await api().whoop.finish(claim)
+          return 'WHOOP is connected. You can close this tab and go back to CrankHog.'
+        })
+        return { data: { url: await api().whoop.start(port) } }
+      }
+      return { data: await runWhoopOp(api().whoop, op) }
     }),
   )
 }
