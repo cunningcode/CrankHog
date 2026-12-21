@@ -124,6 +124,8 @@ export interface AthleteContextInput {
    * weeks' nights, only with Settings → Coach → Let my coach see Garmin data on, never for Claude over MCP.
    */
   recovery?: ContextRecovery | null
+  /** What Home warns about in the rider's training load now (core/metrics/load-watch.ts), from the same data as the rest. */
+  loadWarnings?: readonly string[]
   /**
    * The rider's Hogbucks (core/hogbucks): the piggy bank, the lifetime meter, what's staked on dares, and today's dares
    * (the bolts beaten, the walls lost), so the coach can roast or cheer. Only the coach chat gives it (the balance is
@@ -450,6 +452,7 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
     ftpHistory: input.ftpHistory.slice(-8).map((f) => ({ date: dateKey(f.date), ftpW: f.ftpW, source: f.source })),
     fitness: { now: pmcFacts(fitness.at(-1)), sixWeeksAgo: pmcFacts(fitness[0]) },
     weeks: input.weeks.map((w) => ({ from: dateKey(w.weekStart), load: Math.round(w.tss), hours: r1(w.hours), rides: w.rides, otherSessions: w.others })),
+    loadWarnings: input.loadWarnings?.length ? input.loadWarnings : undefined,
     bestPower: { last90d: best(input.bestPower.last90), last365d: best(input.bestPower.last365) },
     plans: plans.map((p) => planFacts(p, input, prep)),
     events: eventFacts(prep, d),

@@ -21,6 +21,7 @@ import { settingsStore } from '../stores/settings'
 import { describeWorkout, getWorkout, loadLibrary, plannedStatsOf } from '../workouts/library'
 import { listSessionWorkouts, plannedFrom, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
 import { garminHealthDays } from '../health/garmin-health'
+import { currentLoadWarnings } from '../db/load-watch'
 import { whoopHealthDays } from '../health/whoop-health'
 import { WHOOP_COACH_KEY, whoopConsent } from '../health/whoop-consent'
 import { hogbucksCloud } from '../hogbucks/client'
@@ -152,6 +153,7 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
       return { name: w.name, sport: w.sport, durationS: p.durationS ?? null, load: p.load ?? null, distanceM: p.distanceM ?? null, tags: w.tags, favorite: false }
     }),
   ]
+  const recovery = await recoveryContext(now, { garmin, whoop: opts.whoop === true })
   return athleteContext({
     now,
     units: { distance: distanceUnit(settings.units), weight: weightUnit(settings.weightUnit) },
@@ -172,7 +174,9 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     ...(draft !== undefined ? { draft } : {}),
     progression: await progressionContext(now),
     // sleep and recovery from the rider's WHOOP or Garmin, each with their say-so only
-    recovery: await recoveryContext(now, { garmin, whoop: opts.whoop === true }),
+    recovery,
+    // from what's given above and nothing more: Garmin's runs and either's recovery only with the same say-so
+    loadWarnings: (await currentLoadWarnings(now, { garmin, health: recovery?.days ?? [] }).catch(() => [])).map((w) => w.text),
     // the piggy bank and today's dares: the coach chat only (the balance is private)
     hogbucks: opts.hogbucks ? await hogbucksContext(now) : null,
     // the rider's heart-rate zones, Garmin's five (core/metrics/hr-zones5.ts)

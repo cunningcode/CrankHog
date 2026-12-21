@@ -79,6 +79,8 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 **WHOOP too.** Connect your WHOOP and the readiness card goes by its recovery score, HRV and sleep. In the red, one tap makes today's hard session easier. Let your coach see it, and it plans around your recovery.
 
+**It speaks up before you overdo it.** Plan a long run well past anything you've run this month, or let your load climb while your recovery slides, and Home says so, with the numbers. **Got it** puts it away for a week.
+
 **Workouts you can see before they hurt you.** Bike, Run and Swim each get a tab, and Bike has three shelves: CrankHog's own workouts, your Custom ones, and your Training plans.
 
 <p align="center">

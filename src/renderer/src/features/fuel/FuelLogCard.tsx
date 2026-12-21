@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { bestTolerated, FUEL_FROM_S, FUEL_MAX, GUT_LABEL, ML_PER_FLOZ, perHour, type FuelLog, type Gut } from '@core/metrics/fuel'
 import { fuelledSessions, fuelOf, saveFuel } from '../../db/fuel-repo'
 import { useSettings } from '../../stores/settings'
+import { track } from '../../usage/track'
 import { Button } from '../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 import { Input, Select } from '../../ui/form'
@@ -62,6 +63,8 @@ export function FuelLogCard({ session, className = 'mt-4' }: { session: FuelSess
     const v = readDraft(draft!, imperial)
     if (typeof v === 'string') return setError(v)
     await saveFuel(session.id, v)
+    // a log, not one emptied or put right
+    if (!log && Object.keys(v).length > 0) track('fuel.log')
     setError(null)
     setDraft(null)
   }
