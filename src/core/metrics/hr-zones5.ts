@@ -14,17 +14,20 @@
 //      "garmin first, but you can overrule"): typing a Max HR in Settings over
 //      their Garmin's zones, or choosing it there, puts it first;
 //   2. a max heart rate set in Settings → Athlete & FTP;
-//   3. learned from rides: the highest 10-second heart rate seen on two rides
-//      in six months;
-//   4. intervals.icu's max heart rate, from its activities;
-//   5. estimated from the birth year: max = 208 − 0.7 × age (Tanaka);
-//   6. nothing known: max 185, until a ride or the birthday question teaches
-//      CrankHog more.
+//   3. intervals.icu's max heart rate, from its activities;
+//   4. estimated from the birth year: max = 220 − age;
+//   5. nothing known: max 185, until the birthday question teaches CrankHog
+//      more.
+// The highest heart rate CrankHog has seen is never a source (Ray, December
+// 2026: "having max that crankhog has seen is a big mistake"): a ride shows the
+// max is at least that, never that it's no higher. A rider who had only ridden
+// steadily, 163 bpm at most, was in Zone 5 at 147.
 // One max for every sport. LTHR plays no part in the zones (Friel's seven hung
-// on it before); it still scores heart-rate load (hr-load.ts). The max is never
-// below one the rider's own strap has seen on two rides (a Garmin's own edges
-// are raised with it).
+// on it before); it still scores heart-rate load (hr-load.ts). Only a max the
+// rider typed is held to what their own strap has seen on two rides: never
+// below it. Hogbucks holds every source to it, for pay alone (flooredForPay).
 
+/** `learned` is only read back, from zones pinned and rides saved before December 2026: nothing gives it now. */
 export type ZoneSource = 'garmin' | 'set' | 'learned' | 'intervals' | 'age' | 'guess'
 
 /** What the rider's Garmin's FIT files carry: its max heart rate and where its own five zones start. */
@@ -58,7 +61,7 @@ export interface HrZones {
   source: ZoneSource
   /** The edges are the rider's Garmin's own, not percentages of the max. */
   own?: boolean
-  /** Raised to a max the rider's strap has seen. */
+  /** A max the rider typed, raised to one their strap has seen. */
   floored?: boolean
 }
 
@@ -70,7 +73,7 @@ export const ZONE_SHARES: readonly number[] = [0.5, 0.6, 0.7, 0.8, 0.9]
 export const HR_ZONE_NAMES: readonly string[] = ['Warm up', 'Easy', 'Aerobic', 'Threshold', 'Maximum']
 /** A max heart rate with nothing else known (a guess for an adult). */
 export const GUESS_MAX_HR = 185
-/** A max is trusted once seen on this many rides. */
+/** A typed max is raised to one seen on this many rides. */
 export const SEEN_RIDES = 2
 /** Every source, best first. */
 export const ZONE_SOURCES: readonly ZoneSource[] = ['garmin', 'set', 'learned', 'intervals', 'age', 'guess']
@@ -100,11 +103,11 @@ export function hrZoneOf(bpm: number, bottoms: readonly number[]): number {
   return z
 }
 
-/** Tanaka's max heart rate for someone born in `birthYear`, at `now`. */
-export function tanakaMaxHr(birthYear: number, now: number): number | null {
+/** The max heart rate age gives someone born in `birthYear`, at `now`: 220 − age (Ray's pick). */
+export function ageMaxHr(birthYear: number, now: number): number | null {
   const age = new Date(now).getUTCFullYear() - birthYear
   if (!(age >= 10 && age <= 100)) return null
-  return Math.round(208 - 0.7 * age)
+  return 220 - age
 }
 
 /** A Garmin's zones: its own edges where they make sense under its max, else percentages of its max; null with neither. */
@@ -122,29 +125,21 @@ const fromMax = (maxHr: number, source: ZoneSource): HrZones => ({ maxHr: Math.r
 
 /** The rider's zones, from the best source there is. */
 export function resolveHrZones(i: ZoneInputs): HrZones {
-  const seen = i.seen && isMaxHr(i.seen.maxHr) && i.seen.rides >= SEEN_RIDES ? Math.round(i.seen.maxHr) : null
-  const pick = (): HrZones => {
-    // the rider's own max, where they've chosen it over their Garmin's
-    if (i.setMaxFirst && isMaxHr(i.setMax)) return fromMax(i.setMax, 'set')
-    const garmin = garminZonesOf(i.garmin)
-    if (garmin) return garmin
-    if (isMaxHr(i.setMax)) return fromMax(i.setMax, 'set')
-    if (seen !== null) return fromMax(seen, 'learned')
-    if (isMaxHr(i.intervalsMax)) return fromMax(i.intervalsMax, 'intervals')
-    const tanaka = ok(i.birthYear, 1900, 2100) ? tanakaMaxHr(i.birthYear, i.now) : null
-    if (tanaka !== null) return fromMax(tanaka, 'age')
-    return fromMax(GUESS_MAX_HR, 'guess')
-  }
-  const z = pick()
-  // never under a max the strap has seen twice: a low max would put every second in a zone too high. That's the max
-  // the zones work by (payMaxOf), so a Garmin's own edges set low under a high max are lifted too, by the same
-  // ratio, rounded up
-  const by = payMaxOf(z)
-  if (seen !== null && by < seen) {
-    const bottoms = z.own ? z.bottoms.map((b) => Math.ceil((b * seen) / by)) : zoneBottoms(seen)
-    return { ...z, maxHr: Math.max(z.maxHr, seen), bottoms, floored: true }
-  }
-  return z
+  // the rider's own max, where they've chosen it over their Garmin's
+  if (i.setMaxFirst && isMaxHr(i.setMax)) return typedMax(i.setMax, i.seen)
+  const garmin = garminZonesOf(i.garmin)
+  if (garmin) return garmin
+  if (isMaxHr(i.setMax)) return typedMax(i.setMax, i.seen)
+  if (isMaxHr(i.intervalsMax)) return fromMax(i.intervalsMax, 'intervals')
+  const byAge = ok(i.birthYear, 1900, 2100) ? ageMaxHr(i.birthYear, i.now) : null
+  return byAge !== null ? fromMax(byAge, 'age') : fromMax(GUESS_MAX_HR, 'guess')
+}
+
+/** A max the rider typed, never under one their strap has seen twice: a low max puts every second in a zone too high. */
+function typedMax(setMax: number, seen: ZoneInputs['seen']): HrZones {
+  const z = fromMax(setMax, 'set')
+  if (!seen || !isMaxHr(seen.maxHr) || seen.rides < SEEN_RIDES || z.maxHr >= seen.maxHr) return z
+  return { ...fromMax(seen.maxHr, 'set'), floored: true }
 }
 
 /**

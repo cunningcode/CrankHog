@@ -1,6 +1,6 @@
 // The rider's heart-rate zones (core/metrics/hr-zones5.ts: Garmin's five), from
 // what CrankHog knows: their Garmin's own FIT files, Settings → Athlete & FTP,
-// their rides, intervals.icu and their birthday. Every heart-rate zone in the app
+// intervals.icu and their birthday (never their rides). Every heart-rate zone in the app
 // reads these: the ride screen and each ride (through athleteSnapshot), Settings,
 // the coach, and Hogbucks, which pins its own copy for pay (hogbucks/zone-inputs.ts).
 // What's remembered lives in the synced kv, so every device of the rider's has

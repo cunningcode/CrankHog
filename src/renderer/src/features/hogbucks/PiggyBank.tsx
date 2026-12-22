@@ -185,8 +185,9 @@ function Zones() {
   if (!pay) return null
   const waits = best ? lowerWaitsUntil(pay, best) : null
   const garmin = pay.source === 'garmin'
-  // the Garmin's own zones already rise to what the strap has seen twice, so the offer is for other sources
-  const offer = !garmin && seen && seen.maxHr > (profileMax ?? pay.maxHr) + 2 && pay.source !== 'learned' ? seen.maxHr : null
+  // what rides have seen raises only the zones pay uses, never the ones shown (a typed max aside), so it's offered as
+  // the rider's max; a Garmin's come first
+  const offer = !garmin && seen && ((profileMax === null && pay.floored) || seen.maxHr > (profileMax ?? pay.maxHr) + 2) ? seen.maxHr : null
   const rows = pay.bottoms.map((lo, i) => ({ short: ZONE_SHORT[i], lo, hi: i < pay.bottoms.length - 1 ? pay.bottoms[i + 1]! - 1 : null, rate: rates[i] ?? DEFAULT_RATES[i] ?? i + 1, i }))
   return (
     <Card data-testid="hogbucks-zones">
@@ -512,7 +513,7 @@ function BirthdayQuestion() {
       open={open}
       onOpenChange={(o) => !o && close()}
       title="When’s your birthday?"
-      description="It only sets your starting heart-rate zones, until your rides or your own numbers know better. Friends never see it."
+      description="It only sets your starting heart-rate zones, until your Garmin or your own numbers know better. Friends never see it."
       footer={
         <>
           <Button variant="ghost" onClick={close}>

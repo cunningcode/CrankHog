@@ -5,12 +5,15 @@
 //
 // So nobody pays themselves more by lowering their zones: a change that would
 // pay more (a lower max or lower edges) waits until 30 days after the last one
-// did, while one that pays less applies at once; and the max is never below a
-// max heart rate the rider's own strap has seen on two rides (a Garmin's own
-// edges are raised with it), as everywhere else.
-import { payMaxOf, readHrZones, type HrZones, type ZoneSource } from '../metrics/hr-zones5'
+// did, while one that pays less applies at once; and pay never goes by a max
+// below one the rider's own strap has seen on two rides, wherever the max came
+// from (flooredForPay): the zones shown don't rise with it (Ray: the max seen is
+// no source), but a typed max, intervals.icu's, the birthday and a watch's zones
+// are all the rider's to set.
+import { isMaxHr, payMaxOf, readHrZones, SEEN_RIDES, zoneBottoms, type HrZones, type ZoneInputs, type ZoneSource } from '../metrics/hr-zones5'
 
 export {
+  ageMaxHr,
   GUESS_MAX_HR,
   SEEN_RIDES,
   ZONE_SHARES,
@@ -21,7 +24,6 @@ export {
   payMaxOf,
   readBottoms,
   resolveHrZones,
-  tanakaMaxHr,
   zoneBottoms,
   type GarminZones,
   type HrZones,
@@ -40,6 +42,19 @@ export interface PayZones extends HrZones {
 /** A change that pays more waits this long after the last one. */
 export const LOWER_EVERY_MS = 30 * 86_400_000
 
+
+/**
+ * The zones for pay, never under a max heart rate the strap has seen on two rides. It's the max they pay by (payMaxOf)
+ * that counts, so a Garmin's own edges set low under a high max are lifted too, by the same ratio, rounded up.
+ */
+export function flooredForPay(z: HrZones, seen: ZoneInputs['seen']): HrZones {
+  if (!seen || !isMaxHr(seen.maxHr) || seen.rides < SEEN_RIDES) return z
+  const max = Math.round(seen.maxHr)
+  const by = payMaxOf(z)
+  if (by >= max) return z
+  const bottoms = z.own ? z.bottoms.map((b) => Math.ceil((b * max) / by)) : zoneBottoms(max)
+  return { ...z, maxHr: Math.max(z.maxHr, max), bottoms, floored: true }
+}
 
 /** Whether `next` would pay more than `prev`: a zone from Zone 2 up starting lower, or a lower max for the database. */
 function paysMore(prev: HrZones, next: HrZones): boolean {
