@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.11.2',
+    title: 'Flat courses on the Routes page.',
+    points: [
+      'The Routes page lists the Flat courses. Open one to go straight to a free ride, a ride for time or a workout round it.',
+      'The ride picker names the Flat course you will ride when no journey is picked.',
+    ],
+  },
+  {
     version: '2.11.1',
     title: 'One more Flat course.',
     points: [
