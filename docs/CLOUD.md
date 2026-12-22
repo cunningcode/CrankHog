@@ -431,6 +431,27 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    A rider's refresh tokens rotate, so refreshes take turns (`whoop_lock_refresh`). Once WHOOP refuses the newest one the row is marked (`refused_at`) and the card asks the rider to connect again; the days already in stay until they disconnect.
 
+14. **Claude on the web and phone.** The `claude` Edge Function is CrankHog as a connector in Claude (`supabase/functions/claude`, `src/renderer/src/mcp/hosted.ts`). Until it's up, the card in Settings → Connections says the server isn't answering for it and nothing else changes.
+   - Run the migration `*_claude.sql` in the SQL editor (after `*_whoop.sql`).
+   - Build the tools into it, then deploy with JWT checks off (Claude comes with a token of its own, checked in the function):
+
+     ```bash
+     npm run build:claude && npx supabase@3.4.0 functions deploy claude --no-verify-jwt
+     ```
+
+     The bundle isn't committed, and it's the app's own code: **deploy it again with every release** that touches the coach's changes, plans or the calendar, so Claude goes by the same rules as the apps.
+   - No secrets are needed. `CLAUDE_APP_URL` changes where riders say yes (default: the web app on GitHub Pages).
+   - Check it answers (401, with a `www-authenticate` header naming the function's own address):
+
+     ```bash
+     curl -s -i -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp" -d '{}' | head -20
+     ```
+
+   - Then add `$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp` in Claude yourself, before riders do. Claude looks for the sign-in's metadata in a few places, of which a Supabase function can serve only the last (`…/claude/.well-known/openid-configuration`). MCP's own client library finds it there. If Claude says it can't connect, put a copy of that file on the site at `crankhog.app/.well-known/oauth-authorization-server`, with `issuer` as `https://crankhog.app`, and set `CLAUDE_ISSUER` to `https://crankhog.app`.
+   - The privacy page needs a line: what Claude reads when a rider connects it, and that it goes to Anthropic under the rider's own Claude account.
+   - `CLAUDE_GARMIN_VIA_INTERVALS=true` lets Claude read activities intervals.icu had from Garmin. Leave it off unless Garmin approves Claude: its agreement says its data goes on only to services it has approved, and intervals.icu expects to have to stop passing it on.
+   - Watch **Edge Functions → claude → Logs** for `CPU time` stops at first. A call gets two seconds of processor; the heaviest, reading 400 days of someone training twice a day, took about one here.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:

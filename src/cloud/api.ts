@@ -11,6 +11,7 @@ import { WatchApi } from './watch'
 import { CommunityApi } from './community'
 import { GarminApi } from './garmin'
 import { WhoopApi } from './whoop'
+import { ClaudeAccountApi } from './claude'
 import { StravaAccountApi } from './strava'
 
 export interface CloudConfig {
@@ -117,6 +118,8 @@ export class CloudApi {
   readonly garmin: GarminApi
   /** WHOOP, through CrankHog's server (whoop.ts). */
   readonly whoop: WhoopApi
+  /** Claude on the web and phone, signed in to the account (claude.ts). */
+  readonly claude: ClaudeAccountApi
   /** Strava through the account, for the web and iPhone apps (strava.ts). */
   readonly strava: StravaAccountApi
   /** The rider's AI provider through the account, for the web and iPhone apps (ai.ts), and AI set up for you on the Mac too. */
@@ -134,6 +137,7 @@ export class CloudApi {
     this.watch = new WatchApi(this.client, check)
     this.garmin = new GarminApi(this.client, check)
     this.whoop = new WhoopApi(this.client, check)
+    this.claude = new ClaudeAccountApi(this.client, check, projectUrl(config.url))
     this.strava = new StravaAccountApi(this.client, check)
     this.ai = new AiAccountApi(this.client)
     this.billing = new BillingApi(this.client)

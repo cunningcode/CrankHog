@@ -141,6 +141,11 @@ export class DataSync {
     private readonly now: () => number = Date.now,
     /** The shape of the rider settings this version sends (a test plays other versions). */
     private readonly settingsVersion = RIDER_SETTINGS_VERSION,
+    /**
+     * Tables this copy never pushes, taking each row's hash from its record rather than working it out: a passing copy
+     * that only reads (mcp/hosted.ts) has no use for it.
+     */
+    private readonly readOnly: ReadonlySet<string> = new Set(),
   ) {}
 
   /** This device's rider settings as the account's copy holds them. */
@@ -261,7 +266,7 @@ export class DataSync {
           const row = { ...content.get(id)! }
           if (auto && prev?.localId !== undefined) row.id = prev.localId
           const key = await this.table(table).put(row)
-          const st = stateAfterPull(d, hashValue(encodeRow(table, row)), prev)!
+          const st = stateAfterPull(d, this.readOnly.has(table) ? (d.record.hash ?? '') : hashValue(encodeRow(table, row)), prev)!
           nextState.push(auto ? { ...st, localId: Number(key) } : st)
           changed++
         } else if (d.action === 'delete') {
@@ -379,7 +384,7 @@ export class DataSync {
     let pushed = 0
     const held: HeldDelete[] = []
     for (const table of tables) {
-      if (!(SYNCED_TABLES as readonly string[]).includes(table)) continue
+      if (!(SYNCED_TABLES as readonly string[]).includes(table) || this.readOnly.has(table)) continue
       const r = await this.pushTable(table, allowMassDelete)
       pushed += r.pushed
       held.push(...r.held)

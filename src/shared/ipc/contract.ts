@@ -316,6 +316,18 @@ export const WhoopOpSchema = z.discriminatedUnion('op', [
 ])
 export type WhoopOp = z.infer<typeof WhoopOpSchema>
 
+/** Claude on the web and phone, through the rider's CrankHog account (src/cloud/claude.ts): one channel, one op per call. */
+export const ClaudeOpSchema = z.discriminatedUnion('op', [
+  // the address to add in Claude, and each Claude signed in
+  z.object({ op: z.literal('status') }),
+  // the rider's yes to a sign-in Claude asked for (`asked`: what the web app's address carried)
+  z.object({ op: z.literal('approve'), asked: z.string().regex(/^[A-Za-z0-9_-]{1,4000}$/), changes: z.boolean(), zone: z.string().max(64) }),
+  z.object({ op: z.literal('changes'), on: z.boolean() }),
+  z.object({ op: z.literal('zone'), zone: z.string().min(1).max(64) }),
+  z.object({ op: z.literal('unlink'), id: z.string().uuid() }),
+])
+export type ClaudeOp = z.infer<typeof ClaudeOpSchema>
+
 /** Friends, the feed, kudos, comments and challenges (src/cloud/community.ts): one channel, one op per call. */
 const ActivityPushSchema = z.object({
   rideId: z.string().min(1).max(80),
@@ -1127,6 +1139,7 @@ export const invoke = {
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'garmin': { req: GarminOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'whoop': { req: WhoopOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
+  'claude': { req: ClaudeOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
   /** Watching a friend ride, live (see WatchOpSchema): what the rooms say comes back as watch.heard. */
   'watch': {

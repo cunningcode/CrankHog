@@ -1,18 +1,15 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Copy } from 'lucide-react'
 import type { McpStatus } from '@shared/ipc/contract'
-import { undoChange, useClaudeChanges } from '../../mcp/changes'
 import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Section, Switch } from '../../ui/form'
-
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+import { ClaudeChanges } from './ClaudeChanges'
 
 /** Claude Desktop and Claude Code on this Mac, using CrankHog through its add-on (src/main/mcp). Desktop app only. */
 export function ClaudeSection() {
   const claude = useSettings((s) => s.claude)
-  const changes = useClaudeChanges()
   const [status, setStatus] = useState<McpStatus | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -42,15 +39,6 @@ export function ClaudeSection() {
       ?.writeText(status.claudeCode)
       .then(() => setCopied(true))
       .catch(() => undefined)
-  }
-
-  const undo = async (id: string) => {
-    setMsg(null)
-    try {
-      await undoChange(id)
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e))
-    }
   }
 
   const connected = status?.clients ?? 0
@@ -100,27 +88,7 @@ export function ClaudeSection() {
         )}
       </Field>
       {msg && <div className="pb-2 text-sm text-ink-dim">{msg}</div>}
-      {changes.length > 0 && (
-        <Field label="Changes from Claude" hint="Newest first. Undo takes a change back off your calendar and library.">
-          <ul className="space-y-2 pt-1" data-testid="claude-changes">
-            {changes.slice(0, 10).map((c) => (
-              <li key={c.id} className="flex items-start justify-between gap-3 text-sm">
-                <div className="min-w-0">
-                  <div className={c.undone ? 'text-ink-faint line-through' : ''}>{c.summary}</div>
-                  <div className="text-xs text-ink-faint">{when(c.at)}</div>
-                </div>
-                {c.undone ? (
-                  <span className="shrink-0 pt-0.5 text-xs text-ink-faint">Undone</span>
-                ) : (
-                  <Button size="sm" variant="ghost" onClick={() => void undo(c.id)}>
-                    Undo
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Field>
-      )}
+      <ClaudeChanges />
     </Section>
   )
 }
