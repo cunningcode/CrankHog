@@ -14,7 +14,7 @@ import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
 import { currentFtp, currentProfile, hrZonesNow } from '../db/athlete-repo'
 import { db } from '../db/db'
-import { readRider } from '../db/rider'
+import { readRider, type RiderIdentity } from '../db/rider'
 import { afterEachSync, bridgeCloud, cloudStore } from '../cloud/runtime'
 import { rideStore } from '../stores/ride'
 import { patchSettings, settingsStore } from '../stores/settings'
@@ -136,6 +136,14 @@ export async function myHillTimes(): Promise<Parameters<typeof hillBoard>[0][num
   return [...best.values()]
 }
 
+/** The rider's name and photo as friends get them. */
+export function publicIdentity(rider: RiderIdentity): { displayName: string; photo: string | null } {
+  return {
+    displayName: cleanText(rider.name?.trim().slice(0, 40) ?? '') || 'Rider',
+    photo: rider.photo && rider.photo.length <= MAX_PHOTO ? rider.photo : null,
+  }
+}
+
 /** What friends see of this rider: the profile, and the profile card worked out from History here. */
 export async function myProfile(): Promise<ProfilePush> {
   const [rider, ftp, profile] = await Promise.all([readRider(), currentFtp(), currentProfile()])
@@ -153,8 +161,7 @@ export async function myProfile(): Promise<ProfilePush> {
   // a mustache a friend drew on (a Hogbucks prank) goes up with it, so friends see it until it runs out
   const avatar = wardrobe.data ? avatarCard(wardrobe.worn, { sex: wardrobe.look.body.sex, skin: w.skin, hair: w.hair }, mustacheUntilOf(hogbucksStore.getState().owned, Date.now()), wardrobe.look.pet.hat ?? null, wardrobe.look.pet.fed ?? 0) : undefined
   return {
-    displayName: cleanText(rider.name?.trim().slice(0, 40) ?? '') || 'Rider',
-    photo: rider.photo && rider.photo.length <= MAX_PHOTO ? rider.photo : null,
+    ...publicIdentity(rider),
     ftpW: ftpW !== null && ftpW >= 30 && ftpW <= 800 ? ftpW : null,
     weightKg: weightKg !== null && weightKg >= 25 && weightKg <= 250 ? Math.round(weightKg * 10) / 10 : null,
     shareRides: prefs.shareRides,
