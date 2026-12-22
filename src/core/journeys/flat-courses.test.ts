@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_FLAT_COURSE, FLAT_COURSES, HOGLAND_CENTER, flatCourse, flatCourseAt } from './flat-courses'
+import { DEFAULT_FLAT_COURSE, FLAT_COURSES, HOGLAND_CENTER, flatCourse, flatCourseAt, flatCourseForBuild, flatCoursesOffered } from './flat-courses'
 
 const M_PER_DEG = 111_320
 const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
@@ -9,8 +9,20 @@ describe('flat courses', () => {
   it('names courses by id, none for none, and the default for one this build does not know', () => {
     expect(flatCourse('none')).toBeNull()
     expect(flatCourse('big-fat-hog')?.name).toBe('Big Fat Hog loop')
+    expect(flatCourse('the-dick')?.name).toBe('The Dick')
     expect(flatCourse('a-newer-builds-course')?.id).toBe(DEFAULT_FLAT_COURSE)
     expect(new Set(FLAT_COURSES.map((c) => c.id)).size).toBe(FLAT_COURSES.length)
+    expect(FLAT_COURSES.map((c) => c.id)).toEqual(['big-fat-hog', 'oval', 'coast-road', 'chainring', 'snout', 'bolt', 'bike', 'the-dick'])
+  })
+
+  it('leaves The Dick off the iPhone build, and rides the default there without needing the setting rewritten', () => {
+    expect(flatCoursesOffered(false).map((c) => c.id)).toContain('the-dick')
+    expect(flatCoursesOffered(true).map((c) => c.id)).not.toContain('the-dick')
+    expect(flatCoursesOffered(true).map((c) => c.id)).toEqual(['big-fat-hog', 'oval', 'coast-road', 'chainring', 'snout', 'bolt', 'bike'])
+    expect(flatCourseForBuild('the-dick', false)?.id).toBe('the-dick')
+    expect(flatCourseForBuild('the-dick', true)?.id).toBe(DEFAULT_FLAT_COURSE)
+    expect(flatCourseForBuild('none', true)).toBeNull()
+    expect(flatCourseForBuild('oval', true)?.id).toBe('oval')
   })
 
   for (const c of FLAT_COURSES) {

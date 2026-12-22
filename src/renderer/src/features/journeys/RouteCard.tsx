@@ -16,7 +16,8 @@ import { ElevationThumb } from '../routes/ElevationThumb'
 import { Segmented } from '../../ui/Segmented'
 import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
 import { useRideableJourneys } from './rideable'
-import { FLAT_COURSES, NO_FLAT_COURSE, flatCourse, type FlatCourse } from '@core/journeys/flat-courses'
+import { NO_FLAT_COURSE, flatCourseForBuild, flatCoursesOffered, type FlatCourse } from '@core/journeys/flat-courses'
+import { isNative } from '../../platform/native'
 import { FlatCourseThumb } from './FlatCourseThumb'
 
 // The route for the next ride, as one short card across the page: the road it's on (your journey, if you have one going,
@@ -57,7 +58,7 @@ export function RouteCard({ className }: { className?: string }) {
 
   const picked = chosen ?? shownDefault(prefs, journeys)
   // the flat course a Flat ride goes round, none with Map on Strava off
-  const flat = prefs.gps ? flatCourse(prefs.flatCourse) : null
+  const flat = prefs.gps ? flatCourseForBuild(prefs.flatCourse, isNative()) : null
   // with Journeys off a ride only goes somewhere random for the view, or nowhere
   const choice: JourneyChoice = prefs.enabled || picked.kind === 'none' ? picked : { kind: 'drop', courseId: null }
   const journey = choice.kind === 'continue' ? journeys.find((j) => j.id === choice.journeyId) : undefined
@@ -269,7 +270,7 @@ function RouteChooser({
         <Row current={current} onPick={onPick} c={{ kind: 'drop', courseId: null }} title="Somewhere random" line="A famous road, new each ride" icon="random" />
         <Group label="Flat" />
         {gps &&
-          FLAT_COURSES.map((f) => (
+          flatCoursesOffered(isNative()).map((f) => (
             <Row
               current={current}
               onPick={() => onPickFlat(f.id)}
