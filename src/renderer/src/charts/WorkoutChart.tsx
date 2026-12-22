@@ -86,6 +86,7 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, hr, hrBottoms, c
     return Math.min(2.6, m * 1.08)
   }, [blocks, actual, ftpW])
 
+  // what's drawn below is kept by innerW, not width: the heart-rate scale narrows it when the strap comes in mid-ride
   const innerW = width - PAD.left - PAD.right
   const innerH = height - PAD.top - PAD.bottom
   const x = (s: number) => PAD.left + (durationS > 0 ? (s / durationS) * innerW : 0)
@@ -126,7 +127,7 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, hr, hrBottoms, c
     })
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocks, width, height, maxFrac, durationS])
+  }, [blocks, innerW, height, maxFrac, durationS, compact])
 
   const actualPath = useMemo(() => {
     if (!actual || actual.length === 0) return ''
@@ -143,7 +144,7 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, hr, hrBottoms, c
     }
     return d
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actual, actual?.length, width, height, maxFrac, durationS, ftpW])
+  }, [actual, actual?.length, innerW, height, maxFrac, durationS, ftpW, compact])
 
   const [hrLo, hrHi] = compact ? HR_SCALE.compact : HR_SCALE.full
   const yHr = (bpm: number) => PAD.top + innerH - ((Math.max(hrLo, Math.min(hrHi, bpm)) - hrLo) / (hrHi - hrLo)) * innerH
@@ -182,7 +183,7 @@ export function WorkoutChart({ blocks, durationS, ftpW, actual, hr, hrBottoms, c
     if (run) runs.push({ d: run, zone: runZone })
     return { all, runs }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hr, hr?.length, hasHr, hrBottoms, width, height, durationS, compact])
+  }, [hr, hr?.length, hasHr, hrBottoms, innerW, height, durationS, compact])
   const hrScale = useMemo(() => {
     const b = hrBottoms && hrBottoms.length === 5 ? hrBottoms : null
     return b ? b.slice(1).map((bpm, i) => ({ bpm, zone: i + 1 })) : []
