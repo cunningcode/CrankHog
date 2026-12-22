@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.11.3',
+    title: 'Heart-rate zones you can trust, and a steadier workout chart.',
+    points: [
+      'Your heart-rate zones no longer come from the highest heart rate seen on your rides. They come from your Garmin, a max you type, intervals.icu or your age (220 minus your age).',
+      'If your zones look wrong, type your max in Settings, Athlete and FTP. It goes ahead of everything else.',
+      'The workout chart stays lined up with your interval when heart rate comes in mid-ride.',
+    ],
+  },
+  {
     version: '2.11.2',
     title: 'Flat courses on the Routes page.',
     points: [
