@@ -7,7 +7,7 @@ const SAMPLES = 240
 // a degree east in degrees north, out there
 const EAST = Math.cos((HOGLAND_CENTER.lat * Math.PI) / 180)
 
-export function FlatCourseThumb({ course, height }: { course: FlatCourse; height: number }) {
+export function FlatCourseThumb({ course, height, stroke = 4 }: { course: FlatCourse; height: number; /** Its line's width, a course being 100 across. */ stroke?: number }) {
   const { d, box } = useMemo(() => {
     const pts = Array.from({ length: SAMPLES + 1 }, (_, i) => {
       const p = flatCourseAt(course, (course.lapM * i) / SAMPLES)
@@ -25,7 +25,7 @@ export function FlatCourseThumb({ course, height }: { course: FlatCourse; height
   }, [course])
   return (
     <svg viewBox={box} height={height} className="mx-auto block h-full w-full text-accent" preserveAspectRatio="xMidYMid meet" aria-hidden>
-      <path d={d} fill="none" stroke="currentColor" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   )
 }

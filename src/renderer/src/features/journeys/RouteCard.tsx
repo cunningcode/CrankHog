@@ -5,10 +5,11 @@ import { Check, Flag, MapPinned, Route as RouteIcon, Shuffle, Upload } from 'luc
 import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { CATALOGUE, DROPS, GRAND, loadCourse } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
+import { setFlatCourse } from '../../journeys/flat'
 import { shownDefault } from '../../journeys/ride'
 import { listRoutes, type RouteEntry } from '../../routes/routes-repo'
 import { routeThumb, type RouteThumb } from '../../routes/route-codec'
-import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
+import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { Dialog } from '../../ui/Dialog'
@@ -42,8 +43,6 @@ async function aheadThumb(courseId: string, fromM: number): Promise<RouteThumb |
 }
 
 const sameChoice = (a: JourneyChoice, b: JourneyChoice) => JSON.stringify(a) === JSON.stringify(b)
-
-const setFlatCourse = (id: string) => void patchSettings({ journeys: { ...settingsStore.getState().journeys, flatCourse: id } })
 
 export function RouteCard({ className }: { className?: string }) {
   const prefs = useSettings((s) => s.journeys)
@@ -196,7 +195,7 @@ export function RouteCard({ className }: { className?: string }) {
           flat={flat}
           onPick={pick}
           onPickFlat={(id) => {
-            setFlatCourse(id)
+            void setFlatCourse(id)
             pick({ kind: 'none' })
           }}
           onClose={() => setOpen(false)}
