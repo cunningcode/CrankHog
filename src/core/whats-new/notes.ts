@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.12.0',
+    title: 'Heart-rate zones from your Garmin and your WHOOP.',
+    points: [
+      'With Garmin Connect, the zones set on your watch become yours by themselves, and Use my heart rate from Garmin Connect now starts on. Turn it off in Settings, Athlete and FTP.',
+      'Riders with a WHOOP get zones from its max heart rate. Already connected? Press Connect again on the WHOOP card and leave body measurements allowed.',
+      'Pick where your zones come from under Get my zones from, in Settings, Athlete and FTP.',
+    ],
+  },
+  {
     version: '2.11.3',
     title: 'Heart-rate zones you can trust, and a steadier workout chart.',
     points: [
