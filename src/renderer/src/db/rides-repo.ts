@@ -53,8 +53,9 @@ export async function saveFinishedRide(
   const auto = settingsStore.getState().autoUpload
   const stravaConnected = auto.strava ? await bridge().invoke('strava.status', {}).then((st) => st.connected, () => false) : false
   const stravaSkip = uploadSkipReason({ simulated: fin.summary.simulated, movingS: fin.summary.movingS, hasFit: fitPath !== null, autoOn: auto.strava, connected: stravaConnected })
-  // Auto-upload to intervals.icu is on from the start, but only a rider who saved a key has anywhere to send it.
-  const intervalsConfigured = auto.intervals ? await bridge().invoke('intervals.status', {}).then((st) => st.configured, () => false) : false
+  // Auto-upload to intervals.icu is on from the start, but only a rider who saved a key has anywhere to send it: the web
+  // and iPhone apps' sign-in there reads activities and never uploads (platform/web-intervals.ts).
+  const intervalsConfigured = auto.intervals && !__CRANKHOG_WEB__ ? await bridge().invoke('intervals.status', {}).then((st) => st.configured, () => false) : false
   if (fitPath && !fin.summary.simulated && fin.summary.movingS >= MIN_UPLOAD_S) {
     const description = rideUploadDescription(fin.summary, descriptionExtra)
     for (const provider of ['strava', 'intervals'] as const) {
