@@ -18,6 +18,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.11.1',
+    title: 'One more Flat course.',
+    points: [
+      'The Flat group in the route chooser has an eighth course in CrankHogLandia, on the Mac and in the web app.',
+    ],
+  },
+  {
     version: '2.11.0',
     title: 'Your shield for dares, a map on Strava for Flat rides, and the KICKR CLIMB.',
     points: [
