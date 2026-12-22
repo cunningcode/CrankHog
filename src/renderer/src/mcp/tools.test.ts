@@ -75,6 +75,19 @@ describe('reading', () => {
     expect(training.text).not.toMatch(/Norfolk|Forerunner|garmin/i)
   })
 
+  it('shows Claude the rider’s own uploaded copy of a run in place of Garmin’s', async () => {
+    await scheduleSession(today, 'run', 'Easy run', { durationS: 2400 })
+    const start = new Date(`${today}T06:00:00`).getTime()
+    const run = { startedAt: start, sport: 'Run', subSport: null, movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 170, hrLoad: null, trainingEffect: null, garminLoad: null, group: 'run' as const }
+    await db().activities.put({ ...run, id: 'garmin-1', name: 'Norfolk Running', device: 'Forerunner 965', source: 'garmin', garminId: '1' })
+    await db().kv.put({ key: 'icuCopy.icu-up', value: { ...run, id: 'icu-up', name: 'River loop', device: null, icuLoad: 44, source: 'intervals', icuSource: 'UPLOAD', externalId: 'up' } })
+    const cal = await call('get_calendar', { from: today, to: today })
+    expect((cal.json.sessions as { status: string }[])[0]!.status).toBe('done')
+    const training = await call('get_training', {})
+    expect(training.text).toMatch(/River loop/)
+    expect(training.text).not.toMatch(/Norfolk|Forerunner/)
+  })
+
   describe('the piggy bank', () => {
     const me = { startedAt: Date.now() - 86_400_000 * 40, balance: 1_240, earned: 3_100, earnedYear: 2_000, lastWorkout: null, hungryFrom: null, hungryBase: 900, carryMilli: 12, owed: 0, rates: [1, 2, 3, 5, 7], ftpPerWatt: 10 }
     afterEach(() => {
