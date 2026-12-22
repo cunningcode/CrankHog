@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.11.0',
+    title: 'Your shield for dares, a map on Strava for Flat rides, and the KICKR CLIMB.',
+    points: [
+      'Friends can send boars and dares without waiting for a wave. Put your shield up before or during a ride to stop anything that changes your resistance.',
+      'Flat rides go round a flat course in CrankHogLandia, so Strava draws a map. Pick one of seven under Flat, or Flat road for none.',
+      'The KICKR CLIMB pairs with your KICKR, so it is no longer offered as a trainer, and the Devices page says how to set it up.',
+    ],
+  },
+  {
     version: '2.10.0',
     title: 'WHOOP on the readiness card, warnings about your load, and a fuel log.',
     points: [
