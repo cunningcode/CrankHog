@@ -390,7 +390,7 @@ If pairing doesn't work in Bluefy, report a bug from **Settings → About**: the
 **Good to know**
 
 - The phone app keeps its rides in that phone's browser, separate from the Mac app. Sign in to your account (**Settings → Account**) on both and they sync; or use **Settings → Data & backup** to move a backup zip between them.
-- AI coaching, Google Calendar and intervals.icu need the Mac app, because they keep their keys and tokens on the Mac. So do natural voices and Ride with others. Strava and Garmin Connect work here too, through your CrankHog account. On the phone, the coaches use their built-in lines, and a plan document comes in through the template.
+- Google Calendar needs the Mac app, because it keeps its sign-in on the Mac. So do natural voices and Ride with others. Strava, Garmin Connect and intervals.icu work here too, through your CrankHog account (rides upload to intervals.icu from the Mac app). On the phone, the coaches use their built-in lines, and a plan document comes in through the template.
 - It updates itself: the next time it opens online, it loads the latest version.
 
 ## First ride
@@ -427,7 +427,7 @@ CrankHog only uploads. It never reads your Strava data. Without connecting, use 
 
 **Ride moments.** Every ride also saves two pictures next to its FIT file: your hardest 30 seconds, and a coach line picked at random, speech bubble included (or, for a coach with a photo head, the banner with their talking head). They show the Pixel Road, the big numbers and the workout chart, like the shots Zwift adds to your post. Strava only lets partner apps attach photos, so CrankHog can't add them itself. The saved-ride card has **Copy** and **View on Strava**, so adding one takes a paste. Turn them off in **Settings → Connections**.
 
-**intervals.icu.** Paste your API key and athlete ID (from intervals.icu → Settings → Developer) in **Settings → Connections**.
+**intervals.icu.** On the Mac, paste your API key and athlete ID (from intervals.icu → Settings → Developer) in **Settings → Connections**. In the web and iPhone apps, sign in to your CrankHog account and press **Connect intervals.icu** there instead: it reads your activities and keeps the sessions you send, and never uploads rides.
 - **Auto-upload.** On once the key is saved, so every real ride goes to intervals.icu when you finish it; switch it off there to upload by hand.
 - **Completed activities.** Also on once the key is saved: the runs, swims, squash games and outdoor rides your Garmin records show on the Calendar, and count in weekly volume by sport and in fitness. Turning it on brings in the last 90 days; after that CrankHog checks at launch and every two hours, and the Calendar has **Refresh activities**. Switch it off there if you'd rather not.
 - **Garmin first.** Connect your Garmin to intervals.icu directly (on intervals.icu: Settings, Connections), or connect Garmin Connect to CrankHog (below). Activities intervals.icu got from Strava can't be passed on, and CrankHog still never reads Strava itself. While Garmin Connect is connected, Garmin's copy of an activity takes the place of intervals.icu's (keeping intervals.icu's load and eFTP), and the intervals.icu card folds to one line that names what else it brings in. Folding turns nothing off.

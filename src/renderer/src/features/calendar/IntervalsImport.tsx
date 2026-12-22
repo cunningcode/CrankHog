@@ -4,7 +4,7 @@ import { importFromIntervals } from '../../plan/intervals-import'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
 
-/** Brings planned rides, runs and swims from the rider's intervals.icu calendar onto this one (Mac app, with an API key set up). */
+/** Brings planned rides, runs and swims from the rider's intervals.icu calendar onto this one (once it's connected in Settings). */
 export function IntervalsImport({ onNotice }: { onNotice: (n: { tone: 'good' | 'bad'; text: string }) => void }) {
   const [configured, setConfigured] = useState(false)
   const [busy, setBusy] = useState(false)

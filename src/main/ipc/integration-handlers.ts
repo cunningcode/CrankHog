@@ -85,6 +85,11 @@ export function registerIntegrationHandlers(deps: {
     await intervals.deletePlannedWorkout(eventId)
     return { ok: true }
   })
+  // the web and iPhone apps' sign-in through the CrankHog account (platform/web-intervals.ts); the Mac keeps the rider's own key
+  handle('intervals.start', () => {
+    throw new Error('The Mac app uses your intervals.icu API key: paste it in Settings → Connections.')
+  })
+  handle('intervals.finish', () => ({ ok: false, error: 'The Mac app uses your intervals.icu API key: paste it in Settings → Connections.' }))
   handle('intervals.clear', () => {
     intervals.clear()
     return { ok: true }
