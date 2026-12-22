@@ -16,7 +16,7 @@ import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbuck
 import { useCloud } from '../../cloud/runtime'
 import { bookShown } from '../../community/crew-race'
 import { useCommunity } from '../../community/runtime'
-import { currentProfile, updateProfile } from '../../db/athlete-repo'
+import { currentProfile, saveMaxHr, updateProfile } from '../../db/athlete-repo'
 import { db } from '../../db/db'
 import { moreLedger } from '../../hogbucks/earn-pass'
 import { refreshHogbucks } from '../../hogbucks/runtime'
@@ -186,8 +186,9 @@ function Zones() {
   const waits = best ? lowerWaitsUntil(pay, best) : null
   const worn = pay.source === 'garmin' || pay.source === 'whoop'
   // what rides have seen raises only the zones pay uses, never the ones shown (a typed max aside), so it's offered as
-  // the rider's max; a Garmin's or WHOOP's come first
-  const offer = !worn && seen && ((profileMax === null && pay.floored) || seen.maxHr > (profileMax ?? pay.maxHr) + 2) ? seen.maxHr : null
+  // the rider's max, over the one in use (a typed max only counts when it's the one used); a Garmin's or WHOOP's come first
+  const typed = pay.source === 'set' ? profileMax : null
+  const offer = !worn && seen && ((typed === null && pay.floored) || seen.maxHr > (typed ?? pay.maxHr) + 2) ? seen.maxHr : null
   const rows = pay.bottoms.map((lo, i) => ({ short: ZONE_SHORT[i], lo, hi: i < pay.bottoms.length - 1 ? pay.bottoms[i + 1]! - 1 : null, rate: rates[i] ?? DEFAULT_RATES[i] ?? i + 1, i }))
   return (
     <Card data-testid="hogbucks-zones">
@@ -240,7 +241,7 @@ function Zones() {
             <span className="flex-1">
               Your rides have held {offer} bpm for 10 seconds. Use {offer} as your max heart rate?
             </span>
-            <Button size="sm" variant="secondary" onClick={() => void updateProfile({ maxHr: offer }).then(() => refreshHogbucks())}>
+            <Button size="sm" variant="secondary" onClick={() => void saveMaxHr(offer).then(() => refreshHogbucks())}>
               Use {offer}
             </Button>
           </div>

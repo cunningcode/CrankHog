@@ -18,10 +18,13 @@ const book = vi.hoisted(() => ({ shown: true }))
 vi.mock('../../community/crew-race', () => ({ bookShown: () => book.shown }))
 vi.mock('./Bets', () => ({ BetsCard: () => <div data-testid="hogbucks-bets" /> }))
 vi.mock('../../hogbucks/earn-pass', () => ({ moreLedger: async () => undefined }))
-vi.mock('../../db/athlete-repo', () => ({ currentProfile: async () => null, updateProfile: async () => ({}) }))
+const { saveMaxHr } = vi.hoisted(() => ({ saveMaxHr: vi.fn(async () => undefined) }))
+let profile: { maxHr: number } | null = null
+let seenRows: { rideId: string; at: number; maxHr: number }[] | undefined
+vi.mock('../../db/athlete-repo', () => ({ currentProfile: async () => profile, updateProfile: async () => ({}), saveMaxHr }))
 vi.mock('../../db/db', () => ({
   db: () => ({
-    kv: { get: async () => undefined },
+    kv: { get: async (key: string) => (key === 'hogbucks.seen' && seenRows ? { value: seenRows } : undefined) },
     rides: { get: async (id: string) => (id === 'r1' ? { name: 'Tempo Tuesday' } : undefined) },
     activities: { get: async () => ({ name: 'Morning Run' }) },
   }),
@@ -57,6 +60,8 @@ afterEach(() => {
   hogbucksStore.setState({ ...EMPTY })
   cloud = { signedIn: true, available: true }
   birthdayAsked = true
+  profile = null
+  seenRows = undefined
 })
 
 describe('the piggy bank', () => {
@@ -110,6 +115,20 @@ describe('the piggy bank', () => {
     expect(within(zones).getByText('Use your own')).toBeTruthy()
     // 1, 2, 3, 5 and 7 a minute
     expect([...zones.querySelectorAll('tbody tr td:last-child')].map((td) => td.textContent?.replace(/\D/g, ''))).toEqual(['1', '2', '3', '5', '7'])
+  })
+
+  it('offers the most the strap has seen over the max in use, and makes it the one the zones go by', async () => {
+    seenRows = [1, 2, 3].map((n) => ({ rideId: `r${n}`, at: NOW - n * DAY, maxHr: 190 }))
+    // typed, but intervals.icu's comes before it and is higher than anything seen
+    profile = { maxHr: 180 }
+    const zones = { bottoms: [98, 117, 137, 156, 176], source: 'intervals' as const, at: NOW, loweredAt: null }
+    hogbucksStore.setState({ me: me(), loaded: true, payZones: { ...zones, maxHr: 195 }, ledger: [] })
+    render(<PiggyBank />)
+    await act(async () => undefined)
+    expect(screen.queryByRole('button', { name: 'Use 190' })).toBeNull()
+    act(() => hogbucksStore.setState({ payZones: { ...zones, maxHr: 185 } }))
+    await act(async () => screen.getByRole('button', { name: 'Use 190' }).click())
+    expect(saveMaxHr).toHaveBeenCalledWith(190)
   })
 
   it('lists bets in words, and shows the bets card only where the book is', () => {

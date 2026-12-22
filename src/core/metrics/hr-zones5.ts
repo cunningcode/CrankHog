@@ -15,11 +15,13 @@
 //      their Garmin's zones, or choosing it there, puts it first;
 //   2. their WHOOP's max heart rate, while it's connected; their own max overrules
 //      it the same way (a Garmin's comes before it, as it brings its own edges);
-//   3. a max heart rate set in Settings → Athlete & FTP;
-//   4. intervals.icu's max heart rate, from its activities;
+//   3. intervals.icu's max heart rate, from its activities;
+//   4. a max heart rate set in Settings → Athlete & FTP, which typing puts first
+//      (Ray, December 2026: Garmin and WHOOP, "then Intervals ICU, and then so on");
 //   5. estimated from the birth year: max = 220 − age;
 //   6. nothing known: max 185, until the birthday question teaches CrankHog
 //      more.
+// The rider can switch to any other source they have in Settings (`choice`).
 // The highest heart rate CrankHog has seen is never a source (Ray, December
 // 2026: "having max that crankhog has seen is a big mistake"): a ride shows the
 // max is at least that, never that it's no higher. A rider who had only ridden
@@ -46,8 +48,10 @@ export interface ZoneInputs {
   whoopMax?: number | null
   /** The max heart rate set in Settings → Athlete & FTP. */
   setMax?: number | null
-  /** The rider overruled their Garmin or WHOOP with that max (Settings): it comes first, while there is one. */
+  /** The rider overruled every other source with that max (Settings): it comes first, while there is one. */
   setMaxFirst?: boolean
+  /** The source the rider picked in Settings: it comes first, while it has anything to give. */
+  choice?: ZoneSource | null
   /** The highest 10-second heart rate the rider's rides have seen in six months, and on how many rides it was within 2 bpm. */
   seen?: { maxHr: number; rides: number } | null
   /** The newest max heart rate intervals.icu gave with an activity. */
@@ -80,7 +84,7 @@ export const GUESS_MAX_HR = 185
 /** A typed max is raised to one seen on this many rides. */
 export const SEEN_RIDES = 2
 /** Every source, best first. */
-export const ZONE_SOURCES: readonly ZoneSource[] = ['garmin', 'whoop', 'set', 'learned', 'intervals', 'age', 'guess']
+export const ZONE_SOURCES: readonly ZoneSource[] = ['garmin', 'whoop', 'intervals', 'set', 'learned', 'age', 'guess']
 
 const ok = (v: number | null | undefined, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
 /** A max heart rate worth believing: 120 to 230 bpm. */
@@ -127,17 +131,23 @@ export function garminZonesOf(g: GarminZones | null | undefined): HrZones | null
 
 const fromMax = (maxHr: number, source: ZoneSource): HrZones => ({ maxHr: Math.round(maxHr), bottoms: zoneBottoms(Math.round(maxHr)), source })
 
-/** The rider's zones, from the best source there is. */
-export function resolveHrZones(i: ZoneInputs): HrZones {
-  // the rider's own max, where they've chosen it over their Garmin's or WHOOP's
-  if (i.setMaxFirst && isMaxHr(i.setMax)) return typedMax(i.setMax, i.seen)
-  const garmin = garminZonesOf(i.garmin)
-  if (garmin) return garmin
-  if (isMaxHr(i.whoopMax)) return fromMax(i.whoopMax, 'whoop')
-  if (isMaxHr(i.setMax)) return typedMax(i.setMax, i.seen)
-  if (isMaxHr(i.intervalsMax)) return fromMax(i.intervalsMax, 'intervals')
+/** The zones each source the rider has would give, best first (never the guess). */
+export function zoneOptions(i: ZoneInputs): HrZones[] {
   const byAge = ok(i.birthYear, 1900, 2100) ? ageMaxHr(i.birthYear, i.now) : null
-  return byAge !== null ? fromMax(byAge, 'age') : fromMax(GUESS_MAX_HR, 'guess')
+  return [
+    garminZonesOf(i.garmin),
+    isMaxHr(i.whoopMax) ? fromMax(i.whoopMax, 'whoop') : null,
+    isMaxHr(i.intervalsMax) ? fromMax(i.intervalsMax, 'intervals') : null,
+    isMaxHr(i.setMax) ? typedMax(i.setMax, i.seen) : null,
+    byAge !== null ? fromMax(byAge, 'age') : null,
+  ].filter((z): z is HrZones => z !== null)
+}
+
+/** The rider's zones: from the source they picked, else the best there is. */
+export function resolveHrZones(i: ZoneInputs): HrZones {
+  const options = zoneOptions(i)
+  const picked = i.setMaxFirst ? 'set' : i.choice
+  return options.find((z) => z.source === picked) ?? options.find((z) => z.source === i.choice) ?? options[0] ?? fromMax(GUESS_MAX_HR, 'guess')
 }
 
 /** A max the rider typed, never under one their strap has seen twice: a low max puts every second in a zone too high. */

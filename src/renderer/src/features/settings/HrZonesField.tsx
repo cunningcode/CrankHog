@@ -1,14 +1,13 @@
 // Settings → Athlete & FTP: the rider's heart-rate zones, Garmin's five, from the
 // best source there is (core/metrics/hr-zones5.ts, db/hr-zones.ts). The table is
-// read only: a max set above, the rider's Garmin's FIT files, their WHOOP,
-// intervals.icu or their birthday move it. Their Garmin's zones, then their WHOOP's max, come first, and
-// they can overrule them with their own max (Ray: "garmin first, but you can
-// overrule"): typing one above does, and so does the choice under the table.
+// read only; under it the rider picks where the zones come from, out of the sources
+// they have: their Garmin, their WHOOP, intervals.icu, the max typed above or their
+// age, best first (Ray, December 2026: "a pretty easy switch"). Typing a max above
+// picks it too.
 import { useLiveQuery } from 'dexie-react-hooks'
-import { hrZoneRanges, ZONE_SOURCE_WORDS, type HrZones } from '@core/metrics/hr-zones5'
+import { hrZoneRanges, ZONE_SOURCE_WORDS, type HrZones, type ZoneSource } from '@core/metrics/hr-zones5'
 import { hrZonesChoiceNow } from '../../db/athlete-repo'
-import { setOwnMaxFirst, type HrZonesChoice } from '../../db/hr-zones'
-import { Button } from '../../ui/Button'
+import { chooseZoneSource, type HrZonesChoice } from '../../db/hr-zones'
 import { Field } from '../../ui/form'
 import { HR_ZONE_LABELS, hrZoneVar } from '../../ui/zones'
 
@@ -41,41 +40,41 @@ export function HrZonesTable({ zones, choice }: { zones: HrZones; choice?: HrZon
       <p className="mt-2 text-xs text-ink-dim" data-testid="athlete-hr-zones-source">
         {ZONE_SOURCE_WORDS[zones.source]} · Max {zones.maxHr} bpm{zones.floored ? ' (raised to fit what your strap has seen)' : ''}
       </p>
-      {choice && <WornOrYours choice={choice} />}
+      {choice && <SourcePicker choice={choice} />}
     </Field>
   )
 }
 
-/** With the rider's Garmin's zones or WHOOP's max in hand: which comes first, that or the max set above, and the switch between. */
-function WornOrYours({ choice }: { choice: HrZonesChoice }) {
-  const { garmin, whoop, setMax, ownFirst } = choice
-  if (!garmin && whoop === null) return null
-  const name = garmin ? 'Garmin' : 'WHOOP'
-  const max = garmin ? garmin.maxHr : whoop
-  const theirs = garmin?.own ? `its own zones, max ${max} bpm` : `max ${max} bpm`
+/** Where the zones come from, when the rider has more than one source: each with its max, and a tap to switch. */
+function SourcePicker({ choice }: { choice: HrZonesChoice }) {
+  const { zones, options } = choice
+  const typeOne = !options.some((z) => z.source === 'set') && <p className="mt-1.5 text-xs text-ink-dim">Type a max HR above to use your own instead.</p>
+  if (options.length < 2) return options.length === 1 ? typeOne || null : null
+  // the best one is what they'd get without choosing, so picking it leaves a better one free to take over later
+  const pick = (z: HrZones) => void chooseZoneSource(z === options[0] ? null : z.source)
   return (
-    <div className="mt-2 flex max-w-sm flex-col items-start gap-1.5 text-xs text-ink-dim" data-testid="athlete-hr-zones-choice">
-      {ownFirst ? (
-        <>
-          <span>Your max HR overrules your {name}’s ({theirs}).</span>
-          <Button size="sm" variant="secondary" onClick={() => void setOwnMaxFirst(false)}>
-            Use my {name}’s
-          </Button>
-        </>
-      ) : setMax !== null ? (
-        <>
-          <span>
-            Your {name}’s {garmin ? 'come' : 'comes'} first. Your max HR above is {setMax} bpm.
-          </span>
-          <Button size="sm" variant="secondary" onClick={() => void setOwnMaxFirst(true)}>
-            Use {setMax} instead
-          </Button>
-        </>
-      ) : (
-        <span>
-          Your {name}’s {garmin ? 'come' : 'comes'} first. Type a max HR above to use your own instead.
-        </span>
-      )}
-    </div>
+    <fieldset className="mt-3 max-w-sm" data-testid="athlete-hr-zones-choice">
+      <legend className="mb-1.5 text-xs text-ink-dim">Get my zones from</legend>
+      <div className="divide-y divide-line/50 rounded-lg border border-line">
+        {options.map((z) => (
+          <label key={z.source} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-panel-2">
+            <input type="radio" name="hr-zones-source" className="accent-accent" checked={z.source === zones.source} onChange={() => pick(z)} />
+            <span className="flex-1">{SOURCE_NAME[z.source]}</span>
+            <span className="tabular text-ink-dim">max {z.maxHr} bpm</span>
+          </label>
+        ))}
+      </div>
+      {typeOne}
+    </fieldset>
   )
+}
+
+const SOURCE_NAME: Record<ZoneSource, string> = {
+  garmin: 'Garmin',
+  whoop: 'WHOOP',
+  intervals: 'intervals.icu',
+  set: 'The max HR I typed',
+  age: 'My age (220 minus age)',
+  learned: 'My rides',
+  guess: 'A starting guess',
 }

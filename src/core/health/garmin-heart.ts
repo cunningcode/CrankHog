@@ -2,7 +2,9 @@
 // from Garmin Connect (renderer/src/health/garmin-health.ts `followGarminHeartRate` applies them). Pure, so the rules
 // are tested here. Garmin's API shares a resting heart rate a day (its daily summaries) and each activity's highest
 // heart rate, never the rider's threshold heart rate (its user metrics hold only VO2 max and fitness age) nor the max
-// heart rate set on their watch, so threshold HR is never filled and max HR only ever goes up.
+// heart rate set on their watch, so threshold HR is never filled and max HR only ever goes up. The watch's own zones, whose
+// top is that max, come in each activity's FIT file instead (`watchZones`, renderer/src/health/garmin-zones.ts).
+import { isMaxHr, readBottoms } from '../metrics/hr-zones5'
 import type { HealthDay } from './readiness'
 
 /** Resting HR is the middle of the newest this many days Garmin measured it… */
@@ -29,6 +31,20 @@ export interface SteadyRest {
   bpm: number
   /** How many days it's the middle of. */
   days: number
+}
+
+/**
+ * The zones set on the rider's watch, from where its FIT file says each ends (`hr_zone_high_boundary`: the top of what's
+ * under Zone 1, then of Zones 1 to 5): where the five start, and the max heart rate Zone 5 ends at. Null when they
+ * aren't five zones; no max when the last is missing or no heart rate anyone has.
+ */
+export function watchZones(tops: readonly (number | null)[]): { bottoms: number[]; maxHr: number | null } | null {
+  const five = tops.slice(0, 5)
+  if (five.length < 5 || !five.every((t, i) => typeof t === 'number' && t >= 30 && t <= 239 && (i === 0 || t > five[i - 1]!))) return null
+  const bottoms = readBottoms((five as number[]).map((t) => Math.round(t) + 1))
+  if (!bottoms) return null
+  const top = tops[5]
+  return { bottoms, maxHr: isMaxHr(top) && top > bottoms[4]! ? Math.round(top) : null }
 }
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi

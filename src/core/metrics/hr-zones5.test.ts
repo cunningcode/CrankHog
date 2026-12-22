@@ -10,7 +10,7 @@ import {
   readHrZones,
   resolveHrZones,
   ZONE_SOURCE_WORDS,
-  zoneBottoms,
+  zoneBottoms, zoneOptions,
 } from './hr-zones5'
 
 const NOW = Date.UTC(2026, 11, 13)
@@ -26,8 +26,9 @@ describe('Garmin’s five heart-rate zones', () => {
     expect(HR_ZONE_NAMES).toEqual(['Warm up', 'Easy', 'Aerobic', 'Threshold', 'Maximum'])
   })
 
-  it('come from the best source, as Hogbucks’ do: a max set beats intervals.icu and the age', () => {
-    const z = resolveHrZones({ setMax: 190, intervalsMax: 200, birthYear: 1980, now: NOW })
+  it('come from the best source, as Hogbucks’ do: intervals.icu beats a max set, which beats the age', () => {
+    expect(resolveHrZones({ setMax: 190, intervalsMax: 200, birthYear: 1980, now: NOW })).toMatchObject({ source: 'intervals', maxHr: 200 })
+    const z = resolveHrZones({ setMax: 190, birthYear: 1980, now: NOW })
     expect(z).toEqual({ maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' })
     expect(resolveHrZones({ now: NOW })).toMatchObject({ maxHr: 185, source: 'guess' })
   })
@@ -40,7 +41,7 @@ describe('a WHOOP’s max heart rate', () => {
     expect(resolveHrZones({ ...worn, garmin: { maxHr: 186 } })).toMatchObject({ source: 'garmin', maxHr: 186 })
     expect(resolveHrZones({ ...worn, setMaxFirst: true })).toMatchObject({ source: 'set', maxHr: 180 })
     // one that can’t be a max is no source
-    expect(resolveHrZones({ ...worn, whoopMax: 60 })).toMatchObject({ source: 'set', maxHr: 180 })
+    expect(resolveHrZones({ ...worn, whoopMax: 60 })).toMatchObject({ source: 'intervals', maxHr: 170 })
     expect(readHrZones(resolveHrZones(worn))).toMatchObject({ source: 'whoop' })
   })
 })
@@ -64,6 +65,18 @@ describe('overruling the rider’s Garmin (Ray: “garmin first, but you can ove
       source: 'set',
       floored: true,
     })
+  })
+})
+
+describe('picking a source in Settings', () => {
+  const all = { garmin: { maxHr: 199 }, whoopMax: 193, intervalsMax: 195, setMax: 188, birthYear: 1990, now: NOW }
+  it('lists what the rider has, best first, and goes by the one picked', () => {
+    expect(zoneOptions(all).map((z) => z.source)).toEqual(['garmin', 'whoop', 'intervals', 'set', 'age'])
+    for (const source of ['garmin', 'whoop', 'intervals', 'set', 'age'] as const) expect(resolveHrZones({ ...all, choice: source }).source).toBe(source)
+    expect(zoneOptions({ now: NOW })).toEqual([])
+  })
+  it('falls back to the best while the one picked has nothing to give', () => {
+    expect(resolveHrZones({ ...all, whoopMax: null, choice: 'whoop' }).source).toBe('garmin')
   })
 })
 

@@ -23,6 +23,7 @@ import { HomeProgress } from '../progression/HomeProgress'
 import { HomeCommunity } from '../community/HomeCommunity'
 import { GarminCredit } from '../garmin/GarminCredit'
 import { ReadinessCard } from './ReadinessCard'
+import { GarminHeartNote } from './GarminHeartNote'
 import { LoadWarningsCard } from './LoadWarningsCard'
 import { useCommunity } from '../../community/runtime'
 import { isNative } from '../../platform/native'
@@ -125,6 +126,7 @@ export function HomePage() {
 
       <ReadinessCard />
 
+      <GarminHeartNote />
       <LoadWarningsCard changed={data} />
 
       <HomeCommunity />

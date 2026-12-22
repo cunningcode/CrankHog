@@ -59,10 +59,10 @@ describe('zones', () => {
     expect(resolveHrZones({ ...base, garmin: { maxHr: 170, bottoms: RAY } })).toEqual({ maxHr: 170, bottoms: zoneBottoms(170), source: 'garmin' })
     expect(resolveHrZones({ ...base, garmin: { maxHr: null, bottoms: null }, setMax: 190 }).source).toBe('set')
   })
-  it('then a max set in Athlete & FTP, intervals.icu, age and a guess, in that order', () => {
+  it('then intervals.icu, a max set in Athlete & FTP, age and a guess, in that order', () => {
     const all = { ...base, setMax: 190, intervalsMax: 180, birthYear: 1990 }
-    expect(resolveHrZones(all)).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
-    expect(resolveHrZones({ ...all, setMax: null })).toEqual({ maxHr: 180, bottoms: zoneBottoms(180), source: 'intervals' })
+    expect(resolveHrZones(all)).toEqual({ maxHr: 180, bottoms: zoneBottoms(180), source: 'intervals' })
+    expect(resolveHrZones({ ...all, intervalsMax: null })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
     expect(resolveHrZones({ ...base, birthYear: 1990 })).toEqual({ maxHr: 184, bottoms: zoneBottoms(184), source: 'age' })
     expect(resolveHrZones(base)).toEqual({ maxHr: 185, bottoms: zoneBottoms(185), source: 'guess' })
   })

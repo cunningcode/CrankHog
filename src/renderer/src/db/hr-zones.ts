@@ -1,17 +1,24 @@
 // The rider's heart-rate zones (core/metrics/hr-zones5.ts: Garmin's five), from
-// what CrankHog knows: their Garmin's own FIT files, their WHOOP, Settings → Athlete & FTP,
+// what CrankHog knows: their Garmin's own FIT files (imported by hand, or from Garmin Connect), their WHOOP, Settings → Athlete & FTP,
 // intervals.icu and their birthday (never their rides). Every heart-rate zone in the app
 // reads these: the ride screen and each ride (through athleteSnapshot), Settings,
 // the coach, and Hogbucks, which pins its own copy for pay (hogbucks/zone-inputs.ts).
 // What's remembered lives in the synced kv, so every device of the rider's has
 // the same zones; the keys keep the names Hogbucks gave them first.
-import { garminZonesOf, isMaxHr, maxHeld10s, mergeGarminRecords, resolveHrZones, type HrZones, type ZoneInputs } from '@core/metrics/hr-zones5'
+import { garminZonesOf, isMaxHr, maxHeld10s, mergeGarminRecords, readBottoms, resolveHrZones, zoneOptions, ZONE_SOURCES, type GarminZones, type HrZones, type ZoneInputs, type ZoneSource } from '@core/metrics/hr-zones5'
+import { GARMIN_HEART_KEY, garminConsent } from '../plan/garmin-consent'
 import { db, type ProfileEntry } from './db'
 
 /** The rider's Garmin's own heart-rate numbers, from its FIT files: { lthr, maxHr, bottoms, at } (bottoms since the five zones). Synced. */
 export const GARMIN_ZONES_KEY = 'hogbucks.zones.garmin'
 /** The Garmin's own zone edges in a record of their own: { maxHr, bottoms, at }, which 2.3.x devices never write. Synced. */
 export const GARMIN_EDGES_KEY = 'hogbucks.zones.garminEdges'
+/**
+ * The zones set on the rider's Garmin, from an activity Garmin Connect sent: { activityId, at, maxHr, bottoms }
+ * (health/garmin-zones.ts keeps it). A record of its own, so disconnecting takes it and leaves what the rider imported
+ * themselves; read only while Use my heart rate from Garmin Connect is on. Synced.
+ */
+export const GARMIN_CONNECT_ZONES_KEY = 'hrZones.garminConnect'
 /** The max heart rate the rider's WHOOP has for them, while it's connected: { maxHr } (health/whoop-max.ts keeps it). Synced. */
 export const WHOOP_MAX_KEY = 'hrZones.whoop'
 /** The highest 10-second heart rate of each ride Hogbucks paid, newest last: [{ rideId, at, maxHr }]. Synced. */
@@ -21,6 +28,12 @@ export const SEEN_KEY = 'hogbucks.seen'
  * overrule"): true or false. Synced, so every device of theirs goes by the same zones.
  */
 export const OWN_MAX_FIRST_KEY = 'hrZones.ownMaxFirst'
+
+/**
+ * The source the rider picked for their zones in Settings, when it isn't their own max (OWN_MAX_FIRST_KEY, which older
+ * versions know too) nor the one that comes first anyway. Synced.
+ */
+export const ZONE_CHOICE_KEY = 'hrZones.choice'
 
 const SIX_MONTHS_MS = 183 * 86_400_000
 
@@ -74,21 +87,66 @@ export async function rememberWhoopMax(maxHr: number | null): Promise<void> {
   else await db().kv.put({ key: WHOOP_MAX_KEY, value: { maxHr: next } })
 }
 
+/** The zones set on the rider's Garmin, as an activity from Garmin Connect carried them. */
+export interface ConnectZones {
+  activityId: string
+  /** The activity's start, epoch ms. */
+  at: number
+  maxHr: number | null
+  bottoms: number[]
+}
+
+/** What Garmin Connect last brought, whatever the switch says, or null. */
+export async function connectZones(): Promise<ConnectZones | null> {
+  const v = await kvGet<Partial<ConnectZones> | null>(GARMIN_CONNECT_ZONES_KEY)
+  const bottoms = readBottoms(v?.bottoms)
+  if (!v || !bottoms || typeof v.activityId !== 'string' || typeof v.at !== 'number') return null
+  return { activityId: v.activityId, at: v.at, maxHr: isMaxHr(v.maxHr) ? Math.round(v.maxHr) : null, bottoms }
+}
+
+/** Keeps the zones an activity from Garmin Connect carried, or forgets them (null). */
+export async function rememberConnectZones(z: ConnectZones | null): Promise<void> {
+  if (z) await db().kv.put({ key: GARMIN_CONNECT_ZONES_KEY, value: z })
+  else if (await db().kv.get(GARMIN_CONNECT_ZONES_KEY)) await db().kv.delete(GARMIN_CONNECT_ZONES_KEY)
+}
+
+/** The rider's Garmin's zones: from a FIT file they imported or from Garmin Connect (while its switch is on), whichever is newer. */
+async function garminNow(connect: boolean): Promise<GarminZones | null> {
+  const [shared, edges, fromConnect] = await Promise.all([
+    kvGet<{ at?: unknown }>(GARMIN_ZONES_KEY),
+    kvGet<{ at?: unknown }>(GARMIN_EDGES_KEY),
+    connect ? garminConsent(GARMIN_HEART_KEY).then((on) => (on ? connectZones() : null)) : null,
+  ])
+  const imported = mergeGarminRecords(shared, edges)
+  if (!fromConnect || !garminZonesOf(fromConnect)) return imported
+  const at = Math.max(...[shared, edges].map((r) => (typeof r?.at === 'number' ? r.at : 0)))
+  return garminZonesOf(imported) && at > fromConnect.at ? imported : fromConnect
+}
+
+/** What an answer may leave out: a source whose numbers the rider hasn't let go where the zones are going. */
+export interface ZoneSourcesAllowed {
+  /** False: without their WHOOP's max. */
+  whoop?: boolean
+  /** False: without what Garmin Connect brought (a FIT file they imported themselves still counts). */
+  garminConnect?: boolean
+}
+
 /** Everything the zones can come from, now, with the rider's profile as of then (`currentProfile`). */
-export async function zoneInputsFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now()): Promise<ZoneInputs> {
-  const [garmin, edges, whoop, icuMax, seen, ownFirst] = await Promise.all([
-    kvGet<unknown>(GARMIN_ZONES_KEY),
-    kvGet<unknown>(GARMIN_EDGES_KEY),
-    whoopMax(),
+export async function zoneInputsFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now(), opts: ZoneSourcesAllowed = {}): Promise<ZoneInputs> {
+  const [garmin, whoop, icuMax, seen, ownFirst, choice] = await Promise.all([
+    garminNow(opts.garminConnect !== false),
+    opts.whoop === false ? null : whoopMax(),
     intervalsMax(),
     kvGet<SeenMax[]>(SEEN_KEY),
     kvGet<unknown>(OWN_MAX_FIRST_KEY),
+    kvGet<unknown>(ZONE_CHOICE_KEY),
   ])
   return {
-    garmin: mergeGarminRecords(garmin, edges),
+    garmin,
     whoopMax: whoop,
     setMax: profile?.maxHr ?? null,
     setMaxFirst: ownFirst === true,
+    choice: ZONE_SOURCES.includes(choice as ZoneSource) ? (choice as ZoneSource) : null,
     seen: seenMax(seen ?? [], now),
     intervalsMax: icuMax,
     birthYear: profile?.birthYear ?? null,
@@ -97,44 +155,39 @@ export async function zoneInputsFor(profile: Pick<ProfileEntry, 'maxHr' | 'birth
 }
 
 /**
- * The rider's zones, from the best source there is, with their profile as of `now`. `whoop` false leaves their WHOOP's
- * max out, for what goes where they haven't let WHOOP's numbers go (their coach, friends).
+ * The rider's zones, from the best source there is, with their profile as of `now`. `opts` leaves out a source
+ * for what goes where the rider hasn't let its numbers go (their coach, friends).
  */
-export async function hrZonesFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now(), opts: { whoop?: boolean } = {}): Promise<HrZones> {
-  const inputs = await zoneInputsFor(profile, now)
-  return resolveHrZones(opts.whoop === false ? { ...inputs, whoopMax: null } : inputs)
+export async function hrZonesFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now(), opts: ZoneSourcesAllowed = {}): Promise<HrZones> {
+  return resolveHrZones(await zoneInputsFor(profile, now, opts))
 }
 
-/** The rider's zones, and what Settings needs to offer the choice between their Garmin's or WHOOP's and their own max. */
+/** The rider's zones, and every source they could switch to in Settings, best first. */
 export interface HrZonesChoice {
   zones: HrZones
-  /** What the rider's Garmin alone gives, or null without its FIT files' numbers. */
-  garmin: HrZones | null
-  /** The max their WHOOP has, or null. */
-  whoop: number | null
-  /** The max HR set in Settings, or null. */
-  setMax: number | null
-  /** That max overrules the Garmin's, or the WHOOP's. */
-  ownFirst: boolean
+  options: HrZones[]
 }
 
 export async function hrZonesChoiceFor(profile: Pick<ProfileEntry, 'maxHr' | 'birthYear'> | null, now = Date.now()): Promise<HrZonesChoice> {
   const inputs = await zoneInputsFor(profile, now)
-  const setMax = isMaxHr(inputs.setMax) ? Math.round(inputs.setMax) : null
-  return { zones: resolveHrZones(inputs), garmin: garminZonesOf(inputs.garmin), whoop: inputs.whoopMax ?? null, setMax, ownFirst: !!inputs.setMaxFirst && setMax !== null }
+  return { zones: resolveHrZones(inputs), options: zoneOptions(inputs) }
 }
 
-/** Whether something the rider wears has brought zones of its own: their Garmin's FIT files (a max, or edges) or their WHOOP (a max). */
-export async function hasWornZones(): Promise<boolean> {
-  const [garmin, edges, whoop] = await Promise.all([kvGet<unknown>(GARMIN_ZONES_KEY), kvGet<unknown>(GARMIN_EDGES_KEY), whoopMax()])
-  return whoop !== null || garminZonesOf(mergeGarminRecords(garmin, edges)) !== null
-}
-
-/** Puts the max HR set in Settings over the rider's Garmin's zones or WHOOP's max, or those back first. Written only on a change. */
-export async function setOwnMaxFirst(on: boolean): Promise<void> {
+/** Puts the max HR set in Settings over every other source, or not. Written only on a change. */
+async function setOwnMaxFirst(on: boolean): Promise<void> {
   if (((await kvGet<unknown>(OWN_MAX_FIRST_KEY)) === true) === on) return
   await db().kv.put({ key: OWN_MAX_FIRST_KEY, value: on })
 }
+
+/** The rider picks where their zones come from; null goes back to the best source there is. */
+export async function chooseZoneSource(source: ZoneSource | null): Promise<void> {
+  await setOwnMaxFirst(source === 'set')
+  if (source === null || source === 'set') await db().kv.delete(ZONE_CHOICE_KEY)
+  else await db().kv.put({ key: ZONE_CHOICE_KEY, value: source })
+}
+
+/** The max HR typed in Settings was cleared: it can't come first any more, and whatever else the rider picked stays. */
+export const ownMaxCleared = (): Promise<void> => setOwnMaxFirst(false)
 
 /**
  * Remembers what a Garmin's own FIT file carried (its zones' edges, max and threshold), when it's the newest. The
