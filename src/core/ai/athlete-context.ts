@@ -312,10 +312,10 @@ function athleteFacts(input: AthleteContextInput, today: DateKey) {
     age: p?.birthYear ? Number(today.slice(0, 4)) - p.birthYear : undefined,
     heightCm: p?.heightCm,
     lthr: p?.lthr,
-    // the max the zones go by (a Garmin's, the strap's seen twice, or the one typed), so it agrees with hrZones
+    // the max the zones go by (a Garmin's, a WHOOP's, or the one typed), so it agrees with hrZones
     maxHr: input.hrZones?.maxHr ?? p?.maxHr,
     restHr: p?.restHr,
-    // where each of the five heart-rate zones starts, and where they came from (garmin, set, learned, intervals, age, guess)
+    // where each of the five heart-rate zones starts, and where they came from (garmin, whoop, set, learned, intervals, age, guess)
     hrZones: input.hrZones ? { maxHr: input.hrZones.maxHr, startBpm: input.hrZones.bottoms, from: input.hrZones.source } : undefined,
     cpW: p?.cpW,
     wPrimeKj: p?.wPrimeJ ? r1(p.wPrimeJ / 1000) : undefined,

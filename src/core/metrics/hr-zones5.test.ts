@@ -33,6 +33,18 @@ describe('Garmin’s five heart-rate zones', () => {
   })
 })
 
+describe('a WHOOP’s max heart rate', () => {
+  it('comes after a Garmin’s and before a typed max, which the rider can put first', () => {
+    const worn = { whoopMax: 193, setMax: 180, intervalsMax: 170, birthYear: 1980, now: NOW }
+    expect(resolveHrZones(worn)).toEqual({ maxHr: 193, bottoms: zoneBottoms(193), source: 'whoop' })
+    expect(resolveHrZones({ ...worn, garmin: { maxHr: 186 } })).toMatchObject({ source: 'garmin', maxHr: 186 })
+    expect(resolveHrZones({ ...worn, setMaxFirst: true })).toMatchObject({ source: 'set', maxHr: 180 })
+    // one that can’t be a max is no source
+    expect(resolveHrZones({ ...worn, whoopMax: 60 })).toMatchObject({ source: 'set', maxHr: 180 })
+    expect(readHrZones(resolveHrZones(worn))).toMatchObject({ source: 'whoop' })
+  })
+})
+
 describe('overruling the rider’s Garmin (Ray: “garmin first, but you can overrule”)', () => {
   const edges = { maxHr: 199, bottoms: [102, 120, 140, 164, 180] }
   it('puts Garmin first until the rider overrules it with a max of their own', () => {

@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from './db'
 import { athleteSnapshot, currentFtp, currentProfile, hrZonesChoiceNow, hrZonesNow, recordFtp, saveMaxHr, updateProfile } from './athlete-repo'
-import { GARMIN_EDGES_KEY, GARMIN_ZONES_KEY, OWN_MAX_FIRST_KEY, SEEN_KEY, setOwnMaxFirst } from './hr-zones'
+import { GARMIN_EDGES_KEY, GARMIN_ZONES_KEY, OWN_MAX_FIRST_KEY, SEEN_KEY, WHOOP_MAX_KEY, rememberWhoopMax, setOwnMaxFirst } from './hr-zones'
 
 beforeEach(async () => {
   await db().delete()
@@ -64,6 +64,22 @@ describe('athlete repo', () => {
     await saveMaxHr(null)
     expect(await kv()).toBe(false)
     expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'garmin' }, setMax: null, ownFirst: false })
+  })
+
+  it('goes by the max the rider’s WHOOP has, until they type their own over it', async () => {
+    await saveMaxHr(180)
+    await rememberWhoopMax(193)
+    expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'whoop', maxHr: 193 }, garmin: null, whoop: 193, setMax: 180, ownFirst: false })
+    // left out where the rider hasn't let WHOOP's numbers go
+    expect(await hrZonesNow(Date.now(), { whoop: false })).toMatchObject({ source: 'set', maxHr: 180 })
+    await saveMaxHr(188)
+    expect(await hrZonesNow()).toMatchObject({ source: 'set', maxHr: 188 })
+    await saveMaxHr(null)
+    expect(await hrZonesNow()).toMatchObject({ source: 'whoop' })
+    // disconnected: the record itself goes
+    await rememberWhoopMax(null)
+    expect(await db().kv.get(WHOOP_MAX_KEY)).toBeUndefined()
+    expect(await hrZonesNow()).toMatchObject({ source: 'guess' })
   })
 
   it('returns the FTP effective at a given date', async () => {

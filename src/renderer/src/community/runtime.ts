@@ -236,8 +236,11 @@ const publish = () =>
     garminRides: () => settingsStore.getState().community.shareGarminRides,
     garminRoutes: () => settingsStore.getState().community.garminShare,
     // the rider's zones now, the app's one model, as their own page shows them (db/hr-zones.ts: their Garmin's first,
-    // a max of their own over it)
-    zones: async () => (await hrZonesNow()).bottoms,
+    // a max of their own over it); none from their WHOOP's max, which friends never see
+    zones: async () => {
+      const z = await hrZonesNow()
+      return z.source === 'whoop' ? null : z.bottoms
+    },
     shoutouts: () => settingsStore.getState().community.shoutouts,
     joinedAt: community.joinedAt,
   })

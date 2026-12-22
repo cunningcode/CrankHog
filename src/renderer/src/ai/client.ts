@@ -183,7 +183,8 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     // the piggy bank and today's dares: the coach chat only (the balance is private)
     hogbucks: opts.hogbucks ? await hogbucksContext(now) : null,
     // the rider's heart-rate zones, Garmin's five (core/metrics/hr-zones5.ts)
-    hrZones: await hrZonesNow(now).catch(() => null),
+    // zones from their WHOOP's max only with the same say-so as the rest of its numbers
+    hrZones: await hrZonesNow(now, { whoop: opts.whoop === true && (await whoopConsent(WHOOP_COACH_KEY)) }).catch(() => null),
   }, budget)
 }
 

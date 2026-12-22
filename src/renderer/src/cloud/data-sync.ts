@@ -16,6 +16,7 @@ import type { RideStreams } from '@core/ride/streams'
 import type { AppSettings, AppSettingsPatch } from '@shared/settings'
 import { RIDER_SETTINGS_VERSION, deviceSettings, joinRiderSettings, lacksSettings, recordSettings, recordVersion, riderRecord, riderSettings } from '@shared/settings-sync'
 import { completeActivity, type CrankHogDb, type OtherActivity, type SyncStateRow } from '../db/db'
+import { WHOOP_MAX_KEY } from '../db/hr-zones'
 import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db/backup'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from '../plan/activities-repo'
 import { clearLater } from '../plan/garmin-later'
@@ -58,8 +59,8 @@ export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
     if (Array.isArray(covers) && Array.isArray(hidden)) await d.kv.put({ key: HIDDEN_KEY, value: (hidden as string[]).filter((id) => !(covers as string[]).includes(id)) })
     // and the old rider's say-so goes with them: a new account never inherits it
     await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor', 'garmin.consent.coach', 'garmin.consent.autoSend', 'garmin.autoSend.last', 'garmin.autoSend.fails', 'garmin.edits.fails'])
-    // WHOOP is the account's too: the say-so for the coach goes with it
-    await d.kv.delete('whoop.consent.coach')
+    // WHOOP is the account's too: the say-so for the coach goes with it, and the max heart rate from it
+    await d.kv.bulkDelete(['whoop.consent.coach', WHOOP_MAX_KEY])
     // and Plan around my calendar: whose calendar is read is the old rider's say-so
     await d.kv.delete('calendar.planAround')
     // with the library workouts sent to that Garmin Connect

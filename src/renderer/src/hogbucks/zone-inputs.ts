@@ -1,7 +1,7 @@
 // Hogbucks: pinning the zones pay uses. The rider's zones are the app's one model
 // (core/metrics/hr-zones5.ts), read in db/hr-zones.ts; pinned zones live in the
 // synced kv, so every device of the rider's pays by the same ones.
-import { flooredForPay, nextPayZones, resolveHrZones, readPayZones, type HrZones, type PayZones } from '@core/hogbucks/zones'
+import { flooredForPay, nextPayZones, resolveHrZones, readPayZones, storedPayZones, type HrZones, type PayZones } from '@core/hogbucks/zones'
 import { currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { zoneInputsFor } from '../db/hr-zones'
@@ -21,6 +21,6 @@ export async function payZonesNow(now = Date.now()): Promise<{ best: HrZones; pa
   const best = flooredForPay(resolveHrZones(inputs), inputs.seen)
   const prev = readPayZones((await db().kv.get(PAY_ZONES_KEY))?.value)
   const pay = nextPayZones(prev, best, now)
-  if (pay !== prev) await db().kv.put({ key: PAY_ZONES_KEY, value: pay })
+  if (pay !== prev) await db().kv.put({ key: PAY_ZONES_KEY, value: storedPayZones(pay) })
   return { best, pay }
 }

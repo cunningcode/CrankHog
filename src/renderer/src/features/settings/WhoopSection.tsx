@@ -4,14 +4,15 @@ import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { useCloud } from '../../cloud/runtime'
 import { setWhoopConsent, useWhoopConsent, WHOOP_COACH_KEY } from '../../health/whoop-consent'
 import { forgetWhoopHealth } from '../../health/whoop-health'
+import { followWhoopMax } from '../../health/whoop-max'
 import { bridge } from '../../platform/bridge'
 import { track } from '../../usage/track'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
 
 // Settings → Connections → WHOOP. As Garmin Connect's card: Connect opens WHOOP's own page in the browser (CrankHog
-// never sees the WHOOP password), and the card waits for the account to say it's done. Reads only: recovery, sleep
-// and strain, never workouts, which come in from the watch or by hand.
+// never sees the WHOOP password), and the card waits for the account to say it's done. Reads only: recovery, sleep,
+// strain and the max heart rate, never workouts, which come in from the watch or by hand.
 
 /** How long the card waits for the rider to finish on WHOOP's page. */
 const WAIT_MS = 5 * 60_000
@@ -20,6 +21,7 @@ interface Status {
   connected: boolean
   refused: boolean
   connectedAt: number | null
+  maxHr?: number | null
 }
 
 interface Morning {
@@ -61,6 +63,8 @@ export function WhoopSection() {
   const signedIn = cloud.available && cloud.signedIn
   const refresh = async () => {
     const s = await whoop<Status>({ op: 'status' })
+    // their heart-rate zones follow the max it has, or lose it when it's gone
+    await followWhoopMax(s).catch(() => undefined)
     if (live.current) setStatus(s)
     return s
   }
@@ -103,7 +107,8 @@ export function WhoopSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, claimed])
 
-  const connect = async () => {
+  /** `forMax`: connected already, and connecting again to share the max heart rate too, so done only once that's in. */
+  const connect = async (forMax = false) => {
     setBusy(true)
     setMsg(null)
     try {
@@ -117,7 +122,7 @@ export function WhoopSection() {
       while (live.current && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 2_000))
         const s = await refresh().catch(() => null)
-        if (s?.connected && !s.refused) {
+        if (s?.connected && !s.refused && (!forMax || (s.maxHr ?? null) !== null)) {
           // finished by the Mac's loopback: a code typed here meanwhile counted itself
           if (!finished.current) track('whoop.connect')
           forgetWhoopHealth()
@@ -125,7 +130,7 @@ export function WhoopSection() {
           return
         }
       }
-      if (live.current) setMsg('Still not connected. If you finished on WHOOP’s page, press Connect again.')
+      if (live.current) setMsg(forMax ? 'No max heart rate from WHOOP yet. On WHOOP’s page, leave body measurements allowed.' : 'Still not connected. If you finished on WHOOP’s page, press Connect again.')
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Couldn’t start connecting to WHOOP.')
     } finally {
@@ -156,7 +161,7 @@ export function WhoopSection() {
     }
   }
 
-  const description = 'Your WHOOP recovery, sleep and strain, for the readiness card on Home. Works through your CrankHog account.'
+  const description = 'Your WHOOP recovery, sleep and strain, for the readiness card on Home, and your max heart rate, for your zones. Works through your CrankHog account.'
   if (!signedIn) {
     return (
       <Section title="WHOOP" description={description}>
@@ -173,10 +178,12 @@ export function WhoopSection() {
     )
   }
 
+  // connected already, and connecting again only to share the max heart rate too
+  const forMax = !!status?.connected && !status.refused
   const button = (
     <div className="pt-1">
-      <Button size="sm" variant="primary" disabled={busy || status === null} onClick={() => void connect()} data-testid="whoop-connect">
-        {waiting ? 'Waiting for WHOOP…' : status?.refused ? 'Connect again' : 'Connect WHOOP'}
+      <Button size="sm" variant="primary" disabled={busy || status === null} onClick={() => void connect(forMax)} data-testid="whoop-connect">
+        {waiting ? 'Waiting for WHOOP…' : status?.connected ? 'Connect again' : 'Connect WHOOP'}
       </Button>
       {/* the iPhone app (and anyone whose browser couldn't hand it over) types the code the landing page shows */}
       <form
@@ -195,6 +202,7 @@ export function WhoopSection() {
     </div>
   )
 
+  const maxHr = status?.maxHr ?? null
   return (
     <Section title="WHOOP" description={description}>
       {status?.connected ? (
@@ -227,16 +235,34 @@ export function WhoopSection() {
           <Field label="Recovery" hint="With Garmin Connect sharing sleep too, the readiness card goes by WHOOP whenever it has last night, and by Garmin when it doesn’t. The two are never mixed: they measure HRV and sleep differently. Friends never see either.">
             <p className="pt-2 text-sm text-ink-dim">Recovery score, HRV, resting heart rate, SpO2, sleep and its stages, breathing and strain.</p>
           </Field>
+          {!status.refused && (
+            <Field
+              label="Max heart rate"
+              hint={
+                maxHr !== null
+                  ? 'Your heart-rate zones go by it unless your Garmin’s FIT files bring zones of their own, or you put your own max first in Settings → Athlete & FTP. Friends never see it, though the time in each zone on rides you share comes from it.'
+                  : 'WHOOP hasn’t shared your max heart rate. If you connected before CrankHog asked for it, connect again and allow body measurements: your heart-rate zones can then go by it. Your height and weight are never kept.'
+              }
+            >
+              {maxHr !== null ? (
+                <p className="pt-2 text-sm text-ink-dim" data-testid="whoop-max-hr">
+                  {maxHr} bpm
+                </p>
+              ) : (
+                !confirming && button
+              )}
+            </Field>
+          )}
           <MorningField />
           <Field
             label="Let my coach see WHOOP data"
-            hint="Your last few weeks of the numbers above go to your AI provider when you chat with the coach, so it can plan around your recovery, and to Claude Desktop and Claude Code if you’ve turned Claude on. Drafts of a whole plan, debriefs, ride lines and anything friends or your crew see never get them. Off, they’re left out of everything the AI gets."
+            hint="Your last few weeks of the numbers above, and heart-rate zones worked out from your WHOOP’s max, go to your AI provider when you chat with the coach, so it can plan around your recovery, and to Claude Desktop and Claude Code if you’ve turned Claude on. Drafts of a whole plan, debriefs, ride lines and anything friends or your crew see never get them. Off, they’re left out of everything the AI gets."
           >
             <Switch checked={coach} onChange={(v) => void setWhoopConsent(WHOOP_COACH_KEY, v)} label={coach ? 'On' : 'Off'} />
           </Field>
         </>
       ) : (
-        <Field label="Connect" hint="You sign in on WHOOP’s own page and choose what to share. CrankHog reads your recovery, sleep and strain, keeps a few numbers a day in your account, and never changes anything in WHOOP.">
+        <Field label="Connect" hint="You sign in on WHOOP’s own page and choose what to share. CrankHog reads your recovery, sleep, strain and max heart rate, keeps a few numbers a day in your account, and never changes anything in WHOOP.">
           {button}
         </Field>
       )}

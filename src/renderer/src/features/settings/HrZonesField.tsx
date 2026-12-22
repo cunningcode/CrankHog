@@ -1,7 +1,7 @@
 // Settings → Athlete & FTP: the rider's heart-rate zones, Garmin's five, from the
 // best source there is (core/metrics/hr-zones5.ts, db/hr-zones.ts). The table is
-// read only: a max set above, the rider's Garmin's FIT files, their rides,
-// intervals.icu or their birthday move it. Their Garmin's zones come first, and
+// read only: a max set above, the rider's Garmin's FIT files, their WHOOP,
+// intervals.icu or their birthday move it. Their Garmin's zones, then their WHOOP's max, come first, and
 // they can overrule them with their own max (Ray: "garmin first, but you can
 // overrule"): typing one above does, and so does the choice under the table.
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -41,34 +41,40 @@ export function HrZonesTable({ zones, choice }: { zones: HrZones; choice?: HrZon
       <p className="mt-2 text-xs text-ink-dim" data-testid="athlete-hr-zones-source">
         {ZONE_SOURCE_WORDS[zones.source]} · Max {zones.maxHr} bpm{zones.floored ? ' (raised to fit what your strap has seen)' : ''}
       </p>
-      {choice && <GarminOrYours choice={choice} />}
+      {choice && <WornOrYours choice={choice} />}
     </Field>
   )
 }
 
-/** With the rider's Garmin's zones in hand: which comes first, theirs or the max set above, and the switch between. */
-function GarminOrYours({ choice }: { choice: HrZonesChoice }) {
-  const { garmin, setMax, ownFirst } = choice
-  if (!garmin) return null
-  const theirs = garmin.own ? `its own zones, max ${garmin.maxHr} bpm` : `max ${garmin.maxHr} bpm`
+/** With the rider's Garmin's zones or WHOOP's max in hand: which comes first, that or the max set above, and the switch between. */
+function WornOrYours({ choice }: { choice: HrZonesChoice }) {
+  const { garmin, whoop, setMax, ownFirst } = choice
+  if (!garmin && whoop === null) return null
+  const name = garmin ? 'Garmin' : 'WHOOP'
+  const max = garmin ? garmin.maxHr : whoop
+  const theirs = garmin?.own ? `its own zones, max ${max} bpm` : `max ${max} bpm`
   return (
     <div className="mt-2 flex max-w-sm flex-col items-start gap-1.5 text-xs text-ink-dim" data-testid="athlete-hr-zones-choice">
       {ownFirst ? (
         <>
-          <span>Your max HR overrules your Garmin’s ({theirs}).</span>
+          <span>Your max HR overrules your {name}’s ({theirs}).</span>
           <Button size="sm" variant="secondary" onClick={() => void setOwnMaxFirst(false)}>
-            Use my Garmin’s
+            Use my {name}’s
           </Button>
         </>
       ) : setMax !== null ? (
         <>
-          <span>Your Garmin’s come first. Your max HR above is {setMax} bpm.</span>
+          <span>
+            Your {name}’s {garmin ? 'come' : 'comes'} first. Your max HR above is {setMax} bpm.
+          </span>
           <Button size="sm" variant="secondary" onClick={() => void setOwnMaxFirst(true)}>
             Use {setMax} instead
           </Button>
         </>
       ) : (
-        <span>Your Garmin’s come first. Type a max HR above to use your own instead.</span>
+        <span>
+          Your {name}’s {garmin ? 'come' : 'comes'} first. Type a max HR above to use your own instead.
+        </span>
       )}
     </div>
   )

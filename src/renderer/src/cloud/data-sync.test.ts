@@ -566,6 +566,7 @@ describe('forgetGarminHere', () => {
       { key: 'garmin.maxHr.applied', value: { id: 'garmin-1', from: 0 } },
       { key: 'garmin.consent.coach', value: true },
       { key: 'whoop.consent.coach', value: true },
+      { key: 'hrZones.whoop', value: { maxHr: 193 } },
       { key: 'calendar.planAround', value: true },
       { key: 'someone.else', value: 1 },
     ])

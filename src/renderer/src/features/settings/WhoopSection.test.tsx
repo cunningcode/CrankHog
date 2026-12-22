@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import { cloudStore } from '../../cloud/runtime'
 import { db } from '../../db/db'
+import { hrZonesNow } from '../../db/athlete-repo'
 import { WhoopSection } from './WhoopSection'
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
@@ -11,16 +12,18 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
 const invoke = vi.fn()
 let connected = false
 let refused = false
+let maxHr: number | null = null
 
 beforeEach(async () => {
   await db().delete()
   await db().open()
   connected = false
   refused = false
+  maxHr = null
   invoke.mockReset()
   invoke.mockImplementation(async (channel: string, req: { op?: string; claim?: string }) => {
     if (channel !== 'whoop') return { ok: true }
-    if (req.op === 'status') return { ok: true, data: { connected, refused, connectedAt: connected ? 1 : null } }
+    if (req.op === 'status') return { ok: true, data: { connected, refused, connectedAt: connected ? 1 : null, maxHr } }
     if (req.op === 'finish') {
       if (req.claim === 'ABCDE-FGHJK') {
         connected = true
@@ -62,6 +65,28 @@ describe('finishing a WHOOP sign-in in the app', () => {
     render(<WhoopSection />)
     await waitFor(() => expect(finishes()).toEqual(['ABCDE-FGHJK']))
     await screen.findByTestId('whoop-connected')
+  })
+
+  it('sets the zones by the max heart rate WHOOP has, and lets go of it once disconnected', async () => {
+    connected = true
+    maxHr = 193
+    const { unmount } = render(<WhoopSection />)
+    expect((await screen.findByTestId('whoop-max-hr')).textContent).toBe('193 bpm')
+    expect(await hrZonesNow()).toMatchObject({ source: 'whoop', maxHr: 193 })
+    unmount()
+    // disconnected on another device
+    connected = false
+    maxHr = null
+    render(<WhoopSection />)
+    await waitFor(async () => expect((await hrZonesNow()).source).toBe('guess'))
+  })
+
+  it('offers to connect again for the max heart rate, to a rider who connected before it was asked for', async () => {
+    connected = true
+    render(<WhoopSection />)
+    await screen.findByTestId('whoop-connected')
+    expect(screen.getByTestId('whoop-connect').textContent).toBe('Connect again')
+    expect(screen.getByText(/allow body measurements/)).toBeTruthy()
   })
 
   it('offers to connect again when WHOOP stopped taking the connection', async () => {

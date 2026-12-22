@@ -184,10 +184,10 @@ function Zones() {
   }, [pay])
   if (!pay) return null
   const waits = best ? lowerWaitsUntil(pay, best) : null
-  const garmin = pay.source === 'garmin'
+  const worn = pay.source === 'garmin' || pay.source === 'whoop'
   // what rides have seen raises only the zones pay uses, never the ones shown (a typed max aside), so it's offered as
-  // the rider's max; a Garmin's come first
-  const offer = !garmin && seen && ((profileMax === null && pay.floored) || seen.maxHr > (profileMax ?? pay.maxHr) + 2) ? seen.maxHr : null
+  // the rider's max; a Garmin's or WHOOP's come first
+  const offer = !worn && seen && ((profileMax === null && pay.floored) || seen.maxHr > (profileMax ?? pay.maxHr) + 2) ? seen.maxHr : null
   const rows = pay.bottoms.map((lo, i) => ({ short: ZONE_SHORT[i], lo, hi: i < pay.bottoms.length - 1 ? pay.bottoms[i + 1]! - 1 : null, rate: rates[i] ?? DEFAULT_RATES[i] ?? i + 1, i }))
   return (
     <Card data-testid="hogbucks-zones">
@@ -195,9 +195,9 @@ function Zones() {
         title="Your zones"
         subtitle={`${ZONE_SOURCE_WORDS[pay.source]} · Max ${pay.maxHr} bpm${pay.floored ? ' (raised to fit what your strap has seen)' : ''}`}
         actions={
-          // the rider's Garmin's come first, and a max of their own overrules them (Settings)
+          // the rider's Garmin's or WHOOP's come first, and a max of their own overrules them (Settings)
           <Link to="/settings" search={{ tab: 'athlete', field: 'maxHr' }} className="text-sm font-semibold text-accent hover:underline">
-            {pay.source === 'set' ? 'Change' : garmin ? 'Use your own' : 'Set yours'}
+            {pay.source === 'set' ? 'Change' : worn ? 'Use your own' : 'Set yours'}
           </Link>
         }
       />

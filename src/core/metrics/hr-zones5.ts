@@ -13,10 +13,12 @@
 //      they are, unless the rider overrules it with a max of their own (Ray:
 //      "garmin first, but you can overrule"): typing a Max HR in Settings over
 //      their Garmin's zones, or choosing it there, puts it first;
-//   2. a max heart rate set in Settings → Athlete & FTP;
-//   3. intervals.icu's max heart rate, from its activities;
-//   4. estimated from the birth year: max = 220 − age;
-//   5. nothing known: max 185, until the birthday question teaches CrankHog
+//   2. their WHOOP's max heart rate, while it's connected; their own max overrules
+//      it the same way (a Garmin's comes before it, as it brings its own edges);
+//   3. a max heart rate set in Settings → Athlete & FTP;
+//   4. intervals.icu's max heart rate, from its activities;
+//   5. estimated from the birth year: max = 220 − age;
+//   6. nothing known: max 185, until the birthday question teaches CrankHog
 //      more.
 // The highest heart rate CrankHog has seen is never a source (Ray, December
 // 2026: "having max that crankhog has seen is a big mistake"): a ride shows the
@@ -28,7 +30,7 @@
 // below it. Hogbucks holds every source to it, for pay alone (flooredForPay).
 
 /** `learned` is only read back, from zones pinned and rides saved before December 2026: nothing gives it now. */
-export type ZoneSource = 'garmin' | 'set' | 'learned' | 'intervals' | 'age' | 'guess'
+export type ZoneSource = 'garmin' | 'whoop' | 'set' | 'learned' | 'intervals' | 'age' | 'guess'
 
 /** What the rider's Garmin's FIT files carry: its max heart rate and where its own five zones start. */
 export interface GarminZones {
@@ -40,9 +42,11 @@ export interface GarminZones {
 export interface ZoneInputs {
   /** From the rider's Garmin FIT files. */
   garmin?: GarminZones | null
+  /** The max heart rate the rider's WHOOP has for them, while it's connected. */
+  whoopMax?: number | null
   /** The max heart rate set in Settings → Athlete & FTP. */
   setMax?: number | null
-  /** The rider overruled their Garmin with that max (Settings): it comes first, while there is one. */
+  /** The rider overruled their Garmin or WHOOP with that max (Settings): it comes first, while there is one. */
   setMaxFirst?: boolean
   /** The highest 10-second heart rate the rider's rides have seen in six months, and on how many rides it was within 2 bpm. */
   seen?: { maxHr: number; rides: number } | null
@@ -76,7 +80,7 @@ export const GUESS_MAX_HR = 185
 /** A typed max is raised to one seen on this many rides. */
 export const SEEN_RIDES = 2
 /** Every source, best first. */
-export const ZONE_SOURCES: readonly ZoneSource[] = ['garmin', 'set', 'learned', 'intervals', 'age', 'guess']
+export const ZONE_SOURCES: readonly ZoneSource[] = ['garmin', 'whoop', 'set', 'learned', 'intervals', 'age', 'guess']
 
 const ok = (v: number | null | undefined, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
 /** A max heart rate worth believing: 120 to 230 bpm. */
@@ -125,10 +129,11 @@ const fromMax = (maxHr: number, source: ZoneSource): HrZones => ({ maxHr: Math.r
 
 /** The rider's zones, from the best source there is. */
 export function resolveHrZones(i: ZoneInputs): HrZones {
-  // the rider's own max, where they've chosen it over their Garmin's
+  // the rider's own max, where they've chosen it over their Garmin's or WHOOP's
   if (i.setMaxFirst && isMaxHr(i.setMax)) return typedMax(i.setMax, i.seen)
   const garmin = garminZonesOf(i.garmin)
   if (garmin) return garmin
+  if (isMaxHr(i.whoopMax)) return fromMax(i.whoopMax, 'whoop')
   if (isMaxHr(i.setMax)) return typedMax(i.setMax, i.seen)
   if (isMaxHr(i.intervalsMax)) return fromMax(i.intervalsMax, 'intervals')
   const byAge = ok(i.birthYear, 1900, 2100) ? ageMaxHr(i.birthYear, i.now) : null
@@ -191,6 +196,7 @@ export function readHrZones(v: unknown): HrZones | null {
 /** Where the zones came from, in the app's words (the piggy bank's, Settings', a ride's). */
 export const ZONE_SOURCE_WORDS: Record<ZoneSource, string> = {
   garmin: 'From your Garmin',
+  whoop: 'From your WHOOP',
   set: 'Set by you',
   learned: 'Learned from your rides',
   intervals: 'From intervals.icu',

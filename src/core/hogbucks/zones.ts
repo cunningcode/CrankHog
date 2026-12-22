@@ -82,12 +82,20 @@ export function lowerWaitsUntil(prev: PayZones | null, next: HrZones): number | 
   return prev.loweredAt + LOWER_EVERY_MS
 }
 
+/**
+ * Pinned pay zones as they're stored. A build from before WHOOP's max doesn't know that source and would read the whole
+ * pin as none, then pin its own at once with no 30-day wait: so a WHOOP's goes in as a max set, with `whoop` beside it.
+ */
+export function storedPayZones(z: PayZones): PayZones & { whoop?: true } {
+  return z.source === 'whoop' ? { ...z, source: 'set', whoop: true } : z
+}
+
 /** Reads pinned pay zones back from storage, or null. */
 export function readPayZones(v: unknown): PayZones | null {
   const z = readHrZones(v)
   const o = v as Record<string, unknown> | null
   if (!z || typeof o?.at !== 'number') return null
-  return { ...z, at: o.at, loweredAt: typeof o.loweredAt === 'number' ? o.loweredAt : null }
+  return { ...z, ...(o.whoop === true ? { source: 'whoop' as const } : {}), at: o.at, loweredAt: typeof o.loweredAt === 'number' ? o.loweredAt : null }
 }
 
 /** Whether to offer the birthday question: nothing better than a guess is known. */

@@ -6,6 +6,7 @@
 import { readHealthDay, type HealthDay } from '@core/health/readiness'
 import { addDays, dateKey } from '@core/workout/schedule'
 import { bridge } from '../platform/bridge'
+import { followWhoopMax, type WhoopMaxStatus } from './whoop-max'
 
 const DAYS_BACK = 21
 const KEEP_MS = 10 * 60_000
@@ -23,6 +24,7 @@ export async function whoopHealthDays(now = Date.now(), back = DAYS_BACK): Promi
   try {
     // asked every time, before anything kept is shown: a disconnect on another device shows nothing at once
     const status = await bridge().invoke('whoop', { op: 'status' })
+    if (status.ok) await followWhoopMax(status.data as WhoopMaxStatus).catch(() => undefined)
     if (!status.ok || !(status.data as { connected: boolean }).connected) {
       forgetWhoopHealth()
       return []
