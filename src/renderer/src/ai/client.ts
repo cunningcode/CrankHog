@@ -130,9 +130,10 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     ftpHistory(),
     currentProfile(now),
     powerCurve(),
-    weeklyLoad(6, { garmin }),
+    weeklyLoad(6, { garmin, copies: !garmin }),
     realRides(0),
-    otherActivities(0, { garmin }),
+    // without Garmin's, the rider's own copies of them from intervals.icu (db/icu-copies.ts)
+    otherActivities(0, { garmin, copies: !garmin }),
     db().plans.toArray(),
     db().schedule.toArray(),
     db().dayMarks.toArray(),
