@@ -3,18 +3,20 @@ import { Link } from '@tanstack/react-router'
 import { ArrowDown, ChevronDown, Pencil, RotateCcw, SquarePen } from 'lucide-react'
 import { CONTEXT_BUDGET } from '@core/ai/athlete-context'
 import { CARD_NUDGE, claimsCard } from '@core/ai/card-claims'
+import { MAX_IMAGES } from '@core/ai/images'
 import type { AiMessage } from '@core/ai/types'
 import { PROFESSIONAL } from '@core/persona'
 import { asksForPulledPork } from '@core/pixel-road'
 import { coachContext, coachVoiceNow, streamAi, type StreamHandle } from '../../ai/client'
 import { trimChat, type ChatMessage } from '../../ai/chat-history'
 import { DATA_PREFIX, contextFor, forAi } from '../../ai/chat-messages'
+import { chatPhoto, photosOf, picturesIn, prunePhotos, withPhotos } from '../../ai/chat-photos'
 import { cardsFor, clearCards, loadCards, type ChatCard } from '../../ai/coach-cards'
 import { clearDrafts, draftForCoach, loadDrafts } from '../../ai/coach-plan'
 import { handoffMessage, takeHandoff, type ChatHandoff } from '../../ai/handoff'
 import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { PersonaAvatar } from '../../coach/PersonaAvatar'
-import { db } from '../../db/db'
+import { db, type ChatPhotoRow } from '../../db/db'
 import { useCoachPack } from '../../coach/custom'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -23,6 +25,7 @@ import { CopyButton } from '../../ui/CopyButton'
 import { Markdown } from '../../ui/Markdown'
 import { GarminCredit } from '../garmin/GarminCredit'
 import { ChangesCard } from './ChangesCard'
+import { ChatPhotos } from './ChatPhotos'
 import { Composer } from './Composer'
 import { PlanDraftCard } from './PlanDraftCard'
 import { GARMIN_COACH_KEY, garminConsent } from '../../plan/garmin-consent'
@@ -50,6 +53,9 @@ function shownText(m: ChatMessage): string {
 export function CoachChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  /** Pictures waiting to go with the next message, and what went wrong adding one. */
+  const [photos, setPhotos] = useState<ChatPhotoRow[]>([])
+  const [photoError, setPhotoError] = useState<string | null>(null)
   const pork = usePulledPork()
   const [running, setRunning] = useState<StreamHandle | null>(null)
   /** A question on its way, from reading the training data to the reply's last word. */
@@ -131,7 +137,7 @@ export function CoachChatPage() {
       return
     }
     let acc = ''
-    const sent = forAi(history)
+    const sent = await withPhotos(history, forAi(history))
     const context = contextFor(data)
     const h = streamAi(
       'chat',
@@ -184,9 +190,11 @@ export function CoachChatPage() {
     let live = true
     void Promise.all([loadCards(), loadDrafts()])
       .then(() => db().kv.get(KV_KEY))
-      .then((row) => {
-        if (!live) return
+      .then(async (row) => {
         const stored = Array.isArray(row?.value) ? (row.value as ChatMessage[]) : []
+        // only here, before anything can be sent: later it could take a picture on its way into the chat
+        await prunePhotos(stored).catch(() => {})
+        if (!live) return
         setMessages(stored)
         // Something handed over from another page (the Fitness overview): share it, and let the coach say it's ready.
         const h = takeHandoff()
@@ -206,23 +214,49 @@ export function CoachChatPage() {
   // a reply with a card has one that may be applied, and its Undo: never taken away by asking again
   const canRedo = !asking && lastAsk >= 0 && !messages[lastAsk]!.shared && !messages.slice(lastAsk).some((m) => m.cards?.length)
 
-  const send = (text: string) => {
-    if (!text.trim() || busy.current) return
-    setDraft('')
+  const addPhotos = async (files: File[]) => {
+    setPhotoError(null)
+    for (const f of files) {
+      try {
+        const p = await chatPhoto(f)
+        setPhotos((now) => (now.length < MAX_IMAGES ? [...now, p] : now))
+      } catch (e) {
+        setPhotoError(e instanceof Error ? e.message : String(e))
+      }
+    }
+    if (photos.length + files.length > MAX_IMAGES) setPhotoError(`A message takes ${MAX_IMAGES} pictures at most.`)
+    input.current?.focus()
+  }
+
+  const send = async (text: string, pictures: readonly ChatPhotoRow[] = []) => {
+    if ((!text.trim() && pictures.length === 0) || busy.current) return
     // asked its own question, the pulled pork answers, and it never goes to the coach
-    if (pork.allowed && asksForPulledPork(text, 'chat')) return pork.show()
+    if (pictures.length === 0 && pork.allowed && asksForPulledPork(text, 'chat')) {
+      setDraft('')
+      return pork.show()
+    }
+    try {
+      if (pictures.length > 0) await db().chatPhotos.bulkPut([...pictures])
+    } catch {
+      return setPhotoError('CrankHog couldn’t keep that picture: this device may be out of room.')
+    }
+    // a second press while that was being kept
+    if (busy.current) return
+    setDraft('')
+    setPhotos([])
+    setPhotoError(null)
     // that a message went, and to which coach: a rider's own coach counts as 'custom', never its id
     track('coach.chat', { coach: coachForStats(persona.id) })
     setEditing(false)
     // changed, it takes the place of the last one and its reply
-    void ask(editing && canRedo ? messages.slice(0, lastAsk) : messages, { role: 'user', content: text.trim() })
+    void ask(editing && canRedo ? messages.slice(0, lastAsk) : messages, { role: 'user', content: text.trim(), ...(pictures.length > 0 ? { photos: pictures.map((p) => p.id) } : {}) })
   }
 
   const clear = async () => {
     setEditing(false)
     setError(null)
     setMessages([])
-    await Promise.all([db().kv.delete(KV_KEY), clearCards(), clearDrafts()])
+    await Promise.all([db().chatPhotos.clear(), db().kv.delete(KV_KEY), clearCards(), clearDrafts()])
   }
 
   const askAgain = () => canRedo && void ask(messages.slice(0, lastAsk), messages[lastAsk]!)
@@ -230,11 +264,14 @@ export function CoachChatPage() {
     if (!canRedo) return
     setEditing(true)
     setDraft(shownText(messages[lastAsk]!))
+    setPhotoError(null)
+    void photosOf(messages[lastAsk]!.photos ?? []).then(setPhotos)
     input.current?.focus()
   }
   const stopEditing = () => {
     setEditing(false)
     setDraft('')
+    setPhotos([])
   }
   const stop = () => {
     stopped.current = true
@@ -243,7 +280,16 @@ export function CoachChatPage() {
 
   const language = persona.id === PROFESSIONAL.meta.id ? 'clean' : coach.profanity
   return (
-    <div className="mx-auto flex h-full max-w-3xl flex-col px-4 pb-3 md:px-8 md:pb-5">
+    <div
+      className="mx-auto flex h-full max-w-3xl flex-col px-4 pb-3 md:px-8 md:pb-5"
+      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        const dropped = picturesIn(e.dataTransfer)
+        if (dropped.length > 0) void addPhotos(dropped)
+      }}
+    >
       <header className="flex items-center gap-3 border-b border-line pb-3 pt-3 text-sm text-ink-dim md:pt-14" data-testid="chat-persona">
         <PersonaAvatar persona={persona} />
         <div className="min-w-0 flex-1">
@@ -271,10 +317,10 @@ export function CoachChatPage() {
             <div className="flex min-h-full flex-col items-center justify-center text-center">
               <PersonaAvatar persona={persona} size="lg" />
               <h2 className="mt-3 font-display text-xl font-bold">What are we working on?</h2>
-              <p className="mt-1 max-w-md text-sm text-ink-dim">Ask about your training, plans and calendar, or ask for changes and a plan. Nothing changes until you apply it.</p>
+              <p className="mt-1 max-w-md text-sm text-ink-dim">Ask about your training, plans and calendar, ask for changes and a plan, or send a picture of a workout. Nothing changes until you apply it.</p>
               <div className="mt-6 grid w-full gap-2 sm:grid-cols-2">
                 {SUGGESTIONS.map((s) => (
-                  <button key={s} type="button" onClick={() => send(s)} className="rounded-2xl border border-line bg-panel px-4 py-3 text-left text-sm text-ink-dim transition-colors hover:border-line-strong hover:bg-panel-2 hover:text-ink">
+                  <button key={s} type="button" onClick={() => void send(s)} className="rounded-2xl border border-line bg-panel px-4 py-3 text-left text-sm text-ink-dim transition-colors hover:border-line-strong hover:bg-panel-2 hover:text-ink">
                     {s}
                   </button>
                 ))}
@@ -293,9 +339,10 @@ export function CoachChatPage() {
                   <SharedCard shared={m.shared} />
                 ) : (
                   <div className={cn('group ml-auto flex w-fit max-w-[85%] flex-col items-end', editing && i === lastAsk && 'opacity-50')} data-testid="chat-mine">
-                    <div className="whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-panel-3 px-4 py-2.5 text-sm leading-relaxed text-ink">{shownText(m)}</div>
+                    {!!m.photos?.length && <ChatPhotos ids={m.photos} />}
+                    {shownText(m) && <div className="whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-panel-3 px-4 py-2.5 text-sm leading-relaxed text-ink">{shownText(m)}</div>}
                     <Actions at={m.at} always={i === lastAsk}>
-                      <CopyButton text={() => shownText(m)} label="Copy your message" />
+                      {shownText(m) && <CopyButton text={() => shownText(m)} label="Copy your message" />}
                       {i === lastAsk && canRedo && (
                         <Button size="iconSm" variant="ghost" onClick={editLast} aria-label="Edit your message" title="Edit and ask again" data-testid="chat-edit">
                           <Pencil className="size-3.5" />
@@ -385,8 +432,13 @@ export function CoachChatPage() {
           </Button>
         </div>
       )}
-      <Composer ref={input} value={draft} onChange={setDraft} onSend={() => send(draft)} onStop={stop} onEditLast={canRedo ? editLast : undefined} running={!!running} placeholder={`Ask ${persona.name}…`} />
-      <div className="mt-2 px-2 text-center text-[11px] leading-snug text-ink-faint">Your CrankHog data goes to your AI provider. Strava data never does.</div>
+      {photoError && (
+        <div role="alert" className="mb-2 px-2 text-xs text-bad">
+          {photoError}
+        </div>
+      )}
+      <Composer ref={input} value={draft} onChange={setDraft} onSend={() => void send(draft, photos)} photos={photos} onAddPhotos={(f) => void addPhotos(f)} onRemovePhoto={(id) => setPhotos((now) => now.filter((p) => p.id !== id))} onStop={stop} onEditLast={canRedo ? editLast : undefined} running={!!running} placeholder={`Ask ${persona.name}…`} />
+      <div className="mt-2 px-2 text-center text-[11px] leading-snug text-ink-faint">Your CrankHog data and the pictures you send go to your AI provider. Strava data never does.</div>
       {pork.reveal}
     </div>
   )

@@ -19,6 +19,14 @@ vi.mock('../../ai/client', async (real) => ({
     return { done, cancel: () => end({ text: null, error: 'Stopped.', code: 'cancelled', model: null }) }
   },
 }))
+// jsdom draws nothing: the shrinking itself is tested in the built app (tests/e2e/coach-photo.spec.ts)
+vi.mock('../../ai/chat-photos', async (real) => ({
+  ...(await real<object>()),
+  chatPhoto: async (f: File) => {
+    if (f.name === 'bad.png') throw new Error('CrankHog couldn’t read that picture.')
+    return { id: f.name, data: btoa(f.name) }
+  },
+}))
 import { CoachChatPage } from './CoachChatPage'
 
 const ok = (text: string): StreamEnd => ({ text, error: null, code: null, model: 'm' })
@@ -123,5 +131,66 @@ describe('the coach chat', () => {
     expect(ai.calls[1]!.messages.map((m) => m.content)).toEqual(['Am I fit?'])
     await screen.findByText('Yes.')
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  const png = (name: string) => new File(['x'], name, { type: 'image/png' })
+  const pick = (...files: File[]) => fireEvent.change(screen.getByTestId('chat-photo-input'), { target: { files } })
+  const waiting = () => screen.queryAllByAltText('A picture to send')
+  const pictures = (call: number) => ai.calls[call]!.messages.map((m) => m.images?.map((p) => atob(p.data)) ?? [])
+
+  it('sends a picture with no words, keeps it on this device, and sends it again with the next message', async () => {
+    await open()
+    pick(png('plan.png'))
+    await waitFor(() => expect(waiting()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await answer(ok('Eight by 400.'), 1)
+    expect(ai.calls[0]!.messages[0]!.content).toMatch(/no words/)
+    expect(pictures(0)).toEqual([['plan.png']])
+    expect(waiting()).toHaveLength(0)
+    await screen.findByAltText('A picture you sent')
+    // the stored chat, which syncs, names it and never holds it
+    await waitFor(async () => expect((await stored())[0]).toMatchObject({ content: '', photos: ['plan.png'] }))
+    expect(JSON.stringify(await stored())).not.toContain(btoa('plan.png'))
+    fireEvent.change(box(), { target: { value: 'Plan it for Tuesday' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await answer(ok('Done.'), 2)
+    expect(pictures(1)).toEqual([['plan.png'], [], []])
+    // a new chat forgets it
+    const fresh = screen.getByRole('button', { name: /New chat/ }) as HTMLButtonElement
+    await waitFor(() => expect(fresh.disabled).toBe(false))
+    fireEvent.click(fresh)
+    await waitFor(async () => expect(await db().chatPhotos.count()).toBe(0))
+  })
+
+  it('takes a pasted screenshot, but words that bring a picture along stay words', async () => {
+    await open()
+    fireEvent.paste(box(), { clipboardData: { files: [png('table.png')], getData: () => 'Mon 5k' } })
+    fireEvent.paste(box(), { clipboardData: { files: [png('shot.png')], getData: () => '' } })
+    await waitFor(() => expect(waiting()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the picture' }))
+    expect(waiting()).toHaveLength(0)
+  })
+
+  it('takes four at most, and says so, and says when one can’t be read', async () => {
+    await open()
+    pick(...['1', '2', '3', '4', '5'].map(png))
+    await screen.findByText('A message takes 4 pictures at most.')
+    expect(waiting()).toHaveLength(4)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove the picture' })[0]!)
+    pick(png('bad.png'))
+    await screen.findByText('CrankHog couldn’t read that picture.')
+    expect(waiting()).toHaveLength(3)
+  })
+
+  it('changing a message brings its pictures back, and one from another device is told to the coach', async () => {
+    await db().chatPhotos.put({ id: 'a', data: btoa('a') })
+    await open([{ role: 'user', content: 'From my phone', photos: ['elsewhere'] }, { role: 'assistant', content: 'Nice' }, { role: 'user', content: 'Look', photos: ['a'] }, { role: 'assistant', content: 'Seen' }])
+    await screen.findByText(/on the device you sent it from/)
+    fireEvent.click(screen.getByTestId('chat-edit'))
+    await waitFor(() => expect(waiting()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await answer(ok('Again.'), 1)
+    expect(pictures(0)).toEqual([[], [], ['a']])
+    expect(ai.calls[0]!.messages[0]!.content).toMatch(/^\[App\] A picture came with this message.*\n\nFrom my phone$/)
   })
 })

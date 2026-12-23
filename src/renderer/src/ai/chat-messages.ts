@@ -16,6 +16,9 @@ const CUT_SHORT_NOTE = 'Your last reply was cut off at the output limit: the rid
 /** And after one the rider stopped. */
 const STOPPED_NOTE = 'The rider stopped your last reply part way.'
 
+/** What stands for the words of a message that was only pictures. */
+const NO_WORDS = '[App] The rider sent this with no words.'
+
 /** A message from an older chat without the training data it carried, which the context brings now. */
 function withoutData(content: string): string {
   if (!content.startsWith(DATA_PREFIX)) return content
@@ -46,6 +49,7 @@ export function forAi(history: readonly ChatMessage[]): AiMessage[] {
     if (before?.role === 'assistant' && before.cutShort) notes.push(CUT_SHORT_NOTE)
     if (before?.role === 'assistant' && before.stopped) notes.push(STOPPED_NOTE)
     const noted = notes.length > 0 ? `${notes.map((n) => `[App] ${n}`).join('\n')}\n\n` : ''
-    return { role: m.role, content: `${noted}${content}` }
+    // no message is empty: pictures can come with no words
+    return { role: m.role, content: `${noted}${content.trim() || !m.photos?.length ? content : NO_WORDS}` }
   })
 }

@@ -181,3 +181,22 @@ describe('the prompt cache on Claude', () => {
     expect(hasServerFallback('claude-haiku-5-5')).toBe(false)
   })
 })
+
+describe('a message with a picture', () => {
+  const messages = [{ role: 'user' as const, content: 'Read this', images: [{ type: 'image/jpeg' as const, data: 'aGk=' }] }]
+
+  it('goes to Claude picture first, and is still marked for the cache in a chat', async () => {
+    const { messagesOf } = await import('./anthropic')
+    const picture = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'aGk=' } }
+    expect(messagesOf({ system: '', messages })).toEqual([{ role: 'user', content: [picture, { type: 'text', text: 'Read this' }] }])
+    expect(messagesOf({ system: '', context: 'x', messages })).toEqual([{ role: 'user', content: [picture, { type: 'text', text: 'Read this', cache_control: { type: 'ephemeral' } }] }])
+  })
+
+  it('goes to OpenAI and Grok as a data URL, and leaves plain messages plain', async () => {
+    const { inputOf } = await import('./openai')
+    expect(inputOf({ messages: [...messages, { role: 'assistant', content: 'ok' }] })).toEqual([
+      { role: 'user', content: [{ type: 'input_image', image_url: 'data:image/jpeg;base64,aGk=', detail: 'high' }, { type: 'input_text', text: 'Read this' }] },
+      { role: 'assistant', content: 'ok' },
+    ])
+  })
+})

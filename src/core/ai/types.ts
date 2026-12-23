@@ -1,6 +1,7 @@
 // Provider-neutral AI request types. Providers live in the main process
 // (src/main/ai/providers); API keys never reach the renderer.
 import type { z } from 'zod'
+import type { AiImage } from './images'
 
 /** `crankhog`: AI set up for the rider, on CrankHog's own key, which they pay what it costs for (supabase/functions/ai). */
 export type AiProviderId = 'anthropic' | 'openai' | 'grok' | 'ollama' | 'crankhog'
@@ -24,6 +25,8 @@ export interface AiToolCall {
 export interface AiMessage {
   role: 'user' | 'assistant'
   content: string
+  /** Pictures with a rider's message in the coach chat (images.ts). */
+  images?: AiImage[]
 }
 
 export interface AiRequest {

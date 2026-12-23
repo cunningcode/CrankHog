@@ -1,9 +1,10 @@
+import * as APP from '../../../src/core/ai/images'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PURPOSE_SYSTEM } from '../../../src/core/ai/purposes'
 import { PURPOSE_DEFAULTS } from '../../../src/core/ai/types'
 import { DEFAULT_MODEL as MAC_DEFAULT_MODEL, outputLimitIn as macOutputLimitIn } from '../../../src/main/ai/provider'
 import { GROK, OPENAI } from '../../../src/main/ai/providers/openai'
-import { CHAT_MODEL, DEFAULT_MODEL, HOSTED_GRACE_MICRO, HOSTED_IN_FLIGHT, HOSTED_MAIN, HOSTED_MODEL, HOSTED_SMALL, HOSTED_SMALL_SHARE, MAX_HOSTED_INPUT, MAX_OUTPUT_TOKENS, MAX_SYSTEM, NO_PLAN, PURPOSES, PURPOSE_MAX_TOKENS, TOKENS_PER_SECOND, costMicro, estimateMicro, handle, inputBytes, monthUsed, outputLimitIn, planMicro, readCall, settledCost, type CallRequest, type Db, type Deps, type Hosted, type ProviderUrls } from './handler'
+import { CHAT_MODEL, DEFAULT_MODEL, HOSTED_GRACE_MICRO, HOSTED_IN_FLIGHT, HOSTED_MAIN, HOSTED_MODEL, HOSTED_SMALL, HOSTED_SMALL_SHARE, MAX_HOSTED_INPUT, MAX_IMAGE_CHARS, MAX_IMAGES, MAX_IMAGES_CHARS, MAX_OUTPUT_TOKENS, MAX_SYSTEM, NO_PLAN, PICTURE_TOKENS, PURPOSES, PURPOSE_MAX_TOKENS, TOKENS_PER_SECOND, anthropicBody, costMicro, estimateMicro, handle, inputBytes, monthUsed, openaiBody, outputLimitIn, planMicro, readCall, settledCost, type CallRequest, type Db, type Deps, type Hosted, type ProviderUrls } from './handler'
 
 const urls: ProviderUrls = { anthropic: 'https://anthropic.test/v1', openai: 'https://openai.test/v1', grok: 'https://xai.test/v1' }
 const KEY = 'sk-ant-the-riders-key-1234'
@@ -1042,5 +1043,38 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     const res = await handle(post(hostedCall()), deps(spent.db, { hosted }))
     expect(res.status).toBe(429)
     expect(((await res.json()) as { message: string }).message).toMatch(/payment didn’t go through/)
+  })
+})
+
+describe('pictures in the coach chat', () => {
+  const picture = { type: 'image/jpeg', data: 'aGk=' }
+  const asked = (images: unknown, o: Record<string, unknown> = {}) => readCall(chatCall({ messages: [{ role: 'user', content: 'Read this', images }], ...o }))
+
+  it('keeps the app’s limits', () => {
+    expect([MAX_IMAGES, MAX_IMAGE_CHARS, MAX_IMAGES_CHARS]).toEqual([APP.MAX_IMAGES, APP.MAX_IMAGE_CHARS, APP.MAX_IMAGES_CHARS])
+    expect(PICTURE_TOKENS).toBeGreaterThanOrEqual(APP.IMAGE_SIDE ** 2 / 750)
+  })
+
+  it('go to each provider before the words, in its own shape', () => {
+    const req = asked([picture]) as CallRequest
+    expect((anthropicBody(req, 'claude', 100).messages as { content: unknown }[])[0]!.content).toMatchObject([{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'aGk=' } }, { type: 'text', text: 'Read this' }])
+    expect((openaiBody(req, 'gpt', 100).input as unknown[])[0]).toEqual({ role: 'user', content: [{ type: 'input_image', image_url: 'data:image/jpeg;base64,aGk=', detail: 'high' }, { type: 'input_text', text: 'Read this' }] })
+  })
+
+  it('are only the rider’s, only in the chat, and only so many and so big', () => {
+    expect(asked([{ ...picture, type: 'image/svg+xml' }])).toBe('images')
+    expect(asked([{ ...picture, data: 'https://x.co/a.jpg' }])).toBe('images')
+    expect(asked(Array(5).fill(picture))).toBe('images')
+    expect(asked([{ ...picture, data: 'A'.repeat(MAX_IMAGE_CHARS + 1) }])).toBe('images')
+    expect(asked([picture], { purpose: 'debrief', tools: undefined })).toBe('images')
+    expect(readCall(chatCall({ messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b', images: [picture] }] }))).toBe('images')
+    const full = { role: 'user', content: 'a', images: Array(4).fill({ ...picture, data: 'A'.repeat(MAX_IMAGE_CHARS) }) }
+    expect(typeof readCall(chatCall({ messages: [full] }))).toBe('object')
+    expect(readCall(chatCall({ messages: [full, { role: 'user', content: 'b', images: [picture] }] }))).toBe('images')
+  })
+
+  it('cost what they’re billed as, never their size', () => {
+    const big = { ...picture, data: 'A'.repeat(MAX_IMAGE_CHARS) }
+    expect(inputBytes(asked([big, big]) as CallRequest) - inputBytes(asked([]) as CallRequest)).toBe(2 * PICTURE_TOKENS)
   })
 })
