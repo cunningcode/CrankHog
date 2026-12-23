@@ -13,8 +13,12 @@
 // than added twice: it keeps its own heart-rate load and learns its
 // intervals.icu id and load. One Garmin Connect brought in (garmin-activity.ts)
 // is Garmin's: intervals.icu got it from Garmin too, so it's left out, and only
-// hands the Garmin row what Garmin doesn't send (its load, eFTP, power).
+// hands the Garmin row what Garmin doesn't send (its load, eFTP, power). When
+// intervals.icu had its own from somewhere else (a file the rider uploaded
+// there: `notFromGarmin`), that's kept beside Garmin's as a copy, for the AI
+// alone: Garmin's row never goes to Claude, and the rider's own file may.
 import { findTriathlons, isIndoorRide } from '../crew-race/calibrate'
+import { notFromGarmin } from './intervals-sources'
 import { groupOfFitSport, groupOfIntervalsType, type SportGroup } from './group'
 
 /** One completed activity as main passes it on (src/main/integrations/intervals.ts). */
@@ -91,6 +95,8 @@ export interface SyncedActivity {
   /** The LTHR and max heart rate intervals.icu used for it (a source of the rider's zones). */
   icuLthr: number | null
   icuMaxHr: number | null
+  /** Where intervals.icu got it: "GARMIN_CONNECT", "UPLOAD", "COROS"… (core/sport/intervals-sources.ts). */
+  icuSource: string | null
 }
 
 export interface SyncInput {
@@ -100,6 +106,8 @@ export interface SyncInput {
   rides: readonly RideSpan[]
   /** intervals.icu ids the rider removed here. */
   hidden: ReadonlySet<string>
+  /** The ones on that list only because a Garmin row stands for them (garmin-activities.ts). */
+  covered?: ReadonlySet<string>
   /** The range asked for, as epoch ms [from, to): rows an earlier sync put here and gone from intervals.icu are removed. */
   window: readonly [number, number]
 }
@@ -115,6 +123,8 @@ export interface SyncPlan {
   remove: string[]
   /** Garmin rows taking what intervals.icu worked out for the same activity. */
   enrich: GarminEnrich[]
+  /** The rider's own copies of activities Garmin's row stands for, from anywhere but Garmin: for the AI, never the calendar. */
+  copies: SyncedActivity[]
   counts: { added: number; updated: number; unchanged: number; removed: number; ownUploads: number; rides: number; hidden: number; garmin: number }
 }
 
@@ -130,7 +140,7 @@ export interface GarminEnrich {
   climbM: number | null
 }
 
-const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'icuLthr', 'icuMaxHr'] as const
+const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'icuLthr', 'icuMaxHr', 'icuSource'] as const
 
 /** Whether a stored row already says what intervals.icu says. */
 const unchanged = (stored: StoredActivityRef, next: SyncedActivity) =>
@@ -255,6 +265,7 @@ export function syncedRow(a: IcuActivity, startedAt: number): SyncedActivity {
     icuZones: zonesOf(a),
     icuLthr: a.lthr && a.lthr > 0 ? Math.round(a.lthr) : null,
     icuMaxHr: a.athlete_max_hr && a.athlete_max_hr > 0 ? Math.round(a.athlete_max_hr) : null,
+    icuSource: a.source?.trim() || null,
   }
 }
 
@@ -273,6 +284,11 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   const attach: SyncPlan['attach'] = []
   const fill: ClimbFill[] = []
   const enrich: GarminEnrich[] = []
+  const copies: SyncedActivity[] = []
+  /** Keeps the rider's own copy of an activity Garmin's row stands for, when intervals.icu didn't have it from Garmin. */
+  const copy = (a: IcuActivity, startedAt: number | null) => {
+    if (startedAt !== null && notFromGarmin(a.source) && !onARide(a, startedAt, input.rides)) copies.push(syncedRow(a, startedAt))
+  }
   // a Garmin row keeps the id of the intervals.icu twin it replaced: it's found as Garmin's, below
   const byExternal = new Map(input.existing.filter((e) => e.externalId && e.source !== 'garmin').map((e) => [e.externalId!, e]))
   const garmin = input.existing.filter((e) => e.source === 'garmin')
@@ -287,6 +303,7 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
     }
     if (input.hidden.has(a.id)) {
       counts.hidden++
+      if (input.covered?.has(a.id)) copy(a, icuStart(a))
       continue
     }
     const startedAt = icuStart(a)
@@ -314,6 +331,7 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
       if (known && known.source === 'intervals') remove.push(known.id)
       const e = enrichFor(own, a)
       if (e) enrich.push(e)
+      copy(a, startedAt)
       continue
     }
     if (!known) {
@@ -339,7 +357,7 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   const [from, to] = input.window
   remove.push(...input.existing.filter((e) => e.source === 'intervals' && e.externalId && !seen.has(e.externalId) && e.startedAt >= from && e.startedAt < to).map((e) => e.id))
   counts.removed = remove.length
-  return { put, attach, fill, remove, enrich, counts }
+  return { put, attach, fill, remove, enrich, copies, counts }
 }
 
 /** A stored row's sport group: as stored, else from its FIT sport, else unknown. */

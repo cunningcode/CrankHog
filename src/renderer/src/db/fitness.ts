@@ -7,6 +7,7 @@ import type { RideSummary } from '@core/ride/types'
 import { dailyLoad } from '@core/sport/daily-load'
 import { activityLoad } from '@core/sport/load'
 import { db, type FtpEntry, type OtherActivity } from './db'
+import { withOwnCopies } from './icu-copies'
 
 /** Which sessions count: every sport (the default), or rides alone (for what the AI is given). */
 export interface SportsOption {
@@ -16,6 +17,8 @@ export interface SportsOption {
    * rider let their coach see Garmin data (Settings → Coach; Garmin's agreement §15.10), and Claude never gets them.
    */
   garmin?: boolean
+  /** With Garmin's left out, count the rider's own copies of them instead (icu-copies.ts): only for what an AI is given. */
+  copies?: boolean
 }
 
 const DAY = 86_400_000
@@ -31,9 +34,10 @@ export async function realRides(sinceMs = 0): Promise<RideSummary[]> {
 }
 
 /** Runs, swims and other sports since `sinceMs`, oldest first (without Garmin Connect's with `garmin: false`). */
-export async function otherActivities(sinceMs = 0, opts: Pick<SportsOption, 'garmin'> = {}): Promise<OtherActivity[]> {
+export async function otherActivities(sinceMs = 0, opts: Pick<SportsOption, 'garmin' | 'copies'> = {}): Promise<OtherActivity[]> {
   const rows = await db().activities.where('startedAt').above(sinceMs).toArray()
-  return rows.filter((a) => opts.garmin !== false || a.source !== 'garmin').sort((a, b) => a.startedAt - b.startedAt)
+  const kept = rows.filter((a) => opts.garmin !== false || a.source !== 'garmin').sort((a, b) => a.startedAt - b.startedAt)
+  return opts.garmin === false && opts.copies ? withOwnCopies(kept, sinceMs) : kept
 }
 
 export async function pmcSeries(days = 180, opts: SportsOption = {}): Promise<PmcRow[]> {

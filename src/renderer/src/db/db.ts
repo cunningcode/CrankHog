@@ -139,6 +139,8 @@ export interface OtherActivity {
   icuZones?: { s: number[]; bpm: number[] } | null
   icuLthr?: number | null
   icuMaxHr?: number | null
+  /** Where intervals.icu got it ("GARMIN_CONNECT", "UPLOAD"…), on rows synced since December 2026 (core/sport/intervals-sources.ts). */
+  icuSource?: string | null
   /**
    * The rest of what Garmin Connect sent (source 'garmin' only; core/sport/garmin-activity.ts GarminExtras): calories,
    * speed, cadence, steps, running dynamics, swim strokes, the seconds at each heart rate, and which detail files the

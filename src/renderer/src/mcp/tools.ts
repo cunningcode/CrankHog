@@ -16,6 +16,7 @@ import { applyProposal, checkProposal, type CardItem } from '../ai/coach-actions
 import { coachContext, plannedFacts } from '../ai/client'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
+import { withOwnCopies } from '../db/icu-copies'
 import { hogbucksCloud } from '../hogbucks/client'
 import { hogbucksStore } from '../hogbucks/store'
 import { prepareImport, saveImportUndoable, type PreparedImport } from '../plan/doc-import'
@@ -102,7 +103,9 @@ async function calendar(q: CalendarQuery, now: number): Promise<ToolAnswer> {
   const start = dateKeyToMs(q.from)
   const end = dateKeyToMs(addDays(q.to, 1))
   // Garmin Connect's activities never reach Claude, not even as a session marked done (Garmin's agreement)
-  const [rides, activities] = await Promise.all([db().rides.where('startedAt').between(start, end).toArray(), db().activities.where('startedAt').between(start, end).filter((a) => a.source !== 'garmin').toArray()])
+  const [rides, kept] = await Promise.all([db().rides.where('startedAt').between(start, end).toArray(), db().activities.where('startedAt').between(start, end).filter((a) => a.source !== 'garmin').toArray()])
+  // the rider's own copy of one, uploaded to intervals.icu, does (db/icu-copies.ts)
+  const activities = (await withOwnCopies(kept, start)).filter((a) => a.startedAt < end)
   const done = completions(
     entries,
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),
