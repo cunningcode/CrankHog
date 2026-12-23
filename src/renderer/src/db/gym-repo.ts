@@ -1,7 +1,7 @@
 // Gym sessions set by set (core/gym): one kv row a session (`gym.log.<activity
 // id>`), so each syncs and backs up by itself and a set log never makes the
 // activity's own row bigger. The activity it belongs to is an ordinary one
-// entered by hand, so
+// entered by hand (or sent by another app: supabase/functions/workouts), so
 // the calendar, weekly load and fitness count it as they do any other.
 //
 // The session under way is kept on this device only (localStorage), so a

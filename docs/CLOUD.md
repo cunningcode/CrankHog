@@ -433,7 +433,20 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    A rider's refresh tokens rotate, so refreshes take turns (`whoop_lock_refresh`). Once WHOOP refuses the newest one the row is marked (`refused_at`) and the card asks the rider to connect again; the days already in stay until they disconnect.
 
-13. **The gym.** Saying sets to the AI in the web and iPhone apps goes through the `ai` function as a new purpose (`gym-entry`): deploy `ai` again. Until then those words come back unread, and typing the sets works as ever.
+13. **Other workout apps.** A rider makes a link in Settings → Connections and another app sends its workouts through the `workouts` Edge Function ([WORKOUTS-API.md](WORKOUTS-API.md)). It needs no secrets. Until it's set up, making a link says CrankHog's server didn't answer and nothing else changes.
+   - Run the migration `*_workout_links.sql` in the SQL editor, then deploy with JWT checks off (an app comes with a key of its own, checked in the function):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy workouts --no-verify-jwt
+     ```
+
+   - A call with no key answers 401:
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' "$CRANKHOG_SUPABASE_URL/functions/v1/workouts"
+     ```
+
+   Saying sets to the AI in the web and iPhone apps goes through the `ai` function as a new purpose (`gym-entry`), so deploy `ai` again too.
 
 ## Developing and testing
 

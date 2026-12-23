@@ -316,6 +316,14 @@ export const WhoopOpSchema = z.discriminatedUnion('op', [
 ])
 export type WhoopOp = z.infer<typeof WhoopOpSchema>
 
+/** Links other workout apps send through (src/cloud/workout-links.ts): one channel, one op per call. */
+export const WorkoutLinkOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('list') }),
+  z.object({ op: z.literal('create'), name: z.string().trim().min(1).max(40) }),
+  z.object({ op: z.literal('remove'), id: z.string().uuid() }),
+])
+export type WorkoutLinkOp = z.infer<typeof WorkoutLinkOpSchema>
+
 /** Friends, the feed, kudos, comments and challenges (src/cloud/community.ts): one channel, one op per call. */
 const ActivityPushSchema = z.object({
   rideId: z.string().min(1).max(80),
@@ -1127,6 +1135,7 @@ export const invoke = {
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'garmin': { req: GarminOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'whoop': { req: WhoopOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
+  'workoutLinks': { req: WorkoutLinkOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
   /** Watching a friend ride, live (see WatchOpSchema): what the rooms say comes back as watch.heard. */
   'watch': {

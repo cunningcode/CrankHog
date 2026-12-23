@@ -483,7 +483,8 @@
     "ai": { "verify_jwt": false },
     "billing": { "verify_jwt": false },
     "texts": { "verify_jwt": false },
-    "whoop-oauth": { "verify_jwt": false }
+    "whoop-oauth": { "verify_jwt": false },
+    "workouts": { "verify_jwt": false }
   },
 
   "analytics": {

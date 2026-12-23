@@ -10,6 +10,7 @@ import { ClaudeSection } from './ClaudeSection'
 import { GarminSection } from './GarminSection'
 import { WhoopSection } from './WhoopSection'
 import { IntervalsSection } from './IntervalsSection'
+import { WorkoutLinksSection } from './WorkoutLinksSection'
 import { StravaSection } from './StravaSection'
 
 // Settings → Connections: Strava and Garmin Connect each connect with a button
@@ -40,6 +41,7 @@ export function IntegrationsSection() {
       <GarminSection onConnected={setGarmin} />
       <WhoopSection />
       <IntervalsSection garminConnected={signedIn && garmin} />
+      <WorkoutLinksSection />
 
       {!__CRANKHOG_WEB__ && <GoogleCalendarSection />}
       {!__CRANKHOG_WEB__ && <ClaudeSection />}
