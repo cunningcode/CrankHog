@@ -47,8 +47,12 @@ export type UndoStep =
   | { do: 'put-mark'; mark: DayMark }
   | { do: 'update-mark'; id: string; patch: Partial<Omit<DayMark, 'id'>> }
   | { do: 'remove-activity'; id: string }
-  | { do: 'delete-ftp'; id: number }
-  | { do: 'delete-profile'; id: number }
+  /**
+   * A row numbered by the device that made it, so another device's (Claude's changes sync, and its cloud calls number
+   * their own: mcp/hosted.ts) goes by when it's from, `at`. Missing on steps from before December 2026.
+   */
+  | { do: 'delete-ftp'; id: number; at?: number }
+  | { do: 'delete-profile'; id: number; at?: number }
 
 /** What applying left behind: how to undo it, and the workouts it made, for "Open in builder". */
 export interface Applied {
@@ -425,11 +429,11 @@ async function applyOp(o: Op, ctx: Ctx, out: Applied): Promise<void> {
     case 'thresholds': {
       if (o.ftpW !== undefined) {
         const id = await recordFtp({ date: ctx.now, ftpW: o.ftpW, source: 'manual' })
-        out.undo.push({ do: 'delete-ftp', id })
+        out.undo.push({ do: 'delete-ftp', id, at: ctx.now })
       }
       if (Object.keys(o.profile).length > 0) {
         const row = await updateProfile(o.profile)
-        if (row.id !== undefined) out.undo.push({ do: 'delete-profile', id: row.id })
+        if (row.id !== undefined) out.undo.push({ do: 'delete-profile', id: row.id, at: row.from })
       }
       return
     }
@@ -501,10 +505,12 @@ async function undoStep(s: UndoStep): Promise<void> {
       await saveGymLog(s.id, null)
       return
     case 'delete-ftp':
-      await db().ftpHistory.delete(s.id)
+      if (s.at === undefined) await db().ftpHistory.delete(s.id)
+      else await db().ftpHistory.where('date').equals(s.at).delete()
       return
     case 'delete-profile':
-      await db().profile.delete(s.id)
+      if (s.at === undefined) await db().profile.delete(s.id)
+      else await db().profile.where('from').equals(s.at).delete()
       return
   }
 }

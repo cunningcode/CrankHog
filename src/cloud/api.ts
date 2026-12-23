@@ -11,6 +11,7 @@ import { WatchApi } from './watch'
 import { CommunityApi } from './community'
 import { GarminApi } from './garmin'
 import { WhoopApi } from './whoop'
+import { ClaudeAccountApi } from './claude'
 import { IntervalsAccountApi } from './intervals'
 import { WorkoutLinksApi } from './workout-links'
 import { StravaAccountApi } from './strava'
@@ -119,6 +120,8 @@ export class CloudApi {
   readonly garmin: GarminApi
   /** WHOOP, through CrankHog's server (whoop.ts). */
   readonly whoop: WhoopApi
+  /** Claude on the web and phone, signed in to the account (claude.ts). */
+  readonly claude: ClaudeAccountApi
   /** intervals.icu through the account, for the web and iPhone apps (intervals.ts). */
   readonly intervals: IntervalsAccountApi
   /** Links other workout apps send through (workout-links.ts). */
@@ -140,6 +143,7 @@ export class CloudApi {
     this.watch = new WatchApi(this.client, check)
     this.garmin = new GarminApi(this.client, check)
     this.whoop = new WhoopApi(this.client, check)
+    this.claude = new ClaudeAccountApi(this.client, check, projectUrl(config.url))
     this.intervals = new IntervalsAccountApi(this.client, check)
     this.workoutLinks = new WorkoutLinksApi(this.client, check, projectUrl(config.url))
     this.strava = new StravaAccountApi(this.client, check)

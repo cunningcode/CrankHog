@@ -18,6 +18,7 @@
     "scripts/**/*.ts",
     // the Edge Functions' handlers and tests (index.ts files are Deno, left out)
     "supabase/functions/*/handler*.ts",
+    "supabase/functions/claude/runner.ts",
     "electron.vite.config.ts",
     "vite.web.config.ts",
     "vitest.config.mts",

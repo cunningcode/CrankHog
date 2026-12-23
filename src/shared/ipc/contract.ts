@@ -298,6 +298,18 @@ export const GarminOpSchema = z.discriminatedUnion('op', [
 ])
 export type GarminOp = z.infer<typeof GarminOpSchema>
 
+/** Claude on the web and phone, through the rider's CrankHog account (src/cloud/claude.ts): one channel, one op per call. */
+export const ClaudeOpSchema = z.discriminatedUnion('op', [
+  // the address to add in Claude, and each Claude signed in
+  z.object({ op: z.literal('status') }),
+  // the rider's yes to a sign-in Claude asked for (`asked`: what the web app's address carried)
+  z.object({ op: z.literal('approve'), asked: z.string().regex(/^[A-Za-z0-9_-]{1,4000}$/), changes: z.boolean(), zone: z.string().max(64) }),
+  z.object({ op: z.literal('changes'), on: z.boolean() }),
+  z.object({ op: z.literal('zone'), zone: z.string().min(1).max(64) }),
+  z.object({ op: z.literal('unlink'), id: z.string().uuid() }),
+])
+export type ClaudeOp = z.infer<typeof ClaudeOpSchema>
+
 /** WHOOP through the rider's CrankHog account (src/cloud/whoop.ts): one channel, one op per call. */
 export const WhoopOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('status') }),
@@ -1137,6 +1149,7 @@ export const invoke = {
   'cloud.removeBlobs': { req: z.object({ paths: z.array(BlobPath).max(1000) }), res: CloudResult },
   /** Main's own pass on the Mac (keys and tokens, files, the upload outbox); the page runs it next to its own. */
   /** A community call (see CommunityOpSchema); `data` is what src/cloud/community.ts returns for the op. */
+  'claude': { req: ClaudeOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'garmin': { req: GarminOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'whoop': { req: WhoopOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },

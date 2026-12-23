@@ -6,6 +6,7 @@ import { isNative } from '../../platform/native'
 import { Button } from '../../ui/Button'
 import { Field, Section } from '../../ui/form'
 import { GoogleCalendarSection } from './GoogleCalendarSection'
+import { ClaudeAccount } from './ClaudeAccount'
 import { ClaudeSection } from './ClaudeSection'
 import { GarminSection } from './GarminSection'
 import { WhoopSection } from './WhoopSection'
@@ -16,7 +17,8 @@ import { StravaSection } from './StravaSection'
 // Settings → Connections: Strava and Garmin Connect each connect with a button
 // on their own page (StravaSection, GarminSection); intervals.icu, the one that
 // still takes a key, folds away while Garmin Connect is connected
-// (IntervalsSection); then Google Calendar and Claude (Mac only), and where
+// (IntervalsSection); then Google Calendar and Claude's add-on (Mac only), Claude on the web and
+// phone through the account (ClaudeAccount), and where
 // ride files go (not in the iPhone app, whose ride files always go to the
 // Files app, as About says).
 
@@ -45,6 +47,7 @@ export function IntegrationsSection() {
 
       {!__CRANKHOG_WEB__ && <GoogleCalendarSection />}
       {!__CRANKHOG_WEB__ && <ClaudeSection />}
+      <ClaudeAccount />
 
       {!isNative() && (
         <Section title="Ride files" description="Every finished ride is saved as a .fit file. Point this at iCloud Drive or Dropbox for free syncing.">

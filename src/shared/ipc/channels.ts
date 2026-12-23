@@ -108,6 +108,7 @@ export const INVOKE_CHANNELS = [
   'cloud.getBlob',
   'cloud.removeBlobs',
   'cloud.syncMain',
+  'claude',
   'community',
   'watch',
   'garmin',

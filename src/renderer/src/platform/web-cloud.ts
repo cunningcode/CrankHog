@@ -5,6 +5,7 @@
 import { CLOUD_AUTH_KEY, CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
 import type { CloudStatus, EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { syncPhoneFiles } from '../cloud/phone-files'
+import { runClaudeOp } from '@cloud/claude'
 import { runCommunityOp } from '@cloud/community-ops'
 import { WatchSessions } from '@cloud/watch'
 import { runGarminOp } from '@cloud/garmin'
@@ -78,7 +79,7 @@ type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | `billing.${string
 /** Paying for AI set up for you: never in the iPhone app, which sells nothing (App Review 3.1.1). */
 const NOT_HERE = 'That isn’t available in this app.'
 const SIGN_IN = 'Sign in to CrankHog first.'
-type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & IntervalsHandlers & AiHandlers
+type CloudHandlers = { [C in CloudChannel | 'claude']: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & IntervalsHandlers & AiHandlers
 
 export function webCloudHandlers(opts: {
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
@@ -183,6 +184,7 @@ export function webCloudHandlers(opts: {
     'cloud.putBlob': ({ path, bytes }) => result(async () => (await need().putBlob(path, bytes), {})),
     'cloud.getBlob': ({ path }) => result(async () => ({ bytes: await need().getBlob(path) })),
     'cloud.removeBlobs': ({ paths }) => result(async () => (await need().removeBlobs(paths), {})),
+    claude: (op) => result(async () => ({ data: await runClaudeOp(need().claude, op) })),
     community: (op) => result(async () => ({ data: await runCommunityOp(need().community, op) })),
     watch: (op) => result(async () => watching.run(op)),
     garmin: (op) => result(async () => ({ data: await runGarminOp(need().garmin, op) })),
