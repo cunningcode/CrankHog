@@ -162,6 +162,18 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
               <Play className="size-3.5" /> Ride it now
             </Button>
           )}
+          {sport === 'other' && entry.session?.sessionWorkoutId && entry.session.text && (
+            <Button
+              variant="primary"
+              onClick={() => {
+                onClose()
+                void navigate({ to: '/gym', search: { routine: entry.session!.sessionWorkoutId! } })
+              }}
+              data-testid="planned-start"
+            >
+              <Play className="size-3.5" /> Start
+            </Button>
+          )}
         </>
       }
     >

@@ -24,7 +24,7 @@ Actions, by type:
 - replace: a planned session changed in place, same day: new steps, or minutes and effort, or another sport. Use it to lighten or harden a session.
 - days_off: rest, sick or travel days, from one day to another (the same day for one).
 - add_event; change_event (moving it re-lays the plans built to it); remove_day_mark (an event or a day off). A crewRace event changes priority only; the rider leaves the race on the crew's page.
-- log_activity: something the rider has done, for their history. Today or earlier only.
+- log_activity: something the rider has done, for their history; a gym session with its sets, an exercise a line. Today or earlier only.
 - set_thresholds: FTP, LTHR, maximum or resting heart rate, weight, threshold run pace per km, swim CSS per 100 m. Only what changes.
 
 ${BIKE_STEPS}. Open a structured workout with a warm-up and end it with a cool-down.

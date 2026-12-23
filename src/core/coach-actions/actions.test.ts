@@ -26,6 +26,23 @@ const proposal = (actions: unknown[], summary = 'Changes'): Proposal => {
   return r.proposal
 }
 
+describe('a gym session logged with its sets', () => {
+  const at = { today: '2026-11-18', entries: [], marks: [], workouts: [] }
+  const log = (sets: string, sport = 'other') => resolveProposal({ summary: 's', actions: [{ type: 'log_activity', date: '2026-11-18', sport, name: 'Legs', minutes: 50, effort: 'hard', sets }] } as Proposal, at)
+  it('keeps them with it, and says them on the card', () => {
+    const r = log('Back squat 3x8 @84kg\nPush-up 20, 15 to failure')
+    expect(r.problems).toEqual([])
+    expect(r.ops[0]).toMatchObject({ op: 'log', sets: { exercises: [{ name: 'Back squat', sets: [{ reps: 8, weightKg: 84 }, {}, {}] }, { name: 'Push-up', sets: [{ reps: 20 }, { reps: 15, kind: 'max', left: 0 }] }] } })
+    expect(describeOp(r.ops[0]!, (d) => d)).toContain('Back squat 3 × 8 @ 84 kg; Push-up 20; 15 (0 left) max')
+  })
+  it('logs nothing from sets it can’t read whole', () => {
+    for (const r of [log('Back squat, quite a lot'), log('3x8'), log('Back squat 3x8', 'run')]) {
+      expect(r.ops).toEqual([])
+      expect(r.problems).toHaveLength(1)
+    }
+  })
+})
+
 describe('refs', () => {
   it('are short, stable and find what they name', () => {
     expect(refOf('c', 'plan-p1-i2')).toMatch(/^c[0-9a-z]{7}$/)
