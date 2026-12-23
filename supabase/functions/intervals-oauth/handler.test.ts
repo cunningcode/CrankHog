@@ -109,12 +109,22 @@ describe('reading', () => {
 describe('planned sessions', () => {
   const workout = { category: 'WORKOUT', start_date_local: '2026-12-22T00:00:00', type: 'Run', name: 'Easy', description: '- 40m Z2', external_id: 'freegaz-plan-e1', moving_time: 2400 }
 
-  it('updates one, or makes it again when it’s gone from intervals.icu', async () => {
+  it('writes over a session only when CrankHog put it there; otherwise it goes in as a new one', async () => {
     const { db } = fakeDb({ intervals_token: 'tok-1' })
-    const { fetchImpl, calls } = fakeIcu((_u, init) => (init.method === 'PUT' ? new Response('', { status: 404 }) : Response.json({ id: 9 })))
-    expect(await (await handle(post({ op: 'putWorkout', eventId: '5', workout }), { app, db, urls, fetch: fetchImpl })).json()).toEqual({ eventId: '9' })
-    expect(calls.map((c) => c.init.method)).toEqual(['PUT', 'POST'])
-    expect(JSON.parse(calls[1]!.init.body as string)).toEqual(workout)
+    const go = async (there: Response) => {
+      const { fetchImpl, calls } = fakeIcu((_u, init) => (init.method === 'POST' ? Response.json({ id: 9 }) : init.method === 'PUT' ? Response.json({ id: 5 }) : there))
+      const res = await handle(post({ op: 'putWorkout', eventId: '5', workout }), { app, db, urls, fetch: fetchImpl })
+      const sent = calls.find((c) => c.init.method === 'POST' || c.init.method === 'PUT')
+      if (sent) expect(JSON.parse(sent.init.body as string)).toEqual(workout)
+      return [res.status, sent?.init.method, ((await res.json()) as { eventId?: string }).eventId]
+    }
+    expect(await go(Response.json({ id: 5, external_id: 'freegaz-plan-e1' }))).toEqual([200, 'PUT', '5'])
+    // deleted there since
+    expect(await go(new Response('', { status: 404 }))).toEqual([200, 'POST', '9'])
+    // the rider's own, or their coach's
+    expect(await go(Response.json({ id: 5, external_id: null }))).toEqual([200, 'POST', '9'])
+    // no telling whose it is: nothing is written
+    expect((await go(new Response('', { status: 500 }))).slice(0, 2)).toEqual([502, undefined])
   })
 
   it('writes only sessions with CrankHog’s mark', async () => {
