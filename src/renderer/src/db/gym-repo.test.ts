@@ -1,11 +1,15 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { CloudRecord } from '@core/cloud/records'
 import { dateKey } from '@core/workout/schedule'
+import { readWorkout } from '../../../../supabase/functions/workouts/handler'
 import { coachContext } from '../ai/client'
+import { DataSync, type DataCloud } from '../cloud/data-sync'
 import { addManualActivity, removeActivity } from '../plan/activities-repo'
 import { planSessionWorkout } from '../workouts/sessions-repo'
 import { saveSessionWorkout } from '../workouts/sessions-repo'
 import { sessionFromFile } from '@core/multisport/build'
+import { DEFAULT_SETTINGS } from '@shared/settings'
 import { db } from './db'
 import { countOnce, finishGym, gymLogOf, gymNow, gymSessions, keepGymNow, lastTimes, openGym, plannedLegClashes, saveRoutine, watchTwin } from './gym-repo'
 
@@ -96,5 +100,35 @@ describe('what the coach gets', () => {
     expect(ctx.gym).toMatchObject({ hardSetsLast7Days: { glutes: 6, hamstrings: 3, quads: 3 }, lastLegDay: { legSets: 6, name: 'Legs' }, legDaysToMove: ['Legs on Friday is the day before Long run (120 min).'] })
     expect((await plannedLegClashes(async (id) => (id === 'run' ? { durationS: 7200, load: null } : { durationS: 3000, load: 40 }), NOW)).map((c) => [c.id, c.better])).toEqual([[legs.id, '2026-12-24']])
     expect(await coachContext(NOW, undefined, 6000, { gym: false })).not.toMatch(/"sets"|"gym"|(0 left)/)
+  })
+})
+
+describe('a workout another app sent', () => {
+  it('comes down the ordinary sync as an activity with its sets, and goes when it’s taken back', async () => {
+    const row = readWorkout({ id: '7', name: 'Push-ups', startedAt: NOW - 3_600_000, durationS: 600, effort: 'hard', exercises: [{ name: 'Pushups', sets: [{ reps: 20 }, { reps: 31, kind: 'max' }] }] }, { name: 'Pushup Pro', slug: 'pushup-pro' }, NOW)
+    if (typeof row === 'string') throw new Error(row)
+    // as workouts_write puts them: no hash, and the device id 'workouts'
+    let rev = 0
+    const rec = (kind: string, key: string, data: unknown): CloudRecord => ({ scope: 'data', kind, key, data, blobPath: null, deleted: data === null, hash: null, changedAt: NOW + rev, deviceId: 'workouts', rev: ++rev })
+    let records = [rec('db:activities', row.id, row.activity), rec('db:kv', `gym.log.${row.id}`, { key: `gym.log.${row.id}`, value: row.sets })]
+    const pushed: string[] = []
+    const cloud: DataCloud = {
+      pull: async (since) => records.filter((r) => r.rev > since),
+      push: async (rs) => (pushed.push(...rs.filter((r) => r.kind !== 'settings' && r.kind !== 'device').map((r) => r.key)), new Map()),
+      fetch: async () => [],
+      putBlob: async () => undefined,
+      getBlob: async () => new Uint8Array(),
+      removeBlobs: async () => undefined,
+    } as DataCloud
+    const sync = new DataSync(db(), cloud, { get: () => DEFAULT_SETTINGS, patch: async () => undefined } as never, () => 'phone', () => NOW)
+    await sync.pass()
+    expect(await db().activities.get(row.id)).toMatchObject({ label: 'Push-ups', manualLoad: 13.3 })
+    expect(await gymLogOf(row.id)).toEqual({ app: 'Pushup Pro', exercises: [{ name: 'Push-up', sets: [{ reps: 20 }, { reps: 31, kind: 'max' }] }] })
+    // it isn't sent straight back up as this device's own change
+    expect(pushed).toEqual([])
+    records = [rec('db:activities', row.id, null), rec('db:kv', `gym.log.${row.id}`, null)]
+    await sync.pass()
+    expect(await db().activities.count()).toBe(0)
+    expect(await gymLogOf(row.id)).toBeNull()
   })
 })

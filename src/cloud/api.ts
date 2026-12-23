@@ -12,6 +12,7 @@ import { CommunityApi } from './community'
 import { GarminApi } from './garmin'
 import { WhoopApi } from './whoop'
 import { IntervalsAccountApi } from './intervals'
+import { WorkoutLinksApi } from './workout-links'
 import { StravaAccountApi } from './strava'
 
 export interface CloudConfig {
@@ -120,6 +121,8 @@ export class CloudApi {
   readonly whoop: WhoopApi
   /** intervals.icu through the account, for the web and iPhone apps (intervals.ts). */
   readonly intervals: IntervalsAccountApi
+  /** Links other workout apps send through (workout-links.ts). */
+  readonly workoutLinks: WorkoutLinksApi
   /** Strava through the account, for the web and iPhone apps (strava.ts). */
   readonly strava: StravaAccountApi
   /** The rider's AI provider through the account, for the web and iPhone apps (ai.ts), and AI set up for you on the Mac too. */
@@ -138,6 +141,7 @@ export class CloudApi {
     this.garmin = new GarminApi(this.client, check)
     this.whoop = new WhoopApi(this.client, check)
     this.intervals = new IntervalsAccountApi(this.client, check)
+    this.workoutLinks = new WorkoutLinksApi(this.client, check, projectUrl(config.url))
     this.strava = new StravaAccountApi(this.client, check)
     this.ai = new AiAccountApi(this.client)
     this.billing = new BillingApi(this.client)
