@@ -210,9 +210,10 @@ async function putWorkout(user: string, eventId: unknown, workout: unknown, deps
   const body = JSON.stringify({ category: 'WORKOUT', start_date_local: start, type, name, description, external_id: workout.external_id, ...(seconds ? { moving_time: seconds } : {}), ...(load !== null ? { icu_training_load: load } : {}) })
   const got = await asRider(user, deps, async (token) => {
     if (typeof eventId === 'string') {
-      const res = await ask(deps, token, `/athlete/0/events/${eventId}`, { method: 'PUT', body })
-      // deleted on intervals.icu since: made again
-      if (res.status !== 404) return res
+      const { there, mine } = await eventThere(deps, token, eventId)
+      if (there.ok && mine) return ask(deps, token, `/athlete/0/events/${eventId}`, { method: 'PUT', body })
+      // deleted there since, or the number is another session's now, the rider's or their coach's: made again, never over it
+      if (!there.ok && there.status !== 404) return there
     }
     return ask(deps, token, '/athlete/0/events', { method: 'POST', body })
   })
@@ -223,15 +224,23 @@ async function putWorkout(user: string, eventId: unknown, workout: unknown, deps
   return json(200, { eventId: String(id) })
 }
 
+/** The session with that number on intervals.icu, and whether CrankHog put it there. */
+async function eventThere(deps: Deps, token: string, eventId: string): Promise<{ there: Response; mine: boolean }> {
+  const there = await ask(deps, token, `/athlete/0/events/${eventId}`)
+  if (!there.ok) return { there, mine: false }
+  const ext = (JSON.parse((await readCapped(there, 1_000_000)) ?? 'null') as { external_id?: unknown } | null)?.external_id
+  return { there, mine: typeof ext === 'string' && OURS.test(ext) }
+}
+
 async function deleteWorkout(user: string, eventId: unknown, deps: Deps): Promise<Response> {
   if (typeof eventId !== 'string' || !EVENT_ID.test(eventId)) return json(400, { message: 'Bad request' })
   let mine = true
   const got = await asRider(user, deps, async (token) => {
     // only a session CrankHog put there: never one the rider or their coach made
-    const there = await ask(deps, token, `/athlete/0/events/${eventId}`)
+    const event = await eventThere(deps, token, eventId)
+    const { there } = event
     if (!there.ok) return there
-    const ext = (JSON.parse((await readCapped(there, 1_000_000)) ?? 'null') as { external_id?: unknown } | null)?.external_id
-    mine = typeof ext === 'string' && OURS.test(ext)
+    mine = event.mine
     return mine ? ask(deps, token, `/athlete/0/events/${eventId}`, { method: 'DELETE' }) : there
   })
   if ('answer' in got) return got.answer
