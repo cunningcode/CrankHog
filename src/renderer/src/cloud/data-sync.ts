@@ -88,7 +88,7 @@ function belongs(kind: string, table: string, row: Row): boolean {
   return !PARTITIONS.some((p) => p.table === table && p.holds(row))
 }
 
-export const LOCAL_ONLY_TABLES = ['syncState', 'rideScores'] as const
+export const LOCAL_ONLY_TABLES = ['syncState', 'rideScores', 'chatPhotos'] as const
 
 /** Every other table in the local database. A new table must be added here or to LOCAL_ONLY_TABLES, or it won't sync (a test checks). */
 export const SYNCED_TABLES = ['rides', 'rideStreams', 'workouts', 'ftpHistory', 'profile', 'kv', 'routes', 'routeRides', 'journeys', 'schedule', 'plans', 'activities', 'dayMarks', 'sessionWorkouts'] as const

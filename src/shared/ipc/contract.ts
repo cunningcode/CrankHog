@@ -7,6 +7,7 @@
 //
 // The preload script only forwards channel names listed in ./channels.ts, and
 // a unit test keeps that list identical to the keys of `invoke`.
+import { BASE64, MAX_IMAGE_CHARS, MAX_IMAGES } from '@core/ai/images'
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
 import { CHEER_MAX, EMOTES, RiderSignalSchema, type WatchHeard } from '@core/community/watch'
@@ -1094,7 +1095,16 @@ export const invoke = {
     req: z.object({
       streamId: z.string().min(6).max(64),
       purpose: z.enum(['debrief', 'chat', 'fitness-summary']),
-      messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(60_000) })).min(1).max(60),
+      messages: z
+        .array(
+          z.object({
+            role: z.enum(['user', 'assistant']),
+            content: z.string().max(60_000),
+            images: z.array(z.object({ type: z.literal('image/jpeg'), data: z.string().max(MAX_IMAGE_CHARS).regex(BASE64) })).max(MAX_IMAGES).optional(),
+          }),
+        )
+        .min(1)
+        .max(60),
       /** What the model should know that changes only with the rider's data (the coach chat's training data), cached apart from the messages. */
       context: z.string().max(60_000).optional(),
       ask: z.boolean().optional(),

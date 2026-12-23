@@ -5,7 +5,7 @@ import type { ChatCard } from './coach-cards'
 import type { ChatHandoff } from './handoff'
 
 /** A chat turn as stored. `shared` marks a context handoff, shown as a card rather than the raw prompt. */
-export interface ChatMessage extends AiMessage {
+export interface ChatMessage extends Omit<AiMessage, 'images'> {
   shared?: ChatHandoff
   /** Older chats: what the rider typed, when the stored content also carried the training data. */
   asked?: string
@@ -15,6 +15,8 @@ export interface ChatMessage extends AiMessage {
   cutShort?: true
   /** The rider pressed Stop part way: what had come is kept, and the coach is told. */
   stopped?: true
+  /** The rider's pictures with it, by id (chat-photos.ts): kept on the device they were sent from only. */
+  photos?: string[]
   /** When it was sent or came, ms; missing on messages from before the chat kept it. */
   at?: number
 }

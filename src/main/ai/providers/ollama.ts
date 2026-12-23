@@ -9,9 +9,13 @@ import type { AiProvider, CallOpts, ProviderConfig } from '../provider'
 
 export const OLLAMA_DEFAULT_HOST = 'http://127.0.0.1:11434'
 
+/** What a picture takes of a local model's window: models differ, and most use fewer. */
+const PICTURE_TOKENS = 3000
+
 /** The prompt in tokens, at about three characters a token (JSON's; prose has more), so the estimate errs high. */
 function promptTokens(req: Pick<AiRequest, 'system' | 'messages'>): number {
-  return Math.ceil((systemWithContext(req).length + req.messages.reduce((n, m) => n + m.content.length, 0)) / 3)
+  const pictures = req.messages.reduce((n, m) => n + (m.images?.length ?? 0), 0)
+  return Math.ceil((systemWithContext(req).length + req.messages.reduce((n, m) => n + m.content.length, 0)) / 3) + pictures * PICTURE_TOKENS
 }
 
 /**
@@ -58,7 +62,7 @@ export class OllamaProvider implements AiProvider {
   }
 
   private messages(req: AiRequest) {
-    return [{ role: 'system', content: systemWithContext(req) }, ...req.messages.map((m) => ({ role: m.role, content: m.content }))]
+    return [{ role: 'system', content: systemWithContext(req) }, ...req.messages.map((m) => ({ role: m.role, content: m.content, ...(m.images?.length ? { images: m.images.map((p) => p.data) } : {}) }))]
   }
 
   /**
