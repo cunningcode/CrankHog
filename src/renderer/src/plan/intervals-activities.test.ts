@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RideSummary } from '@core/ride/types'
 import { addDays, dateKey } from '@core/workout/schedule'
 import type { CrankHogBridge } from '@shared/ipc/contract'
-import { db } from '../db/db'
+import { db, type OtherActivity } from '../db/db'
+import { otherActivities } from '../db/fitness'
+import { ownCopies } from '../db/icu-copies'
 import { settingsStore } from '../stores/settings'
 import { removeActivity } from './activities-repo'
 import { chunkDays, CLIMB_BACKFILL_KEY, fullLookbackDays, RESYNC_DAYS, lastActivitySync, lookbackDays, startActivitySync, syncIfOn, syncIntervalsActivities } from './intervals-activities'
@@ -253,5 +255,31 @@ describe('how far back a sync looks', () => {
     } finally {
       stop()
     }
+  })
+})
+
+describe('the rider’s own copies, for the AI alone', () => {
+  const garminRow = (): OtherActivity => ({ id: 'garmin-1', startedAt: at(7), sport: 'Run', subSport: null, name: 'Boston Running', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 170, hrLoad: 50, trainingEffect: null, garminLoad: null, device: 'Forerunner 965', source: 'garmin', group: 'run', garminId: '1' })
+
+  it('keeps an uploaded file’s activity off the calendar, where only an AI without Garmin’s reads it', async () => {
+    await db().activities.put(garminRow())
+    respond([icu('up', at(7), { source: 'UPLOAD', name: 'River loop' })])
+    await syncIntervalsActivities(NOW)
+    expect((await db().activities.toArray()).map((a) => a.id)).toEqual(['garmin-1'])
+    // fitness and friends go by Garmin's row, or none
+    expect((await otherActivities(0)).map((a) => a.id)).toEqual(['garmin-1'])
+    expect(await otherActivities(0, { garmin: false })).toEqual([])
+    expect((await otherActivities(0, { garmin: false, copies: true })).map((a) => a.name)).toEqual(['River loop'])
+  })
+
+  it('drops a copy once the activity is gone from intervals.icu, and never doubles a file imported here', async () => {
+    await db().activities.put(garminRow())
+    respond([icu('up', at(7), { source: 'UPLOAD' })])
+    await syncIntervalsActivities(NOW)
+    await db().activities.put({ ...garminRow(), id: 'act-1', source: 'fit', sport: 'running', garminId: undefined })
+    expect((await otherActivities(0, { garmin: false, copies: true })).map((a) => a.id)).toEqual(['act-1'])
+    respond([])
+    await syncIntervalsActivities(NOW + 60_000)
+    expect(await ownCopies()).toEqual([])
   })
 })

@@ -27,7 +27,8 @@ export async function currentLoadWarnings(now = Date.now(), opts: { garmin?: boo
   const since = dateKeyToMs(addDays(today, -DAYS))
   const [rides, activities, planned] = await Promise.all([
     realRides(since),
-    otherActivities(since, { garmin: opts.garmin }),
+    // an AI without Garmin's gets the rider's own copies of them (icu-copies.ts)
+    otherActivities(since, { garmin: opts.garmin, copies: opts.garmin === false }),
     db().schedule.where('date').between(today, addDays(today, 6), true, true).toArray(),
   ])
   const runs = activities.filter(isRun).map((a) => ({ day: dateKey(a.startedAt), movingS: a.movingS }))

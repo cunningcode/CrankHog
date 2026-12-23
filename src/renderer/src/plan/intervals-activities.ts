@@ -12,9 +12,10 @@ import { icuStart, onARide, planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_
 import { countSources } from '@core/sport/intervals-sources'
 import { addDays, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
+import { activityOf, keepOwnCopies } from '../db/icu-copies'
 import { bridge } from '../platform/bridge'
 import { settingsStore } from '../stores/settings'
-import { GARMIN_CARRY_KEY, HIDDEN_KEY } from './activities-repo'
+import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, HIDDEN_KEY } from './activities-repo'
 
 /** The first sync, and the one when the rider turns it on, look at least this far back, so fitness has the weeks it needs. */
 export const FIRST_SYNC_DAYS = 90
@@ -26,8 +27,10 @@ const LAST_KEY = 'intervals.activities.lastSync'
 /**
  * Set once a full sync has kept each activity's climbing, power and eFTP: rows from before have none, so the first sync
  * after an update looks back over the whole year for them (the year in review counts outdoor rides' climbing).
+ * Set again (DETAIL) once rows kept where intervals.icu got each one (`icuSource`).
  */
 const DETAIL_KEY = 'intervals.activities.detailed'
+const DETAIL = 2
 
 export interface ActivitySyncResult {
   added: number
@@ -102,15 +105,18 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     // a day either side, so a twin a few seconds over the window's edge still matches
     const lo = window[0] - 86_400_000
     const hi = window[1] + 86_400_000
-    const [existing, rides, hidden] = await Promise.all([
+    const [existing, rides, hidden, covered] = await Promise.all([
       d.activities.where('startedAt').between(lo, hi).toArray(),
       d.rides.where('startedAt').between(lo - SAME_ACTIVITY_MS, hi + SAME_ACTIVITY_MS).toArray(),
       kvGet<string[]>(HIDDEN_KEY),
+      kvGet<string[]>(GARMIN_COVERS_KEY),
     ])
-    const plan = planIntervalsSync({ fetched, existing, rides: rides.filter((r) => !r.simulated), hidden: new Set(hidden ?? []), window })
+    const plan = planIntervalsSync({ fetched, existing, rides: rides.filter((r) => !r.simulated), hidden: new Set(hidden ?? []), covered: new Set(covered ?? []), window })
+    // the rider's own copies of what Garmin's rows stand for, for the AI alone
+    await keepOwnCopies(plan.copies, window)
     // a twin coming back after Garmin was disconnected takes back what the rider set on Garmin's row
     const carry = (await kvGet<Record<string, Partial<OtherActivity>>>(GARMIN_CARRY_KEY)) ?? {}
-    const rows: OtherActivity[] = plan.put.map((a) => ({ ...a, subSport: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', ...(a.externalId && carry[a.externalId] ? pick(carry[a.externalId]!) : {}) }))
+    const rows: OtherActivity[] = plan.put.map((a) => ({ ...activityOf(a), ...(a.externalId && carry[a.externalId] ? pick(carry[a.externalId]!) : {}) }))
     await d.activities.bulkPut(rows)
     const used = plan.put.map((a) => a.externalId).filter((id): id is string => !!id && !!carry[id])
     if (used.length > 0) {
@@ -132,7 +138,7 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     await d.activities.bulkDelete(plan.remove)
     const r: ActivitySyncResult = { added: plan.counts.added, updated: plan.counts.updated, removed: plan.counts.removed, fromStrava, sources: countSources(fetched), at: now }
     await d.kv.put({ key: LAST_KEY, value: r })
-    if (opts.full || !last) await d.kv.put({ key: DETAIL_KEY, value: true })
+    if (opts.full || !last) await d.kv.put({ key: DETAIL_KEY, value: DETAIL })
     return r
   })
   return result
@@ -172,7 +178,7 @@ export async function backfillIntervalsClimbing(now = Date.now()): Promise<{ fil
       ])
       const plan = planClimbBackfill(fetched, existing, { rides: rides.filter((r) => !r.simulated), hidden: new Set(hidden ?? []) })
       for (const f of plan.fill) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
-      await d.activities.bulkPut(plan.add.map((a): OtherActivity => ({ ...a, subSport: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals' })))
+      await d.activities.bulkPut(plan.add.map(activityOf))
       return { filled: plan.fill.length, added: plan.add.length }
     })
     filled += done.filled
@@ -198,8 +204,8 @@ export function syncIfOn(now = Date.now(), opts: { full?: boolean } = {}): Promi
     try {
       const status = await bridge().invoke('intervals.status', {})
       if (!status.configured) return null
-      // rows from before climbing and power were kept get them once, over the whole year
-      const detailed = (await kvGet<boolean>(DETAIL_KEY)) === true
+      // rows from before climbing, power and their source were kept get them once, over the whole year
+      const detailed = (await kvGet<unknown>(DETAIL_KEY)) === DETAIL
       const result = await syncIntervalsActivities(now, detailed ? opts : { ...opts, full: true })
       // once per device, after a sync that worked, whenever intervals.icu was connected: the climbing three years back
       if (!(await kvGet(CLIMB_BACKFILL_KEY))) await backfillIntervalsClimbing(now).catch((e) => console.warn('[intervals] climbing back-fill will try again', e))
