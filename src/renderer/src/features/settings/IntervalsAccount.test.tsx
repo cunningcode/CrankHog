@@ -66,7 +66,7 @@ describe('intervals.icu in the web and iPhone apps', () => {
   it('asks to connect again once intervals.icu refuses the sign-in', async () => {
     refused = true
     render(<IntervalsAccount />)
-    expect((await screen.findByTestId('intervals-connect')).textContent).toBe('Connect again')
+    await waitFor(() => expect(screen.getByTestId('intervals-connect').textContent).toBe('Connect again'))
   })
 
   it('says to finish disconnecting on intervals.icu when it couldn’t be reached', async () => {
