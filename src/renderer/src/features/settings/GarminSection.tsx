@@ -10,7 +10,7 @@ import { ServiceTitle } from './ServiceTitle'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
 import { GARMIN_AUTOSEND_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
-import { AUTO_SEND_LAST_KEY, runGarminSends, type AutoSendLast } from '../../plan/garmin-push'
+import { AUTO_SEND_LAST_KEY, autoSendSkips, runGarminSends, type AutoSendLast } from '../../plan/garmin-push'
 import garminTile from './brands/garmin-connect-tile.png'
 import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
 
@@ -47,11 +47,15 @@ function claimInUrl(): string | null {
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 
+const WHEN = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
+
 /** `onConnected`: whether Garmin Connect is connected, each time the card finds out (Connections folds intervals.icu away then). */
 export function GarminSection({ onConnected }: { onConnected?: (connected: boolean) => void } = {}) {
   const cloud = useCloud((s) => s.status)
   const autoSend = useGarminConsent(GARMIN_AUTOSEND_KEY)
   const lastSend = useLiveQuery(async () => (await db().kv.get(AUTO_SEND_LAST_KEY))?.value as AutoSendLast | undefined, [])
+  const skips = useLiveQuery(async () => (autoSend ? await autoSendSkips() : []), [autoSend]) ?? []
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
@@ -247,7 +251,6 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
                   Garmin’s privacy policy
                 </button>{' '}
                 applies. Don’t turn it on if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.
-                {!status.permissions.includes('WORKOUT_IMPORT') && ' Garmin isn’t letting CrankHog send workouts yet: allow Workouts for CrankHog in Garmin Connect, under Connected apps.'}
               </>
             }
           >
@@ -257,6 +260,29 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
                 onChange={(v) => void setGarminConsent(GARMIN_AUTOSEND_KEY, v).then(() => v && void runGarminSends())}
                 label={autoSend ? 'On' : 'Off'}
               />
+              {!status.permissions.includes('WORKOUT_IMPORT') && (
+                <p className="text-xs text-warn" data-testid="garmin-no-workouts">
+                  Garmin isn’t letting CrankHog send workouts: allow Workouts for CrankHog in Garmin Connect, under Connected apps.
+                </p>
+              )}
+              {autoSend && lastSend && lastSend.failed === 0 && lastSend.sent > 0 && (
+                <p className="text-xs text-ink-dim" data-testid="garmin-autosend-last">
+                  Last sent {lastSend.sent === 1 ? 'one session' : `${lastSend.sent} sessions`}, {WHEN.format(lastSend.at)}. Sync your watch with Garmin Connect to get them.
+                </p>
+              )}
+              {autoSend && skips.length > 0 && (
+                <div className="text-xs text-ink-dim" data-testid="garmin-autosend-skips">
+                  Not going by themselves this week:
+                  <ul className="list-disc pl-4">
+                    {skips.map((s) => (
+                      <li key={s.id}>
+                        {s.name}, {WEEKDAY.format(new Date(`${s.date}T12:00`))}: {s.problem}
+                      </li>
+                    ))}
+                  </ul>
+                  Give them steps in the builder or ask the coach to. A run or gym session with only a length goes with Send to Garmin on it.
+                </div>
+              )}
               {autoSend && lastSend && lastSend.failed > 0 && (
                 <p className="text-xs text-warn" data-testid="garmin-autosend-problem">
                   {lastSend.failed === 1 ? 'One session' : `${lastSend.failed} sessions`} didn’t go on the last try ({lastSend.problem}). CrankHog tries again later.

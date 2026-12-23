@@ -21,6 +21,7 @@
 // sent without the rider pressing Send or turning on Send my week, consent
 // kept as a record of its own (plan/garmin-consent.ts; Garmin's agreement
 // §4.5; the notice is in the planned workout dialog and by the switch).
+import { liveQuery } from 'dexie'
 import { GARMIN_WORKOUT_VERSION, garminBikeWorkout, garminMultisport, garminSessionWorkout, otherGoesToGarmin, type GarminWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
 import { isSessionKind } from '@core/workout/exercises'
@@ -331,6 +332,18 @@ export async function autoSendWeek(now = Date.now()): Promise<number> {
   return sent
 }
 
+/** The coming week's sessions Send my week passes over, and why, for its switch to say. Those from intervals.icu are its own to send. */
+export async function autoSendSkips(now = Date.now()): Promise<{ id: string; name: string; date: string; problem: string }[]> {
+  const from = dateKey(now)
+  const week = (await db().schedule.where('date').between(from, addDays(from, AUTO_SEND_DAYS - 1), true, true).sortBy('date')).filter((e) => !e.garminWorkoutId && e.source !== 'intervals')
+  const out: { id: string; name: string; date: string; problem: string }[] = []
+  for (const e of week) {
+    const made = await workoutOf(e, { stepsOnly: true })
+    if (!made.ok) out.push({ id: e.id, name: e.name, date: e.date, problem: made.problem })
+  }
+  return out
+}
+
 /** How often the sends look again while the app is open (only sessions not sent yet, or edited, cost a call). */
 const AUTO_SEND_EVERY_MS = 30 * 60_000
 let autoRunning: Promise<number> | null = null
@@ -405,12 +418,61 @@ export function runGarminSends(): Promise<number> {
   return autoRunning
 }
 
-/** While signed in: at launch and every half hour (Settings runs it when Send my week is turned on). */
-export function startGarminAutoSend(): () => void {
+/** A change to the plan goes this long after the last one, so a plan being put down or dragged about goes once. */
+const AFTER_CHANGE_MS = 15_000
+/** Back in the app after this long away, the sends look again: a phone runs no timers meanwhile. */
+const RETURN_AFTER_MS = 2 * 60_000
+
+/** What the week's sends go by: its sessions, less what a send itself writes on them. */
+async function weekKey(): Promise<string> {
+  const from = dateKey(Date.now())
+  const week = await db().schedule.where('date').between(from, addDays(from, AUTO_SEND_DAYS - 1), true, true).toArray()
+  return hashValue([(await db().kv.get(GARMIN_AUTOSEND_KEY))?.value === true, week.map((e) => ({ ...e, garminWorkoutId: null, garminSentHash: null, garminSentVersion: null }))])
+}
+
+/**
+ * While signed in: at launch, on signing in (the web and iPhone apps have the sign-in back only a moment after they
+ * open), soon after the coming week changes here or by sync, on coming back to the app, and every half hour (Settings
+ * runs it when Send my week is turned on).
+ */
+export function startGarminAutoSend({ afterChangeMs = AFTER_CHANGE_MS }: { afterChangeMs?: number } = {}): () => void {
   const signedIn = () => cloudStore.getState().status.signedIn
-  if (signedIn()) void runGarminSends()
-  const timer = window.setInterval(() => {
-    if (signedIn()) void runGarminSends()
-  }, AUTO_SEND_EVERY_MS)
-  return () => window.clearInterval(timer)
+  let lastAt = 0
+  const run = () => {
+    if (!signedIn()) return
+    lastAt = Date.now()
+    void runGarminSends()
+  }
+  run()
+  const off = cloudStore.subscribe((s, was) => {
+    if (s.status.signedIn && !was.status.signedIn) run()
+  })
+  let soon: ReturnType<typeof setTimeout> | undefined
+  let known: string | null = null
+  const week = liveQuery(weekKey).subscribe({
+    next: (key) => {
+      const first = known === null
+      const same = known === key
+      known = key
+      if (first || same) return
+      clearTimeout(soon)
+      // a run under way may have read the week before this: it goes after that one
+      soon = setTimeout(() => void (autoRunning ?? Promise.resolve()).then(run), afterChangeMs)
+    },
+    error: () => undefined,
+  })
+  const back = () => {
+    if (document.visibilityState !== 'hidden' && Date.now() - lastAt > RETURN_AFTER_MS) run()
+  }
+  window.addEventListener('focus', back)
+  document.addEventListener('visibilitychange', back)
+  const timer = window.setInterval(run, AUTO_SEND_EVERY_MS)
+  return () => {
+    off()
+    week.unsubscribe()
+    clearTimeout(soon)
+    window.removeEventListener('focus', back)
+    document.removeEventListener('visibilitychange', back)
+    window.clearInterval(timer)
+  }
 }

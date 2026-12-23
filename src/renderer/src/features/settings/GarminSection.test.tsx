@@ -2,8 +2,10 @@ import 'fake-indexeddb/auto'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
+import { dateKey } from '@core/workout/schedule'
 import { cloudStore } from '../../cloud/runtime'
 import { db } from '../../db/db'
+import { GARMIN_AUTOSEND_KEY, setGarminConsent } from '../../plan/garmin-consent'
 import { GarminSection } from './GarminSection'
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
@@ -60,5 +62,16 @@ describe('finishing a Garmin sign-in in the app', () => {
     render(<GarminSection />)
     await waitFor(() => expect(finishes()).toEqual(['ABCDE-FGHJK']))
     await screen.findByTestId('garmin-connected')
+  })
+})
+
+describe('Send my week', () => {
+  it('says what stays here and why, and when Garmin doesn’t let workouts in', async () => {
+    connected = true
+    await setGarminConsent(GARMIN_AUTOSEND_KEY, true)
+    await db().schedule.put({ id: 'r', date: dateKey(Date.now()), name: 'Easy run', workoutId: null, workout: null, sport: 'run', session: { durationS: 2400 }, source: 'manual', createdAt: 0 } as never)
+    render(<GarminSection />)
+    expect((await screen.findByTestId('garmin-autosend-skips')).textContent).toMatch(/Easy run, \w+: It has no steps to send\./)
+    expect(screen.getByTestId('garmin-no-workouts').textContent).toMatch(/allow Workouts for CrankHog in Garmin Connect/)
   })
 })

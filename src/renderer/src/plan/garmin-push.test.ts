@@ -1,10 +1,11 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
-import type { ScheduledWorkout } from '@core/workout/schedule'
+import { dateKey, type ScheduledWorkout } from '@core/workout/schedule'
 import { hashValue } from '@core/cloud/hash'
 import { db } from '../db/db'
-import { autoSendWeek, followGarmin, followGarminEdits, garminDayParts, retryRemovals, retrySends, sendDayToGarmin, sendToGarmin } from './garmin-push'
+import { cloudStore } from '../cloud/runtime'
+import { autoSendSkips, autoSendWeek, startGarminAutoSend, followGarmin, followGarminEdits, garminDayParts, retryRemovals, retrySends, sendDayToGarmin, sendToGarmin } from './garmin-push'
 import { addLater, LATER_MOST_TRIES, listLater, REMOVE_LATER_PREFIX, SEND_LATER_PREFIX, type RemoveLater } from './garmin-later'
 import { GARMIN_AUTOSEND_KEY, setGarminConsent } from './garmin-consent'
 
@@ -363,5 +364,55 @@ describe('versions of the rules', () => {
     const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: { sport: string; segments: { steps: { weightValue: number | null }[] }[] } })
     expect(call!.workout.sport).toBe('STRENGTH_TRAINING')
     expect(call!.workout.segments[0]!.steps[0]!.weightValue).toBe(60)
+  })
+})
+
+describe('when Send my week runs', () => {
+  const signedIn = (on: boolean) => cloudStore.setState((s) => ({ status: { ...s.status, available: true, signedIn: on } }))
+  const soon = () => dateKey(Date.now())
+  let stop: () => void = () => undefined
+  beforeEach(async () => {
+    await db().ftpHistory.add({ date: 0, ftpW: 260, source: 'manual' } as never)
+    await setGarminConsent(GARMIN_AUTOSEND_KEY, true)
+    signedIn(false)
+  })
+  afterEach(() => {
+    stop()
+    signedIn(false)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+  })
+
+  it('goes once the web app has the sign-in back, a moment after it opened', async () => {
+    await db().schedule.put({ ...ride, date: soon() })
+    stop = startGarminAutoSend()
+    expect(sent()).toEqual([])
+    signedIn(true)
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+  })
+
+  it('goes soon after a session is planned (or comes over from another device), and once', async () => {
+    signedIn(true)
+    stop = startGarminAutoSend({ afterChangeMs: 30 })
+    await new Promise((r) => setTimeout(r, 60))
+    await db().schedule.put({ ...ride, date: soon() })
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    // what the send itself writes on the session doesn't start another
+    const asked = () => invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'status').length
+    await vi.waitFor(async () => expect((await db().schedule.get('e1'))?.garminWorkoutId).toBe(42))
+    const before = asked()
+    await new Promise((r) => setTimeout(r, 150))
+    expect(asked()).toBe(before)
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('says which of the week’s sessions stay here, and why', async () => {
+    const day = soon()
+    await db().schedule.bulkPut([
+      { ...ride, id: 'ok', date: day },
+      { ...ride, id: 'run', date: day, workout: null, sport: 'run', name: 'Easy run', session: { durationS: 2400 } },
+      { ...ride, id: 'icu', date: day, source: 'intervals', name: 'From intervals' },
+      { ...ride, id: 'there', date: day, garminWorkoutId: 5, name: 'Sent' },
+    ] as never)
+    expect((await autoSendSkips()).map((s) => [s.name, s.problem])).toEqual([['Easy run', 'It has no steps to send.']])
   })
 })
