@@ -151,7 +151,7 @@ export function webStravaHandlers(opts: {
       remember({ connected: false, athleteName: null })
       return { ok: true, strava }
     },
-    // intervals.icu needs the Mac app, which keeps the key
+    // rides upload to intervals.icu from the Mac app: the account's sign-in there only reads activities
     'uploads.enqueue': (req) => {
       if (req.provider !== 'strava') return { id: `${req.provider}:${req.rideId}`, status: 'error' }
       const item = queue.enqueue(req)

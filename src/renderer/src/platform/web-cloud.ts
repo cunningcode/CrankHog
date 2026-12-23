@@ -9,6 +9,7 @@ import { runCommunityOp } from '@cloud/community-ops'
 import { WatchSessions } from '@cloud/watch'
 import { runGarminOp } from '@cloud/garmin'
 import { runWhoopOp } from '@cloud/whoop'
+import { webIntervalsHandlers, type IntervalsHandlers } from './web-intervals'
 import { cloudAuthKey, profileKey } from './web-profiles'
 import { webStravaHandlers, type StravaHandlers } from './web-strava'
 import { webAiHandlers, type AiHandlers } from './web-ai'
@@ -76,7 +77,7 @@ type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | `billing.${string
 /** Paying for AI set up for you: never in the iPhone app, which sells nothing (App Review 3.1.1). */
 const NOT_HERE = 'That isn’t available in this app.'
 const SIGN_IN = 'Sign in to CrankHog first.'
-type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & AiHandlers
+type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & IntervalsHandlers & AiHandlers
 
 export function webCloudHandlers(opts: {
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
@@ -99,6 +100,8 @@ export function webCloudHandlers(opts: {
     account: () => userId,
     fire: opts.fire,
   })
+  // intervals.icu through the account (web-intervals.ts)
+  const intervals = webIntervalsHandlers({ api: () => (config ? need().intervals : null), signedIn: () => status.signedIn })
   // AI through the account (web-ai.ts): the rider's key stays there, used only by CrankHog's server
   const ai = webAiHandlers({
     api: () => (config ? need().ai : null),
@@ -193,6 +196,7 @@ export function webCloudHandlers(opts: {
     'billing.extra': () => billing((b) => b.extra()),
     'billing.portal': () => billing((b) => b.portal()),
     ...strava.handlers,
+    ...intervals,
     ...ai.handlers,
   }
 
