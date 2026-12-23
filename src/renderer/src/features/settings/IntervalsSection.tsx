@@ -9,20 +9,25 @@ import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
 import { stravaHint } from '../calendar/sync-text'
+import { IntervalsAccount } from './IntervalsAccount'
 import { ServiceTitle } from './ServiceTitle'
 import intervalsIcon from './brands/intervals-icu.png'
 
 // Settings → Connections → intervals.icu, the one connection that still takes
-// a key (intervals.icu has no sign-in button for apps like CrankHog). With
+// a key on the Mac. With
 // Garmin Connect connected, Garmin's activities come straight from Garmin, so
 // the card folds away to one line (Ray's call), saying whether it's connected
 // and what else it still brings in (a COROS, a Wahoo, files uploaded there:
 // core/sport/intervals-sources.ts). Folding only hides it: a connected
 // intervals.icu keeps uploading rides, bringing activities in and importing
-// planned workouts. The web and iPhone apps can't keep the key, so there it's
-// a line saying so.
+// planned workouts. The web and iPhone apps can't keep the key: they sign in
+// through the rider's account instead (IntervalsAccount.tsx).
 
 export function IntervalsSection({ garminConnected }: { garminConnected: boolean }) {
+  return __CRANKHOG_WEB__ ? <IntervalsAccount /> : <IntervalsKey garminConnected={garminConnected} />
+}
+
+function IntervalsKey({ garminConnected }: { garminConnected: boolean }) {
   const autoUpload = useSettings((s) => s.autoUpload)
   const intervalsSync = useSettings((s) => s.intervalsSync)
   const lastSync = useLiveQuery(() => lastActivitySync(), [])
@@ -34,7 +39,6 @@ export function IntervalsSection({ garminConnected }: { garminConnected: boolean
 
   const refresh = () => bridge().invoke('intervals.status', {}).then(setIcu)
   useEffect(() => {
-    if (__CRANKHOG_WEB__) return
     let live = true
     void bridge()
       .invoke('intervals.status', {})
@@ -45,15 +49,6 @@ export function IntervalsSection({ garminConnected }: { garminConnected: boolean
   }, [])
 
   const title = <ServiceTitle icon={intervalsIcon} name="intervals.icu" />
-
-  if (__CRANKHOG_WEB__)
-    return (
-      <Section title={title}>
-        <p className="py-2 text-sm text-ink-dim" data-testid="intervals-web">
-          intervals.icu connects in the Mac app, which keeps its API key safe. What it brings in there shows up here too.
-        </p>
-      </Section>
-    )
 
   const others = otherSources(lastSync?.sources)
   const shown = open ?? !garminConnected

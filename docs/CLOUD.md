@@ -433,7 +433,25 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    A rider's refresh tokens rotate, so refreshes take turns (`whoop_lock_refresh`). Once WHOOP refuses the newest one the row is marked (`refused_at`) and the card asks the rider to connect again; the days already in stay until they disconnect.
 
-13. **Other workout apps.** A rider makes a link in Settings → Connections and another app sends its workouts through the `workouts` Edge Function ([WORKOUTS-API.md](WORKOUTS-API.md)). It needs no secrets. Until it's set up, making a link says CrankHog's server didn't answer and nothing else changes.
+13. **intervals.icu on the web and iPhone.** The Mac app uses the rider's own API key; the web and iPhone apps sign in through the `intervals-oauth` Edge Function, which keeps the token in Vault and nothing else (`src/cloud/intervals.ts`). Until its secrets are in, Connect says intervals.icu isn't set up on this server and nothing else changes.
+   - Apply for an app at intervals.icu/oauth/apply, signed in as the athlete who'll own it. It stays pending until intervals.icu approves it. Its redirect URL is `$CRANKHOG_SUPABASE_URL/functions/v1/intervals-oauth/callback`. Their API Terms (effective December 31, 2026) come with it.
+   - Set its secrets (**Edge Functions → Secrets**): `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET`.
+   - Run the migration `*_intervals_account.sql` in the SQL editor, then deploy with JWT checks off (the redirect carries no session; the rider's own calls are checked in the function):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy intervals-oauth --no-verify-jwt
+     ```
+
+   - The site needs a page at `crankhog.app/intervals/`, a copy of `/whoop/`'s without the loopback port: it reads `?finish=1#claim=…` (or `?error=expired`, `declined`, `intervals` or `server`), links to the web app at `#/settings?tab=connections&intervals=<claim>` and shows the code to type. Until it's there, `INTERVALS_DONE_URL` can point somewhere else. The privacy page needs a line too.
+   - Check it answers (401 without a CrankHog session means it's set up; 503 means a secret is missing):
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/intervals-oauth" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"start"}'
+     ```
+
+14. **The gym.** Saying sets to the AI in the web and iPhone apps goes through the `ai` function as a new purpose (`gym-entry`): deploy `ai` again. Until then those words come back unread, and typing the sets works as ever.
+
+15. **Other workout apps.** A rider makes a link in Settings → Connections and another app sends its workouts through the `workouts` Edge Function ([WORKOUTS-API.md](WORKOUTS-API.md)). It needs no secrets. Until it's set up, making a link says CrankHog's server didn't answer and nothing else changes.
    - Run the migration `*_workout_links.sql` in the SQL editor, then deploy with JWT checks off (an app comes with a key of its own, checked in the function):
 
      ```bash
@@ -445,8 +463,6 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
      ```bash
      curl -s -o /dev/null -w '%{http_code}\n' "$CRANKHOG_SUPABASE_URL/functions/v1/workouts"
      ```
-
-   Saying sets to the AI in the web and iPhone apps goes through the `ai` function as a new purpose (`gym-entry`), so deploy `ai` again too.
 
 ## Developing and testing
 

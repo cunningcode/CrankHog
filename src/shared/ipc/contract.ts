@@ -924,9 +924,14 @@ export const invoke = {
   'strava.start': { req: z.object({ client: z.enum(['web', 'ios']) }).strict(), res: z.object({ url: z.string() }) },
   /** The web and iPhone apps: finishes that sign-in with the one-time claim Strava's landing page gave (in the web app's address, or typed). */
   'strava.finish': { req: z.object({ claim: z.string().min(1).max(40) }).strict(), res: z.object({ ok: z.boolean(), athleteName: z.string().optional(), error: z.string().optional() }) },
-  'intervals.status': { req: Empty, res: z.object({ configured: z.boolean(), athleteId: z.string().optional() }) },
+  'intervals.status': { req: Empty, res: z.object({ configured: z.boolean(), athleteId: z.string().optional(), refused: z.boolean().optional() }) },
   'intervals.configure': { req: z.object({ apiKey: z.string().min(8).max(200), athleteId: z.string().max(40).default('0') }), res: Ok },
-  'intervals.clear': { req: Empty, res: Ok },
+  /** Forgets the key, or (the web and iPhone apps) disconnects: `intervals` says what happened at intervals.icu's end. */
+  'intervals.clear': { req: Empty, res: z.object({ ok: z.boolean(), intervals: z.enum(['removed', 'not-reached', 'none']).optional() }) },
+  /** The web and iPhone apps: intervals.icu's consent page for a sign-in through the rider's CrankHog account (src/cloud/intervals.ts). */
+  'intervals.start': { req: Empty, res: z.object({ url: z.string() }) },
+  /** The web and iPhone apps: finishes that sign-in with the one-time claim the landing page gave (in the web app's address, or typed). */
+  'intervals.finish': { req: z.object({ claim: z.string().min(1).max(40) }).strict(), res: z.object({ ok: z.boolean(), error: z.string().optional() }) },
   /** Planned rides on the athlete's intervals.icu calendar, local dates both included (at most 92 days). */
   'intervals.planned': {
     req: z.object({ oldest: LocalDay, newest: LocalDay }),

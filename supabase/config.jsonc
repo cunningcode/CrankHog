@@ -484,6 +484,7 @@
     "billing": { "verify_jwt": false },
     "texts": { "verify_jwt": false },
     "whoop-oauth": { "verify_jwt": false },
+    "intervals-oauth": { "verify_jwt": false },
     "workouts": { "verify_jwt": false }
   },
 

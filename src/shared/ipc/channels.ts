@@ -55,6 +55,8 @@ export const INVOKE_CHANNELS = [
   'intervals.status',
   'intervals.configure',
   'intervals.clear',
+  'intervals.start',
+  'intervals.finish',
   'intervals.planned',
   'intervals.activities',
   'intervals.activityFit',
