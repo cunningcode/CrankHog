@@ -17,6 +17,7 @@ import type { DayMark, PlanItem } from '@core/workout/plan'
 import { addDays, completions, dateKey, dateKeyToMs, isBikeWorkout, type DateKey, type PlannedSession, type ScheduledWorkout } from '@core/workout/schedule'
 import { currentFtp, DEFAULT_FTP_W, recordFtp, updateProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
+import { withOwnCopies } from '../db/icu-copies'
 import { addManualActivity } from '../plan/activities-repo'
 import { addMark, addMarks, removeMark, removeMarks, restoreMark, updateMark } from '../plan/day-marks-repo'
 import { checkItem } from '../plan/doc-import'
@@ -68,7 +69,7 @@ export async function actionWorld(now = Date.now(), opts: { garmin?: boolean } =
   const [schedule, marks, own, sessions] = await Promise.all([db().schedule.where('date').aboveOrEqual(from).toArray(), db().dayMarks.toArray(), db().workouts.toArray(), db().sessionWorkouts.toArray()])
   const start = dateKeyToMs(from)
   const [rides, all] = await Promise.all([db().rides.where('startedAt').aboveOrEqual(start).toArray(), db().activities.where('startedAt').aboveOrEqual(start).toArray()])
-  const activities = opts.garmin === true ? all : all.filter((a) => a.source !== 'garmin')
+  const activities = opts.garmin === true ? all : await withOwnCopies(all.filter((a) => a.source !== 'garmin'), start)
   const done = completions(
     schedule,
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),

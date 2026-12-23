@@ -28,7 +28,7 @@ describe('planIntervalsSync', () => {
   it('adds a Garmin run and a squash game, each in its sport group, with intervals.icu’s load', () => {
     const p = plan([icu('i1', t(15)), icu('i2', t(19), { type: 'Squash', name: '', distance: 0, icu_training_load: 70 })])
     expect(p.put).toEqual([
-      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null, avgW: null, npW: null, eftpW: null, indoor: false, icuZones: null, icuLthr: null, icuMaxHr: null },
+      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null, avgW: null, npW: null, eftpW: null, indoor: false, icuZones: null, icuLthr: null, icuMaxHr: null, icuSource: 'GARMIN_CONNECT' },
       expect.objectContaining({ id: 'icu-i2', name: 'Squash', group: 'other', distanceM: null, icuLoad: 70 }),
     ])
     expect(p.counts).toMatchObject({ added: 2, updated: 0 })
@@ -225,5 +225,28 @@ describe('planClimbBackfill', () => {
       expect(planClimbBackfill([swim, bike, run], [], { hidden: new Set(['r']) }).add).toEqual([])
       expect(planClimbBackfill([swim, bike, run], [], { rides: [{ startedAt: t(6) + 2_700_000 + 20_000 }] }).add.map((a) => a.id)).toEqual(['icu-s', 'icu-r'])
     })
+  })
+})
+
+describe('the rider’s own copies of what Garmin’s row stands for', () => {
+  const garmin: StoredActivityRef = { id: 'garmin-9', startedAt: t(15), source: 'garmin', group: 'run', sport: 'Run', movingS: 2400 }
+  const go = (a: IcuActivity, opts: { hidden?: string[]; covered?: string[]; rides?: { startedAt: number }[] } = {}) =>
+    planIntervalsSync({ fetched: [a], existing: [garmin], rides: opts.rides ?? [], hidden: new Set(opts.hidden ?? []), covered: new Set(opts.covered ?? []), window })
+
+  it('keeps an uploaded file’s activity beside Garmin’s, off the calendar', () => {
+    const p = go(icu('up', t(15), { source: 'UPLOAD' }))
+    expect(p.put).toEqual([])
+    expect(p.copies).toEqual([expect.objectContaining({ id: 'icu-up', icuSource: 'UPLOAD', movingS: 2400 })])
+  })
+
+  it('never keeps one intervals.icu had from Garmin, from another app, or with no label', () => {
+    for (const source of ['GARMIN_CONNECT', 'OAUTH_CLIENT', null]) expect(go(icu('x', t(15), { source })).copies).toEqual([])
+  })
+
+  it('keeps one hidden because Garmin covers it, not one the rider removed, nor one a CrankHog ride is', () => {
+    const up = icu('up', t(15), { source: 'UPLOAD' })
+    expect(go(up, { hidden: ['up'], covered: ['up'] }).copies).toHaveLength(1)
+    expect(go(up, { hidden: ['up'] }).copies).toEqual([])
+    expect(go(up, { rides: [{ startedAt: t(15) }] }).copies).toEqual([])
   })
 })
