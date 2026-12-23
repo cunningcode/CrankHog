@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.12.1',
+    title: 'Change your name and photo on your profile.',
+    points: [
+      'On your profile, tap your photo to add or change it, and the pencil beside your name to edit it. Friends see the change right away.',
+      'On a phone, the coach badge now sits under your name instead of squeezing it.',
+    ],
+  },
+  {
     version: '2.12.0',
     title: 'Heart-rate zones from your Garmin and your WHOOP.',
     points: [
