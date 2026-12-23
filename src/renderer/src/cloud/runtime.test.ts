@@ -93,3 +93,54 @@ describe('changes only on this device (pending)', () => {
     expect(cloudStore.getState()).toMatchObject({ syncing: false, pending: true, lastError: 'offline' })
   })
 })
+
+describe('leaving the app and coming back', () => {
+  const see = (state: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  const synced = async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+    if (pass.next) await finishPass()
+  }
+
+  it('brings in other devices’ changes on return, with no focus event, but not for a flick away', async () => {
+    await synced()
+    window.dispatchEvent(new Event('online'))
+    await synced()
+    const before = pass.calls
+    see('hidden')
+    see('visible')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(pass.calls).toBe(before)
+    see('hidden')
+    await vi.advanceTimersByTimeAsync(20_000)
+    see('visible')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(pass.calls).toBe(before + 1)
+    await finishPass()
+  })
+
+  it('sends a change at once when the rider leaves', async () => {
+    const before = pass.calls
+    await db().kv.put({ key: 'reinstall.test', value: 5 })
+    await settle()
+    expect(pass.calls).toBe(before)
+    see('hidden')
+    await settle()
+    expect(pass.calls).toBe(before + 1)
+    await finishPass()
+    see('visible')
+    expect(cloudStore.getState().pending).toBe(false)
+  })
+
+  it('gives up on a request that never answers, so the next pass can run', async () => {
+    const { bridgeCloud } = await import('./runtime')
+    const was = window.crankhog
+    window.crankhog = { ...was, invoke: () => new Promise(() => {}) } as unknown as CrankHogBridge
+    const pulled = bridgeCloud.pull(0, 1).catch((e: Error) => e.message)
+    await vi.advanceTimersByTimeAsync(90_000)
+    window.crankhog = was
+    expect(await pulled).toMatch(/didn’t answer/)
+  })
+})
