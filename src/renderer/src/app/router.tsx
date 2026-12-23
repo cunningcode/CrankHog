@@ -24,6 +24,7 @@ import { CrewPage } from '../features/community/CrewPage'
 import { JoinCrewPage } from '../features/community/JoinCrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
 import { WatchPage } from '../features/watch/WatchPage'
+import { GymPage } from '../features/gym/GymPage'
 import { YouPage, type YouTab } from '../features/you/YouPage'
 import { TroughPage } from '../features/wardrobe/WardrobePage'
 import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
@@ -49,6 +50,13 @@ const workoutsRoute = createRoute({
   component: WorkoutsPage,
 })
 const builderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/builder', validateSearch: parseBuilderSearch, component: BuilderPage })
+// a gym session as it's done; `routine`: the session in the library to do
+const gymRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/gym',
+  validateSearch: (s: Record<string, unknown>): { routine?: string } => (typeof s.routine === 'string' ? { routine: s.routine } : {}),
+  component: GymPage,
+})
 const routesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/routes',
@@ -215,6 +223,7 @@ const routeTree = rootRoute.addChildren([
   joinCrewRoute,
   wrappedRoute,
   builderRoute,
+  gymRoute,
   routesRoute,
   adminRoute,
   pokehogRoute,

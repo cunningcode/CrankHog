@@ -31,6 +31,8 @@ export const USAGE_EVENTS = {
   'whoop.connect': [],
   /** The rider logged what they ate and drank on a session (never the amounts, or how it sat). */
   'fuel.log': [],
+  /** The rider finished a gym session set by set (never what they lifted). */
+  'gym.log': [],
   /** Home warned about training load, once a day for the same warnings: their kinds (`long-run,run-volume`), never the numbers. */
   'load.warning': ['kinds'],
   /** The rider pressed Got it on them: the same kinds. */

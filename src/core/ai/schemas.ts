@@ -2,6 +2,7 @@
 // (JSON schema / structured outputs) and we ALWAYS re-validate with zod,
 // because providers may drop constraints such as min/max.
 import { z } from 'zod'
+import { GymEntrySchema } from '../gym/ai-entry'
 import { MAX_AI_WEEKS, PHASES, SESSION_TYPES, type Phase, type SessionType } from '../workout/plan-builder'
 
 const power = z.number().min(0.2).max(3).describe('Fraction of FTP, e.g. 0.88 for 88 %')
@@ -216,5 +217,6 @@ export const AI_SCHEMAS = {
   'ride-title': RideTitleSchema,
   'race-info': RaceInfoAiSchema,
   'race-odds': RaceOddsSchema,
+  'gym-entry': GymEntrySchema,
 } as const
 export type AiSchemaId = keyof typeof AI_SCHEMAS
