@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from 'vite'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CloudRecord, RecordPush } from '@core/cloud/records'
-import { addDays, dateKey } from '@core/workout/schedule'
+import { addDays } from '@core/workout/schedule'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { toolsOver, type Bundle, type Store } from '../../../../supabase/functions/claude/runner'
 import type { Tools } from '../../../../supabase/functions/claude/handler'
@@ -83,7 +83,8 @@ function phone(cloud: DataCloud) {
 let acct: ReturnType<typeof account>
 let mine: ReturnType<typeof phone>
 let tools: Tools
-const today = dateKey(Date.now())
+// the rider's day, as the tools go by: wherever this runs, it's often another day there
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(Date.now())
 
 const call = async (name: string, args: unknown = {}, changes = true, zone = ZONE) => {
   const a = await tools.call({ user: USER, changes, zone }, name, args)

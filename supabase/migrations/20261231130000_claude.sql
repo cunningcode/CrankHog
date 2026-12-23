@@ -149,6 +149,11 @@ begin
         or r.value ->> 'kind' not in ('db:workouts', 'db:ftpHistory', 'db:profile', 'db:kv', 'db:schedule', 'db:plans', 'db:activities', 'db:dayMarks', 'db:sessionWorkouts')) then
     raise exception 'claude: not a record Claude may change' using errcode = '42501';
   end if;
+  -- what the rider lets go to an AI provider, or see their Garmin or WHOOP data, is theirs alone to say
+  -- ('ai.consent.…', 'garmin.consent.…', 'whoop.consent.…'). No tool writes these; here none can
+  if exists (select 1 from jsonb_array_elements(p_rows) r where r.value ->> 'kind' = 'db:kv' and r.value ->> 'key' ~ '(^|[.])consent([.]|$)') then
+    raise exception 'claude: a rider''s consent is not Claude''s to change' using errcode = '42501';
+  end if;
   insert into public.records (user_id, scope, kind, key, data, blob_path, deleted, hash, changed_at, device_id)
   select p_user, 'data', r.value ->> 'kind', r.value ->> 'key', nullif(r.value -> 'data', 'null'::jsonb), r.value ->> 'blob_path', coalesce((r.value ->> 'deleted')::boolean, false), r.value ->> 'hash',
          -- a server's clock, so never later than now
