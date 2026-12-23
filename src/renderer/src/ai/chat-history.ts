@@ -13,6 +13,10 @@ export interface ChatMessage extends AiMessage {
   cards?: ChatCard[]
   /** The coach's reply stopped at the model's output limit: the rider is told, and so is the coach with the next message. */
   cutShort?: true
+  /** The rider pressed Stop part way: what had come is kept, and the coach is told. */
+  stopped?: true
+  /** When it was sent or came, ms; missing on messages from before the chat kept it. */
+  at?: number
 }
 
 export const MAX_KEPT = 40

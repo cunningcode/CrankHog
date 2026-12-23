@@ -2,7 +2,7 @@
 // (phones, via the browser) and `npm run dev:web`. Devices are real, over Web
 // Bluetooth where the browser has it (Chrome on Android and desktop), or the
 // simulator: always in dev, and with ?sim=1 in the built app. Services that
-// need the main process (the file system, intervals.icu's key) have in-browser
+// need the main process (the file system, Google Calendar's sign-in) have in-browser
 // stand-ins; Strava and AI go through the rider's CrankHog account instead
 // (web-cloud.ts).
 import type { EventChannel, EventMap, CrankHogBridge, GroupRideState, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
@@ -273,24 +273,8 @@ export function createWebShim(): CrankHogBridge {
       pushToast({ tone: 'info', title: 'Link not opened', body: 'Leaving this page would end the ride. Open it after you finish.' })
       return { ok: false }
     },
-    // Strava goes through the rider's CrankHog account (web-strava.ts, in webCloudHandlers below); the rest
-    // need the main process (secrets, loopback OAuth): unavailable in the browser build.
-    'intervals.status': () => ({ configured: false }),
-    'intervals.configure': () => ({ ok: false }),
-    'intervals.clear': () => ({ ok: true }),
-    'intervals.planned': () => {
-      throw new Error('Importing from intervals.icu needs the Mac app, which keeps your API key.')
-    },
-    'intervals.putWorkout': () => {
-      throw new Error('Sending to intervals.icu needs the Mac app, which keeps your API key.')
-    },
-    'intervals.deleteWorkout': () => ({ ok: false }),
-    'intervals.activities': () => {
-      throw new Error('Activities from intervals.icu need the Mac app, which keeps your API key.')
-    },
-    'intervals.activityFit': () => {
-      throw new Error('A ride’s file from intervals.icu needs the Mac app, which keeps your API key. Once it’s fetched there, it syncs here.')
-    },
+    // Strava and intervals.icu go through the rider's CrankHog account (web-strava.ts and web-intervals.ts, in
+    // webCloudHandlers below); the rest need the main process (secrets, loopback OAuth): unavailable in the browser build.
     'google.status': () => ({ configured: false, builtInApp: false, connected: false, syncing: false }),
     'google.setApp': () => ({ ok: false }),
     'google.connect': () => ({ ok: false, error: 'Google Calendar needs the Mac app, which keeps your sign-in safe.' }),
