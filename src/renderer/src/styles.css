@@ -407,3 +407,25 @@
   from { transform: translateY(4px) scale(0.6); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+/* The coach's reply while it's being written: a caret after the last word. */
+.chat-writing > :last-child::after {
+  content: '';
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin-left: 0.2em;
+  border-radius: 2px;
+  vertical-align: -0.15em;
+  background: var(--color-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-writing > :last-child::after {
+    animation: chat-caret 1s steps(2, jump-none) infinite;
+  }
+}
+@keyframes chat-caret {
+  to {
+    opacity: 0;
+  }
+}
