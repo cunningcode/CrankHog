@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countSources, listNames, otherSources, sourceName } from './intervals-sources'
+import { countSources, GARMIN_SOURCE, listNames, notFromGarmin, otherSources, sourceName } from './intervals-sources'
 
 describe('intervals.icu sources', () => {
   it('counts what a sync saw, by where intervals.icu got it', () => {
@@ -22,5 +22,12 @@ describe('intervals.icu sources', () => {
     expect(listNames(['COROS'])).toBe('COROS')
     expect(listNames(['COROS', 'Wahoo'])).toBe('COROS and Wahoo')
     expect(listNames(['COROS', 'Wahoo', 'Polar'])).toBe('COROS, Wahoo and Polar')
+  })
+})
+
+describe('notFromGarmin', () => {
+  it('takes a file the rider uploaded or another watch, never Garmin’s, another app’s or one with no label', () => {
+    expect(['UPLOAD', 'DROPBOX', 'COROS', 'WAHOO'].every(notFromGarmin)).toBe(true)
+    expect([GARMIN_SOURCE, ' GARMIN_CONNECT ', 'OAUTH_CLIENT', '', null, undefined].some(notFromGarmin)).toBe(false)
   })
 })

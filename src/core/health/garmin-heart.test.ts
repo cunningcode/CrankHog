@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { maxHrPeaks, steadyRestingHr } from './garmin-heart'
+import { maxHrPeaks, steadyRestingHr, watchZones } from './garmin-heart'
 
 const NOW = Date.UTC(2026, 11, 12, 9)
 const DAY = 86_400_000
@@ -45,5 +45,17 @@ describe('maxHrPeaks', () => {
     expect(maxHrPeaks([act('spike', 1, 214), act('a', 3, 186)], NOW)).toEqual([])
     expect(maxHrPeaks([act('a', 1, 186), act('old', 91, 185)], NOW)).toEqual([])
     expect(maxHrPeaks([act('a', 1, 186), act('b', 89, 185)], NOW).map((p) => p.id)).toEqual(['a', 'b'])
+  })
+})
+
+describe('watchZones', () => {
+  it('starts each zone a beat over the last one’s end, and Zone 5 ends at the max', () => {
+    expect(watchZones([97, 116, 136, 155, 175, 194])).toEqual({ bottoms: [98, 117, 137, 156, 176], maxHr: 194 })
+    expect(watchZones([97, 116, 136, 155, 175])).toEqual({ bottoms: [98, 117, 137, 156, 176], maxHr: null })
+    // 255 is FIT's "none"
+    expect(watchZones([97, 116, 136, 155, 175, 255])?.maxHr).toBeNull()
+  })
+  it('is null for anything that isn’t five rising zones', () => {
+    for (const tops of [[], [97, 116, 136], [97, 116, 116, 155, 175, 194], [97, null, 136, 155, 175, 194]]) expect(watchZones(tops)).toBeNull()
   })
 })

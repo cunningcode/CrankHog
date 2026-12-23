@@ -12,9 +12,11 @@ import { AccountDialog, TierBadge } from '../account/AccountButton'
 import { useTier } from '../account/tier'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { Profile } from '../community/RiderProfilePage'
+import { RiderFace } from '../community/shared'
 import { TermsGate } from '../community/TermsGate'
 import { PiggyBank } from '../hogbucks/PiggyBank'
 import { LockerView } from '../wardrobe/WardrobePage'
+import { NameEditor, PhotoEditor } from './IdentityEditor'
 
 // You: your own profile, as friends see it, and your piggy bank (Hogbucks), from your name at the foot of the
 // sidebar (on a phone, in More). The Wardrobe and the shop are the Trough's, a tab of their own; `wardrobe` and `shop`
@@ -103,8 +105,11 @@ function LocalProfile({ note }: { note: string | null }) {
           <AvatarStage look={look} label="You" />
         </div>
         <div className="min-w-0 flex-1 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-3xl font-bold">{rider.name ?? 'You'}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <PhotoEditor>
+              <RiderFace rider={{ name: rider.name ?? 'You', photo: rider.photo }} size="lg" presence={false} />
+            </PhotoEditor>
+            <NameEditor>{rider.name ?? 'You'}</NameEditor>
             <TierBadge tier={tier} />
           </div>
           {note ? (

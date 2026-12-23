@@ -12,16 +12,17 @@ import { distanceUnit, weightUnit } from '@core/units'
 import { toIntervalsText } from '@core/workout/io/intervals-text'
 import { addDays, dateKey, isBikeWorkout, type ScheduledWorkout } from '@core/workout/schedule'
 import { isoDay, otherActivities, pmcSeries, powerCurve, realRides, weeklyLoad } from '../db/fitness'
-import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory, hrZonesNow } from '../db/athlete-repo'
+import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory } from '../db/athlete-repo'
 import { allFuel } from '../db/fuel-repo'
 import { db } from '../db/db'
+import { hrZonesFor } from '../db/hr-zones'
 import { calendarRooms } from '../plan/calendar-busy'
 import { bridge } from '../platform/bridge'
 import { coachPack, customCoach } from '../coach/custom'
 import { settingsStore } from '../stores/settings'
 import { describeWorkout, getWorkout, loadLibrary, plannedStatsOf } from '../workouts/library'
 import { listSessionWorkouts, plannedFrom, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
-import { garminHealthDays } from '../health/garmin-health'
+import { garminHealthDays, withoutGarminHeartRate } from '../health/garmin-health'
 import { currentLoadWarnings } from '../db/load-watch'
 import { whoopHealthDays } from '../health/whoop-health'
 import { WHOOP_COACH_KEY, whoopConsent } from '../health/whoop-consent'
@@ -124,19 +125,22 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
   // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
   // (WHOOP's sleep and recovery likewise, with `whoop`: Claude too, if the rider lets their coach see it)
   const garmin = opts.garmin === true
-  const [ftps, profile, curve, weeks, rides, activities, plans, schedule, marks, sessions, thresholds] = await Promise.all([
+  const [ftps, whole, curve, weeks, rides, activities, plans, schedule, marks, sessions, thresholds] = await Promise.all([
     ftpHistory(),
     currentProfile(now),
     powerCurve(),
-    weeklyLoad(6, { garmin }),
+    weeklyLoad(6, { garmin, copies: !garmin }),
     realRides(0),
-    otherActivities(0, { garmin }),
+    // without Garmin's, the rider's own copies of them from intervals.icu (db/icu-copies.ts)
+    otherActivities(0, { garmin, copies: !garmin }),
     db().plans.toArray(),
     db().schedule.toArray(),
     db().dayMarks.toArray(),
     listSessionWorkouts(),
     sessionThresholds(),
   ])
+  // a resting or max HR that came from Garmin Connect is Garmin data too
+  const profile = garmin ? whole : await withoutGarminHeartRate(whole, now)
   const ftpW = [...ftps].reverse().find((f) => f.date <= now)?.ftpW ?? DEFAULT_FTP_W
   const from = addDays(dateKey(now), -28)
   const planned = new Map<string, ContextPlanned>()
@@ -183,7 +187,8 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     // the piggy bank and today's dares: the coach chat only (the balance is private)
     hogbucks: opts.hogbucks ? await hogbucksContext(now) : null,
     // the rider's heart-rate zones, Garmin's five (core/metrics/hr-zones5.ts)
-    hrZones: await hrZonesNow(now).catch(() => null),
+    // zones from their WHOOP's max, or from Garmin Connect, only with the same say-so as the rest of its numbers
+    hrZones: await hrZonesFor(profile, now, { garminConnect: garmin, whoop: opts.whoop === true && (await whoopConsent(WHOOP_COACH_KEY)) }).catch(() => null),
   }, budget)
 }
 

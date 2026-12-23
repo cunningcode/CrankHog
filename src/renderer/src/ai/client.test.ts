@@ -57,6 +57,24 @@ describe('Garmin data and the AI', () => {
     expect(JSON.parse(await coachContext(Date.now(), undefined, undefined, { garmin: true })).recovery).toBeFalsy()
   })
 
+  it('gives zones and heart rates from Garmin Connect only with the say-so', async () => {
+    await db().delete()
+    await db().open()
+    await db().profile.add({ from: 1000, restHr: 47, maxHr: 186, lthr: 165 } as never)
+    await db().kv.bulkPut([
+      { key: 'garmin.restingHr.applied', value: { day: '2026-12-20', from: 1000 } },
+      { key: 'garmin.maxHr.applied', value: { id: 'garmin-1', from: 1000 } },
+      { key: 'hrZones.garminConnect', value: { activityId: 'garmin-1', at: 1, maxHr: 194, bottoms: [98, 117, 137, 156, 176] } },
+    ])
+    const athlete = async (garmin: boolean) => JSON.parse(await coachContext(Date.now(), undefined, undefined, { garmin })).athlete
+    expect(await athlete(true)).toMatchObject({ restHr: 47, maxHr: 194, hrZones: { from: 'garmin' } })
+    const without = await athlete(false)
+    expect(without.restHr).toBeUndefined()
+    expect(without.hrZones.from).toBe('guess')
+    expect(JSON.stringify(without)).not.toMatch(/186|194|176/)
+    expect(without.lthr).toBe(165)
+  })
+
   it('gives WHOOP’s sleep and recovery in place of Garmin’s, only with the say-so and where a caller asks', async () => {
     await db().delete()
     await db().open()

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import { currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
-import { followGarminHeartRate, followGarminWeight, forgetGarminHealth, WEIGH_IN_APPLIED_KEY } from './garmin-health'
+import { followGarminHeartRate, followGarminWeight, forgetGarminHealth, withoutGarminHeartRate, WEIGH_IN_APPLIED_KEY } from './garmin-health'
 import { GARMIN_HEART_KEY, GARMIN_WEIGHT_KEY, setGarminConsent } from '../plan/garmin-consent'
 
 const invoke = vi.fn()
@@ -132,7 +132,8 @@ describe('Use my heart rate from Garmin Connect', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('changes nothing while it’s off, the default', async () => {
+  it('changes nothing once the rider has turned it off', async () => {
+    await setGarminConsent(GARMIN_HEART_KEY, false)
     await db().profile.add({ from: 0, restHr: 52, maxHr: 182 } as never)
     account(week([47, 47, 47, 47, 47, 47, 47]))
     await ride('garmin-1', at(10), 186)
@@ -240,5 +241,32 @@ describe('Use my heart rate from Garmin Connect', () => {
     await ride('garmin-2', at(5), 184)
     expect(await followGarminHeartRate(NOW)).toBe(true)
     expect(await profile()).toMatchObject({ restHr: 52, maxHr: 186 })
+  })
+
+  it('is on for a rider who never touched the switch', async () => {
+    await db().profile.add({ from: 0, restHr: 52 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]))
+    expect(await followGarminHeartRate(NOW)).toBe(true)
+    expect(await profile()).toMatchObject({ restHr: 47 })
+  })
+
+  it('tells Garmin’s numbers from typed ones for an AI without the say-so', async () => {
+    await db().profile.add({ from: 0, restHr: 52, maxHr: 182, lthr: 165 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]))
+    await followGarminHeartRate(NOW)
+    // resting came from Garmin, max and threshold were typed
+    expect(await withoutGarminHeartRate(await profile(), Date.now() + 1)).toMatchObject({ maxHr: 182, lthr: 165 })
+    expect((await withoutGarminHeartRate(await profile(), Date.now() + 1))?.restHr).toBeUndefined()
+    // typed again: the rider's own
+    later(1000)
+    await db().profile.add({ from: Date.now(), restHr: 50, maxHr: 182 } as never)
+    expect((await withoutGarminHeartRate(await profile(), Date.now() + 1))?.restHr).toBe(50)
+  })
+
+  it('keeps a typed resting HR the rider’s own when Garmin’s is as good as the same', async () => {
+    await db().profile.add({ from: 0, restHr: 48 } as never)
+    account(week([47, 47, 47, 47, 47, 47, 47]))
+    expect(await followGarminHeartRate(NOW)).toBe(false)
+    expect((await withoutGarminHeartRate(await profile(), Date.now() + 1))?.restHr).toBe(48)
   })
 })

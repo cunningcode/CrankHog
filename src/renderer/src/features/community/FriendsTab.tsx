@@ -145,10 +145,10 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
       {profile?.displayName === 'Rider' && (
         <div className="rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm">
           Friends see you as “Rider”.{' '}
-          <button type="button" className="text-accent underline underline-offset-2" onClick={() => void navigate({ to: '/settings', search: { tab: 'athlete' } })}>
+          <button type="button" className="text-accent underline underline-offset-2" onClick={() => void navigate({ to: '/you' })}>
             Add your name and a photo
           </button>{' '}
-          in Athlete &amp; FTP.
+          on your profile.
         </div>
       )}
 

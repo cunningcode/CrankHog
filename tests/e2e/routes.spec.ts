@@ -32,6 +32,7 @@ test('imports a GPX route into the library', async () => {
   const { page } = ctx
   await page.getByRole('link', { name: 'Routes' }).click()
   await expect(page.getByTestId('demo-routes').getByTestId('route-card')).toHaveCount(4)
+  await expect(page.getByTestId('flat-courses').getByTestId('flat-course-card')).toHaveCount(8)
   await expect(page.getByTestId('shared-tracks').getByTestId('route-card')).toHaveCount(3)
   await page.getByTestId('route-file-input').setInputFiles({ name: 'e2e-hill.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(syntheticGpx()) })
   await expect(page.getByTestId('routes-notice')).toHaveText('Imported E2E Synthetic Hill.')

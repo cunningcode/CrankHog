@@ -412,7 +412,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - Try it end to end in the sandbox with Paddle's test card: Set it up for me → pay → back in the app the card says In use → the coach answers → Manage or cancel → cancelled at the period's end.
 
 12. **WHOOP.** Riders connect WHOOP through the `whoop-oauth` Edge Function, which keeps the tokens in Vault and a few numbers a day in `whoop_health` (`src/cloud/whoop.ts`, `src/core/health/readiness.ts`). Until its secrets are in, Connect says WHOOP isn't set up on this server and nothing else changes.
-   - Make an app at developer-dashboard.whoop.com (sign in with a WHOOP account): scopes `read:recovery`, `read:sleep`, `read:cycles` and `read:profile`, the redirect URL `$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth/callback`, and the webhook URL `$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth/webhook`, model version v2. WHOOP allows 10 members until it approves the app; ask from the dashboard.
+   - Make an app at developer-dashboard.whoop.com (sign in with a WHOOP account): scopes `read:recovery`, `read:sleep`, `read:cycles`, `read:body_measurement` (the max heart rate alone is kept) and `read:profile`, the redirect URL `$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth/callback`, and the webhook URL `$CRANKHOG_SUPABASE_URL/functions/v1/whoop-oauth/webhook`, model version v2. WHOOP allows 10 members until it approves the app; ask from the dashboard.
    - Set its secrets (**Edge Functions → Secrets**): `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`. The secret also signs WHOOP's webhooks, so there's nothing else to set.
    - Run the migration `*_whoop.sql` in the SQL editor, then deploy with JWT checks off (WHOOP's redirect and webhooks carry no session; the rider's own calls are checked in the function):
 
@@ -428,6 +428,8 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
      ```
 
    The **morning check-in** goes through the `texts` function (above, "Texts when friends ride"): run `*_whoop_morning.sql` after `*_whoop.sql` and `*_friend_ride_texts.sql`, then deploy `texts` again. The trigger calls `texts.ride_url` with `/morning/` for `/ride/`, so nothing new goes in Vault, and until texts are set up it calls nothing. Its texts count against `texts.daily_cap`; the toll-free verification's sample messages should have this one too.
+
+   The **max heart rate** (`whoop_links.max_hr`): run `*_whoop_max_hr.sql` first, then deploy `whoop-oauth` again. It asks for `read:body_measurement`, so check that scope is ticked for the app in WHOOP's dashboard before deploying: WHOOP turns a sign-in away for a scope the app doesn't have. Straight after, press Connect in the app and see that WHOOP's page opens. Riders connected before it keep working without a max until they press Connect again on the card.
 
    A rider's refresh tokens rotate, so refreshes take turns (`whoop_lock_refresh`). Once WHOOP refuses the newest one the row is marked (`refused_at`) and the card asks the rider to connect again; the days already in stay until they disconnect.
 

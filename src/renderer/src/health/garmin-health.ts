@@ -10,7 +10,8 @@ import { addDays, dateKey } from '@core/workout/schedule'
 import { latestWeight, readHealthDay, type HealthDay } from '@core/health/readiness'
 import { maxHrPeaks, REST_MOVE_BPM, steadyRestingHr, type HrActivity, type SteadyRest } from '@core/health/garmin-heart'
 import { currentProfile, updateProfile } from '../db/athlete-repo'
-import { db } from '../db/db'
+import { db, type ProfileEntry } from '../db/db'
+import { connectZones } from '../db/hr-zones'
 import { bridge } from '../platform/bridge'
 import { GARMIN_HEART_KEY, GARMIN_WEIGHT_KEY, garminConsent } from '../plan/garmin-consent'
 
@@ -151,6 +152,8 @@ export const MAX_HR_APPLIED_KEY = 'garmin.maxHr.applied'
 interface RestApplied {
   day: string
   from: number
+  /** The number in that row is one the rider typed: Garmin's was as good as the same, so nothing was written. */
+  typed?: boolean
 }
 interface MaxApplied {
   id: string
@@ -160,8 +163,8 @@ interface MaxApplied {
 let followingHeart: Promise<boolean> | null = null
 
 /**
- * With Settings → Athlete & FTP → Use my heart rate from Garmin Connect on (consent `garmin.consent.heartRate`, off by
- * default): resting HR becomes Garmin's figure (the middle of its newest seven days, `steadyRestingHr`) when that's
+ * With Settings → Athlete & FTP → Use my heart rate from Garmin Connect on (consent `garmin.consent.heartRate`, on
+ * until the rider turns it off): resting HR becomes Garmin's figure (the middle of its newest seven days, `steadyRestingHr`) when that's
  * 2 bpm or more off, and max HR goes up to the highest an activity saw in 90 days (`maxHrPeaks`), never down. As
  * Use my weight does: never a first value (an empty field stays empty), never over a number typed on the day of
  * Garmin's figure or later, each new figure once. Threshold HR is never touched: Garmin doesn't share it. Run after
@@ -172,6 +175,32 @@ export function followGarminHeartRate(now = Date.now()): Promise<boolean> {
     followingHeart = null
   })
   return followingHeart
+}
+
+/**
+ * The profile for what goes to an AI without the rider's say-so for Garmin data (Let my coach see Garmin data): without
+ * a resting or max HR that came from Garmin Connect, whichever switch brought it in. What the rider typed stays.
+ */
+export async function withoutGarminHeartRate(profile: ProfileEntry | null, now = Date.now()): Promise<ProfileEntry | null> {
+  if (!profile) return null
+  const [rest, max, restAt, maxAt] = await Promise.all([
+    db().kv.get(REST_HR_APPLIED_KEY).then((r) => r?.value as RestApplied | undefined),
+    db().kv.get(MAX_HR_APPLIED_KEY).then((r) => r?.value as MaxApplied | undefined),
+    setAt('restHr', now),
+    setAt('maxHr', now),
+  ])
+  const out = { ...profile }
+  if (rest && !rest.typed && restAt === rest.from) delete out.restHr
+  if (max && maxAt === max.from) delete out.maxHr
+  return out
+}
+
+/** Whether a number of the rider's now comes from Garmin Connect: their zones, or a resting or max HR it wrote. */
+export async function garminHeartInUse(now = Date.now()): Promise<boolean> {
+  if (await connectZones()) return true
+  const cur = await currentProfile(now)
+  const own = await withoutGarminHeartRate(cur, now)
+  return cur?.restHr !== own?.restHr || cur?.maxHr !== own?.maxHr
 }
 
 async function followHeartOnce(now: number): Promise<boolean> {
@@ -189,7 +218,7 @@ async function followHeartOnce(now: number): Promise<boolean> {
     // a resting HR the rider typed stands over Garmin's figure from its day or before; one this wrote doesn't
     if (rest && set !== null && !(applied && rest.day <= applied.day) && (set === applied?.from || dateKey(set) < rest.day)) {
       if (Math.abs(cur.restHr - rest.bpm) >= REST_MOVE_BPM) patch.restHr = rest.bpm
-      else await db().kv.put({ key: REST_HR_APPLIED_KEY, value: { day: rest.day, from: set } satisfies RestApplied })
+      else await db().kv.put({ key: REST_HR_APPLIED_KEY, value: { day: rest.day, from: set, ...(set === applied?.from && !applied.typed ? {} : { typed: true }) } satisfies RestApplied })
     }
   }
 

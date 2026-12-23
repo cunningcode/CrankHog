@@ -25,7 +25,8 @@
 //
 // What's kept is a few numbers a day (`healthDays`): the recovery score, HRV,
 // resting heart rate, SpO2, the night's sleep and its stages, breathing, and
-// the day's strain. Never a workout, a name or an email address.
+// the day's strain; and the member's max heart rate, for their heart-rate zones.
+// Never a workout, a height or weight, a name or an email address.
 //
 // Plain web APIs only (Request, Response, fetch, crypto), so the tests run it
 // under Node; index.ts serves it on Supabase's Deno runtime. The database is
@@ -60,8 +61,12 @@ export const WHOOP_URLS: WhoopUrls = {
   api: 'https://api.prod.whoop.com/developer',
 }
 
-/** Recovery, sleep and cycles (the day's strain), the profile for the member's id alone, and offline for a refresh token. */
-export const SCOPES = 'offline read:recovery read:sleep read:cycles read:profile'
+/**
+ * Recovery, sleep and cycles (the day's strain), the body measurements for the max heart rate alone, the profile for the
+ * member's id alone, and offline for a refresh token. Riders connected before the body measurements were asked for
+ * (December 2026) have the rest until they connect again. Each must be ticked for the app in WHOOP's dashboard.
+ */
+export const SCOPES = 'offline read:recovery read:sleep read:cycles read:body_measurement read:profile'
 
 export interface Deps {
   app: WhoopApp | null
@@ -353,12 +358,29 @@ async function readDays(user: string, days: number, deps: Deps): Promise<'ok' | 
   const now = (deps.now ?? Date.now)()
   // a night is read by when it began, so a day more than is kept: the first day's own night began the evening before
   const start = new Date(now - (days + 1) * DAY_MS).toISOString()
+  const measured = maxHeartRate(access, deps)
   const [recovery, sleep, cycle] = await Promise.all(['/v2/recovery', '/v2/activity/sleep', '/v2/cycle'].map((p) => collection(p, start, access, deps)))
+  const max = await measured
+  // on its own: a max that can't be read or kept never holds the days back
+  if (max !== undefined) await db.rpc('whoop_put_max_hr', { p_user: user, p_whoop_user: Number(row.whoop_user_id), p_max: max }).catch(() => console.error('[whoop] a max heart rate wasn’t kept'))
   if (!recovery || !sleep || !cycle) return 'none'
   // a day's leeway for zones ahead of and behind UTC: only days read whole are put in place of those here
   const from = new Date(now - (days - 1) * DAY_MS).toISOString().slice(0, 10)
   await db.rpc('whoop_put_health', { p_user: user, p_whoop_user: Number(row.whoop_user_id), p_from: from, p_rows: healthDays(recovery, sleep, cycle).filter((d) => (d.day as string) >= from) })
   return 'ok'
+}
+
+/**
+ * The member's max heart rate as WHOOP has it, from their body measurements (the height and weight with it are never
+ * kept): null when they don't share it or WHOOP has none that makes sense, undefined when WHOOP didn't answer.
+ */
+async function maxHeartRate(access: string, deps: Deps): Promise<number | null | undefined> {
+  const { urls = WHOOP_URLS } = deps
+  const res = await (deps.fetch ?? fetch)(`${urls.api}/v2/user/measurement/body`, { headers: { authorization: `Bearer ${access}`, accept: 'application/json' }, signal: AbortSignal.timeout(CALL_MS) }).catch(() => null)
+  if (res?.status === 403) return null
+  if (!res?.ok) return undefined
+  const body = (await res.json().catch(() => null)) as unknown
+  return isPlain(body) ? num(body.max_heart_rate, 120, 230, 0) : undefined
 }
 
 /** Every record of a collection since `start`, or null when WHOOP didn't answer in full. A scope the rider left out reads as empty. */

@@ -8,6 +8,17 @@
 /** How intervals.icu labels activities Garmin Connect sends it. */
 export const GARMIN_SOURCE = 'GARMIN_CONNECT'
 
+/**
+ * Whether intervals.icu had an activity from somewhere other than Garmin's servers: a file the rider uploaded there, a
+ * COROS, a Wahoo. Garmin's agreement follows its data through intervals.icu, so only these may go to Claude when Garmin
+ * Connect has the same activity (core/sport/intervals-activity.ts `copies`). "OAUTH_CLIENT" is an app that could itself
+ * have had it from Garmin, and no label says nothing, so neither counts.
+ */
+export const notFromGarmin = (source: string | null | undefined): boolean => {
+  const s = source?.trim()
+  return !!s && s !== GARMIN_SOURCE && s !== 'OAUTH_CLIENT'
+}
+
 const NAMES: Record<string, string> = {
   GARMIN_CONNECT: 'Garmin',
   COROS: 'COROS',
