@@ -20,6 +20,8 @@ const FIT_SPORT: Record<SportGroup, string> = { ride: 'cycling', run: 'running',
 
 export interface ManualActivityInput {
   date: DateKey
+  /** When it started, for one CrankHog timed (a gym session); otherwise worked out from the day (manualStart). */
+  startedAt?: number
   group: SportGroup
   label?: string
   durationS: number
@@ -63,7 +65,7 @@ function fields(input: ManualActivityInput): Omit<OtherActivity, 'id' | 'started
 
 /** Saves an activity typed in for a day. */
 export async function addManualActivity(input: ManualActivityInput, now = Date.now()): Promise<OtherActivity> {
-  const row: OtherActivity = { id: newId(), startedAt: manualStart(input.date, input.durationS, now), ...fields(input) }
+  const row: OtherActivity = { id: newId(), startedAt: input.startedAt ?? manualStart(input.date, input.durationS, now), ...fields(input) }
   await db().activities.put(row)
   return row
 }
@@ -92,6 +94,8 @@ export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'e
       if (Array.isArray(covers?.value)) await db().kv.put({ key: GARMIN_COVERS_KEY, value: (covers.value as string[]).filter((id) => id !== a.externalId) })
     }
     await db().activities.delete(a.id)
+    // its sets (db/gym-repo.ts) mean nothing without it
+    await db().kv.delete(`gym.log.${a.id}`)
   })
 }
 

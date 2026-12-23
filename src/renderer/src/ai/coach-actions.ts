@@ -16,6 +16,7 @@ import type { Workout } from '@core/workout/model'
 import type { DayMark, PlanItem } from '@core/workout/plan'
 import { addDays, completions, dateKey, dateKeyToMs, isBikeWorkout, type DateKey, type PlannedSession, type ScheduledWorkout } from '@core/workout/schedule'
 import { currentFtp, DEFAULT_FTP_W, recordFtp, updateProfile } from '../db/athlete-repo'
+import { saveGymLog } from '../db/gym-repo'
 import { db } from '../db/db'
 import { withOwnCopies } from '../db/icu-copies'
 import { addManualActivity } from '../plan/activities-repo'
@@ -417,6 +418,7 @@ async function applyOp(o: Op, ctx: Ctx, out: Applied): Promise<void> {
         { date: o.date, group: groupOfSport(o.session.sport), label: o.session.name, durationS: o.session.minutes * 60, distanceM: o.distanceM, effort: o.session.effort, notes: o.session.notes },
         ctx.now,
       )
+      if (o.sets) await saveGymLog(a.id, o.sets)
       out.undo.push({ do: 'remove-activity', id: a.id })
       return
     }
@@ -496,6 +498,7 @@ async function undoStep(s: UndoStep): Promise<void> {
       return
     case 'remove-activity':
       await db().activities.delete(s.id)
+      await saveGymLog(s.id, null)
       return
     case 'delete-ftp':
       await db().ftpHistory.delete(s.id)

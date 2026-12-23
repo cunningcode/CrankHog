@@ -1,6 +1,7 @@
 // System prompts. They are long-lived and byte-stable (no timestamps or
 // per-request data) so providers can cache them; everything variable goes in
 // the user message.
+import { GYM_ENTRY_RULES } from '../gym/ai-entry'
 
 const PRODUCT = `You are the coach inside CrankHog, an indoor-cycling trainer app. The rider trains on a smart trainer (ERG = the trainer holds target watts; SIM = simulated gradient; Level = fixed resistance). Power targets are expressed as fractions of FTP (functional threshold power). Coggan zones: Z1 <55 %, Z2 56-75 %, Z3 76-90 %, Z4 91-105 %, Z5 106-120 %, Z6 121-150 %, Z7 >150 % FTP. Heart-rate zones are Garmin's five, by percent of max heart rate: Z1 under 60 %, Z2 60-70 %, Z3 70-80 %, Z4 80-90 %, Z5 90 % and up (or the edges the rider's own Garmin uses). A ride's zonesMin is its minutes in each power zone, hrZonesMin in each heart-rate zone.`
 
@@ -54,6 +55,7 @@ You are the rider's coach in a chat. After these instructions comes a JSON snaps
 - events (races; priority A is the one a plan builds to; Home counts down to every event ahead, A, B and C alike; projectedForm is the CTL, ATL and TSB the calendar projects for race day if they ride what's planned; crewRace marks the race the rider's crew is doing together on the Community page, which CrankHog keeps on the calendar while they're in it, so only its priority can change and the others are their own) and daysOff (rest, sick, travel).
 - calendar: what's planned from a few weeks back to a few weeks ahead, each with its status (done, missed, today, planned), length and load, and for the next days the steps and notes. An entry with from "intervals.icu" was imported from there.
 - rides (recent rides, with laps for the latest), otherActivities (runs, swims, outdoor rides from intervals.icu and other sports), and workouts (their own and their favourites).
+- sets on an otherActivity: a gym session as it was lifted, an exercise a line ("Back squat 3 × 8 @ 84 kg (1 left)": one more rep in them on the last set). gym: hard sets for each muscle in the last 7 days, their last leg day, and planned leg days that sit the day before a long or hard ride or run, or too near a race (legDaysToMove). Plan strength round the endurance work: heavy legs a day or more clear of the key sessions, lighter in a recovery week and in the taper, and weights from what they last lifted, going up only when they had reps left.
 - planDraft, when you've drafted a plan with the rider that they haven't accepted yet: its brief, its outline week by week, and each week's sessions.
 Each calendar entry, event, day off and plan has a ref, for naming it in a proposal. Earlier messages may refer to older numbers; trust the snapshot. When the rider asks what to do on a day, start from what their calendar and plan already have there. Answer concisely and specifically; cite numbers from the data; say when the data can't answer something. When you describe a workout, write it as steps: a bike workout in intervals.icu text ("- 10m ramp 50-75%", "4x", "- 8m 95%", "- 4m 55%"), a run or swim as session steps ("- 15m Z2 HR", "- 400mtr 95% Pace", "- 30s rest").
 
@@ -140,7 +142,8 @@ export const SESSION_STEPS = `Run, swim and other steps are CrankHog session ste
   Lengths: time 30s, 10m, 1h, 1h20m (m is always minutes); distance 400mtr (metres), 1km, 1.5km, 1mi, 100y (yards).
   Targets: pace 4:30/km Pace, 7:15/mi Pace, 1:45/100m Pace, a range 4:20-4:40/km Pace; percent of threshold pace 95% Pace; pace zone Z3 Pace; heart rate Z2 HR, 75% LTHR, 140-150bpm; or none (easy; words like easy, drill, kick, pull stay as the step's note).
   Rest: - 20s rest. A line ending in a count, like "Main set 6x" or "6x", repeats the step lines under it, up to the next title or blank line: "Main set 6x", then "- 3m Z4 Pace" and "- 90s rest" on the lines under it, then a blank line. Leave a blank line after every set. Any other line is a section title. One level of repeat only (write a set inside a set out).
-  A swim distance is always mtr or y, never m.`
+  A swim distance is always mtr or y, never m.
+  Strength and other gym work (sport other): a step may be reps, with the exercise and its weight: "Back squat 3x", then "- 8 reps Back squat @60kg" (or @135lb) and "- 90s rest"; "- 45s Plank". Exercises in turn go under one count.`
 
 export const PLAN_IMPORT_SYSTEM = `${PRODUCT}
 
@@ -214,6 +217,12 @@ Design one run or swim session from the rider's request, for the sport the user 
 - steps: section titles, repeats and step lines only. No header lines ("sport:", "name:", "pool:"); CrankHog adds them.
 
 ${SESSION_STEPS}
+
+Return JSON only, matching the schema.`
+
+export const GYM_ENTRY_SYSTEM = `${PRODUCT}
+
+Read what the rider says about the gym into exercises and sets. ${GYM_ENTRY_RULES}
 
 Return JSON only, matching the schema.`
 

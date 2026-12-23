@@ -8,6 +8,8 @@
 // (laps, steps, far days) before anything else.
 import { refOf } from '../coach-actions/refs'
 import { fuelFacts, type FuelLog } from '../metrics/fuel'
+import { gymFacts, type GymLog } from '../gym/model'
+import type { GymWeek } from '../gym/muscles'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
 import { intensityMinutes, type HealthDay, type HealthSource, type Readiness } from '../health/readiness'
@@ -107,6 +109,10 @@ export interface AthleteContextInput {
   activities: readonly ContextActivity[]
   /** What the rider logged eating and drinking, by ride or activity id (core/metrics/fuel.ts). */
   fuel?: ReadonlyMap<string, FuelLog>
+  /** The sets of the gym sessions that were logged set by set, by activity id (core/gym). */
+  gym?: ReadonlyMap<string, GymLog>
+  /** The last seven days in the gym by muscle, the last leg day, and planned leg days in a bad place, in words. */
+  gymWeek?: { week: GymWeek; clashes: readonly string[] } | null
   /** Each day's load from every sport, all time: for fitness now and on race day. */
   loadHistory: readonly PmcDay[]
   plans: readonly TrainingPlan[]
@@ -448,6 +454,10 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
     const log = input.fuel?.get(s.id)
     return log ? fuelFacts(log, s.movingS) : undefined
   }
+  const gymOf = (id: string) => {
+    const log = input.gym?.get(id)
+    return log ? gymFacts(log) : undefined
+  }
   return {
     today: day(today),
     riderUnits: input.units,
@@ -471,7 +481,15 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
     otherActivities: input.activities
       .filter((a) => a.startedAt >= recent)
       .slice(-d.activities)
-      .map((a) => ({ ...activityFacts(a), fuel: fuelOf(a) })),
+      .map((a) => ({ ...activityFacts(a), fuel: fuelOf(a), sets: gymOf(a.id) })),
+    gym:
+      input.gymWeek && (input.gymWeek.week.sets.length > 0 || input.gymWeek.week.lastLegDay || input.gymWeek.clashes.length > 0)
+        ? {
+            hardSetsLast7Days: Object.fromEntries(input.gymWeek.week.sets.map((s) => [s.muscle, s.sets])),
+            lastLegDay: input.gymWeek.week.lastLegDay ? { date: day(input.gymWeek.week.lastLegDay.day), legSets: input.gymWeek.week.lastLegDay.sets, name: clip(input.gymWeek.week.lastLegDay.name, 80) } : undefined,
+            legDaysToMove: input.gymWeek.clashes.length > 0 ? input.gymWeek.clashes.slice(0, 5) : undefined,
+          }
+        : undefined,
     trainingLevels: input.progression ? progressionFacts(input.progression) : undefined,
     hogbucks: input.hogbucks
       ? {

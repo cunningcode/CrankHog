@@ -8,6 +8,7 @@ import {
   CHAT_SYSTEM,
   DEBRIEF_SYSTEM,
   FITNESS_SUMMARY_SYSTEM,
+  GYM_ENTRY_SYSTEM,
   LIVE_LINE_SYSTEM,
   PLAN_IMPORT_SYSTEM,
   PLAN_OUTLINE_SYSTEM,
@@ -40,13 +41,14 @@ export const PURPOSE_SYSTEM: Record<AiPurpose, string> = {
   'plan-weeks': PLAN_WEEKS_SYSTEM,
   'race-info': RACE_INFO_SYSTEM,
   'race-odds': RACE_ODDS_SYSTEM,
+  'gym-entry': GYM_ENTRY_SYSTEM,
 }
 
 /**
  * Purposes outside the circuit breaker: the rider starts them and sees each failure, part by part. Their failures
  * don't pause in-ride lines, and an open breaker doesn't stop them.
  */
-export const OUTSIDE_BREAKER: ReadonlySet<AiPurpose> = new Set(['plan-import', 'plan-outline', 'plan-weeks'])
+export const OUTSIDE_BREAKER: ReadonlySet<AiPurpose> = new Set(['plan-import', 'plan-outline', 'plan-weeks', 'gym-entry'])
 
 /**
  * The system prompt with the call's context after it, for a provider that takes one block of instructions (OpenAI,

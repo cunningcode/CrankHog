@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.13.0',
+    title: 'The coach chat, rebuilt.',
+    points: [
+      'The box grows as you write and keeps your line breaks. Copy any message, ask again, or change your last one.',
+      'Stop keeps what the coach had written. Replies can have tables, lists and links.',
+      'With Garmin Connect, activities intervals.icu got from elsewhere, like a file you uploaded, now reach your coach and Claude too.',
+    ],
+  },
+  {
     version: '2.12.1',
     title: 'Change your name and photo on your profile.',
     points: [

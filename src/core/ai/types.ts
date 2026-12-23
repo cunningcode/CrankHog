@@ -7,7 +7,7 @@ import type { AiImage } from './images'
 export type AiProviderId = 'anthropic' | 'openai' | 'grok' | 'ollama' | 'crankhog'
 
 /** What the call is for; drives model choice, effort, timeout and budget. */
-export type AiPurpose = 'quip-pack' | 'live-line' | 'debrief' | 'workout' | 'session-workout' | 'chat' | 'ride-title' | 'fitness-summary' | 'training-plan' | 'plan-import' | 'plan-outline' | 'plan-weeks' | 'shout-out' | 'race-info' | 'race-odds'
+export type AiPurpose = 'quip-pack' | 'live-line' | 'debrief' | 'workout' | 'session-workout' | 'chat' | 'ride-title' | 'fitness-summary' | 'training-plan' | 'plan-import' | 'plan-outline' | 'plan-weeks' | 'shout-out' | 'race-info' | 'race-odds' | 'gym-entry'
 
 /** A tool the model may call: what it does, and its input's schema. The coach chat's are in coach-tools.ts. */
 export interface AiTool {
@@ -106,4 +106,6 @@ export const PURPOSE_DEFAULTS: Record<AiPurpose, { timeoutMs: number; maxTokens:
   'race-info': { timeoutMs: 180_000, maxTokens: 8000, effort: 'low', replyTokens: 4096 },
   // the coach's take on the rider's predicted bike split, for the crew's book
   'race-odds': { timeoutMs: 90_000, maxTokens: 4000, effort: 'low' },
+  // a gym routine described, or sets said between sets: the rider is standing there waiting
+  'gym-entry': { timeoutMs: 60_000, maxTokens: 8000, effort: 'low', replyTokens: 4096 },
 }

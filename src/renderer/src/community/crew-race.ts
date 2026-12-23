@@ -701,7 +701,7 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
     `CrankHog's model predicts a bike split of ${h(model.seconds)}, give or take ${Math.round(model.sigmaS / 60)} minutes${model.tunedBy ? `, tuned by ${model.tunedBy} past race${model.tunedBy === 1 ? '' : 's'} of the rider's own` : ''}.`,
     '',
     'The rider’s training:',
-    await coachContext(now, undefined, 6000),
+    await coachContext(now, undefined, 6000, { gym: false }),
   ]
     .filter(Boolean)
     .join('\n')
