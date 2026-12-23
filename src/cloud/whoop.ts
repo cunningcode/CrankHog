@@ -12,6 +12,8 @@ export interface WhoopStatus {
   /** WHOOP stopped taking the connection (removed in the WHOOP app, or run out): the rider must connect again. */
   refused: boolean
   connectedAt: number | null
+  /** The max heart rate WHOOP has for them; null when they don't share it, or connected before CrankHog asked for it. */
+  maxHr: number | null
 }
 
 /** The morning check-in (supabase/migrations/*_whoop_morning.sql): what's on, and where it could go. */
@@ -27,7 +29,7 @@ export interface WhoopMorning {
 export type WhoopDisconnect = 'removed' | 'not-reached' | 'none'
 
 const FUNCTION = 'whoop-oauth'
-const NOT_CONNECTED: WhoopStatus = { connected: false, refused: false, connectedAt: null }
+const NOT_CONNECTED: WhoopStatus = { connected: false, refused: false, connectedAt: null, maxHr: null }
 
 export class WhoopApi {
   constructor(
@@ -39,9 +41,9 @@ export class WhoopApi {
   async status(): Promise<WhoopStatus> {
     const { data: auth } = await this.client.auth.getSession()
     if (!auth.session) return NOT_CONNECTED
-    const rows = (await this.check(this.client.rpc('whoop_status'))) as { connected: boolean; refused: boolean; connected_at: string | null }[] | null
+    const rows = (await this.check(this.client.rpc('whoop_status'))) as { connected: boolean; refused: boolean; connected_at: string | null; max_hr?: number | null }[] | null
     const r = rows?.[0]
-    return r ? { connected: r.connected === true, refused: r.refused === true, connectedAt: r.connected_at ? Date.parse(r.connected_at) : null } : NOT_CONNECTED
+    return r ? { connected: r.connected === true, refused: r.refused === true, connectedAt: r.connected_at ? Date.parse(r.connected_at) : null, maxHr: r.max_hr ?? null } : NOT_CONNECTED
   }
 
   /** WHOOP's consent page, for the rider to open in their browser. `port`: the Mac's loopback for the claim. */

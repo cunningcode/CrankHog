@@ -8,6 +8,7 @@ import { useSettings } from '../../stores/settings'
 import { PageHeader } from '../../ui/PageHeader'
 import { cn } from '../../ui/cn'
 import { ROUTE_FILE_EXTENSIONS, importRouteFile, listRoutes, offeredHere } from '../../routes/routes-repo'
+import { FlatCourses } from './FlatCourses'
 import { RouteCard } from './RouteCard'
 import { RouteDetailDialog, type Notice } from './RouteDetailDialog'
 
@@ -122,6 +123,8 @@ export function RoutesPage() {
           </div>
         )}
       </section>
+
+      <FlatCourses onNotice={setNotice} />
 
       {tracks.length > 0 && (
         <section className="mb-8" data-testid="shared-tracks">

@@ -16,7 +16,7 @@ import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbuck
 import { useCloud } from '../../cloud/runtime'
 import { bookShown } from '../../community/crew-race'
 import { useCommunity } from '../../community/runtime'
-import { currentProfile, updateProfile } from '../../db/athlete-repo'
+import { currentProfile, saveMaxHr, updateProfile } from '../../db/athlete-repo'
 import { db } from '../../db/db'
 import { moreLedger } from '../../hogbucks/earn-pass'
 import { refreshHogbucks } from '../../hogbucks/runtime'
@@ -184,9 +184,11 @@ function Zones() {
   }, [pay])
   if (!pay) return null
   const waits = best ? lowerWaitsUntil(pay, best) : null
-  const garmin = pay.source === 'garmin'
-  // the Garmin's own zones already rise to what the strap has seen twice, so the offer is for other sources
-  const offer = !garmin && seen && seen.maxHr > (profileMax ?? pay.maxHr) + 2 && pay.source !== 'learned' ? seen.maxHr : null
+  const worn = pay.source === 'garmin' || pay.source === 'whoop'
+  // what rides have seen raises only the zones pay uses, never the ones shown (a typed max aside), so it's offered as
+  // the rider's max, over the one in use (a typed max only counts when it's the one used); a Garmin's or WHOOP's come first
+  const typed = pay.source === 'set' ? profileMax : null
+  const offer = !worn && seen && ((typed === null && pay.floored) || seen.maxHr > (typed ?? pay.maxHr) + 2) ? seen.maxHr : null
   const rows = pay.bottoms.map((lo, i) => ({ short: ZONE_SHORT[i], lo, hi: i < pay.bottoms.length - 1 ? pay.bottoms[i + 1]! - 1 : null, rate: rates[i] ?? DEFAULT_RATES[i] ?? i + 1, i }))
   return (
     <Card data-testid="hogbucks-zones">
@@ -194,9 +196,9 @@ function Zones() {
         title="Your zones"
         subtitle={`${ZONE_SOURCE_WORDS[pay.source]} · Max ${pay.maxHr} bpm${pay.floored ? ' (raised to fit what your strap has seen)' : ''}`}
         actions={
-          // the rider's Garmin's come first, and a max of their own overrules them (Settings)
+          // the rider's Garmin's or WHOOP's come first, and a max of their own overrules them (Settings)
           <Link to="/settings" search={{ tab: 'athlete', field: 'maxHr' }} className="text-sm font-semibold text-accent hover:underline">
-            {pay.source === 'set' ? 'Change' : garmin ? 'Use your own' : 'Set yours'}
+            {pay.source === 'set' ? 'Change' : worn ? 'Use your own' : 'Set yours'}
           </Link>
         }
       />
@@ -239,7 +241,7 @@ function Zones() {
             <span className="flex-1">
               Your rides have held {offer} bpm for 10 seconds. Use {offer} as your max heart rate?
             </span>
-            <Button size="sm" variant="secondary" onClick={() => void updateProfile({ maxHr: offer }).then(() => refreshHogbucks())}>
+            <Button size="sm" variant="secondary" onClick={() => void saveMaxHr(offer).then(() => refreshHogbucks())}>
               Use {offer}
             </Button>
           </div>
@@ -512,7 +514,7 @@ function BirthdayQuestion() {
       open={open}
       onOpenChange={(o) => !o && close()}
       title="When’s your birthday?"
-      description="It only sets your starting heart-rate zones, until your rides or your own numbers know better. Friends never see it."
+      description="It only sets your starting heart-rate zones, until your Garmin or your own numbers know better. Friends never see it."
       footer={
         <>
           <Button variant="ghost" onClick={close}>

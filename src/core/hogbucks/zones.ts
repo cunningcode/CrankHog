@@ -5,12 +5,15 @@
 //
 // So nobody pays themselves more by lowering their zones: a change that would
 // pay more (a lower max or lower edges) waits until 30 days after the last one
-// did, while one that pays less applies at once; and the max is never below a
-// max heart rate the rider's own strap has seen on two rides (a Garmin's own
-// edges are raised with it), as everywhere else.
-import { payMaxOf, readHrZones, type HrZones, type ZoneSource } from '../metrics/hr-zones5'
+// did, while one that pays less applies at once; and pay never goes by a max
+// below one the rider's own strap has seen on two rides, wherever the max came
+// from (flooredForPay): the zones shown don't rise with it (Ray: the max seen is
+// no source), but a typed max, intervals.icu's, the birthday and a watch's zones
+// are all the rider's to set.
+import { isMaxHr, payMaxOf, readHrZones, SEEN_RIDES, zoneBottoms, type HrZones, type ZoneInputs, type ZoneSource } from '../metrics/hr-zones5'
 
 export {
+  ageMaxHr,
   GUESS_MAX_HR,
   SEEN_RIDES,
   ZONE_SHARES,
@@ -21,7 +24,6 @@ export {
   payMaxOf,
   readBottoms,
   resolveHrZones,
-  tanakaMaxHr,
   zoneBottoms,
   type GarminZones,
   type HrZones,
@@ -40,6 +42,19 @@ export interface PayZones extends HrZones {
 /** A change that pays more waits this long after the last one. */
 export const LOWER_EVERY_MS = 30 * 86_400_000
 
+
+/**
+ * The zones for pay, never under a max heart rate the strap has seen on two rides. It's the max they pay by (payMaxOf)
+ * that counts, so a Garmin's own edges set low under a high max are lifted too, by the same ratio, rounded up.
+ */
+export function flooredForPay(z: HrZones, seen: ZoneInputs['seen']): HrZones {
+  if (!seen || !isMaxHr(seen.maxHr) || seen.rides < SEEN_RIDES) return z
+  const max = Math.round(seen.maxHr)
+  const by = payMaxOf(z)
+  if (by >= max) return z
+  const bottoms = z.own ? z.bottoms.map((b) => Math.ceil((b * max) / by)) : zoneBottoms(max)
+  return { ...z, maxHr: Math.max(z.maxHr, max), bottoms, floored: true }
+}
 
 /** Whether `next` would pay more than `prev`: a zone from Zone 2 up starting lower, or a lower max for the database. */
 function paysMore(prev: HrZones, next: HrZones): boolean {
@@ -67,12 +82,20 @@ export function lowerWaitsUntil(prev: PayZones | null, next: HrZones): number | 
   return prev.loweredAt + LOWER_EVERY_MS
 }
 
+/**
+ * Pinned pay zones as they're stored. A build from before WHOOP's max doesn't know that source and would read the whole
+ * pin as none, then pin its own at once with no 30-day wait: so a WHOOP's goes in as a max set, with `whoop` beside it.
+ */
+export function storedPayZones(z: PayZones): PayZones & { whoop?: true } {
+  return z.source === 'whoop' ? { ...z, source: 'set', whoop: true } : z
+}
+
 /** Reads pinned pay zones back from storage, or null. */
 export function readPayZones(v: unknown): PayZones | null {
   const z = readHrZones(v)
   const o = v as Record<string, unknown> | null
   if (!z || typeof o?.at !== 'number') return null
-  return { ...z, at: o.at, loweredAt: typeof o.loweredAt === 'number' ? o.loweredAt : null }
+  return { ...z, ...(o.whoop === true ? { source: 'whoop' as const } : {}), at: o.at, loweredAt: typeof o.loweredAt === 'number' ? o.loweredAt : null }
 }
 
 /** Whether to offer the birthday question: nothing better than a guess is known. */

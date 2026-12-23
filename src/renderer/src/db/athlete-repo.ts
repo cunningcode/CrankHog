@@ -3,7 +3,7 @@
 import type { HrZones } from '@core/metrics/hr-zones5'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { db, type FtpEntry, type ProfileEntry } from './db'
-import { hasGarminZones, hrZonesChoiceFor, hrZonesFor, setOwnMaxFirst, type HrZonesChoice } from './hr-zones'
+import { chooseZoneSource, hrZonesChoiceFor, hrZonesFor, ownMaxCleared, type HrZonesChoice, type ZoneSourcesAllowed } from './hr-zones'
 
 export const DEFAULT_FTP_W = 200
 export const DEFAULT_WEIGHT_KG = 75
@@ -70,22 +70,24 @@ export async function athleteSnapshot(at = Date.now()): Promise<AthleteSnapshot>
   }
 }
 
-/** The rider's heart-rate zones now (Garmin's five, from the best source there is): what Settings and History show. */
-export async function hrZonesNow(at = Date.now()): Promise<HrZones> {
-  return hrZonesFor(await currentProfile(at), at)
+/** The rider's heart-rate zones now (Garmin's five, from the best source there is): what Settings and History show. `opts` leaves a source out. */
+export async function hrZonesNow(at = Date.now(), opts: ZoneSourcesAllowed = {}): Promise<HrZones> {
+  return hrZonesFor(await currentProfile(at), at, opts)
 }
 
-/** The rider's zones now, and their Garmin's and their own max beside them: Settings' choice between the two. */
+/** The rider's zones now, and every source they could switch to: Settings' picker. */
 export async function hrZonesChoiceNow(at = Date.now()): Promise<HrZonesChoice> {
   return hrZonesChoiceFor(await currentProfile(at), at)
 }
 
 /**
- * Saves the max HR typed in Settings → Athlete & FTP. Typed while the rider's Garmin's FIT files have brought zones of
- * their own, it overrules them (Ray: "garmin first, but you can overrule"); cleared, their Garmin's are first again.
+ * Saves the max HR typed in Settings → Athlete & FTP. Typing one over a source that comes first (their Garmin's, their
+ * WHOOP's, intervals.icu's) chooses it (Ray: "garmin first, but you can overrule"); with none there's nothing to
+ * overrule, so a Garmin connected later still comes first. Cleared, the best source is first again.
  */
 export async function saveMaxHr(v: number | null): Promise<void> {
   await updateProfile({ maxHr: v ?? undefined })
-  if (v === null) await setOwnMaxFirst(false)
-  else if (await hasGarminZones()) await setOwnMaxFirst(true)
+  if (v === null) return ownMaxCleared()
+  const { options } = await hrZonesChoiceNow()
+  await chooseZoneSource(options[0]?.source === 'set' ? null : 'set')
 }

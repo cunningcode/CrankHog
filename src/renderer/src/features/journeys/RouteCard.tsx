@@ -5,10 +5,11 @@ import { Check, Flag, MapPinned, Route as RouteIcon, Shuffle, Upload } from 'luc
 import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { CATALOGUE, DROPS, GRAND, loadCourse } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
+import { setFlatCourse } from '../../journeys/flat'
 import { shownDefault } from '../../journeys/ride'
 import { listRoutes, type RouteEntry } from '../../routes/routes-repo'
 import { routeThumb, type RouteThumb } from '../../routes/route-codec'
-import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
+import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { Dialog } from '../../ui/Dialog'
@@ -16,7 +17,8 @@ import { ElevationThumb } from '../routes/ElevationThumb'
 import { Segmented } from '../../ui/Segmented'
 import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
 import { useRideableJourneys } from './rideable'
-import { FLAT_COURSES, NO_FLAT_COURSE, flatCourse, type FlatCourse } from '@core/journeys/flat-courses'
+import { NO_FLAT_COURSE, flatCourseForBuild, flatCoursesOffered, type FlatCourse } from '@core/journeys/flat-courses'
+import { isNative } from '../../platform/native'
 import { FlatCourseThumb } from './FlatCourseThumb'
 
 // The route for the next ride, as one short card across the page: the road it's on (your journey, if you have one going,
@@ -42,8 +44,6 @@ async function aheadThumb(courseId: string, fromM: number): Promise<RouteThumb |
 
 const sameChoice = (a: JourneyChoice, b: JourneyChoice) => JSON.stringify(a) === JSON.stringify(b)
 
-const setFlatCourse = (id: string) => void patchSettings({ journeys: { ...settingsStore.getState().journeys, flatCourse: id } })
-
 export function RouteCard({ className }: { className?: string }) {
   const prefs = useSettings((s) => s.journeys)
   const units = useSettings((s) => s.units)
@@ -57,7 +57,7 @@ export function RouteCard({ className }: { className?: string }) {
 
   const picked = chosen ?? shownDefault(prefs, journeys)
   // the flat course a Flat ride goes round, none with Map on Strava off
-  const flat = prefs.gps ? flatCourse(prefs.flatCourse) : null
+  const flat = prefs.gps ? flatCourseForBuild(prefs.flatCourse, isNative()) : null
   // with Journeys off a ride only goes somewhere random for the view, or nowhere
   const choice: JourneyChoice = prefs.enabled || picked.kind === 'none' ? picked : { kind: 'drop', courseId: null }
   const journey = choice.kind === 'continue' ? journeys.find((j) => j.id === choice.journeyId) : undefined
@@ -195,7 +195,7 @@ export function RouteCard({ className }: { className?: string }) {
           flat={flat}
           onPick={pick}
           onPickFlat={(id) => {
-            setFlatCourse(id)
+            void setFlatCourse(id)
             pick({ kind: 'none' })
           }}
           onClose={() => setOpen(false)}
@@ -269,7 +269,7 @@ function RouteChooser({
         <Row current={current} onPick={onPick} c={{ kind: 'drop', courseId: null }} title="Somewhere random" line="A famous road, new each ride" icon="random" />
         <Group label="Flat" />
         {gps &&
-          FLAT_COURSES.map((f) => (
+          flatCoursesOffered(isNative()).map((f) => (
             <Row
               current={current}
               onPick={() => onPickFlat(f.id)}

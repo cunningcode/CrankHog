@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from './db'
 import { athleteSnapshot, currentFtp, currentProfile, hrZonesChoiceNow, hrZonesNow, recordFtp, saveMaxHr, updateProfile } from './athlete-repo'
-import { GARMIN_EDGES_KEY, GARMIN_ZONES_KEY, OWN_MAX_FIRST_KEY, SEEN_KEY, setOwnMaxFirst } from './hr-zones'
+import { GARMIN_EDGES_KEY, GARMIN_ZONES_KEY, OWN_MAX_FIRST_KEY, SEEN_KEY, WHOOP_MAX_KEY, rememberWhoopMax, chooseZoneSource } from './hr-zones'
 
 beforeEach(async () => {
   await db().delete()
@@ -49,21 +49,37 @@ describe('athlete repo', () => {
     // the Garmin's arrive later: they come first over the max typed before them
     await db().kv.put({ key: GARMIN_ZONES_KEY, value: { lthr: null, maxHr: 199, bottoms: null, at: 1 } })
     await db().kv.put({ key: GARMIN_EDGES_KEY, value: { maxHr: 199, bottoms: [102, 120, 140, 164, 180], at: 1 } })
-    expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'garmin', own: true, maxHr: 199 }, garmin: { maxHr: 199, own: true }, setMax: 188, ownFirst: false })
+    expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'garmin', own: true, maxHr: 199 }, options: [{ source: 'garmin' }, { source: 'set', maxHr: 188 }] })
     // typing a max now overrules them, on every device (synced kv), Hogbucks' pay pin included
     await saveMaxHr(190)
     expect(await kv()).toBe(true)
     expect(await hrZonesNow()).toEqual({ maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' })
     expect((await athleteSnapshot()).hrZones).toMatchObject({ source: 'set', maxHr: 190 })
-    expect(await hrZonesChoiceNow()).toMatchObject({ ownFirst: true, setMax: 190, garmin: { maxHr: 199 } })
+    expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'set' }, options: [{ source: 'garmin', maxHr: 199 }, { source: 'set', maxHr: 190 }] })
     // back to the Garmin's, by choice
-    await setOwnMaxFirst(false)
+    await chooseZoneSource(null)
     expect(await hrZonesNow()).toMatchObject({ source: 'garmin', own: true })
-    await setOwnMaxFirst(true)
+    await chooseZoneSource('set')
     // clearing the max puts the Garmin's first again
     await saveMaxHr(null)
     expect(await kv()).toBe(false)
-    expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'garmin' }, setMax: null, ownFirst: false })
+    expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'garmin' }, options: [{ source: 'garmin' }] })
+  })
+
+  it('goes by the max the rider’s WHOOP has, until they type their own over it', async () => {
+    await saveMaxHr(180)
+    await rememberWhoopMax(193)
+    expect(await hrZonesChoiceNow()).toMatchObject({ zones: { source: 'whoop', maxHr: 193 }, options: [{ source: 'whoop' }, { source: 'set' }] })
+    // left out where the rider hasn't let WHOOP's numbers go
+    expect(await hrZonesNow(Date.now(), { whoop: false })).toMatchObject({ source: 'set', maxHr: 180 })
+    await saveMaxHr(188)
+    expect(await hrZonesNow()).toMatchObject({ source: 'set', maxHr: 188 })
+    await saveMaxHr(null)
+    expect(await hrZonesNow()).toMatchObject({ source: 'whoop' })
+    // disconnected: the record itself goes
+    await rememberWhoopMax(null)
+    expect(await db().kv.get(WHOOP_MAX_KEY)).toBeUndefined()
+    expect(await hrZonesNow()).toMatchObject({ source: 'guess' })
   })
 
   it('returns the FTP effective at a given date', async () => {

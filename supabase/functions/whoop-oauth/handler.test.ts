@@ -131,7 +131,7 @@ describe('finish', () => {
     const res = await handle(post({ op: 'finish', claim: 'abcde-fghjk' }), { app, db, urls, fetch: fetchImpl, now })
     expect(await res.json()).toEqual({ connected: true })
     expect(calls[0]!.args).toEqual({ p_user: 'user-will', p_claim_hash: await sha256Hex('ABCDEFGHJK') })
-    expect(new URL(asked[0]!.url).searchParams.get('start')).toBe(new Date(NOW - 31 * 86_400_000).toISOString())
+    expect(new URL(asked.find((c) => c.url.includes('/v2/recovery'))!.url).searchParams.get('start')).toBe(new Date(NOW - 31 * 86_400_000).toISOString())
     const put = calls.find((c) => c.fn === 'whoop_put_health')!
     expect(put.args).toMatchObject({ p_user: 'user-will', p_whoop_user: 456, p_from: '2026-11-21' })
     expect((put.args.p_rows as { day: string }[]).map((r) => r.day)).toEqual(['2026-12-20'])
@@ -202,6 +202,44 @@ describe('sync', () => {
     const half = fakeDb({ whoop_claim_sync: true, whoop_tokens: [good] })
     expect((await handle(post({ op: 'sync' }), { app, db: half.db, urls, fetch: paged(true).fetchImpl, now })).status).toBe(502)
     expect(half.calls.some((c) => c.fn === 'whoop_put_health')).toBe(false)
+  })
+})
+
+describe('the max heart rate', () => {
+  const syncWith = async (body: () => Response, refused = false) => {
+    const { db, calls } = fakeDb({
+      whoop_claim_sync: true,
+      whoop_tokens: [good],
+      whoop_put_max_hr: () => {
+        if (refused) throw new Error('no such function')
+        return null
+      },
+    })
+    const { fetchImpl } = fakeWhoop(({ url }) => (url === `${urls.api}/v2/user/measurement/body` ? body() : Response.json({ records: [] })))
+    const res = await handle(post({ op: 'sync' }), { app, db, urls, fetch: fetchImpl, now })
+    return { status: res.status, calls, kept: calls.find((c) => c.fn === 'whoop_put_max_hr')?.args }
+  }
+
+  it('is asked for on WHOOP’s page, and kept without the height and weight beside it', async () => {
+    expect(SCOPES.split(' ')).toContain('read:body_measurement')
+    const { kept, calls } = await syncWith(() => Response.json({ height_meter: 1.8288, weight_kilogram: 90.7185, max_heart_rate: 193 }))
+    expect(kept).toEqual({ p_user: 'user-will', p_whoop_user: 456, p_max: 193 })
+    expect(JSON.stringify(calls)).not.toMatch(/90\.7185|1\.8288/)
+  })
+
+  it('is none when the rider doesn’t share it, or it can’t be one', async () => {
+    expect((await syncWith(() => new Response('', { status: 403 }))).kept).toMatchObject({ p_max: null })
+    expect((await syncWith(() => Response.json({ max_heart_rate: 0 }))).kept).toMatchObject({ p_max: null })
+  })
+
+  it('stays as it was when WHOOP doesn’t answer, and never holds the days back', async () => {
+    const down = await syncWith(() => new Response('', { status: 503 }))
+    expect(down.kept).toBeUndefined()
+    expect(down.calls.some((c) => c.fn === 'whoop_put_health')).toBe(true)
+    // a database from before it
+    const old = await syncWith(() => Response.json({ max_heart_rate: 193 }), true)
+    expect(old.status).toBe(200)
+    expect(old.calls.at(-1)!.fn).toBe('whoop_put_health')
   })
 })
 

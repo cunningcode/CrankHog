@@ -4,7 +4,7 @@ import { hogState, hungryBite, hungryPlan } from './hungry'
 import { activityKind, EMPTY_MEMORY, existingRefs, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
 import { hogbucks, nextRank, rankedUp, rankFor } from './ranks'
 import { payFor, payMilli, readRates, wholeSeconds } from './rates'
-import { hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, mergeGarminRecords, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, tanakaMaxHr, zoneBottoms, type HrZones } from './zones'
+import { ageMaxHr, flooredForPay, hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, mergeGarminRecords, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, zoneBottoms, type HrZones } from './zones'
 
 const NOW = Date.UTC(2026, 11, 13)
 const DAY = 86_400_000
@@ -59,37 +59,49 @@ describe('zones', () => {
     expect(resolveHrZones({ ...base, garmin: { maxHr: 170, bottoms: RAY } })).toEqual({ maxHr: 170, bottoms: zoneBottoms(170), source: 'garmin' })
     expect(resolveHrZones({ ...base, garmin: { maxHr: null, bottoms: null }, setMax: 190 }).source).toBe('set')
   })
-  it('then a max set in Athlete & FTP, rides, intervals.icu, age and a guess, in that order', () => {
-    const all = { ...base, setMax: 190, seen: { maxHr: 188, rides: 2 }, intervalsMax: 180, birthYear: 1990 }
-    expect(resolveHrZones(all)).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
-    expect(resolveHrZones({ ...all, setMax: null })).toMatchObject({ source: 'learned', maxHr: 188 })
-    expect(resolveHrZones({ ...all, setMax: null, seen: { maxHr: 188, rides: 1 } })).toMatchObject({ source: 'intervals', maxHr: 180 })
-    expect(resolveHrZones({ ...base, birthYear: 1990 })).toMatchObject({ source: 'age', maxHr: 183 })
+  it('then intervals.icu, a max set in Athlete & FTP, age and a guess, in that order', () => {
+    const all = { ...base, setMax: 190, intervalsMax: 180, birthYear: 1990 }
+    expect(resolveHrZones(all)).toEqual({ maxHr: 180, bottoms: zoneBottoms(180), source: 'intervals' })
+    expect(resolveHrZones({ ...all, intervalsMax: null })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
+    expect(resolveHrZones({ ...base, birthYear: 1990 })).toEqual({ maxHr: 184, bottoms: zoneBottoms(184), source: 'age' })
     expect(resolveHrZones(base)).toEqual({ maxHr: 185, bottoms: zoneBottoms(185), source: 'guess' })
   })
-  it('estimates max heart rate from age with Tanaka', () => {
-    // 36 in 2026: 208 − 25.2
-    expect(tanakaMaxHr(1990, NOW)).toBe(183)
-    expect(tanakaMaxHr(2024, NOW)).toBeNull()
+  it('estimates max heart rate from age as 220 − age', () => {
+    // 36 in 2026
+    expect(ageMaxHr(1990, NOW)).toBe(184)
+    expect(ageMaxHr(2024, NOW)).toBeNull()
   })
-  it('never use a max under one the strap has seen twice, raising a Garmin’s own edges with it', () => {
+  it('never go by the highest a rider’s rides have seen, lower or higher', () => {
+    // only steady rides so far, 163 bpm at most: Zone 5 started at 147
+    for (const maxHr of [163, 198]) {
+      const seen = { maxHr, rides: 2 }
+      expect(resolveHrZones({ ...base, seen })).toMatchObject({ maxHr: 185, source: 'guess' })
+      expect(resolveHrZones({ ...base, seen, birthYear: 1990 })).toEqual({ maxHr: 184, bottoms: zoneBottoms(184), source: 'age' })
+      expect(resolveHrZones({ ...base, seen, birthYear: 1990, intervalsMax: 192 })).toEqual({ maxHr: 192, bottoms: zoneBottoms(192), source: 'intervals' })
+      expect(resolveHrZones({ ...base, seen, garmin: { maxHr: 180, bottoms: [90, 108, 126, 144, 162] } })).toEqual({ maxHr: 180, bottoms: [90, 108, 126, 144, 162], source: 'garmin', own: true })
+    }
+  })
+  it('only hold a max the rider typed to what their strap has seen twice', () => {
     expect(resolveHrZones({ ...base, setMax: 170, seen: { maxHr: 190, rides: 2 } })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set', floored: true })
     expect(resolveHrZones({ ...base, setMax: 170, seen: { maxHr: 190, rides: 1 } }).maxHr).toBe(170)
-    expect(resolveHrZones({ ...base, garmin: { maxHr: 180, bottoms: [90, 108, 126, 144, 162] }, seen: { maxHr: 198, rides: 2 } })).toEqual({
-      maxHr: 198,
-      // rounded up, so the max they pay by is the strap's, never a beat under
-      bottoms: [99, 119, 139, 159, 179],
-      source: 'garmin',
-      own: true,
-      floored: true,
-    })
-    // a Garmin's own edges set low under a high max (Zone 5 from 110, so they'd pay by a max of 122) are lifted to the
-    // strap's 185 seen twice, as any source is
-    const low = resolveHrZones({ ...base, garmin: { maxHr: 190, bottoms: [70, 80, 90, 100, 110] }, seen: { maxHr: 185, rides: 2 } })
-    expect(low).toMatchObject({ maxHr: 190, bottoms: [107, 122, 137, 152, 167], source: 'garmin', own: true, floored: true })
+    expect(resolveHrZones({ ...base, setMax: 190, seen: { maxHr: 170, rides: 2 } })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
+  })
+  it('pay by no max under one the strap has seen twice, whatever the source, raising a Garmin’s own edges with it', () => {
+    const seen = { maxHr: 198, rides: 2 }
+    const pay = (i: Parameters<typeof resolveHrZones>[0], s = seen) => flooredForPay(resolveHrZones({ ...i, seen: s }), s)
+    for (const [i, source] of [[{ setMax: 150 }, 'set'], [{ intervalsMax: 150 }, 'intervals'], [{ birthYear: 1940 }, 'age'], [{ garmin: { maxHr: 150 } }, 'garmin'], [{}, 'guess']] as const) {
+      expect(pay({ ...base, ...i })).toEqual({ maxHr: 198, bottoms: zoneBottoms(198), source, floored: true })
+    }
+    expect(pay({ ...base, intervalsMax: 150 }, { maxHr: 198, rides: 1 })).toMatchObject({ maxHr: 150, source: 'intervals' })
+    // rounded up, so the max they pay by is the strap's, never a beat under
+    expect(pay({ ...base, garmin: { maxHr: 180, bottoms: [90, 108, 126, 144, 162] } })).toEqual({ maxHr: 198, bottoms: [99, 119, 139, 159, 179], source: 'garmin', own: true, floored: true })
+    // a Garmin's own edges set low under a high max (Zone 5 from 110, so they'd pay by a max of 122)
+    const low = pay({ ...base, garmin: { maxHr: 190, bottoms: [70, 80, 90, 100, 110] } }, { maxHr: 185, rides: 2 })
+    expect(low).toMatchObject({ maxHr: 190, bottoms: [107, 122, 137, 152, 167], own: true, floored: true })
     expect(payMaxOf(low)).toBe(185)
-    // edges above the strap's are left alone
-    expect(resolveHrZones({ ...base, garmin: { maxHr: 199, bottoms: RAY }, seen: { maxHr: 185, rides: 2 } })).toEqual({ maxHr: 199, bottoms: RAY, source: 'garmin', own: true })
+    // a max seen under the zones' own changes nothing
+    expect(pay({ ...base, garmin: { maxHr: 199, bottoms: RAY } }, { maxHr: 163, rides: 2 })).toEqual({ maxHr: 199, bottoms: RAY, source: 'garmin', own: true })
+    expect(pay(base, { maxHr: 163, rides: 2 })).toMatchObject({ maxHr: 185, source: 'guess' })
   })
   it('keep a Garmin’s edges when a 2.3.x device writes a newer file’s numbers over the shared record without them', () => {
     // a newer device's file: both records

@@ -4,7 +4,8 @@ import { resetGear, shift } from './shifter'
 import { maskLanguage } from '@core/persona'
 import { MIN_RIDE_S } from '@core/ride/finalize'
 import { FlatRoadLayer } from '@core/ride/flat-road'
-import { flatCourse } from '@core/journeys/flat-courses'
+import { flatCourseForBuild } from '@core/journeys/flat-courses'
+import { isNative } from '../platform/native'
 import { decideFtpUpdate, FTP_SOURCE } from '@core/ride/ftp-update'
 import { FuelingTimer } from '@core/ride/fueling'
 import { freeRidePlan, type RidePlan } from '@core/ride/plan'
@@ -137,7 +138,7 @@ export class RideRunner {
     // without a journey the watts move the rider along a flat road, round the flat course the rider picked with Map on
     // Strava on, so a Flat ride still gets its map (journeys/flat-courses.ts)
     const roadPrefs = settingsStore.getState().journeys
-    const layer = journey?.layer ?? new FlatRoadLayer({ riderKg: athlete.weightKg, bikeKg: t.bikeKg, cda: t.cda, crr: t.crr }, roadPrefs.gps ? flatCourse(roadPrefs.flatCourse) : null)
+    const layer = journey?.layer ?? new FlatRoadLayer({ riderKg: athlete.weightKg, bikeKg: t.bikeKg, cda: t.cda, crr: t.crr }, roadPrefs.gps ? flatCourseForBuild(roadPrefs.flatCourse, isNative()) : null)
     // every ride starts at the intensity it was written at: last ride's "5 % easier" isn't this one's
     this.deps.controller.updateSettings({ intensityPct: 100 })
     // nor last ride's gear (a shifter's virtual gears start each ride in the bike's own)

@@ -102,6 +102,8 @@ describe('what friends see is filtered', () => {
   it('keeps the heart-rate zones only with heart rate shared', () => {
     const withHr = { ...ride, hrZonesS: [60, 120, 600, 300, 0], hrZonesFrom: 'garmin', athlete: { ftpW: 250, weightKg: 80, maxHr: 190 } } as RideSummary
     expect(sharedRide(withHr, DEFAULT_SHARE)).toEqual(expect.objectContaining({ hrZonesS: [60, 120, 600, 300, 0], hrZonesFrom: 'garmin' }))
+    // friends never learn that the max behind them is from the rider's WHOOP
+    expect(sharedRide({ ...withHr, hrZonesFrom: 'whoop' }, DEFAULT_SHARE)!.hrZonesFrom).toBe('set')
     // a snapshot that somehow kept its zones loses them with heart rate off, and the source with them
     const off = sharedRide({ ...withHr, athlete: { ...withHr.athlete, hrZones: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' } } }, { ...DEFAULT_SHARE, heartRate: false })!
     expect(off.hrZonesS).toEqual([])

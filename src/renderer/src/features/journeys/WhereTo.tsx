@@ -1,10 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
 import { MapPinned } from 'lucide-react'
+import { flatCourseForBuild } from '@core/journeys/flat-courses'
 import { distanceUnit, formatLongDistance } from '@core/units'
 import { CATALOGUE, DROPS, GRAND, routeJourneys } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
 import { shownDefault } from '../../journeys/ride'
+import { isNative } from '../../platform/native'
 import { useSettings } from '../../stores/settings'
 import { useRideableJourneys } from './rideable'
 import { Select } from '../../ui/form'
@@ -31,6 +33,9 @@ export function WhereTo() {
   const chosen = useJourneyChoice()
   const journeys = useRideableJourneys()
   const routes = useLiveQuery(() => routeJourneys().catch(() => []), [], [])
+  // a ride with no journey goes round the rider's flat course, with Map on Strava on
+  const flat = prefs.gps ? flatCourseForBuild(prefs.flatCourse, isNative()) : null
+  const flatLine = flat ? `No hills: laps of ${flat.name} on Strava’s map.` : 'This ride stays in the pain cave.'
   if (!prefs.enabled) {
     const nowhere = (chosen ?? (prefs.mode === 'none' ? { kind: 'none' } : null))?.kind === 'none'
     return (
@@ -46,11 +51,11 @@ export function WhereTo() {
             data-testid="where-to-select"
           >
             <option value="drop:*">Somewhere random, for the view</option>
-            <option value="none">Nowhere: no map</option>
+            <option value="none">{flat ? `Flat: ${flat.name}` : 'Nowhere: no map'}</option>
           </Select>
         </label>
         <p className="text-xs text-ink-dim">
-          {nowhere ? 'This ride stays in the pain cave.' : 'A famous road to ride along. Nothing is kept: no journey, and no map on Strava.'}{' '}
+          {nowhere ? flatLine : 'A famous road to ride along. Nothing is kept: no journey, and no map on Strava.'}{' '}
           <Link to="/settings" search={{ tab: 'journeys' }} className="text-accent underline underline-offset-2">
             Turn on Journeys
           </Link>{' '}
@@ -71,7 +76,7 @@ export function WhereTo() {
       const j = journeys.find((x) => x.id === c.journeyId)
       return j ? `Day ${j.rides.length + 1}. ${km(j.progressM)} of ${km(j.lengthM)} so far.` : undefined
     }
-    return 'This ride stays in the pain cave.'
+    return flatLine
   })()
 
   return (
@@ -114,7 +119,7 @@ export function WhereTo() {
               ))}
             </optgroup>
           )}
-          <option value="none">Nowhere: no journey</option>
+          <option value="none">{flat ? `Flat: ${flat.name}` : 'Nowhere: no journey'}</option>
         </Select>
       </label>
       {meta && <p className="text-xs text-ink-dim">{meta}</p>}

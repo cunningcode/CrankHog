@@ -11,6 +11,8 @@
 // A course's id, shape, length and place are persisted the moment a ride uploads: never change one once shipped (riders'
 // Strava segments on it would break); add a new one instead.
 
+import { THE_DICK } from './flat-course-dick'
+
 /** CrankHogLandia's middle. */
 export const HOGLAND_CENTER = { lat: -32.5, lon: -135.0 } as const
 
@@ -215,7 +217,7 @@ const BIKE: Drawing = [
   [300, 400],
 ]
 
-// Ray approved all seven (December 2026). Each sits apart from the others, so no two share a road.
+// Ray approved the first seven (December 2026), then The Dick. Each sits apart from the others, so no two share a road.
 export const FLAT_COURSES: readonly FlatCourse[] = [
   { id: 'big-fat-hog', name: 'Big Fat Hog loop', line: 'Two ears, a snout, a curly tail and four legs', lapM: 10_000, at: [0, 0], drawing: BIG_FAT_HOG, smooth: true },
   { id: 'oval', name: 'The Oval', line: 'A plain ring road, no surprises', lapM: 5_000, at: [15_000, 0], drawing: OVAL, smooth: false },
@@ -224,17 +226,34 @@ export const FLAT_COURSES: readonly FlatCourse[] = [
   { id: 'snout', name: 'The Snout', line: 'Sir Loin’s nose, nostrils and all', lapM: 8_000, at: [0, -15_000], drawing: SNOUT, smooth: false },
   { id: 'bolt', name: 'The Bolt', line: 'For riders who survived a bolt dare', lapM: 6_000, at: [15_000, 15_000], drawing: BOLT, smooth: false },
   { id: 'bike', name: 'The Bike', line: 'Two wheels and a frame, as Strava artists draw it', lapM: 12_000, at: [-15_000, -15_000], drawing: BIKE, smooth: false },
+  { id: 'the-dick', name: 'The Dick', line: 'GPS art of a dick, as Strava artists draw it', lapM: 8_162, at: [-15_000, 15_000], drawing: THE_DICK, smooth: false },
 ]
 
 /** Flat rides go round this one unless the rider picks another (or none). */
 export const DEFAULT_FLAT_COURSE = 'big-fat-hog'
 /** `journeys.flatCourse` for a Flat ride with no map. */
 export const NO_FLAT_COURSE = 'none'
+/** Left out of the iPhone build. The setting still syncs; the phone rides the default instead. */
+export const FLAT_COURSES_HIDDEN_ON_PHONE: ReadonlySet<string> = new Set(['the-dick'])
 
 /** The course a setting names: none for 'none', the default for an id this build doesn't know (a newer build's). */
 export function flatCourse(id: string): FlatCourse | null {
   if (id === NO_FLAT_COURSE) return null
   return FLAT_COURSES.find((c) => c.id === id) ?? FLAT_COURSES.find((c) => c.id === DEFAULT_FLAT_COURSE)!
+}
+
+/** Courses this build offers in the chooser. The iPhone build leaves the hidden ones out. */
+export function flatCoursesOffered(phone: boolean): readonly FlatCourse[] {
+  return phone ? FLAT_COURSES.filter((c) => !FLAT_COURSES_HIDDEN_ON_PHONE.has(c.id)) : FLAT_COURSES
+}
+
+/**
+ * The course a setting names on this build. On the iPhone a hidden id rides the default, and the
+ * synced setting is left as it is so the Mac still has the rider's choice.
+ */
+export function flatCourseForBuild(id: string, phone: boolean): FlatCourse | null {
+  if (phone && FLAT_COURSES_HIDDEN_ON_PHONE.has(id)) return flatCourse(DEFAULT_FLAT_COURSE)
+  return flatCourse(id)
 }
 
 const STEPS = 8

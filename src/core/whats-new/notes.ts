@@ -18,6 +18,47 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.12.1',
+    title: 'Change your name and photo on your profile.',
+    points: [
+      'On your profile, tap your photo to add or change it, and the pencil beside your name to edit it. Friends see the change right away.',
+      'On a phone, the coach badge now sits under your name instead of squeezing it.',
+    ],
+  },
+  {
+    version: '2.12.0',
+    title: 'Heart-rate zones from your Garmin and your WHOOP.',
+    points: [
+      'With Garmin Connect, the zones set on your watch become yours by themselves, and Use my heart rate from Garmin Connect now starts on. Turn it off in Settings, Athlete and FTP.',
+      'Riders with a WHOOP get zones from its max heart rate. Already connected? Press Connect again on the WHOOP card and leave body measurements allowed.',
+      'Pick where your zones come from under Get my zones from, in Settings, Athlete and FTP.',
+    ],
+  },
+  {
+    version: '2.11.3',
+    title: 'Heart-rate zones you can trust, and a steadier workout chart.',
+    points: [
+      'Your heart-rate zones no longer come from the highest heart rate seen on your rides. They come from your Garmin, a max you type, intervals.icu or your age (220 minus your age).',
+      'If your zones look wrong, type your max in Settings, Athlete and FTP. It goes ahead of everything else.',
+      'The workout chart stays lined up with your interval when heart rate comes in mid-ride.',
+    ],
+  },
+  {
+    version: '2.11.2',
+    title: 'Flat courses on the Routes page.',
+    points: [
+      'The Routes page lists the Flat courses. Open one to go straight to a free ride, a ride for time or a workout round it.',
+      'The ride picker names the Flat course you will ride when no journey is picked.',
+    ],
+  },
+  {
+    version: '2.11.1',
+    title: 'One more Flat course.',
+    points: [
+      'The Flat group in the route chooser has an eighth course in CrankHogLandia, on the Mac and in the web app.',
+    ],
+  },
+  {
     version: '2.11.0',
     title: 'Your shield for dares, a map on Strava for Flat rides, and the KICKR CLIMB.',
     points: [

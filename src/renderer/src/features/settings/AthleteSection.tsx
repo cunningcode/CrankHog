@@ -119,14 +119,14 @@ export function AthleteSection() {
           <DraftNumber value={profile?.lthr ?? null} onCommit={(v) => void updateProfile({ lthr: v ?? undefined })} unit="bpm" min={100} max={220} aria-label="Threshold HR" />
         </Field>
         <div ref={maxHrBox} className="scroll-mt-4">
-          <Field label="Max HR" hint="Your heart-rate zones are percentages of it. A max or zones from your Garmin’s FIT files come first, until you type a max here: then yours does. Never below the highest your strap has seen on two rides.">
+          <Field label="Max HR" hint="Your heart-rate zones are percentages of it. Type one here to use it over your Garmin’s, your WHOOP’s or intervals.icu’s; you can switch back under Heart-rate zones. A max you type is never below the highest your strap has seen on two rides.">
             <DraftNumber value={profile?.maxHr ?? null} onCommit={(v) => void saveMaxHr(v)} unit="bpm" min={120} max={230} aria-label="Max HR" />
           </Field>
         </div>
         <Field label="Resting HR">
           <DraftNumber value={profile?.restHr ?? null} onCommit={(v) => void updateProfile({ restHr: v ?? undefined })} unit="bpm" min={30} max={100} aria-label="Resting HR" />
         </Field>
-        <Field label="Birthday" hint="Optional. Without heart-rate numbers, it sets your starting heart-rate zones from your age. Friends never see it.">
+        <Field label="Birthday" hint="Optional. Without heart-rate numbers, it sets your heart-rate zones from your age (max HR of 220 minus your age). Friends never see it.">
           <input
             type="date"
             value={profile?.birthDate ?? ''}

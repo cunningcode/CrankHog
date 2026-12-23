@@ -57,6 +57,7 @@ import { useClimbName } from '../../hogbucks/silly'
 import { Empty, FriendCoachAvatar, RiderFace } from './shared'
 import { PresenceDot, PresenceWords } from './Presence'
 import { usePresence } from '../../community/use-presence'
+import { NameEditor, PhotoEditor } from '../you/IdentityEditor'
 import { TermsGate } from './TermsGate'
 import { WrappedCard } from './WrappedCard'
 
@@ -428,15 +429,27 @@ function Header({
         </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4">
           <div className="relative">
-            <RiderFace rider={shown} size="lg" presence={false} />
+            {mine ? (
+              <PhotoEditor>
+                <RiderFace rider={shown} size="lg" presence={false} />
+              </PhotoEditor>
+            ) : (
+              <RiderFace rider={shown} size="lg" presence={false} />
+            )}
             <PresenceDot p={seen} className="right-0.5 top-0.5 size-4" />
             {riding && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-good px-2 text-[10px] font-semibold uppercase leading-5 text-on-accent">Riding</span>}
           </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-3xl font-bold">
-              <GoldName userId={shown.userId}>{shown.name}</GoldName>
-              {mine && ' (you)'}
-            </h1>
+          {/* on a phone the coach goes under the name, rather than squeezing it */}
+          <div className="min-w-0 grow basis-48">
+            {mine ? (
+              <NameEditor>
+                <GoldName userId={shown.userId}>{shown.name}</GoldName> (you)
+              </NameEditor>
+            ) : (
+              <h1 className="font-display text-3xl font-bold">
+                <GoldName userId={shown.userId}>{shown.name}</GoldName>
+              </h1>
+            )}
             <RiderTitle userId={shown.userId} className="text-sm" />
             {mine ? <StatusEditor /> : shown.status && <p className="mt-0.5 text-ink-dim">{shown.status}</p>}
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-faint">

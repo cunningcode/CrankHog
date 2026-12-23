@@ -54,4 +54,17 @@ describe('the workout chart’s heart rate', () => {
     expect([...strokes]).toEqual(['var(--color-hr)'])
     expect(screen.getByTestId('hr-scale').textContent).toBe('bpm')
   })
+
+  // Jack's ride (December 2026): the strap came in after the chart was drawn, the scale took its room on the right, and
+  // the blocks kept their old width, so the cursor sat well short of an interval's end with 13 s of it left.
+  it('keeps the blocks under the cursor and the lines when heart rate comes in after the start', () => {
+    const chart = (n: number) => <WorkoutChart blocks={BLOCKS} durationS={600} ftpW={250} actual={hrFor(n)} hr={hrFor(n)} hrBottoms={RAY} cursorS={420} title="Workout" />
+    const drawn = () => [...screen.getByRole('img').querySelectorAll('path')].map((p) => p.getAttribute('d'))
+    const { rerender } = render(chart(0))
+    rerender(chart(420))
+    const late = drawn()
+    cleanup()
+    render(chart(420))
+    expect(late).toEqual(drawn())
+  })
 })
