@@ -3,10 +3,10 @@
 // kinds and non-'files/' blob paths through). Main never hands the page a
 // token, a key or a file.
 import { toCloudError } from '@cloud/api'
+import { runClaudeOp } from '@cloud/claude'
 import { runCommunityOp } from '@cloud/community-ops'
 import { runGarminOp } from '@cloud/garmin'
 import { runWhoopOp } from '@cloud/whoop'
-import { runClaudeOp } from '@cloud/claude'
 import type { CloudService } from '../cloud/service'
 import { listenForClaim, listenForGarminClaim } from '../integrations/garmin-claim'
 import { handle } from './register'
