@@ -64,7 +64,7 @@ const CHANGES = `Actions, by type:
 - replace: a planned session changed in place, same day: new steps, or minutes and effort, or another sport. Use it to lighten or harden a session.
 - days_off: rest, sick or travel days, from one day to another (the same day for one).
 - add_event; change_event (moving it re-lays the plans built to it); remove_day_mark (an event or a day off). A crewRace event changes priority only.
-- log_activity: something the athlete has done, for their history. Today or earlier only.
+- log_activity: something the athlete has done, for their history; a gym session with its sets, an exercise a line. Today or earlier only.
 - set_thresholds: FTP, LTHR, maximum or resting heart rate, weight, threshold run pace per km, swim CSS per 100 m. Only what changes.
 
 CrankHog refuses a session done already, a day that has passed, and rewriting (replace) a session imported from intervals.icu. A change to a session applies to that day only.
@@ -76,7 +76,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     name: 'get_training',
     title: "Read the athlete's training",
     description:
-      "Everything CrankHog knows about the athlete, as JSON: profile and thresholds, FTP history, fitness, fatigue and form, recent rides (with laps) and other sports, training plans, the calendar from 4 weeks ago to 12 weeks ahead (planned, done and missed, with the next days' steps), events and days off, their own workouts, and their Hogbucks (the piggy bank they spend from, and the lifetime meter of Hogbucks earned by training, all time and this year). Calendar entries, events, days off and plans carry a ref, which changes use to name them. Read it before you advise or change anything.",
+      "Everything CrankHog knows about the athlete, as JSON: profile and thresholds, FTP history, fitness, fatigue and form, recent rides (with laps) and other sports (gym sessions with their sets), training plans, the calendar from 4 weeks ago to 12 weeks ahead (planned, done and missed, with the next days' steps), events and days off, their own workouts, and their Hogbucks (the piggy bank they spend from, and the lifetime meter of Hogbucks earned by training, all time and this year). Calendar entries, events, days off and plans carry a ref, which changes use to name them. Read it before you advise or change anything.",
     schema: z.object({}),
     changes: false,
   },

@@ -3,7 +3,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CalendarPlus, ClipboardPaste, Copy, ListPlus, PencilLine, Plus, Search, Trash2 } from 'lucide-react'
+import { CalendarPlus, ClipboardPaste, Copy, Dumbbell, ListPlus, PencilLine, Play, Plus, Search, Trash2 } from 'lucide-react'
 import { describeSession, sessionFromFile } from '@core/multisport/build'
 import type { SessionThresholds } from '@core/multisport/estimate'
 import type { SessionSport, SessionWorkout } from '@core/multisport/model'
@@ -89,6 +89,13 @@ export function SessionsPanel({ sport, onNotice }: { sport?: SessionSport; onNot
           <Button size="sm" variant="primary" asChild>
             <Link to="/builder" search={{ sport }} data-testid="build-session">
               <Plus className="size-3.5" /> {sport === 'other' ? 'Build a strength, cardio, yoga or pilates session' : `Build a ${sport}`}
+            </Link>
+          </Button>
+        )}
+        {sport === 'other' && (
+          <Button size="sm" asChild>
+            <Link to="/gym" data-testid="gym-start-empty">
+              <Dumbbell className="size-3.5" /> Log as you go
             </Link>
           </Button>
         )}
@@ -273,6 +280,13 @@ function SessionDialog({ workout: w, thresholds, onClose, onNotice }: { workout:
       }
     >
       <div className="space-y-4">
+        {w.sport === 'other' && parsed.sections.some((s) => s.steps.length > 0) && (
+          <Button variant="primary" asChild className="w-full">
+            <Link to="/gym" search={{ routine: w.id }} data-testid="session-start">
+              <Play className="size-3.5" /> Start it now
+            </Link>
+          </Button>
+        )}
         {parsed.sections.length > 0 ? <SessionSteps sections={parsed.sections} /> : <p className="text-sm text-ink-dim">No steps: {w.durationS ? formatDurationShort(w.durationS) : ''}{w.distanceM ? ` ${formatSportDistance(w.distanceM, w.sport, units)}` : ''}, {w.effort ?? 'moderate'} effort.</p>}
         {w.notes && <p className="text-sm text-ink-dim">{w.notes}</p>}
         {estimate?.warnings.map((m) => (

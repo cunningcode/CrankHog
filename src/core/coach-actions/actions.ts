@@ -15,6 +15,8 @@ import type { ImportSport } from '../plan-import/model'
 import type { SportGroup } from '../sport/group'
 import { parsePaceField } from '../sport/session-input'
 import { byRef } from './refs'
+import { readGymLog, setsText, type GymLog } from '../gym/model'
+import { readSaid } from '../gym/spoken'
 
 const day = z.string().describe('A day, YYYY-MM-DD')
 const calendarRef = z.string().describe('The ref of a calendar entry in the data (starts with c)')
@@ -69,6 +71,7 @@ export const CoachActionSchema = z.discriminatedUnion('type', [
       minutes: z.number(),
       distanceKm: z.number().nullish().describe('Kilometres; for a swim too (1.5 for 1500 m)'),
       effort,
+      sets: z.string().nullish().describe('A gym session set by set, an exercise a line: "Back squat 3x8 @84kg", "Push-up 20, 18, 15 to failure", "Plank 3x45s". kg unless it says lb. Only what the rider said they did'),
       notes,
     })
     .describe('Something the rider did, logged in their history: "squash, 1 h, hard"'),
@@ -188,7 +191,7 @@ type OpKind =
   | { op: 'add-event'; name: string; date: DateKey; priority: 'A' | 'B' | 'C' }
   | { op: 'change-event'; mark: DayMark; patch: { date?: DateKey; name?: string; priority?: 'A' | 'B' | 'C' } }
   | { op: 'remove-mark'; mark: DayMark }
-  | { op: 'log'; date: DateKey; session: NewSession & { minutes: number; effort: NonNullable<NewSession['effort']> }; distanceM: number | null }
+  | { op: 'log'; date: DateKey; session: NewSession & { minutes: number; effort: NonNullable<NewSession['effort']> }; distanceM: number | null; sets?: GymLog }
   | { op: 'thresholds'; ftpW?: number; profile: { lthr?: number; maxHr?: number; restHr?: number; weightKg?: number; runThresholdPaceSPerKm?: number; swimCssSPer100m?: number } }
 
 /** One day of the calendar before and after, for the card. */
@@ -381,8 +384,16 @@ export function resolveProposal(p: Proposal, world: ActionWorld): ResolvedPropos
         if (minutes === undefined) say(n, `${a.minutes} minutes isn't an activity's length.`)
         if (date && date > world.today) say(n, `${date} hasn't happened yet: log it on the day, or plan it instead.`)
         const km = numberIn(a.distanceKm, 0.01, 1000)
+        let sets: GymLog | null = null
+        if (a.sets?.trim()) {
+          const said = readSaid(a.sets, 'kg')
+          if (a.sport !== 'other') return void say(n, 'Only a gym session (sport other) is logged with sets.')
+          if (said.unread.length > 0) return void say(n, `These sets can't be read: ${said.unread.slice(0, 3).map((l) => `"${l}"`).join(', ')}. Write "Back squat 3x8 @84kg", an exercise a line.`)
+          if (said.exercises.some((e) => !e.name)) return void say(n, 'Each line of sets names its exercise first: "Back squat 3x8 @84kg".')
+          sets = readGymLog({ exercises: said.exercises.filter((e) => e.name) })
+        }
         if (date && date <= world.today && nm && minutes !== undefined)
-          ops.push({ op: 'log', date, session: { sport: a.sport, name: nm, steps: '', minutes: Math.round(minutes), effort: a.effort, ...(clean(a.notes) ? { notes: clean(a.notes) } : {}) }, distanceM: km !== undefined ? Math.round(km * 1000) : null })
+          ops.push({ op: 'log', date, session: { sport: a.sport, name: nm, steps: '', minutes: Math.round(minutes), effort: a.effort, ...(clean(a.notes) ? { notes: clean(a.notes) } : {}) }, distanceM: km !== undefined ? Math.round(km * 1000) : null, ...(sets ? { sets } : {}) })
         return
       }
       case 'set_thresholds': {
@@ -517,7 +528,7 @@ export function describeOp(o: Op, day: (d: DateKey) => string): string {
     case 'remove-mark':
       return o.mark.kind === 'event' ? `Take ${o.mark.name ?? 'the event'} off ${day(o.mark.date)}` : `Clear the ${MARK_LABEL[o.mark.kind].toLowerCase()} on ${day(o.mark.date)}`
     case 'log':
-      return `Log ${o.session.name}, ${length(o.session.minutes)} ${o.session.effort}${o.distanceM ? `, ${o.session.sport === 'swim' ? `${o.distanceM} m` : `${Math.round(o.distanceM / 100) / 10} km`}` : ''}, on ${day(o.date)}`
+      return `Log ${o.session.name}, ${length(o.session.minutes)} ${o.session.effort}${o.distanceM ? `, ${o.session.sport === 'swim' ? `${o.distanceM} m` : `${Math.round(o.distanceM / 100) / 10} km`}` : ''}, on ${day(o.date)}${o.sets ? `: ${o.sets.exercises.map((e) => `${e.name} ${setsText(e.sets, 'kg')}`).join('; ')}` : ''}`
     case 'thresholds': {
       const p = o.profile
       const parts = [

@@ -87,7 +87,7 @@ describe('AI in the web and iPhone apps: before anything goes', () => {
     // (a structured answer that needs its repair turn checks again: still the rider's own call)
     expect(consent.mock.calls.length).toBeGreaterThanOrEqual(3)
     expect(consent.mock.calls.every((c) => c[1] === true)).toBe(true)
-    expect([...ASKS].sort()).toEqual(['chat', 'debrief', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'session-workout', 'training-plan', 'workout'])
+    expect([...ASKS].sort()).toEqual(['chat', 'debrief', 'gym-entry', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'session-workout', 'training-plan', 'workout'])
   })
 
   it('makes the call once allowed, as the Mac would: the purpose’s prompt, the reply trimmed', async () => {

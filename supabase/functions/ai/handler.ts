@@ -59,6 +59,7 @@ export const PURPOSE_MAX_TOKENS = {
   'shout-out': 1500,
   'race-info': 8000,
   'race-odds': 4000,
+  'gym-entry': 8000,
 } as const
 type Purpose = keyof typeof PURPOSE_MAX_TOKENS
 export const PURPOSES = Object.keys(PURPOSE_MAX_TOKENS) as Purpose[]
@@ -707,6 +708,7 @@ export const HOSTED_MODEL: Record<Purpose, string> = {
   'plan-outline': HOSTED_MAIN,
   'plan-weeks': HOSTED_MAIN,
   'race-info': HOSTED_MAIN,
+  'gym-entry': HOSTED_MAIN,
   'quip-pack': HOSTED_SMALL,
   'live-line': HOSTED_SMALL,
   'ride-title': HOSTED_SMALL,

@@ -231,7 +231,7 @@ select * from stats.versions;                                  -- which versions
 select * from stats.sittings;                                  -- how long a sitting lasts
 ```
 
-- **What's recorded.** `usage_events`: one row per thing a rider did, tied to their account: a name, a few short ids, numbers or yes/no (`props`, 512 bytes at most), the platform, the app's version and a random id for each time the app opens and each account signed in on it (`session`). The apps send screens opened (the route's pattern, never an id in it, and its tab when it's one of that screen's own, `SCREEN_TABS`; the Trough's is its `?slot=` part) and the actions in `src/core/usage/usage-events.ts`: `app.open` (the coach the rider has picked; a rider's own coach is `custom`), `ride.start` (the ride view, workout or not, on a journey, a route or scenery (Journeys off), a shipped journey's id), `ride.end` (a real ride saved: its moving minutes), `ride.view`, `wardrobe.wear` (slot and item), `shop.look` (the shop item's id: one opened in the Trough, or one for sale tried on there), `coach.chat` (the coach's id), `whoop.connect`, `fuel.log` (that one was logged, never the amounts), `load.warning` (which kinds of training load warning Home showed, once a day for the same ones, never their numbers) and `load.seen` (Got it on them). The database records watch-alongs itself, by triggers on `watch_guests` and `watch_cheers` (`watch.join`, `watch.left` with the seconds stayed, dated when the watcher was last seen rather than when the row went, `watch.cheer` with `emote` or `words`; joining again within a minute of when they were last seen is the same visit, its time added to the stay, and later than that a new one); no app may send a `watch.*` name. Never a ride's power, heart rate, speed, distance or route, never words anyone wrote, never a name or another rider's id. The reports also read, for counted riders only: Hogbucks in and out (`hogbucks_ledger`: earned, spent, what on), items owned (`hogbucks_owned`), dares sent and received and how they ended (`hogbucks_dares`), what the avatar wears (`profiles.avatar`) and when an account was made (`auth.users`). Each view reads only as far back as it shows (30 days to half a year; spending, the shop and what's worn are all time). "Spent" means the ledger kinds in `stats.spend_kinds()`, the one list every report uses.
+- **What's recorded.** `usage_events`: one row per thing a rider did, tied to their account: a name, a few short ids, numbers or yes/no (`props`, 512 bytes at most), the platform, the app's version and a random id for each time the app opens and each account signed in on it (`session`). The apps send screens opened (the route's pattern, never an id in it, and its tab when it's one of that screen's own, `SCREEN_TABS`; the Trough's is its `?slot=` part) and the actions in `src/core/usage/usage-events.ts`: `app.open` (the coach the rider has picked; a rider's own coach is `custom`), `ride.start` (the ride view, workout or not, on a journey, a route or scenery (Journeys off), a shipped journey's id), `ride.end` (a real ride saved: its moving minutes), `ride.view`, `wardrobe.wear` (slot and item), `shop.look` (the shop item's id: one opened in the Trough, or one for sale tried on there), `coach.chat` (the coach's id), `whoop.connect`, `fuel.log` (that one was logged, never the amounts), `gym.log` (that a gym session was finished, never what was lifted), `load.warning` (which kinds of training load warning Home showed, once a day for the same ones, never their numbers) and `load.seen` (Got it on them). The database records watch-alongs itself, by triggers on `watch_guests` and `watch_cheers` (`watch.join`, `watch.left` with the seconds stayed, dated when the watcher was last seen rather than when the row went, `watch.cheer` with `emote` or `words`; joining again within a minute of when they were last seen is the same visit, its time added to the stay, and later than that a new one); no app may send a `watch.*` name. Never a ride's power, heart rate, speed, distance or route, never words anyone wrote, never a name or another rider's id. The reports also read, for counted riders only: Hogbucks in and out (`hogbucks_ledger`: earned, spent, what on), items owned (`hogbucks_owned`), dares sent and received and how they ended (`hogbucks_dares`), what the avatar wears (`profiles.avatar`) and when an account was made (`auth.users`). Each view reads only as far back as it shows (30 days to half a year; spending, the shop and what's worn are all time). "Spent" means the ledger kinds in `stats.spend_kinds()`, the one list every report uses.
 - **Who counts.** A rider counts once an app with the switch has asked (`usage_on` writes their `usage_prefs` row with `usage_default_on()`, on: Ray's call) and while it's on; riders on versions without the switch are never counted, by the apps, the triggers or the reports (`stats.counted`; every view reads through it, and `stats.counted_events` for events). Settings → Account → Share how you use CrankHog turns it off for every device: `usage_set(false)` deletes the rider's events, and they're in no report from then on. The one number about riders who switched off is how many (`overview.stats_off`).
 - **How it's sent.** `src/renderer/src/usage/track.ts` keeps events in memory (the newest 200) and sends them every 30 seconds and when the page is hidden, 50 a call, through `usage_track` on the `community` channel, only once the database has said the rider counts (until then it asks again at each flush and on opening Settings → Account). `usage_track` answers -1 when the rider doesn't count, and the device stops. A batch refused for good is dropped; offline, it waits. Only release builds with real devices send; development builds and simulated rides never do. A database without `usage_track` is left alone for 30 minutes.
 - **Limits.** 50 events a call (a bigger batch is refused whole), 1,000 a rider a day counted by when the database took them (`received`, under a per-rider advisory lock), never by the app's clock. An event the database can't keep (a bad name or props) is skipped, never an error; one more than 3 days old is dropped, one from the future is now. A view reads a prop as a number only where it is one, so no event can break a report.
@@ -449,26 +449,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
      curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/intervals-oauth" -H "apikey: $CRANKHOG_SUPABASE_KEY" -H 'content-type: application/json' -d '{"op":"start"}'
      ```
 
-14. **Claude on the web and phone.** The `claude` Edge Function is CrankHog as a connector in Claude (`supabase/functions/claude`, `src/renderer/src/mcp/hosted.ts`). Until it's up, the card in Settings → Connections says the server isn't answering for it and nothing else changes.
-   - Run the migration `*_claude.sql` in the SQL editor (after `*_whoop.sql`).
-   - Build the tools into it, then deploy with JWT checks off (Claude comes with a token of its own, checked in the function):
-
-     ```bash
-     npm run build:claude && npx supabase@3.4.0 functions deploy claude --no-verify-jwt
-     ```
-
-     The bundle isn't committed, and it's the app's own code: **deploy it again with every release** that touches the coach's changes, plans or the calendar, so Claude goes by the same rules as the apps.
-   - No secrets are needed. `CLAUDE_APP_URL` changes where riders say yes (default: the web app on GitHub Pages).
-   - Check it answers (401, with a `www-authenticate` header naming the function's own address):
-
-     ```bash
-     curl -s -i -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp" -d '{}' | head -20
-     ```
-
-   - Then add `$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp` in Claude yourself, before riders do. Claude looks for the sign-in's metadata in a few places, of which a Supabase function can serve only the last (`…/claude/.well-known/openid-configuration`). MCP's own client library finds it there. If Claude says it can't connect, put a copy of that file on the site at `crankhog.app/.well-known/oauth-authorization-server`, with `issuer` as `https://crankhog.app`, and set `CLAUDE_ISSUER` to `https://crankhog.app`.
-   - The privacy page needs a line: what Claude reads when a rider connects it, and that it goes to Anthropic under the rider's own Claude account.
-   - `CLAUDE_GARMIN_VIA_INTERVALS=true` lets Claude read activities intervals.icu had from Garmin. Leave it off unless Garmin approves Claude: its agreement says its data goes on only to services it has approved, and intervals.icu expects to have to stop passing it on.
-   - Watch **Edge Functions → claude → Logs** for `CPU time` stops at first. A call gets two seconds of processor; the heaviest, reading 400 days of someone training twice a day, took about one here.
+14. **The gym.** Saying sets to the AI in the web and iPhone apps goes through the `ai` function as a new purpose (`gym-entry`): deploy `ai` again. Until then those words come back unread, and typing the sets works as ever.
 
 ## Developing and testing
 
@@ -501,3 +482,27 @@ npm run build && CRANKHOG_LIVE_SUPABASE=1 npx playwright test tests/e2e/cloud-li
 The page engine's live check (`src/renderer/src/cloud/live.test.ts`) takes `VITE_CRANKHOG_LIVE_SUPABASE=1`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` and `VITE_MAILPIT_URL`.
 
 To run the app against the local stack, use `CRANKHOG_CLOUD_URL` and `CRANKHOG_CLOUD_KEY` for `npm run dev`, or `CRANKHOG_SUPABASE_URL` and `CRANKHOG_SUPABASE_KEY` for `npm run dev:web`. Codes land in the local mail catcher at http://127.0.0.1:54324.
+
+## Claude on the web and phone
+
+The `claude` Edge Function is CrankHog as a connector in Claude (`supabase/functions/claude`, `src/renderer/src/mcp/hosted.ts`). Until it's up, the card in Settings → Connections says the server isn't answering for it and nothing else changes.
+
+- Run the migration `*_claude.sql` in the SQL editor (after `*_whoop.sql`).
+- Build the tools into it, then deploy with JWT checks off (Claude comes with a token of its own, checked in the function):
+
+  ```bash
+  npm run build:claude && npx supabase@3.4.0 functions deploy claude --no-verify-jwt
+  ```
+
+  The bundle isn't committed, and it's the app's own code: **deploy it again with every release** that touches the coach's changes, plans or the calendar, so Claude goes by the same rules as the apps.
+- No secrets are needed. `CLAUDE_APP_URL` changes where riders say yes (default: the web app on GitHub Pages).
+- Check it answers (401, with a `www-authenticate` header naming the function's own address):
+
+  ```bash
+  curl -s -i -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp" -d '{}' | head -20
+  ```
+
+- Then add `$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp` in Claude yourself, before riders do. Claude looks for the sign-in's metadata in a few places, of which a Supabase function can serve only the last (`…/claude/.well-known/openid-configuration`). MCP's own client library finds it there. If Claude says it can't connect, put a copy of that file on the site at `crankhog.app/.well-known/oauth-authorization-server`, with `issuer` as `https://crankhog.app`, and set `CLAUDE_ISSUER` to `https://crankhog.app`.
+- The privacy page needs a line: what Claude reads when a rider connects it, and that it goes to Anthropic under the rider's own Claude account.
+- `CLAUDE_GARMIN_VIA_INTERVALS=true` lets Claude read activities intervals.icu had from Garmin. Leave it off unless Garmin approves Claude: its agreement says its data goes on only to services it has approved, and intervals.icu expects to have to stop passing it on.
+- Watch **Edge Functions → claude → Logs** for `CPU time` stops at first. A call gets two seconds of processor; the heaviest, reading 400 days of someone training twice a day, took about one here.

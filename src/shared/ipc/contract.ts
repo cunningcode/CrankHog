@@ -1079,7 +1079,7 @@ export const invoke = {
     res: AiResultSchema,
   },
   'ai.structured': {
-    req: z.object({ purpose: z.enum(['workout', 'session-workout', 'quip-pack', 'ride-title', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'race-odds']), input: z.string().max(40_000), ask: z.boolean().optional() }),
+    req: z.object({ purpose: z.enum(['workout', 'session-workout', 'quip-pack', 'ride-title', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'race-odds', 'gym-entry']), input: z.string().max(40_000), ask: z.boolean().optional() }),
     res: z.object({ ok: z.boolean(), value: z.unknown().optional(), model: z.string().optional(), error: z.string().optional(), code: z.string().optional() }),
   },
   'ai.stream.start': {
