@@ -78,7 +78,8 @@ describe('the coach chat', () => {
     expect(box().value).toBe('')
     await answer(ok('Hi.'), 1)
     await waitFor(async () => expect(await stored()).toMatchObject([{ content: 'Hello', at: expect.any(Number) }, { content: 'Hi.', at: expect.any(Number) }]))
-    expect(screen.getAllByTestId('chat-day')).toHaveLength(1)
+    // the page shows the stored times a render after they're kept: wait for it, don't read it straight off
+    expect(await screen.findAllByTestId('chat-day')).toHaveLength(1)
   })
 
   it('asks again, and changes the last question, in place of the reply', async () => {
@@ -126,7 +127,8 @@ describe('the coach chat', () => {
     fireEvent.keyDown(box(), { key: 'Enter' })
     await answer({ text: null, error: 'The provider is busy.', code: 'provider', model: null }, 1)
     expect((await screen.findByRole('alert')).textContent).toContain('The provider is busy.')
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    // Try again comes once the failed turn is in the page's history, which can be a render after the alert
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
     await answer(ok('Yes.'), 2)
     expect(ai.calls[1]!.messages.map((m) => m.content)).toEqual(['Am I fit?'])
     await screen.findByText('Yes.')
