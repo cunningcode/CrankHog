@@ -2,16 +2,20 @@ import 'fake-indexeddb/auto'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
+import { NO_ALERTS } from '@core/community/ride-texts'
+import { community } from '../../community/client'
 import { cloudStore } from '../../cloud/runtime'
 import { db } from '../../db/db'
 import { hrZonesNow } from '../../db/athlete-repo'
 import { WhoopSection } from './WhoopSection'
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+const navigate = vi.hoisted(() => vi.fn())
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
 
 const invoke = vi.fn()
 let connected = false
 let refused = false
+let morning: object | [] = []
 let maxHr: number | null = null
 
 beforeEach(async () => {
@@ -19,11 +23,13 @@ beforeEach(async () => {
   await db().open()
   connected = false
   refused = false
+  morning = []
   maxHr = null
   invoke.mockReset()
   invoke.mockImplementation(async (channel: string, req: { op?: string; claim?: string }) => {
     if (channel !== 'whoop') return { ok: true }
     if (req.op === 'status') return { ok: true, data: { connected, refused, connectedAt: connected ? 1 : null, maxHr } }
+    if (req.op === 'morning') return { ok: true, data: morning }
     if (req.op === 'finish') {
       if (req.claim === 'ABCDE-FGHJK') {
         connected = true
@@ -95,5 +101,24 @@ describe('finishing a WHOOP sign-in in the app', () => {
     render(<WhoopSection />)
     expect((await screen.findByTestId('whoop-connected')).textContent).toContain('needs you to connect again')
     expect(screen.getByTestId('whoop-connect').textContent).toBe('Connect again')
+  })
+
+  it('offers a morning text, and the way to add a number, only where the server sends texts', async () => {
+    connected = true
+    morning = { notify: false, text: false, devices: 1, hasNumber: false }
+    const asked = vi.spyOn(community, 'rideTextsAvailable').mockResolvedValue(NO_ALERTS)
+    const { unmount } = render(<WhoopSection />)
+    await screen.findByTestId('whoop-morning')
+    await waitFor(() => expect(asked).toHaveBeenCalled())
+    expect(screen.queryByText('Text')).toBeNull()
+    expect(screen.queryByText(/needs your number/)).toBeNull()
+    unmount()
+    asked.mockResolvedValue({ ...NO_ALERTS, texts: true })
+    render(<WhoopSection />)
+    expect(await screen.findByText(/needs your number/)).toBeTruthy()
+    expect(screen.getByText('Text')).toBeTruthy()
+    fireEvent.click(screen.getByText(/Add it in Settings/))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'community', alerts: 'open' } })
+    asked.mockRestore()
   })
 })

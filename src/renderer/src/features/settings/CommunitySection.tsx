@@ -358,7 +358,8 @@ function WatchersFields({ off }: { off: boolean }) {
 export function CommunitySection() {
   const signedIn = useCloud((s) => s.status.signedIn)
   // a crew race's pacing plan links here with Race predictions open
-  const { predictions } = useSearch({ from: '/settings' })
+  // and WHOOP's morning text links here for the number, at Alerts when friends ride
+  const { predictions, alerts } = useSearch({ from: '/settings' })
   const prefs = useSettings((s) => s.community)
   const agreed = agreedToTerms(prefs)
   const [msg, setMsg] = useState<string | null>(null)
@@ -442,7 +443,7 @@ export function CommunitySection() {
         )}
       </Section>
       <RideWithFriendsSection />
-      <RideTextsSection />
+      <RideTextsSection startHere={alerts === 'open'} />
       <WatchingSection />
       {signedIn && <YourCloudSection />}
       <ProfileSection save={save} signedIn={signedIn} />

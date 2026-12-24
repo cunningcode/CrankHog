@@ -85,12 +85,14 @@ const activityDetailRoute = createRoute({ getParentRoute: () => rootRoute, path:
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
-  // the tab, `predictions: 'open'` to open Race predictions in Community (from a crew race's pacing plan), `field:
+  // the tab, `predictions: 'open'` to open Race predictions in Community (from a crew race's pacing plan), `alerts:
+  // 'open'` to go to Community's Alerts when friends ride (where WHOOP's morning text gets its number), `field:
   // 'maxHr'` to go to Athlete & FTP's max heart rate (from the piggy bank's zones), and `garmin`: a Garmin sign-in's
   // claim, from Garmin's landing page to the web app (in the URL's fragment, never sent anywhere)
-  validateSearch: (s: Record<string, unknown>): { tab?: string; predictions?: 'open'; field?: 'maxHr'; garmin?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { tab?: string; predictions?: 'open'; alerts?: 'open'; field?: 'maxHr'; garmin?: string } => ({
     ...(typeof s.tab === 'string' ? { tab: s.tab } : {}),
     ...(s.predictions === 'open' ? { predictions: 'open' as const } : {}),
+    ...(s.alerts === 'open' ? { alerts: 'open' as const } : {}),
     ...(s.field === 'maxHr' ? { field: 'maxHr' as const } : {}),
     ...(typeof s.garmin === 'string' && /^[A-Za-z0-9-]{10,20}$/.test(s.garmin) ? { garmin: s.garmin } : {}),
   }),
