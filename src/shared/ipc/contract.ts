@@ -7,6 +7,7 @@
 //
 // The preload script only forwards channel names listed in ./channels.ts, and
 // a unit test keeps that list identical to the keys of `invoke`.
+import { BASE64, MAX_IMAGE_CHARS, MAX_IMAGES } from '@core/ai/images'
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
 import { CHEER_MAX, EMOTES, RiderSignalSchema, type WatchHeard } from '@core/community/watch'
@@ -300,6 +301,18 @@ export const GarminOpSchema = z.discriminatedUnion('op', [
 ])
 export type GarminOp = z.infer<typeof GarminOpSchema>
 
+/** Claude on the web and phone, through the rider's CrankHog account (src/cloud/claude.ts): one channel, one op per call. */
+export const ClaudeOpSchema = z.discriminatedUnion('op', [
+  // the address to add in Claude, and each Claude signed in
+  z.object({ op: z.literal('status') }),
+  // the rider's yes to a sign-in Claude asked for (`asked`: what the web app's address carried)
+  z.object({ op: z.literal('approve'), asked: z.string().regex(/^[A-Za-z0-9_-]{1,4000}$/), changes: z.boolean(), zone: z.string().max(64) }),
+  z.object({ op: z.literal('changes'), on: z.boolean() }),
+  z.object({ op: z.literal('zone'), zone: z.string().min(1).max(64) }),
+  z.object({ op: z.literal('unlink'), id: z.string().uuid() }),
+])
+export type ClaudeOp = z.infer<typeof ClaudeOpSchema>
+
 /** WHOOP through the rider's CrankHog account (src/cloud/whoop.ts): one channel, one op per call. */
 export const WhoopOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('status') }),
@@ -317,6 +330,14 @@ export const WhoopOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('health'), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
 ])
 export type WhoopOp = z.infer<typeof WhoopOpSchema>
+
+/** Links other workout apps send through (src/cloud/workout-links.ts): one channel, one op per call. */
+export const WorkoutLinkOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('list') }),
+  z.object({ op: z.literal('create'), name: z.string().trim().min(1).max(40) }),
+  z.object({ op: z.literal('remove'), id: z.string().uuid() }),
+])
+export type WorkoutLinkOp = z.infer<typeof WorkoutLinkOpSchema>
 
 /** Friends, the feed, kudos, comments and challenges (src/cloud/community.ts): one channel, one op per call. */
 const ActivityPushSchema = z.object({
@@ -1076,7 +1097,16 @@ export const invoke = {
     req: z.object({
       streamId: z.string().min(6).max(64),
       purpose: z.enum(['debrief', 'chat', 'fitness-summary']),
-      messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(60_000) })).min(1).max(60),
+      messages: z
+        .array(
+          z.object({
+            role: z.enum(['user', 'assistant']),
+            content: z.string().max(60_000),
+            images: z.array(z.object({ type: z.literal('image/jpeg'), data: z.string().max(MAX_IMAGE_CHARS).regex(BASE64) })).max(MAX_IMAGES).optional(),
+          }),
+        )
+        .min(1)
+        .max(60),
       /** What the model should know that changes only with the rider's data (the coach chat's training data), cached apart from the messages. */
       context: z.string().max(60_000).optional(),
       ask: z.boolean().optional(),
@@ -1131,9 +1161,11 @@ export const invoke = {
   'cloud.removeBlobs': { req: z.object({ paths: z.array(BlobPath).max(1000) }), res: CloudResult },
   /** Main's own pass on the Mac (keys and tokens, files, the upload outbox); the page runs it next to its own. */
   /** A community call (see CommunityOpSchema); `data` is what src/cloud/community.ts returns for the op. */
+  'claude': { req: ClaudeOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'garmin': { req: GarminOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'whoop': { req: WhoopOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
+  'workoutLinks': { req: WorkoutLinkOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
   /** Watching a friend ride, live (see WatchOpSchema): what the rooms say comes back as watch.heard. */
   'watch': {

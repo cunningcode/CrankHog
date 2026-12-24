@@ -91,7 +91,7 @@ export function AiConsentPrompt() {
           <li>Your profile’s numbers: FTP, weight, height, heart rate and zones, age and sex</li>
           <li>Sleep and recovery from Garmin Connect, if you let your coach see Garmin data</li>
           <li>Your Hogbucks and the day’s dares, in the coach chat</li>
-          <li>What you write to the coach, your notes for it, and any document you ask it to read</li>
+          <li>What you write to the coach, your notes for it, and any picture or document you send it</li>
         </ul>
         <p className="text-ink-dim">
           Never your name, and never anything from Strava. {name} handles it under{' '}

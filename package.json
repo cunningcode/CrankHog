@@ -1,7 +1,7 @@
 {
   "name": "crankhog",
   "productName": "CrankHog",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "description": "A data-obsessed indoor cycling trainer for macOS: ERG/SIM control, workout builder, FTP tests, FIT export, Strava upload, and optional AI coaching.",
   "author": "Ray Fitzgerald (https://github.com/raytfitzgerald)",
   "license": "MIT",
@@ -32,6 +32,7 @@
     "selftest:packaged": "CRANKHOG_SELFTEST=1 CRANKHOG_TEST=1 CRANKHOG_USER_DATA=$(mktemp -d) release/$npm_package_version/mac-arm64/CrankHog.app/Contents/MacOS/CrankHog",
     "postinstall": "install-electron",
     "icon": "electron scripts/make-icon.mjs",
+    "build:claude": "vite build --config vite.claude.config.ts",
     "build:ios": "CRANKHOG_WEB_BASE=./ CRANKHOG_WEB_OUT=out/ios-web vite build --config vite.web.config.ts",
     "ios:sync": "npm run build:ios && cap sync ios && node scripts/ios-version.mjs",
     "ios:open": "cap open ios",

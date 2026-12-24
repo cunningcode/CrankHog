@@ -3,9 +3,11 @@
 // kinds and non-'files/' blob paths through). Main never hands the page a
 // token, a key or a file.
 import { toCloudError } from '@cloud/api'
+import { runClaudeOp } from '@cloud/claude'
 import { runCommunityOp } from '@cloud/community-ops'
 import { runGarminOp } from '@cloud/garmin'
 import { runWhoopOp } from '@cloud/whoop'
+import { runWorkoutLinkOp } from '@cloud/workout-links'
 import type { CloudService } from '../cloud/service'
 import { listenForClaim, listenForGarminClaim } from '../integrations/garmin-claim'
 import { handle } from './register'
@@ -61,6 +63,7 @@ export function registerCloudHandlers(cloud: CloudService): void {
       return { data: await runGarminOp(api().garmin, op) }
     }),
   )
+  handle('claude', (op) => result(async () => ({ data: await runClaudeOp(api().claude, op) })))
   handle('whoop', (op) =>
     result(async () => {
       // as Garmin's: a loopback takes the claim back from WHOOP's landing page, and main finishes it
@@ -74,4 +77,5 @@ export function registerCloudHandlers(cloud: CloudService): void {
       return { data: await runWhoopOp(api().whoop, op) }
     }),
   )
+  handle('workoutLinks', (op) => result(async () => ({ data: await runWorkoutLinkOp(api().workoutLinks, op) })))
 }

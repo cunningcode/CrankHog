@@ -167,6 +167,12 @@ export type SyncStateRow = SyncEntry & {
   mtimeMs?: number
 }
 
+/** A picture sent in the coach chat: a small JPEG, base64. The message names it by its id. */
+export interface ChatPhotoRow {
+  id: string
+  data: string
+}
+
 export class CrankHogDb extends Dexie {
   rides!: EntityTable<RideSummary, 'id'>
   rideStreams!: EntityTable<RideStreams, 'rideId'>
@@ -184,6 +190,7 @@ export class CrankHogDb extends Dexie {
   sessionWorkouts!: EntityTable<SessionWorkout, 'id'>
   syncState!: EntityTable<SyncStateRow, 'id'>
   rideScores!: EntityTable<RideScoreRow, 'rideId'>
+  chatPhotos!: EntityTable<ChatPhotoRow, 'id'>
 
   // The database name keeps the old brand for the same reason the app://
   // origin does (app-protocol.ts): renaming it would orphan every ride ever
@@ -247,6 +254,11 @@ export class CrankHogDb extends Dexie {
     // is never backed up or synced, and needs no upgrade.
     this.version(8).stores({
       rideScores: 'rideId',
+    })
+    // v9: pictures sent in the coach chat (ai/chat-photos.ts). On this device
+    // only: never synced and never in a backup.
+    this.version(9).stores({
+      chatPhotos: 'id',
     })
   }
 }

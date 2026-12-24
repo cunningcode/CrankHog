@@ -109,7 +109,13 @@ export function systemBlocks(req: AiRequest) {
  */
 export function messagesOf(req: AiRequest) {
   const last = req.messages.length - 1
-  return req.messages.map((m, i) => (req.context && i === last ? { role: m.role, content: [{ type: 'text' as const, text: m.content, cache_control: CACHED }] } : { role: m.role, content: m.content }))
+  return req.messages.map((m, i) => {
+    const mark = req.context && i === last ? { cache_control: CACHED } : {}
+    if (!m.images?.length && !mark.cache_control) return { role: m.role, content: m.content }
+    // pictures before the words about them, as Claude reads them best
+    const pictures = (m.images ?? []).map((p) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: p.type, data: p.data } }))
+    return { role: m.role, content: [...pictures, { type: 'text' as const, text: m.content, ...mark }] }
+  })
 }
 
 function textOf(content: readonly { type: string }[]): string {

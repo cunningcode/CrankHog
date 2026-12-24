@@ -54,7 +54,7 @@ export class OpenAiProvider implements AiProvider {
     return {
       model,
       instructions: systemWithContext(req),
-      input: req.messages.map((m) => ({ role: m.role, content: m.content })),
+      input: inputOf(req),
       max_output_tokens: req.maxTokens ?? 16000,
       // not strict: strict mode wants every field required, and the renderer re-checks every call anyway
       ...(req.tools?.length ? { tools: req.tools.map((t) => ({ type: 'function' as const, name: t.name, description: t.description, parameters: toolJsonSchema(t), strict: false })) } : {}),
@@ -119,6 +119,18 @@ export class OpenAiProvider implements AiProvider {
       throw mapError(e, this.flavor.name)
     }
   }
+}
+
+/** The messages; one with pictures has them before its words. */
+export function inputOf(req: Pick<AiRequest, 'messages'>) {
+  return req.messages.map((m) =>
+    m.images?.length
+      ? {
+          role: m.role,
+          content: [...m.images.map((p) => ({ type: 'input_image' as const, image_url: `data:${p.type};base64,${p.data}`, detail: 'high' as const })), { type: 'input_text' as const, text: m.content }],
+        }
+      : { role: m.role, content: m.content },
+  )
 }
 
 /** A function call's arguments, which come as a JSON string; left as the string when they aren't JSON, for the renderer to report. */

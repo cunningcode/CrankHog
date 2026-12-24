@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.14.0',
+    title: 'The gym, set by set, and Claude anywhere.',
+    points: [
+      'Log a strength session set by set: tick it off, or say or type what you lifted. Your coach sees every set.',
+      'Send the coach a screenshot or photo of a workout or plan, and it puts the sessions on your calendar for you to apply.',
+      'Use Claude with CrankHog from claude.ai or your phone, and let other workout apps send their workouts in with a link.',
+    ],
+  },
+  {
     version: '2.13.0',
     title: 'The coach chat, rebuilt.',
     points: [

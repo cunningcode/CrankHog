@@ -451,6 +451,19 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
 14. **The gym.** Saying sets to the AI in the web and iPhone apps goes through the `ai` function as a new purpose (`gym-entry`): deploy `ai` again. Until then those words come back unread, and typing the sets works as ever.
 
+15. **Other workout apps.** A rider makes a link in Settings → Connections and another app sends its workouts through the `workouts` Edge Function ([WORKOUTS-API.md](WORKOUTS-API.md)). It needs no secrets. Until it's set up, making a link says CrankHog's server didn't answer and nothing else changes.
+   - Run the migration `*_workout_links.sql` in the SQL editor, then deploy with JWT checks off (an app comes with a key of its own, checked in the function):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy workouts --no-verify-jwt
+     ```
+
+   - A call with no key answers 401:
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' "$CRANKHOG_SUPABASE_URL/functions/v1/workouts"
+     ```
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:
@@ -482,3 +495,27 @@ npm run build && CRANKHOG_LIVE_SUPABASE=1 npx playwright test tests/e2e/cloud-li
 The page engine's live check (`src/renderer/src/cloud/live.test.ts`) takes `VITE_CRANKHOG_LIVE_SUPABASE=1`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` and `VITE_MAILPIT_URL`.
 
 To run the app against the local stack, use `CRANKHOG_CLOUD_URL` and `CRANKHOG_CLOUD_KEY` for `npm run dev`, or `CRANKHOG_SUPABASE_URL` and `CRANKHOG_SUPABASE_KEY` for `npm run dev:web`. Codes land in the local mail catcher at http://127.0.0.1:54324.
+
+## Claude on the web and phone
+
+The `claude` Edge Function is CrankHog as a connector in Claude (`supabase/functions/claude`, `src/renderer/src/mcp/hosted.ts`). Until it's up, the card in Settings → Connections says the server isn't answering for it and nothing else changes.
+
+- Run the migration `*_claude.sql` in the SQL editor (after `*_whoop.sql`).
+- Build the tools into it, then deploy with JWT checks off (Claude comes with a token of its own, checked in the function):
+
+  ```bash
+  npm run build:claude && npx supabase@3.4.0 functions deploy claude --no-verify-jwt
+  ```
+
+  The bundle isn't committed, and it's the app's own code: **deploy it again with every release** that touches the coach's changes, plans or the calendar, so Claude goes by the same rules as the apps.
+- No secrets are needed. `CLAUDE_APP_URL` changes where riders say yes (default: the web app on GitHub Pages).
+- Check it answers (401, with a `www-authenticate` header naming the function's own address):
+
+  ```bash
+  curl -s -i -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp" -d '{}' | head -20
+  ```
+
+- Then add `$CRANKHOG_SUPABASE_URL/functions/v1/claude/mcp` in Claude yourself, before riders do. Claude looks for the sign-in's metadata in a few places, of which a Supabase function can serve only the last (`…/claude/.well-known/openid-configuration`). MCP's own client library finds it there. If Claude says it can't connect, put a copy of that file on the site at `crankhog.app/.well-known/oauth-authorization-server`, with `issuer` as `https://crankhog.app`, and set `CLAUDE_ISSUER` to `https://crankhog.app`.
+- The privacy page needs a line: what Claude reads when a rider connects it, and that it goes to Anthropic under the rider's own Claude account.
+- `CLAUDE_GARMIN_VIA_INTERVALS=true` lets Claude read activities intervals.icu had from Garmin. Leave it off unless Garmin approves Claude: its agreement says its data goes on only to services it has approved, and intervals.icu expects to have to stop passing it on.
+- Watch **Edge Functions → claude → Logs** for `CPU time` stops at first. A call gets two seconds of processor; the heaviest, reading 400 days of someone training twice a day, took about one here.

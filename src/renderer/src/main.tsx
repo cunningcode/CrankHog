@@ -18,6 +18,7 @@ import { startGarminSync } from './plan/garmin-activities'
 import { startGarminAutoSend } from './plan/garmin-push'
 import { startGoogleMirror } from './plan/google-mirror'
 import { startClaudeTools } from './mcp/listen'
+import { startClaudeZone } from './mcp/zone'
 import { startCloudSync } from './cloud/runtime'
 import { runSettingsUpgrades } from './stores/settings-upgrades'
 import { startCommunity } from './community/runtime'
@@ -83,6 +84,8 @@ void startCloudSync()
   })
 // Claude Desktop and Claude Code reach the Mac app only
 if (!__CRANKHOG_WEB__) startClaudeTools()
+// and on the web and the rider's phone, through their account, going by the zone this device is in
+startClaudeZone()
 
 // The installed web app works offline (the desktop app has no need).
 // the iPhone app serves its files from the app bundle: no service worker there

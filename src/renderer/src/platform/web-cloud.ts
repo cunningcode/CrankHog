@@ -5,11 +5,13 @@
 import { CLOUD_AUTH_KEY, CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
 import type { CloudStatus, EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { syncPhoneFiles } from '../cloud/phone-files'
+import { runClaudeOp } from '@cloud/claude'
 import { runCommunityOp } from '@cloud/community-ops'
 import { WatchSessions } from '@cloud/watch'
 import { runGarminOp } from '@cloud/garmin'
 import { runWhoopOp } from '@cloud/whoop'
 import { webIntervalsHandlers, type IntervalsHandlers } from './web-intervals'
+import { runWorkoutLinkOp } from '@cloud/workout-links'
 import { cloudAuthKey, profileKey } from './web-profiles'
 import { webStravaHandlers, type StravaHandlers } from './web-strava'
 import { webAiHandlers, type AiHandlers } from './web-ai'
@@ -72,12 +74,12 @@ async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boo
   }
 }
 
-type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | `billing.${string}` | 'community' | 'watch' | 'garmin' | 'whoop'>
+type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | `billing.${string}` | 'community' | 'watch' | 'garmin' | 'whoop' | 'workoutLinks'>
 
 /** Paying for AI set up for you: never in the iPhone app, which sells nothing (App Review 3.1.1). */
 const NOT_HERE = 'That isn’t available in this app.'
 const SIGN_IN = 'Sign in to CrankHog first.'
-type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & IntervalsHandlers & AiHandlers
+type CloudHandlers = { [C in CloudChannel | 'claude']: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & IntervalsHandlers & AiHandlers
 
 export function webCloudHandlers(opts: {
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
@@ -182,10 +184,12 @@ export function webCloudHandlers(opts: {
     'cloud.putBlob': ({ path, bytes }) => result(async () => (await need().putBlob(path, bytes), {})),
     'cloud.getBlob': ({ path }) => result(async () => ({ bytes: await need().getBlob(path) })),
     'cloud.removeBlobs': ({ paths }) => result(async () => (await need().removeBlobs(paths), {})),
+    claude: (op) => result(async () => ({ data: await runClaudeOp(need().claude, op) })),
     community: (op) => result(async () => ({ data: await runCommunityOp(need().community, op) })),
     watch: (op) => result(async () => watching.run(op)),
     garmin: (op) => result(async () => ({ data: await runGarminOp(need().garmin, op) })),
     whoop: (op) => result(async () => ({ data: await runWhoopOp(need().whoop, op) })),
+    workoutLinks: (op) => result(async () => ({ data: await runWorkoutLinkOp(need().workoutLinks, op) })),
     // paying for AI set up for you: a Paddle page to open. Never from the iPhone app, which sells nothing (App Review 3.1.1)
     'billing.prices': async () => {
       if (opts.isNative) return { plans: [], error: NOT_HERE }

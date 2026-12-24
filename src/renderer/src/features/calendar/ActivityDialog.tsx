@@ -69,7 +69,7 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
     ...(a.garminLoad !== null ? [['Garmin training load', String(Math.round(a.garminLoad))] as [string, string]] : []),
     // Garmin's brand rules: its data is credited to Garmin and the device
     ...(a.device || a.source === 'garmin' ? [['Recorded with', a.source === 'garmin' ? garminCredit(a.device) : a.device!] as [string, string]] : []),
-    ['From', SOURCE[a.source ?? 'fit']],
+    ['From', a.id.startsWith('wo-') ? 'Another app' : SOURCE[a.source ?? 'fit']],
     ...(a.notes ? [['Notes', a.notes] as [string, string]] : []),
   ]
 

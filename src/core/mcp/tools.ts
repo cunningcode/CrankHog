@@ -138,6 +138,9 @@ export const MCP_TOOLS: readonly McpTool[] = [
 /** What every connection is told first: how to use CrankHog's tools. */
 export const MCP_INSTRUCTIONS = `CrankHog is the athlete's training app on their Mac: an indoor bike trainer with a training calendar for bike, run, swim and strength. Read get_training before you advise or change anything; it has today's date, their thresholds and the calendar with refs. Days are YYYY-MM-DD in the athlete's time zone; weekdays 0 = Monday … 6 = Sunday. Name calendar entries, events, days off and plans by their ref, never by an id you made up. Use check_changes or check_plan when you're unsure a change will go through. CrankHog never gets the athlete's name or Strava data, and neither should you ask for them.`
 
+/** The same, for Claude reaching the rider's account from the web or a phone (renderer/src/mcp/hosted.ts), where no app is open. */
+export const HOSTED_INSTRUCTIONS = `${MCP_INSTRUCTIONS.replace("training app on their Mac", 'training app')} You're reading their CrankHog account in the cloud: what a device hasn't synced yet isn't here, and what you change shows on their devices when they next open CrankHog. A past session that reads as missed may have been recorded on a Garmin watch, which CrankHog can't show you: ask before you treat it as missed. Training levels and sessions from over a year ago aren't here; the app has them.`
+
 /** A tool as MCP lists it. */
 export interface McpToolJson {
   name: string
