@@ -31,9 +31,16 @@ interface Status {
   connectedAt: number | null
 }
 
+/** What CrankHog asks Garmin for, by the names on Garmin's page. */
+const ASKS = [
+  ['ACTIVITY_EXPORT', 'Activities'],
+  ['WORKOUT_IMPORT', 'Workouts'],
+  ['HEALTH_EXPORT', 'Health'],
+] as const
+const missingOf = (s: Status) => ASKS.filter(([p]) => !s.permissions.includes(p)).map(([, name]) => name)
 const open = (url: string) => void bridge().invoke('files.openUrl', { url })
 
-async function garmin<T>(op: { op: 'status' } | { op: 'start' } | { op: 'finish'; claim: string } | { op: 'disconnect' }): Promise<T> {
+async function garmin<T>(op: { op: 'status' } | { op: 'start' } | { op: 'finish'; claim: string } | { op: 'check' } | { op: 'disconnect' }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
   if (!r.ok) throw new Error(r.error ?? 'Garmin Connect didn’t answer.')
   return r.data as T
@@ -73,10 +80,19 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
     if (live.current) setStatus(s)
     return s
   }
+  /** Asks Garmin itself what it allows now. */
+  const check = async (): Promise<string[]> => {
+    const r = await garmin<{ permissions: string[] }>({ op: 'check' })
+    await refresh()
+    return r.permissions
+  }
   useEffect(() => {
     live.current = true
     if (signedIn)
-      void refresh().catch((e: unknown) => {
+      void refresh()
+        // what the account holds may be from before the rider changed it at Garmin: with something missing, ask once
+        .then((s) => (s.connected && missingOf(s).length > 0 ? check().catch(() => undefined) : undefined))
+        .catch((e: unknown) => {
         if (!live.current) return
         setStatus({ connected: false, permissions: [], connectedAt: null })
         setMsg(`Couldn’t check Garmin Connect: ${e instanceof Error ? e.message : 'no answer'}`)
@@ -84,6 +100,7 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
     return () => {
       live.current = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn])
 
   useEffect(() => {
@@ -105,7 +122,9 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
       await garmin({ op: 'finish', claim })
       setCode('')
       const s = await refresh()
-      connected(s)
+      // Garmin's answer at the sign-in may not have come through: with something missing, ask once more
+      const permissions = missingOf(s).length > 0 ? await check().catch(() => null) : null
+      connected(permissions ? { ...s, permissions } : s)
       void syncGarminNow()
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Couldn’t finish connecting Garmin.')
@@ -121,7 +140,22 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, claimed])
 
+  const recheck = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const missing = missingOf({ connected: true, permissions: await check(), connectedAt: null })
+      setMsg(missing.length > 0 ? `Garmin still isn’t sharing ${missing.join(' or ')} with CrankHog.` : 'Garmin shares everything CrankHog asks for.')
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Couldn’t ask Garmin.')
+    } finally {
+      if (live.current) setBusy(false)
+    }
+  }
+
+  /** Garmin's page: to connect, or (already connected) to choose again what's shared, which keeps everything here. */
   const connect = async () => {
+    const before = status?.connected ? [...status.permissions].sort().join() : null
     setBusy(true)
     setMsg(null)
     try {
@@ -133,13 +167,13 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
       while (live.current && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 2_000))
         const s = await refresh().catch(() => null)
-        if (s?.connected) {
+        if (s?.connected && [...s.permissions].sort().join() !== before) {
           connected(s)
           void syncGarminNow()
           return
         }
       }
-      if (live.current) setMsg('Still not connected. If you finished on Garmin’s page, press Connect again.')
+      if (live.current) setMsg(before === null ? 'Still not connected. If you finished on Garmin’s page, press Connect again.' : 'Nothing has changed at Garmin yet.')
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Couldn’t start connecting to Garmin.')
     } finally {
@@ -202,6 +236,24 @@ export function GarminSection({ onConnected }: { onConnected?: (connected: boole
     <Section title={title} description={description}>
       {status?.connected ? (
         <>
+          {missingOf(status).length > 0 && (
+            <div className="my-3 space-y-2 rounded-xl border border-line-strong bg-panel-2 p-3 text-sm" role="status" data-testid="garmin-missing">
+              <p>
+                <strong>{missingOf(status).length === ASKS.length ? 'Connected, but Garmin isn’t sharing anything with CrankHog.' : `Garmin isn’t sharing ${missingOf(status).join(' or ')} with CrankHog.`}</strong>{' '}
+                {!status.permissions.includes('ACTIVITY_EXPORT') && 'Nothing you record reaches the Calendar. '}
+                {!status.permissions.includes('WORKOUT_IMPORT') && 'No planned workout reaches your watch. '}
+                Choose again on Garmin’s page and turn every switch on; nothing you have here goes. Garmin sends what you record from then on. For something from before, import its FIT file on History, or mark it done on the Calendar.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" disabled={busy} onClick={() => void connect()} data-testid="garmin-choose">
+                  {waiting ? 'Waiting for Garmin…' : 'Choose on Garmin’s page'}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={busy && !waiting} onClick={() => void recheck()} data-testid="garmin-recheck">
+                  Check again
+                </Button>
+              </div>
+            </div>
+          )}
           <Field label="Status" hint={status.connectedAt ? `Since ${DAY.format(status.connectedAt)}. Garmin only sends what you record after connecting.` : undefined}>
             <div className="flex flex-wrap items-center gap-3 pt-2 text-sm" data-testid="garmin-connected">
               <CheckCircle2 className="size-4 text-good" /> Connected

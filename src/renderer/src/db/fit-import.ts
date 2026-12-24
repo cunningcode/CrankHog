@@ -8,6 +8,7 @@ import { finalizeRide } from '@core/ride/finalize'
 import { athleteSnapshot } from './athlete-repo'
 import { db } from './db'
 import { rememberGarminZones } from './hr-zones'
+import { foldConfirmed } from '../plan/session-done'
 
 export interface FitImportReport {
   imported: { name: string; rideId: string }[]
@@ -37,7 +38,8 @@ const SAME_RIDE_MS = 90_000
 export async function importFitFiles(files: { name: string; bytes: Uint8Array }[], onProgress?: (done: number, total: number) => void): Promise<FitImportReport> {
   const { default: FitParser } = await import('fit-file-parser')
   const starts = (await db().rides.orderBy('startedAt').keys()) as number[]
-  const otherStarts = (await db().activities.orderBy('startedAt').keys()) as number[]
+  // a session only marked done by hand keeps no file out: the file takes its place (plan/session-done.ts)
+  const otherStarts = (await db().activities.filter((a) => !a.confirms).toArray()).map((a) => a.startedAt)
   const report: FitImportReport = { imported: [], activities: [], skipped: [] }
   let done = 0
   for (const f of files) {
@@ -67,6 +69,7 @@ export async function importFitFiles(files: { name: string; bytes: Uint8Array }[
       onProgress?.(++done, files.length)
     }
   }
+  await foldConfirmed()
   return report
 }
 

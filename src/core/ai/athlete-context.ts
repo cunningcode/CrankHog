@@ -20,7 +20,7 @@ import { activityGroup, type SportGroup } from '../sport/group'
 import { activityLoad, type Effort } from '../sport/load'
 import { formatPace } from '../sport/session-input'
 import { isCrewRaceMark, weekdayOf, type DayMark, type TrainingPlan } from '../workout/plan'
-import { addDays, completions, dateKey, dateKeyToMs, entrySport, scheduleStatus, type DateKey, type ScheduledWorkout } from '../workout/schedule'
+import { addDays, completions, handStandIns, dateKey, dateKeyToMs, entrySport, scheduleStatus, type DateKey, type ScheduledWorkout } from '../workout/schedule'
 import type { DayRoom } from '../calendar-busy/busy'
 
 /** The rider's profile as of today. */
@@ -338,7 +338,7 @@ function prepare(input: AthleteContextInput) {
   const done = completions(
     input.schedule,
     input.rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),
-    input.activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })),
+    [...input.activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })), ...handStandIns(input.schedule, [...input.rides, ...input.activities])],
   )
   const fitness = computePmc(input.loadHistory, { from: addDays(today, -RECENT_DAYS), to: today })
   const events = input.marks.filter((m) => m.kind === 'event').sort((a, b) => a.date.localeCompare(b.date))

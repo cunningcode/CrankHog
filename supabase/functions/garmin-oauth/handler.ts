@@ -177,6 +177,7 @@ async function op(req: Request, deps: Deps): Promise<Response> {
       return url ? json(200, { url }) : json(429, { message: 'Too many tries at connecting Garmin just now: wait a while and try again' })
     }
     if (body.op === 'finish') return await finish(user, body.claim, deps)
+    if (body.op === 'check') return await checkNow(user, deps)
     if (body.op === 'disconnect') return json(200, await disconnect(user, deps))
     if (body.op === 'sendWorkout') return await sendWorkout(user, body, deps)
     if (body.op === 'removeWorkout') return await removeWorkout(user, body, deps)
@@ -729,6 +730,32 @@ async function askGarmin(garminUser: string, link: Link, deps: Deps): Promise<vo
   // garmin_set_permissions also clears a check the sweep was due to make
   await db.rpc('garmin_set_permissions', { p_garmin_user: garminUser, p_permissions: permissions })
   if (!permissions.includes('ACTIVITY_EXPORT')) await dropRideFiles(link.userId, deps)
+}
+
+const RECONNECT = 'Garmin needs you to connect again: disconnect and connect Garmin Connect in Settings → Connections'
+
+/**
+ * The rider asks what Garmin allows now. A change made in Garmin Connect should reach the webhook by itself, but one
+ * that never did (or a sign-in whose permissions couldn't be read) left the account connected with nothing going either
+ * way. Unlike askGarmin, a refused token deletes nothing: they're told to connect again.
+ */
+async function checkNow(user: string, deps: Deps): Promise<Response> {
+  const { db, urls = GARMIN_URLS } = deps
+  const row = await readTokens(user, db)
+  if (!row) return json(409, { message: 'Garmin Connect isn’t connected' })
+  const access = await usableToken(user, row, deps)
+  if (access === false) return json(401, { message: RECONNECT })
+  if (access === null) return json(502, { message: 'Garmin didn’t answer' })
+  const auth = { authorization: `Bearer ${access}`, accept: 'application/json' }
+  const res = await (deps.fetch ?? fetch)(urls.permissions, { headers: auth, signal: AbortSignal.timeout(10_000) }).catch(() => null)
+  if (res?.status === 401 || res?.status === 403) return json(401, { message: RECONNECT })
+  const body: unknown = res?.ok ? await res.json().catch(() => null) : null
+  // only a real list counts: anything else read as "nothing allowed" would delete what's kept
+  if (!Array.isArray(body) && !(isPlain(body) && Array.isArray(body.permissions))) return json(502, { message: 'Garmin didn’t answer' })
+  const permissions = permissionsOf(body)
+  await db.rpc('garmin_set_permissions', { p_garmin_user: row.garmin_user_id, p_permissions: permissions })
+  if (!permissions.includes('ACTIVITY_EXPORT')) await dropRideFiles(user, deps)
+  return json(200, { permissions })
 }
 
 /** Runs the tasks `n` at a time, as Promise.allSettled would all at once. */

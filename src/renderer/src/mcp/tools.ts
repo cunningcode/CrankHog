@@ -11,7 +11,7 @@ import type { CalendarQuery, McpToolName, WorkoutQuery } from '@core/mcp/tools'
 import { WEEKDAY_SHORT } from '@core/plan-import/model'
 import { activityGroup } from '@core/sport/group'
 import { weekdayOf } from '@core/workout/plan'
-import { addDays, completions, dateKey, dateKeyToMs, entrySport, scheduleStatus, type DateKey } from '@core/workout/schedule'
+import { addDays, completions, handStandIns, dateKey, dateKeyToMs, entrySport, scheduleStatus, type DateKey } from '@core/workout/schedule'
 import { applyProposal, checkProposal, type CardItem } from '../ai/coach-actions'
 import { coachContext, plannedFacts } from '../ai/client'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
@@ -109,7 +109,7 @@ async function calendar(q: CalendarQuery, now: number): Promise<ToolAnswer> {
   const done = completions(
     entries,
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),
-    activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })),
+    [...activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })), ...handStandIns(entries, [...rides, ...activities])],
   )
   const planName = new Map(plans.map((p) => [p.id, p.name]))
   const ftpW = ftp?.ftpW ?? DEFAULT_FTP_W

@@ -14,7 +14,7 @@ import { effortLoad } from '@core/sport/load'
 import { contentId } from '@core/workout/ids'
 import type { Workout } from '@core/workout/model'
 import type { DayMark, PlanItem } from '@core/workout/plan'
-import { addDays, completions, dateKey, dateKeyToMs, isBikeWorkout, type DateKey, type PlannedSession, type ScheduledWorkout } from '@core/workout/schedule'
+import { addDays, completions, handStandIns, dateKey, dateKeyToMs, isBikeWorkout, type DateKey, type PlannedSession, type ScheduledWorkout } from '@core/workout/schedule'
 import { currentFtp, DEFAULT_FTP_W, recordFtp, updateProfile } from '../db/athlete-repo'
 import { saveGymLog } from '../db/gym-repo'
 import { db } from '../db/db'
@@ -74,7 +74,7 @@ export async function actionWorld(now = Date.now(), opts: { garmin?: boolean } =
   const done = completions(
     schedule,
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),
-    activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })),
+    [...activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })), ...handStandIns(schedule, [...rides, ...activities])],
   )
   const workouts: WorldWorkout[] = [
     ...own.map((w) => ({ id: w.id, name: w.name, sport: 'ride' as const })),

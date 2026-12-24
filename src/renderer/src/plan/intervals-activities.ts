@@ -16,6 +16,7 @@ import { activityOf, keepOwnCopies } from '../db/icu-copies'
 import { bridge } from '../platform/bridge'
 import { settingsStore } from '../stores/settings'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, HIDDEN_KEY } from './activities-repo'
+import { foldConfirmed } from './session-done'
 
 /** The first sync, and the one when the rider turns it on, look at least this far back, so fitness has the weeks it needs. */
 export const FIRST_SYNC_DAYS = 90
@@ -106,7 +107,8 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     const lo = window[0] - 86_400_000
     const hi = window[1] + 86_400_000
     const [existing, rides, hidden, covered] = await Promise.all([
-      d.activities.where('startedAt').between(lo, hi).toArray(),
+      // a session only marked done by hand keeps nothing out: the recording takes its place (session-done.ts)
+      d.activities.where('startedAt').between(lo, hi).filter((a) => !a.confirms).toArray(),
       d.rides.where('startedAt').between(lo - SAME_ACTIVITY_MS, hi + SAME_ACTIVITY_MS).toArray(),
       kvGet<string[]>(HIDDEN_KEY),
       kvGet<string[]>(GARMIN_COVERS_KEY),
@@ -141,6 +143,7 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     if (opts.full || !last) await d.kv.put({ key: DETAIL_KEY, value: DETAIL })
     return r
   })
+  await foldConfirmed(now).catch(() => 0)
   return result
 }
 

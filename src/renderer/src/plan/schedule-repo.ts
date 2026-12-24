@@ -62,8 +62,13 @@ export async function replaceIntervalsImports(from: DateKey, to: DateKey, entrie
     const existing = new Map((await d.schedule.bulkGet(entries.map((e) => e.id))).filter((e): e is ScheduledWorkout => !!e).map((e) => [e.id, e]))
     const gone = before.filter((e) => !incoming.has(e.id))
     await d.schedule.bulkDelete(gone.map((e) => e.id))
-    // keep when it was first imported, so its place among the day's workouts holds
-    await d.schedule.bulkPut(entries.map((e) => ({ ...e, createdAt: existing.get(e.id)?.createdAt ?? e.createdAt })))
+    // keep when it was first imported, so its place among the day's workouts holds, and what the rider said was it
+    await d.schedule.bulkPut(
+      entries.map((e) => {
+        const old = existing.get(e.id)
+        return { ...e, createdAt: old?.createdAt ?? e.createdAt, ...(old?.doneBy ? { doneBy: old.doneBy } : {}), ...(old?.byHand ? { byHand: true as const } : {}) }
+      }),
+    )
     return { added: entries.length - existing.size, updated: existing.size, removed: gone.length }
   })
 }

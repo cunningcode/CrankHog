@@ -32,6 +32,7 @@ import { followGarminZones, forgetGarminZones } from '../health/garmin-zones'
 import { followGarminHeartRate, followGarminWeight, forgetGarminHealth } from '../health/garmin-health'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from './activities-repo'
 import { clearLater } from './garmin-later'
+import { foldConfirmed } from './session-done'
 import { forgetGarminDetail } from './garmin-detail'
 
 /** The highest server counter applied. */
@@ -89,7 +90,8 @@ export async function syncGarminActivities(now = Date.now()): Promise<GarminSync
   const athlete = await athleteSnapshot()
   return d.transaction('rw', [d.activities, d.rides, d.kv], async () => {
     const [existing, rides, hidden] = await Promise.all([
-      d.activities.where('startedAt').between(lo, hi).toArray(),
+      // a session only marked done by hand keeps nothing out: Garmin's recording takes its place (session-done.ts)
+      d.activities.where('startedAt').between(lo, hi).filter((a) => !a.confirms).toArray(),
       d.rides.where('startedAt').between(lo - SAME_ACTIVITY_MS, hi + SAME_ACTIVITY_MS).toArray(),
       kvGet<string[]>(GARMIN_HIDDEN_KEY),
     ])
@@ -135,7 +137,7 @@ async function sweepRecent(now: number): Promise<number> {
   const d = db()
   const from = now - SWEEP_DAYS * DAY
   return d.transaction('rw', [d.activities, d.rides], async () => {
-    const [existing, rides] = await Promise.all([d.activities.where('startedAt').aboveOrEqual(from - DAY).toArray(), d.rides.where('startedAt').aboveOrEqual(from - DAY - SAME_ACTIVITY_MS).toArray()])
+    const [existing, rides] = await Promise.all([d.activities.where('startedAt').aboveOrEqual(from - DAY).filter((a) => !a.confirms).toArray(), d.rides.where('startedAt').aboveOrEqual(from - DAY - SAME_ACTIVITY_MS).toArray()])
     if (!existing.some((a) => a.source === 'garmin')) return 0
     const gone = sweepGarminRows(existing, rides.filter((r) => !r.simulated))
     if (gone.length > 0) await d.activities.bulkDelete(gone)
@@ -197,6 +199,8 @@ export function syncGarminNow(): Promise<GarminSyncResult | null> {
     // their resting and max HR and their zones, with Use my heart rate from Garmin Connect on
     .then(async (r) => {
       if (r?.connected) {
+        // a session marked done by hand gives way to Garmin's recording of it
+        await foldConfirmed().catch(() => 0)
         await followGarminWeight().catch(() => false)
         await followGarminHeartRate().catch(() => false)
         await followGarminZones().catch(() => false)

@@ -53,6 +53,22 @@ export async function garminTakesWorkouts(): Promise<boolean> {
 }
 
 /**
+ * Whether a session can go to Garmin, for its window: 'off' without Garmin Connect (nothing to say about it there), 'ok',
+ * or 'no' with why in the rider's words. Never throws.
+ */
+export async function garminSendState(entryId: string): Promise<{ state: 'off' | 'ok' } | { state: 'no'; why: string }> {
+  try {
+    const s = await garmin<{ connected: boolean; permissions: string[] }>({ op: 'status' })
+    if (!s.connected) return { state: 'off' }
+    if (!s.permissions.includes('WORKOUT_IMPORT')) return { state: 'no', why: 'Garmin Connect is connected, but isn’t letting CrankHog send workouts. Allow it in Settings → Connections.' }
+    const made = await garminWorkoutFor(entryId)
+    return made.ok ? { state: 'ok' } : { state: 'no', why: made.problem }
+  } catch {
+    return { state: 'off' }
+  }
+}
+
+/**
  * The Garmin workout for a calendar entry: a bike workout, a run or a swim with steps, a strength, yoga or pilates
  * session. With `stepsOnly` (Send my week), a session with no steps of its own stays out.
  */

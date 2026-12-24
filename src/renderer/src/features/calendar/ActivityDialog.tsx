@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from '@tanstack/react-router'
 import { LineChart, Pencil, Trash2 } from 'lucide-react'
 import { formatSportDistance } from '@core/sport/format'
@@ -7,6 +8,7 @@ import { EFFORT_LABEL, activityLoad, effortLoad } from '@core/sport/load'
 import { dateKey } from '@core/workout/schedule'
 import type { OtherActivity } from '../../db/db'
 import { removeActivity, removeWarning, updateManualActivity } from '../../plan/activities-repo'
+import { plannedFor, uncount } from '../../plan/session-done'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -14,6 +16,7 @@ import { formatDurationShort } from '../../ui/format'
 import { SessionFields } from './SessionFields'
 import { readDraft, type SessionDraft } from './session-draft'
 import { sportLabel } from './sport'
+import { PlanDetails } from '../plan/PlanDetails'
 import { garminCredit } from '@core/sport/garmin-activity'
 import { GymLogCard } from '../gym/GymLogCard'
 import { FuelLogCard } from '../fuel/FuelLogCard'
@@ -52,6 +55,8 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<SessionDraft>(() => draftOf(a, units))
   const [error, setError] = useState<string | null>(null)
+  // what was planned, beside what was done
+  const planned = useLiveQuery(() => plannedFor(a).catch(() => null), [a]) ?? null
   const group = activityGroup(a)
   const manual = a.source === 'manual'
   const rows: [string, string][] = [
@@ -141,6 +146,19 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
               ? 'Without a load it still counts in weekly time, but adds nothing to fitness.'
               : 'Load is on the same scale as ride TSS (an hour at threshold is 100), so it adds up with your rides in weekly volume and fitness.'}
           </p>
+          {planned && (
+            <section className="mt-4 space-y-3 border-t border-line pt-4" data-testid="activity-planned">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Planned: {planned.entry.name}</h3>
+                {planned.said && (
+                  <Button size="sm" variant="ghost" onClick={() => void uncount(planned.entry.id).then(onClose)} data-testid="activity-uncount">
+                    This wasn’t it
+                  </Button>
+                )}
+              </div>
+              <PlanDetails entry={planned.entry} />
+            </section>
+          )}
           {/* its sets; a row from a watch keeps only its totals, so they can be added there too */}
           {group === 'other' && <GymLogCard activity={a} />}
           <FuelLogCard session={a} />
