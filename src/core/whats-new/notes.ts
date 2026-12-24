@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.14.1',
+    title: 'Fixes, and usage stats that keep up.',
+    points: [
+      'The web app on an iPhone or iPad no longer stays zoomed in after you tap a text box.',
+      'Usage stats now count the flat courses and the services you connect, as totals only. You can still turn them off in Settings, Account.',
+    ],
+  },
+  {
     version: '2.14.0',
     title: 'The gym, set by set, and Claude anywhere.',
     points: [
