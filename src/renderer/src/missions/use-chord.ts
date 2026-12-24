@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import { ChordHold, type ChordKey } from '@core/missions/hoarfrost'
 import { onShifterPress, onShifterRelease } from '../runtime/shifter'
-import { askForHoarfrost } from './hoarfrost'
+import { askForHoarfrost, missionsShown } from './hoarfrost'
 
 /** The other way in, while no ride records: a shifter's Easier and Harder (or the ↑ and ↓ keys) held together for two seconds. */
 export function useHoarfrostChord(on: boolean): void {
   useEffect(() => {
-    if (!on) return
+    if (!on || !missionsShown()) return
     const chord = new ChordHold()
     const check = () => {
       if (chord.poll(performance.now())) askForHoarfrost()

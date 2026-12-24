@@ -8,6 +8,7 @@ import { PIGGY_BANK } from '@core/hogbucks/board-art'
 import { ZONE_SHORT } from '@core/hogbucks/rates'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { dumbestBuy, topZone, yearHasHogbucks, type Dumbest } from '@core/hogbucks/social'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { useHogYear } from '../../hogbucks/social'
 import { HogAmount, HogCoin, PixelArt } from './HogCoin'
 import { hrZoneVar } from '../../ui/zones'
@@ -53,8 +54,8 @@ export function WrappedHogbucks({ userId, year }: { userId: string | null; year:
 
       <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
         {top && <Mini label="Top zone" value={top.name} note={`${Math.round(top.share * 100)} % of your paid time`} />}
-        {y.bolts !== null && <Mini label="Bolts survived" value={y.bolts.toLocaleString('en-US')} />}
-        {y.boars !== null && <Mini label="Boars escaped" value={y.boars.toLocaleString('en-US')} />}
+        {daresShown() && y.bolts !== null && <Mini label="Bolts survived" value={y.bolts.toLocaleString('en-US')} />}
+        {daresShown() && y.boars !== null && <Mini label="Boars escaped" value={y.boars.toLocaleString('en-US')} />}
         {y.burned > 0 && <Mini label="Burned" value={hogbucks(y.burned)} />}
       </dl>
 
@@ -94,12 +95,12 @@ export function WrappedHogbucksRow({ userId, year, mine }: { userId: string; yea
         <HogAmount n={y.earned} />
       </Fact>
       {top && <Fact label="Top zone">{top.name}</Fact>}
-      {y.boars !== null && (
+      {daresShown() && y.boars !== null && (
         <Fact label="Boars escaped">
           <span className="tabular">{y.boars.toLocaleString('en-US')}</span>
         </Fact>
       )}
-      {y.bolts !== null && (
+      {daresShown() && y.bolts !== null && (
         <Fact label="Bolts survived">
           <span className="tabular">{y.bolts.toLocaleString('en-US')}</span>
         </Fact>

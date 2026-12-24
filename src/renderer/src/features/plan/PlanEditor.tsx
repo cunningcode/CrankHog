@@ -18,6 +18,8 @@ import { formatDurationShort } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
 import { IMPORT_EXTENSIONS, loadLibrary, plannedStatsOf, type LibraryEntry } from '../../workouts/library'
 import { planImportNotice } from './import-notice'
+import { SessionDialog } from '../sessions/SessionsPanel'
+import { WorkoutDetailDialog } from '../workouts/WorkoutDetailDialog'
 import { SportIcon } from '../calendar/SportIcon'
 import { listSessionWorkouts, sessionThresholds } from '../../workouts/sessions-repo'
 
@@ -55,6 +57,8 @@ export function PlanEditor({ plan, onDeleted, onNotice }: { plan: TrainingPlan; 
   const thresholds = useLiveQuery(() => sessionThresholds(), [])
   const sessionById = useMemo(() => new Map((sessions ?? []).map((w) => [w.id, { workout: w, estimate: describeSession(w, thresholds ?? {}).estimate }])), [sessions, thresholds])
   const [name, setName] = useState(plan.name)
+  /** The plan's workout open in its dialog, by its id in the library. */
+  const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -85,6 +89,8 @@ export function PlanEditor({ plan, onDeleted, onNotice }: { plan: TrainingPlan; 
       await updatePlan(plan.id, { eventId: mark.id, anchor: 'race' })
     })
   const counted = event && anchor === 'race' ? raceStart({ items: plan.items, rideDays: plan.rideDays, blocked, endDate: event.date }) : null
+  const opened = openId ? byId.get(openId) : undefined
+  const openedSession = openId ? sessionById.get(openId) : undefined
   const dateOf = new Map(layout.placements.map((p) => [p.index, p.date]))
   const total = plan.items.reduce((s, i) => {
     if (i.sport) return s + (sessionById.get(i.workoutId)?.estimate?.durationS ?? 0)
@@ -258,8 +264,15 @@ export function PlanEditor({ plan, onDeleted, onNotice }: { plan: TrainingPlan; 
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent font-display text-sm font-bold text-on-accent" aria-label={`Number ${i + 1} in your plan`}>
                     {i + 1}
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 truncate font-medium">
+                  <button
+                    type="button"
+                    className="group/open min-w-0 flex-1 text-left disabled:cursor-default"
+                    onClick={() => setOpenId(item.workoutId)}
+                    disabled={!entry && !session}
+                    title={entry || session ? 'See its steps' : undefined}
+                    data-testid="plan-item-open"
+                  >
+                    <div className="flex items-center gap-1.5 truncate font-medium group-enabled/open:group-hover/open:text-accent">
                       {item.sport && <SportIcon sport={item.sport} className="size-3.5 shrink-0 text-accent" aria-label={SPORT_GROUP_LABEL[item.sport]} />}
                       {name}
                     </div>
@@ -274,7 +287,7 @@ export function PlanEditor({ plan, onDeleted, onNotice }: { plan: TrainingPlan; 
                             : 'No day yet'}
                       </span>
                     </div>
-                  </div>
+                  </button>
                   {(item.removed || item.movedTo) && (
                     <Button size="iconSm" variant="ghost" disabled={busy} onClick={() => void act(() => resetPlanWorkout(plan.id, item.id))} aria-label={`Put ${name} back on its day in the plan`} title="Put it back on its day in the plan">
                       <Undo2 className="size-3.5" />
@@ -295,6 +308,8 @@ export function PlanEditor({ plan, onDeleted, onNotice }: { plan: TrainingPlan; 
           </ol>
         )}
       </div>
+      {opened && <WorkoutDetailDialog entry={opened} ftpW={ftpW} onClose={() => setOpenId(null)} onNotice={onNotice} />}
+      {openedSession && <SessionDialog workout={openedSession.workout} thresholds={thresholds ?? {}} onClose={() => setOpenId(null)} onNotice={onNotice} />}
     </section>
   )
 }

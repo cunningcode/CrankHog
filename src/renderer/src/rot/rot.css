@@ -22,6 +22,8 @@ html.rot {
   --color-good: #00ff6a !important;
   --color-warn: #ffea00 !important;
   --color-bad: #ff3b3b !important;
+  --color-gold: #ffea00 !important;
+  --color-gold-edge: #ff7b00 !important;
 }
 @media (max-width: 900px) {
   html.rot {
@@ -41,6 +43,11 @@ html.rot #root {
 html.rot .fixed.inset-0 {
   right: var(--rot-rail) !important;
   bottom: var(--rot-tick) !important;
+}
+/* and so do notices, or their words end up behind the rail */
+html.rot .fixed.bottom-4 {
+  margin-right: var(--rot-rail);
+  margin-bottom: var(--rot-tick);
 }
 html.rot body {
   background: #12001c;
@@ -89,6 +96,13 @@ html.rot nav a:nth-child(3n) {
 }
 html.rot nav a:nth-child(3n + 1) {
   rotate: 1deg;
+}
+
+/* "LOCK IN" in the phone's round Ride button */
+html.rot nav a .rounded-full.size-14 {
+  font-size: 13px;
+  line-height: 1;
+  text-align: center;
 }
 
 /* now and then (Chaos in RotLayer.tsx) */

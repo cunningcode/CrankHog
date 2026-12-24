@@ -662,6 +662,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksShaveBlocked') }),
   // Hogbucks with friends (src/cloud/hogbucks-social.ts): the boards, the year in review, a profile's boars
   z.object({ op: z.literal('hogbucksBoards'), period: z.enum(['all', 'year']) }),
+  z.object({ op: z.literal('hogbucksWeek'), from: z.number().int().nonnegative() }),
   z.object({ op: z.literal('hogbucksYear'), userId: Uuid, year: z.number().int().min(2026).max(2100) }),
   z.object({ op: z.literal('hogbucksSocialCard'), userId: Uuid }),
   // the shop's coach and profile shelves (*_hogbucks_shop_coach.sql): flair, the bribe, the roast

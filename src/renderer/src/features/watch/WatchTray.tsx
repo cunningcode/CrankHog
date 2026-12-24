@@ -7,6 +7,7 @@ import { PET_FULL, petNoun } from '@core/wardrobe'
 import type { PixelBlock } from '@core/pixel-road/raster'
 import { riderPetNow, riderPetSeated, sendFromTray, tossFromTray, useWatchView, watchViewStore } from '../../community/watch-view'
 import { hogbucksCloud } from '../../hogbucks/client'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { refreshBets, useBets } from '../../hogbucks/bets'
 import { tapKey } from '../../hogbucks/shop'
 import { hogbucksStore, useHogbucks } from '../../hogbucks/store'
@@ -213,9 +214,14 @@ export function WatchTray({ name }: { name: string }) {
           </Button>
         </div>
       )}
-      <DareTray name={name} />
-      <BoarTray name={name} />
-      {HYPE_READY && <HypeTrain name={name} />}
+      {/* left out of the iPhone build, for App Review */}
+      {daresShown() && (
+        <>
+          <DareTray name={name} />
+          <BoarTray name={name} />
+          {HYPE_READY && <HypeTrain name={name} />}
+        </>
+      )}
       {error && (
         <p className="text-sm text-bad" role="alert" data-testid="watch-tray-error">
           {error}

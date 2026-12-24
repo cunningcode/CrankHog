@@ -64,6 +64,38 @@ describe('PlannedWorkoutDialog', () => {
     expect((await db().schedule.get(e.id))!.pushedEventId).toBe('55')
     window.crankhog = undefined as unknown as typeof window.crankhog
   })
+
+  it('shows a planned run’s steps, repeats and all', async () => {
+    const e = await scheduleSession('2026-11-18', 'run', 'Interval run 3x1', { durationS: 3360, text: 'Warmup\n- 15m Z2 HR\n\nMain set 3x\n- 1km 4:10/km Pace\n- 2m Z1 HR' })
+    render(<PlannedWorkoutDialog entry={e} status="planned" onClose={() => undefined} />)
+    const steps = (await screen.findByTestId('planned-steps')).textContent ?? ''
+    expect(steps).toContain('15m Z2 HR')
+    expect(steps).toMatch(/Main set\s*3×/)
+    expect(steps).toContain('1km 4:10/km Pace')
+  })
+
+  it('shows a session’s words as written when they aren’t steps CrankHog reads', async () => {
+    const e = await scheduleSession('2026-11-18', 'run', 'Club run', { durationS: 3600, text: 'Meet at the track.\n- strides, then a few hills' })
+    render(<PlannedWorkoutDialog entry={e} status="planned" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-steps')).textContent).toContain('strides, then a few hills')
+  })
+
+  it('reads a gym session’s reps and weights, and says when nothing but a length was planned', async () => {
+    const gym = await scheduleSession('2026-11-18', 'other', 'Legs', { text: 'Squat 3x\n- 8 reps Back squat @60kg\n- 90s rest' })
+    const { unmount } = render(<PlannedWorkoutDialog entry={gym} status="planned" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-steps')).textContent).toMatch(/8 reps.*60kg/)
+    unmount()
+    const bare = await scheduleSession('2026-11-19', 'run', 'Easy run', { durationS: 1800, effort: 'easy' })
+    render(<PlannedWorkoutDialog entry={bare} status="planned" onClose={() => undefined} />)
+    expect(await screen.findByTestId('planned-no-steps')).toBeTruthy()
+  })
+
+  it('shows a planned bike workout’s shape and steps', async () => {
+    const e = await scheduleWorkout('2026-11-18', { id: 'builtin:sweet-spot-3x12', name: 'Sweet spot 3×12' })
+    render(<PlannedWorkoutDialog entry={e} status="planned" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-steps')).textContent).toMatch(/12m/)
+    expect(screen.getByTestId('planned-bike-details').textContent).toMatch(/TSS/)
+  })
 })
 
 describe('what a planned session is, and marking it done', () => {
@@ -75,7 +107,7 @@ describe('what a planned session is, and marking it done', () => {
     expect((await screen.findByTestId('planned-steps')).textContent).toMatch(/300.*4×.*100/)
     cleanup()
     render(<PlannedWorkoutDialog entry={await scheduleWorkout(today, { id: 'builtin:sweet-spot-3x12', name: 'Sweet spot 3×12' })} status="today" onClose={() => undefined} />)
-    expect((await screen.findByTestId('planned-bike-details')).textContent).toMatch(/Planned load/)
+    expect((await screen.findByTestId('planned-bike-details')).textContent).toMatch(/TSS/)
   })
 
   it('marks one done, filled in from the plan', async () => {

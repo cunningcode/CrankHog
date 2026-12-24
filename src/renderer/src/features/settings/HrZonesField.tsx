@@ -9,6 +9,7 @@ import { hrZoneRanges, ZONE_SOURCE_WORDS, type HrZones, type ZoneSource } from '
 import { hrZonesChoiceNow } from '../../db/athlete-repo'
 import { chooseZoneSource, type HrZonesChoice } from '../../db/hr-zones'
 import { Field } from '../../ui/form'
+import { track } from '../../usage/track'
 import { HR_ZONE_LABELS, hrZoneVar } from '../../ui/zones'
 
 export function HrZonesField() {
@@ -51,7 +52,10 @@ function SourcePicker({ choice }: { choice: HrZonesChoice }) {
   const typeOne = !options.some((z) => z.source === 'set') && <p className="mt-1.5 text-xs text-ink-dim">Type a max HR above to use your own instead.</p>
   if (options.length < 2) return options.length === 1 ? typeOne || null : null
   // the best one is what they'd get without choosing, so picking it leaves a better one free to take over later
-  const pick = (z: HrZones) => void chooseZoneSource(z === options[0] ? null : z.source)
+  const pick = (z: HrZones) => {
+    track('zones.source', { source: z.source })
+    void chooseZoneSource(z === options[0] ? null : z.source)
+  }
   return (
     <fieldset className="mt-3 max-w-sm" data-testid="athlete-hr-zones-choice">
       <legend className="mb-1.5 text-xs text-ink-dim">Get my zones from</legend>

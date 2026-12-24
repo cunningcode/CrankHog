@@ -52,7 +52,7 @@ export function TierBadge({ tier, className }: { tier: Tier; className?: string 
 function Face({ size }: { size: 'sm' | 'lg' }) {
   const rider = useRider()
   return (
-    <span
+    <span data-rot-skip
       className={cn(
         'grid shrink-0 place-items-center overflow-hidden rounded-full border-accent bg-panel-2 font-display font-bold text-ink',
         size === 'sm' ? 'size-6 border text-[9px]' : 'size-14 border-2 text-base',

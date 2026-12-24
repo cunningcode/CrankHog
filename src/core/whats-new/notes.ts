@@ -18,6 +18,24 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.15.0',
+    title: 'Friends’ Hogbucks on Home’s track, and Home that listens to last night.',
+    points: [
+      'Home’s track shows the Hogbucks each friend earned this week, with a crown for the week’s leader.',
+      'After a poor night from Garmin or WHOOP, Home’s headline and suggested workout say go easy, and FTP tests wait for a better day.',
+      'Planned sessions show their shape and steps on the calendar, and a training plan’s workouts open to them.',
+      'A coach chat message sent the moment the page opened is no longer lost.',
+    ],
+  },
+  {
+    version: '2.14.1',
+    title: 'Fixes, and usage stats that keep up.',
+    points: [
+      'The web app on an iPhone or iPad no longer stays zoomed in after you tap a text box.',
+      'Usage stats now count the flat courses and the services you connect, as totals only. You can still turn them off in Settings, Account.',
+    ],
+  },
+  {
     version: '2.14.0',
     title: 'The gym, set by set, and Claude anywhere.',
     points: [

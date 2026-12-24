@@ -226,7 +226,7 @@ function Bouncers({ still, riding, talk }: { still: boolean; riding: boolean; ta
     const W = () => window.innerWidth
     const H = () => window.innerHeight
     const sprites: Sprite[] = [0, 1, 2].map((i) => ({
-      x: still ? [24, W() - size - 200, 24][i]! : Math.random() * (W() - size),
+      x: still ? [24, W() - size - (W() > 900 ? 200 : 24), 24][i]! : Math.random() * (W() - size),
       y: still ? [60, 60, H() - size - 60][i]! : Math.random() * (H() - size),
       vx: (Math.random() < 0.5 ? -1 : 1) * (110 + Math.random() * 90),
       vy: (Math.random() < 0.5 ? -1 : 1) * (90 + Math.random() * 80),

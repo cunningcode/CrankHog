@@ -29,15 +29,15 @@ import { startWatchHost } from './community/watch-host'
 import { startRideWithFriends } from './community/ride-with-friends'
 import { startCoursePrep } from './routes/course-prep'
 import './brand/fonts'
-import { isNative, stopFocusZoom } from './platform/native'
+import { isNative, onIos, stopFocusZoom } from './platform/native'
 import { startRot } from './rot/start'
 import { startStaleBuildRecovery } from './app/stale-build'
 import './styles.css'
 
 // first, before anything loads a part on first use: the web app reloads for a new build when a deploy removed a file
 startStaleBuildRecovery()
-// the iPhone app: no zooming in on every text box the rider taps
-if (isNative()) stopFocusZoom()
+// on an iPhone, in the app or a browser: no zooming in on every text box the rider taps
+if (onIos()) stopFocusZoom()
 const bridge = ensureBridge()
 // before the first await: main says whether the window can be seen once the page loads, and on every change
 startWindowShown()

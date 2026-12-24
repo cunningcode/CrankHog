@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { bodyBatteryWords, hm, learningWords, READINESS_WORDS, type HealthSource, type Readiness } from '@core/health/readiness'
-import { dateKey } from '@core/workout/schedule'
-import { todaysReadiness } from '../../health/recovery'
+import { easedWords, type DayCall } from '@core/home/day-call'
+import { bodyBatteryWords, hm, learningWords, READINESS_WORDS } from '@core/health/readiness'
+import type { TodaysReadiness } from '../../health/recovery'
 import { hardToday, keepPlan, keptToday, SwapChanged, swapMade, swapToday, undoSwap, type SwapDone, type SwapOffer } from '../../health/readiness-swap'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
-import { useNow } from '../../ui/useNow'
 
 // Home's readiness card: last night's sleep, HRV and resting heart rate from the rider's WHOOP or Garmin against their
 // own last week (core/health/readiness.ts), WHOOP's recovery score, and Body Battery's level on waking. Only while one
@@ -13,11 +12,16 @@ import { useNow } from '../../ui/useNow'
 // last night's numbers without a verdict (`learningWords`), unless something like a short night pulled it down.
 
 const TONE = { ready: 'border-good/50', steady: 'border-warn/50', rest: 'border-bad/50' } as const
-export function ReadinessCard() {
-  const [r, setR] = useState<Readiness | null>(null)
-  const [source, setSource] = useState<HealthSource>('garmin')
-  // read again on a new day: Home left open overnight shows this morning's, not yesterday's
-  const today = dateKey(useNow())
+
+/**
+ * `read` is Home's one read of last night (`useReadiness`), and `day` the call its headline and suggestion go by: a good
+ * night under a lot of fatigue doesn't say go hard here either.
+ */
+export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | null; day?: DayCall | null }) {
+  const r = read?.readiness ?? null
+  // an easy day for fatigue or the last ride, whatever last night was: the swap offers an easy session then too
+  const tired = day?.call === 'easy' && day.why !== 'recovery'
+  const level = tired ? 'rest' : (r?.level ?? 'ready')
   // on a low day, today's hard session swapped for an easier one, with one tap and an undo (as a coach card does it)
   const [offer, setOffer] = useState<SwapOffer | null>(null)
   const [applied, setApplied] = useState<SwapDone | null>(null)
@@ -26,22 +30,23 @@ export function ReadinessCard() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
+    if (!read) return
     let live = true
-    void todaysReadiness().then(async (x) => {
-      if (!live) return
-      setR(x?.readiness ?? null)
-      if (x) setSource(x.source)
+    void (async () => {
       // a swap made earlier today keeps its Undo, after leaving Home and coming back
       const made = await swapMade().catch(() => null)
       if (!live) return
       setApplied(made)
-      setKept(await keptToday().catch(() => false))
-      if (!made && x) setOffer(await hardToday(x.readiness.level).catch(() => null))
-    })
+      const keep = await keptToday().catch(() => false)
+      if (!live) return
+      setKept(keep)
+      const hard = made ? null : await hardToday(level, Date.now(), tired).catch(() => null)
+      if (live) setOffer(hard)
+    })()
     return () => {
       live = false
     }
-  }, [today])
+  }, [read, level, tired])
   const swap = async () => {
     if (!offer) return
     setBusy(true)
@@ -61,7 +66,7 @@ export function ReadinessCard() {
     try {
       await undoSwap()
       setApplied(null)
-      setOffer(r ? await hardToday(r.level).catch(() => null) : null)
+      setOffer(r ? await hardToday(level, Date.now(), tired).catch(() => null) : null)
     } catch (e) {
       if (e instanceof SwapChanged) {
         // edited or removed since: nothing to undo any more
@@ -75,9 +80,12 @@ export function ReadinessCard() {
       setBusy(false)
     }
   }
-  if (!r) return null
-  const words = READINESS_WORDS[r.level]
+  if (!read || !r) return null
   const learning = learningWords(r)
+  const eased = day && easedWords(r.level, day)
+  // an easier call for other reasons is a verdict of its own, even while it's still learning the rider's normal
+  const learningTitle = eased ? null : (learning?.title ?? null)
+  const words = eased ?? READINESS_WORDS[r.level]
   const facts = [
     r.today.recovery != null ? `Recovery ${Math.round(r.today.recovery)} %` : null,
     r.today.sleepS !== null ? `Sleep ${hm(r.today.sleepS)}${r.today.sleepScore !== null ? ` · score ${Math.round(r.today.sleepScore)}` : ''}` : null,
@@ -86,17 +94,17 @@ export function ReadinessCard() {
     bodyBatteryWords(r.today),
   ].filter((x): x is string => x !== null)
   return (
-    <section className={cn('mt-4 rounded-2xl border bg-panel px-5 py-4', learning?.title ? 'border-line' : TONE[r.level])} aria-label="Readiness" data-testid="readiness-card">
+    <section className={cn('mt-4 rounded-2xl border bg-panel px-5 py-4', learningTitle ? 'border-line' : TONE[eased && r.level === 'ready' ? 'steady' : level])} aria-label="Readiness" data-testid="readiness-card">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-display text-lg font-semibold">{learning?.title ?? words.title}</h2>
-        <span className="text-xs text-ink-faint">From your {source === 'whoop' ? 'WHOOP' : 'Garmin'}, last night</span>
+        <h2 className="font-display text-lg font-semibold">{learningTitle ?? words.title}</h2>
+        <span className="text-xs text-ink-faint">From your {read.source === 'whoop' ? 'WHOOP' : 'Garmin'}, last night</span>
       </div>
       <p className="mt-1 text-sm text-ink-dim">
         {r.reasons.length > 0 ? `${r.reasons.join('; ').replace(/^./, (c) => c.toUpperCase())}. ` : ''}
-        {learning?.title ? learning.note : words.advice}
+        {learning && learningTitle ? learning.note : words.advice}
       </p>
       {facts.length > 0 && <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular text-ink-dim">{facts.map((f) => <span key={f}>{f}</span>)}</p>}
-      {learning && !learning.title && <p className="mt-1 text-xs text-ink-faint" data-testid="readiness-learning">{learning.note}</p>}
+      {learning && !learningTitle && <p className="mt-1 text-xs text-ink-faint" data-testid="readiness-learning">{learning.note}</p>}
       {(offer || applied) && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           {applied ? (
@@ -111,7 +119,7 @@ export function ReadinessCard() {
           ) : offer ? (
             <>
               <Button size="sm" disabled={busy} onClick={() => void swap()} data-testid="readiness-swap">
-                Make today’s {offer.name} {r.level === 'rest' ? (offer.sport === 'ride' ? 'an easy spin' : 'easy') : 'steady'}
+                Make today’s {offer.name} {level === 'rest' ? (offer.sport === 'ride' ? 'an easy spin' : 'easy') : 'steady'}
               </Button>
               {kept ? (
                 <span className="text-ink-dim">Kept as planned.</span>

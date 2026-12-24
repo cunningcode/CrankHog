@@ -3,6 +3,7 @@ import { MonitorUp, Smartphone } from 'lucide-react'
 import type { InvokeRes } from '@shared/ipc/contract'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
+import { track } from '../../usage/track'
 import { Field, Section, Switch } from '../../ui/form'
 import { RemoteLayoutEditor } from './RemoteLayoutEditor'
 
@@ -22,7 +23,9 @@ export function RemoteSection() {
   const start = async () => {
     setError(null)
     try {
-      setRemote(await bridge().invoke('remote.start', { allowControl }))
+      const r = await bridge().invoke('remote.start', { allowControl })
+      setRemote(r)
+      if (r.running) track('remote.start')
     } catch (e) {
       setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': /, '') : String(e))
     }
@@ -32,7 +35,14 @@ export function RemoteSection() {
     <>
       <Section title="Mini-HUD" description="A small always-on-top window with your key numbers. It floats over fullscreen Netflix, YouTube and every Space.">
         <Field label="Show mini-HUD">
-          <Switch checked={hud} onChange={(v) => void bridge().invoke('minihud.toggle', { open: v }).then((r) => setHud(r.open))} label={hud ? 'Showing' : 'Hidden'} />
+          <Switch checked={hud} onChange={(v) =>
+              void bridge()
+                .invoke('minihud.toggle', { open: v })
+                .then((r) => {
+                  setHud(r.open)
+                  if (r.open) track('minihud.open')
+                })
+            } label={hud ? 'Showing' : 'Hidden'} />
         </Field>
         <Field label="Click-through" hint="Clicks pass through to whatever is behind it (e.g. the video player).">
           <Switch

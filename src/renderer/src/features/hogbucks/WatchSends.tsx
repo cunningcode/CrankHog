@@ -1,5 +1,6 @@
 import { Gift, PartyPopper, PiggyBank, Zap, type LucideIcon } from 'lucide-react'
 import { readSendPrices, SEND_GROUPS, WATCH_SENDS, type SendGroup, type WatchSend } from '@core/hogbucks/watch-sends'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { useHogbucks } from '../../hogbucks/store'
 import { HogAmount } from './HogCoin'
 
@@ -19,7 +20,7 @@ export function WatchSends() {
         <h3 className="font-display text-base font-semibold">Send while watching</h3>
         <span className="text-sm text-ink-faint">Only from the tray on a friend’s Watch page, while they ride. Nothing here is bought from the shop.</span>
       </div>
-      {SEND_GROUPS.map((g) => {
+      {SEND_GROUPS.filter((g) => daresShown() || (g.id !== 'dare' && g.id !== 'boar')).map((g) => {
         const sends = WATCH_SENDS.filter((s) => s.group === g.id)
         if (sends.length === 0) return null
         return (

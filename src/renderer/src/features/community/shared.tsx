@@ -35,7 +35,7 @@ export function RiderFace({ rider, size = 'md', presence = true }: { rider: Pick
   // a frame from the shop, round the face wherever friends see it (core/hogbucks/flair.ts)
   const frame = useFlair(rider.userId).frame
   const disc = (
-    <span
+    <span data-rot-skip
       className={cn(
         'grid shrink-0 place-items-center overflow-hidden rounded-full border border-accent bg-panel-2 font-display font-bold text-ink',
         size === 'sm' ? 'size-7 text-[10px]' : size === 'lg' ? 'size-20 text-2xl' : 'size-10 text-sm',

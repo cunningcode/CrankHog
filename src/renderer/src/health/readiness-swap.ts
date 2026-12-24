@@ -53,7 +53,7 @@ export const swapShape = (e: ScheduledWorkout): string =>
  * Today's first hard planned session (in the day's own order), with what it would become; null when there's none. Never
  * one imported from intervals.icu (the next import would undo it, and coach cards refuse them) or one already done.
  */
-export async function hardToday(level: ReadinessLevel, now = Date.now()): Promise<SwapOffer | null> {
+export async function hardToday(level: ReadinessLevel, now = Date.now(), tired = false): Promise<SwapOffer | null> {
   if (level === 'ready') return null
   const today = dateKey(now)
   const world = await actionWorld(now, { garmin: true })
@@ -70,7 +70,7 @@ export async function hardToday(level: ReadinessLevel, now = Date.now()): Promis
         s = { ...s, intensity: st.if, durationS: st.durationS }
       }
     }
-    const action = easierAction(s, level)
+    const action = easierAction(s, level, tired)
     if (action) return { entryId: e.id, name: e.name, sport, action }
   }
   return null
@@ -78,7 +78,7 @@ export async function hardToday(level: ReadinessLevel, now = Date.now()): Promis
 
 /** Makes the swap and keeps how to undo it. Throws the coach card's words when it can't be done. */
 export async function swapToday(offer: SwapOffer, now = Date.now()): Promise<SwapDone> {
-  const done = await applyProposal({ summary: `${offer.name} made easier for today's recovery`, actions: [offer.action] }, now, { garmin: true })
+  const done = await applyProposal({ summary: `${offer.name} made easier for today`, actions: [offer.action] }, now, { garmin: true })
   const after = await db().schedule.get(offer.entryId)
   const kept: SwapDone = {
     day: dateKey(now),

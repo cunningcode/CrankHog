@@ -79,7 +79,7 @@ export function WhoIsRiding({ manage = true }: { manage?: boolean } = {}) {
               )}
               data-testid={`profile-choice-${p.id}`}
             >
-              <span className="grid size-9 shrink-0 place-items-center rounded-full border border-accent bg-panel font-display text-xs font-bold text-ink" aria-hidden>
+              <span data-rot-skip className="grid size-9 shrink-0 place-items-center rounded-full border border-accent bg-panel font-display text-xs font-bold text-ink" aria-hidden>
                 {riderInitials(p.name)}
               </span>
               <span className="min-w-0 flex-1 truncate font-medium text-ink">{label}</span>

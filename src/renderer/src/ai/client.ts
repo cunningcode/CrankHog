@@ -28,6 +28,7 @@ import { currentLoadWarnings } from '../db/load-watch'
 import { whoopHealthDays } from '../health/whoop-health'
 import { WHOOP_COACH_KEY, whoopConsent } from '../health/whoop-consent'
 import { hogbucksCloud } from '../hogbucks/client'
+import { daresShown } from '../hogbucks/dares-shown'
 import { hogbucksStore } from '../hogbucks/store'
 import { readiness } from '@core/health/readiness'
 import { riderType, tierName, type Skill } from '@core/progression/power-skills'
@@ -204,6 +205,8 @@ async function hogbucksContext(now: number): Promise<ContextHogbucks | null> {
   try {
     const me = hogbucksStore.getState().me ?? (await hogbucksCloud.me(false))
     if (!me) return null
+    // the iPhone build has no dares, and its consent says none go to the coach
+    if (!daresShown()) return { balance: me.balance, earned: me.earned, held: 0, dares: [] }
     const start = new Date(now)
     start.setHours(0, 0, 0, 0)
     const [dares, chases, counts] = await Promise.all([

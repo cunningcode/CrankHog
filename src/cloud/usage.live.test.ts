@@ -179,7 +179,7 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
   it('answers every report in full, even with an odd event in it', () => {
     // a prop that isn't the number a view expects never breaks it
     sql(`insert into public.usage_events (user_id, name, props) values ('${uid.a}', 'watch.left', '{"s": "x"}'), ('${uid.a}', 'app.open', '{"coach": 3}')`)
-    for (const view of ['overview', 'counted', 'counted_events', 'daily', 'versions', 'sittings', 'screens', 'events', 'event_props', 'hogbucks_weekly', 'spending', 'shop', 'worn', 'dares', 'watch', 'coaches']) {
+    for (const view of ['overview', 'counted', 'counted_events', 'daily', 'versions', 'sittings', 'screens', 'events', 'event_props', 'hogbucks_weekly', 'spending', 'shop', 'worn', 'dares', 'watch', 'coaches', 'connections']) {
       expect(() => sql(`select * from stats.${view}`)).not.toThrow()
     }
     expect(Number(sql(`select watchers_30d from stats.overview`))).toBeGreaterThanOrEqual(1)

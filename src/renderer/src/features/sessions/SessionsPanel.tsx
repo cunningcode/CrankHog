@@ -216,7 +216,7 @@ function PasteBox({ placeholder, thresholds, onSaved }: { placeholder: string; t
   )
 }
 
-function SessionDialog({ workout: w, thresholds, onClose, onNotice }: { workout: SessionWorkout; thresholds: SessionThresholds; onClose: () => void; onNotice: (n: { tone: 'good' | 'bad'; text: string }) => void }) {
+export function SessionDialog({ workout: w, thresholds, onClose, onNotice }: { workout: SessionWorkout; thresholds: SessionThresholds; onClose: () => void; onNotice: (n: { tone: 'good' | 'bad'; text: string }) => void }) {
   const units = useSettings((s) => s.units)
   const [date, setDate] = useState(() => dateKey(Date.now()))
   const [confirming, setConfirming] = useState(false)

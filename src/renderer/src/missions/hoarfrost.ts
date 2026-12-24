@@ -44,8 +44,12 @@ export function useHoarfrost<T>(selector: (s: HoarfrostState) => T): T {
   return useStore(hoarfrostStore, selector)
 }
 
+/** The hidden mission is left out of the iPhone build: App Review takes no hidden features (guideline 2.3.1). */
+export const missionsShown = (): boolean => !isNative()
+
 /** Opens the mission's briefing (the ice axe, or the shifter held). Never while a ride records. */
 export function askForHoarfrost(): void {
+  if (!missionsShown()) return
   if (rideStore.getState().active) return
   hoarfrostStore.setState({ asked: true })
   void refreshFootage()
