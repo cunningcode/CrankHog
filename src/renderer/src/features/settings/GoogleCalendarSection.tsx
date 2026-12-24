@@ -7,6 +7,7 @@ import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
+import { track } from '../../usage/track'
 import googleCalendarIcon from './brands/google-calendar.png'
 import googleSignInDark from './brands/google-signin-dark.svg'
 import googleSignInLight from './brands/google-signin-light.svg'
@@ -58,6 +59,7 @@ export function GoogleCalendarSection() {
     setMsg('Finish signing in in your browser…')
     const r = await bridge().invoke('google.connect', {})
     setBusy(false)
+    if (r.ok) track('connect', { service: 'google' })
     setMsg(r.ok ? `Signed in${r.email ? ` as ${r.email}` : ''}. Your planned training is on its way to a calendar named CrankHog.` : (r.error ?? 'Sign-in failed'))
     await refresh()
   }
@@ -76,6 +78,7 @@ export function GoogleCalendarSection() {
       setMsg(null)
     }
     await setPlanAround(on)
+    if (on) track('connect', { service: 'calendar' })
   }
 
   const disconnect = async () => {

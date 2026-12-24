@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dailySeries, dareSummary, eventLabel, hogbucksByKind, hogbucksFlow, latestVersions, pct, propCounts, readReport, screenLabel, wornBySlot, type DareRow, type HogbucksWeekRow } from './report'
+import { choices, countCatalogue, dailySeries, dareSummary, eventLabel, hogbucksByKind, hogbucksFlow, latestVersions, pct, propCounts, readReport, screenLabel, valueLabel, wornBySlot, type DareRow, type HogbucksWeekRow } from './report'
 
 // what usage_report() returns, as PostgREST hands it over (counts as numbers, dates as strings)
 const RAW = {
@@ -110,5 +110,44 @@ describe('usage report', () => {
     expect(latestVersions(readReport(RAW)!.versions).get('mac')).toBe('2.3.10')
     expect(pct(1, 3)).toBe(33)
     expect(pct(1, 0)).toBeNull()
+  })
+})
+
+describe('what’s new shows up by itself', () => {
+  it('lists a whole catalogue, unpicked ones as 0, and ids only a newer app knows', () => {
+    const counts = [
+      { value: 'oval', events: 3, riders: 2 },
+      { value: 'next-year', events: 1, riders: 1 },
+    ]
+    expect(countCatalogue(counts, ['big-fat-hog', 'oval', 'bolt'])).toEqual([
+      { value: 'oval', events: 3, riders: 2 },
+      { value: 'next-year', events: 1, riders: 1 },
+      { value: 'big-fat-hog', events: 0, riders: 0 },
+      { value: 'bolt', events: 0, riders: 0 },
+    ])
+  })
+
+  it('makes a choice of every event’s prop in the report, one it doesn’t know too', () => {
+    const row = (name: string, key: string, value: string, events30d: number) => ({ name, key, value, riders30d: 1, events30d })
+    const got = choices([row('ride.start', 'flat', 'oval', 1), row('ride.start', 'flat', 'bolt', 4), row('hat.throw', 'how_far', 'far', 2)])
+    expect(got.map((c) => c.label)).toEqual(['Flat courses', 'hat.throw: how far'])
+    expect(got[0]!.rows.map((x) => x.value)).toEqual(['bolt', 'oval'])
+  })
+
+  it('puts values in words', () => {
+    expect(valueLabel('ride.start', 'workout', 'false')).toBe('Free ride')
+    expect(valueLabel('coach.chat', 'photo', 'true')).toBe('Yes')
+    expect(valueLabel('ride.start', 'kind', 'ftp-test')).toBe('FTP test')
+    expect(valueLabel('connect', 'service', 'calendar')).toBe('Plan around my calendar')
+    expect(valueLabel('load.warning', 'kinds', 'long-run,run-volume')).toBe('Long run, Run volume')
+  })
+
+  it('reads connections, an undated one as unknown rather than 0', () => {
+    const r = readReport({ at: '2026-12-24T12:00:00Z', connections: [{ service: 'garmin', riders: 4, new_30d: 1 }, { service: 'ai-hosted', riders: 1, new_30d: null }] })!
+    expect(r.connections).toEqual([
+      { service: 'garmin', riders: 4, new30d: 1 },
+      { service: 'ai-hosted', riders: 1, new30d: null },
+    ])
+    expect(readReport({ at: '2026-12-24T12:00:00Z' })!.connections).toEqual([])
   })
 })

@@ -1,6 +1,8 @@
 // The admin page's report (supabase/migrations/*_usage_admin.sql `usage_report`), read from the database's JSON and
 // put into words and series the page draws. Pure, so the sums are tested here, not by looking at the page.
 
+import type { USAGE_EVENTS, UsageName } from './usage-events'
+
 export interface Overview {
   /** Every account, counted or not (a number only). */
   accounts: number
@@ -129,6 +131,14 @@ export interface CoachRow {
   messages30d: number
 }
 
+/** A service riders have connected to their account (stats.connections): how many have it now, and since 30 days ago. */
+export interface ConnectionRow {
+  service: string
+  riders: number
+  /** Null where the database keeps no date for it. */
+  new30d: number | null
+}
+
 export interface UsageReport {
   at: number
   overview: Overview
@@ -141,6 +151,8 @@ export interface UsageReport {
   /** Accounts the reports leave out: switched off, or on an app without the switch. */
   notCounted: number
   props: PropRow[]
+  /** Empty until the database has the view (a report from before it). */
+  connections: ConnectionRow[]
   rides: { rides: number; medianMinutes: number | null; p90Minutes: number | null }
   hogbucksWeekly: HogbucksWeekRow[]
   hogbucks30d: { earned: number; spent: number; inBank: number }
@@ -207,6 +219,7 @@ export function readReport(raw: unknown): UsageReport | null {
     coaches: rows(r.coaches).map((x) => ({ coach: s(x.coach), riders: n(x.riders), chatters30d: n(x.chatters_30d), messages30d: n(x.messages_30d) })),
     notCounted: n(r.not_counted),
     props: rows(r.props).map((x) => ({ name: s(x.name), key: s(x.key), value: s(x.value), riders30d: n(x.riders_30d), events30d: n(x.events_30d) })),
+    connections: rows(r.connections).map((x) => ({ service: s(x.service), riders: n(x.riders), new30d: maybe(x.new_30d) })),
     rides: { rides: n(rides.rides), medianMinutes: maybe(rides.median_minutes), p90Minutes: maybe(rides.p90_minutes) },
     hogbucksWeekly: rows(r.hogbucks_weekly).map((x) => ({ week: s(x.week), kind: s(x.kind), riders: n(x.riders), entries: n(x.entries), hogbucks: n(x.hogbucks) })),
     hogbucks30d: { earned: n(hb.earned), spent: n(hb.spent), inBank: n(hb.in_bank) },
@@ -225,10 +238,12 @@ const SCREENS: Record<string, string> = {
   '/ride': 'Ride',
   '/workouts': 'Workouts',
   '/builder': 'Workout builder',
+  '/gym': 'Gym',
   '/routes': 'Routes',
   '/devices': 'Devices',
   '/history': 'History',
   '/history/$rideId': 'A saved ride',
+  '/history/journey/$journeyId': 'A journey’s history',
   '/history/activity/$activityId': 'A Garmin activity',
   '/settings': 'Settings',
   '/calendar': 'Calendar',
@@ -236,6 +251,9 @@ const SCREENS: Record<string, string> = {
   '/coach': 'Coach chat',
   '/you': 'You',
   '/trough': 'Trough',
+  '/wardrobe': 'Wardrobe (now the Locker)',
+  '/pokehog': 'PokéHog',
+  '/pokehog/campaign': 'PokéHog campaign',
   '/community': 'Community',
   '/community/ride/$activityId': 'A friend’s ride',
   '/community/garmin/$activityId': 'A friend’s Garmin activity',
@@ -260,22 +278,101 @@ export function screenLabel(screen: string, tab: string | null): string {
   return tab ? `${base} · ${TABS[tab] ?? sentence(tab)}` : base
 }
 
-const EVENTS: Record<string, string> = {
+/** Every event in words. Typed by the events themselves, so a new one won't build until it has its words here. */
+const EVENTS: Record<UsageName | 'watch.join' | 'watch.left' | 'watch.cheer', string> = {
   'app.open': 'Opened the app',
   screen: 'Opened a screen',
   'ride.start': 'Started a ride',
   'ride.end': 'Saved a ride',
   'ride.view': 'Changed the ride view',
+  'ride.friends': 'Rode beside friends',
+  'ride.shield': 'Put their shield up',
   'wardrobe.wear': 'Put something on',
   'shop.look': 'Looked at a shop item',
   'coach.chat': 'Messaged the coach',
+  connect: 'Connected something',
+  'whoop.connect': 'Connected WHOOP',
+  'fuel.log': 'Logged their fuel',
+  'gym.log': 'Finished a gym session',
+  'load.warning': 'Was warned about their load',
+  'load.seen': 'Pressed Got it on a load warning',
+  'remote.start': 'Started the phone remote',
+  'minihud.open': 'Opened the mini-HUD',
+  'zones.source': 'Picked where zones come from',
   'watch.join': 'Joined a watch-along',
   'watch.left': 'Left a watch-along',
   'watch.cheer': 'Cheered a rider they watched',
 }
 
 /** An event's name in words; one this build doesn't know shows as itself. */
-export const eventLabel = (name: string): string => EVENTS[name] ?? name
+export const eventLabel = (name: string): string => (Object.hasOwn(EVENTS, name) ? EVENTS[name as keyof typeof EVENTS] : name)
+
+/** What each prop of each event says, as a heading; typed by the events' own props, as EVENTS is. */
+const PROPS: { [N in UsageName]: Record<(typeof USAGE_EVENTS)[N][number], string> } = {
+  'app.open': { coach: 'Coach at the opening' },
+  screen: { screen: 'Screen', tab: 'Tab' },
+  'ride.start': {
+    view: 'Ride view',
+    workout: 'Workout or free ride',
+    course: 'Where they rode',
+    journey: 'Journeys',
+    flat: 'Flat courses',
+    kind: 'Kind of ride',
+    shifter: 'Shifter connected',
+    mission: 'Hidden missions',
+  },
+  'ride.end': { min: 'Minutes' },
+  'ride.friends': { n: 'Friends beside them' },
+  'ride.view': { view: 'Changed to' },
+  'wardrobe.wear': { slot: 'Wardrobe slots', item: 'Things put on' },
+  'shop.look': { item: 'Shop items opened' },
+  'coach.chat': { coach: 'Coaches messaged', photo: 'Sent with a picture' },
+  connect: { service: 'Services connected' },
+  'whoop.connect': {},
+  'fuel.log': {},
+  'gym.log': {},
+  'load.warning': { kinds: 'Load warnings shown' },
+  'load.seen': { kinds: 'Load warnings put away' },
+  'remote.start': {},
+  'minihud.open': {},
+  'zones.source': { source: 'Heart-rate zones from' },
+  'ride.shield': {},
+}
+
+const SERVICES: Record<string, string> = {
+  garmin: 'Garmin Connect',
+  strava: 'Strava (web and iPhone)',
+  whoop: 'WHOOP',
+  'whoop-morning': 'WHOOP morning check-in',
+  intervals: 'intervals.icu (web and iPhone)',
+  claude: 'Claude on the web and phone',
+  'claude-code': 'Claude Code',
+  workouts: 'Other workout apps',
+  'alerts-web': 'Friend alerts, browser',
+  'alerts-iphone': 'Friend alerts, iPhone',
+  texts: 'Friend ride texts',
+  'ai-hosted': 'AI set up for you',
+}
+/** A service of `stats.connections` in words; one this build doesn't know shows as itself. */
+export const serviceLabel = (id: string): string => SERVICES[id] ?? sentence(id)
+
+const RIDE_KINDS: Record<string, string> = { free: 'Free ride', workout: 'Workout', route: 'Ride for time', 'ftp-test': 'FTP test' }
+const COURSES: Record<string, string> = { journey: 'On a journey', route: 'On a route', scenery: 'Random scenery', flat: 'Flat' }
+/** Where a ride was, in words. */
+export const courseLabel = (v: string): string => COURSES[v] ?? sentence(v)
+
+/** A prop's value in words where core knows it (yes/no, views, kinds of ride); the page names items, coaches and courses first. */
+export function valueLabel(name: string, key: string, value: string): string {
+  if (name === 'ride.start' && key === 'workout') return value === 'true' ? 'Workout' : 'Free ride'
+  if (value === 'true') return 'Yes'
+  if (value === 'false') return 'No'
+  if (key === 'view') return viewLabel(value)
+  if (key === 'kind') return RIDE_KINDS[value] ?? sentence(value)
+  if (key === 'course') return courseLabel(value)
+  if (key === 'service') return value === 'calendar' ? 'Plan around my calendar' : value === 'google' ? 'Google Calendar' : value === 'strava' ? 'Strava' : value === 'intervals' ? 'intervals.icu' : sentence(value)
+  if (key === 'kinds') return value.split(',').map(sentence).join(', ')
+  return sentence(value)
+}
 
 const LEDGER: Record<string, string> = {
   earn: 'Earned from workouts',
@@ -404,6 +501,39 @@ export function propCounts(props: readonly PropRow[], name: string, key: string)
     .filter((p) => p.name === name && p.key === key)
     .map((p) => ({ value: p.value, events: p.events30d, riders: p.riders30d }))
     .sort((a, b) => b.events - a.events)
+}
+
+/**
+ * A catalogue counted: every id in it, the ones nobody picked as 0, so a new one shows up the day it ships; then any id
+ * the report has that this build doesn't (a newer app's). Most picked first, the catalogue's own order between equals.
+ */
+export function countCatalogue(counts: readonly { value: string; events: number; riders: number }[], ids: readonly string[]): { value: string; events: number; riders: number }[] {
+  const by = new Map(counts.map((c) => [c.value, c]))
+  const all = [...ids.map((id) => by.get(id) ?? { value: id, events: 0, riders: 0 }), ...counts.filter((c) => !ids.includes(c.value))]
+  return all.sort((a, b) => b.events - a.events)
+}
+
+export interface Choice {
+  id: string
+  name: string
+  key: string
+  label: string
+  rows: { value: string; events: number; riders: number }[]
+}
+
+/**
+ * Every choice the events carry, by event and prop: whatever arrives, so an event or prop added to USAGE_EVENTS is on
+ * the page with no work there (one from a newer app too, under its own name).
+ */
+export function choices(props: readonly PropRow[]): Choice[] {
+  const by = new Map<string, Choice>()
+  for (const p of props) {
+    const id = `${p.name}:${p.key}`
+    if (by.has(id)) continue
+    const known = (Object.hasOwn(PROPS, p.name) ? PROPS[p.name as UsageName] : {}) as Record<string, string>
+    by.set(id, { id, name: p.name, key: p.key, label: known[p.key] ?? `${eventLabel(p.name)}: ${sentence(p.key).toLowerCase()}`, rows: propCounts(props, p.name, p.key) })
+  }
+  return [...by.values()].sort((a, b) => a.label.localeCompare(b.label))
 }
 
 const parts = (v: string): number[] => v.replace(/[-+].*$/, '').split('.').map((x) => Number(x) || 0)

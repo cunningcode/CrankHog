@@ -8,6 +8,7 @@ import { lastActivitySync } from '../../plan/intervals-activities'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
+import { track } from '../../usage/track'
 import { stravaHint } from '../calendar/sync-text'
 import { IntervalsAccount } from './IntervalsAccount'
 import { ServiceTitle } from './ServiceTitle'
@@ -99,6 +100,7 @@ function IntervalsKey({ garminConnected }: { garminConnected: boolean }) {
                     void bridge()
                       .invoke('intervals.configure', { apiKey: icuKey.trim(), athleteId: icuAthlete.trim() || '0' })
                       .then(() => {
+                        track('connect', { service: 'intervals' })
                         setIcuKey('')
                         return refresh()
                       })

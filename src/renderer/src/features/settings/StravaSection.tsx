@@ -10,6 +10,7 @@ import { isNative } from '../../platform/native'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
+import { track } from '../../usage/track'
 import { RideDescriptionFields } from './RideDescriptionFields'
 import { StravaBackfillDialog } from './StravaBackfillDialog'
 import stravaCompatible from './brands/strava-compatible-orange.svg'
@@ -123,7 +124,10 @@ export function StravaSection() {
     setMsg('Finish authorizing in your browser…')
     const r = await bridge().invoke('strava.connect', { via })
     if (live.current) setBusy(false)
-    if (r.ok) return welcome(r.athleteName)
+    if (r.ok) {
+      track('connect', { service: 'strava' })
+      return welcome(r.athleteName)
+    }
     const failed = (r.error ?? 'Connection failed').replace(/\.$/, '')
     const declined = /access_denied/.test(failed)
     if (via === 'crankhog' && !declined) setOfferOwn(true)

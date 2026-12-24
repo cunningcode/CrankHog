@@ -246,7 +246,7 @@ export function CoachChatPage() {
     setPhotos([])
     setPhotoError(null)
     // that a message went, and to which coach: a rider's own coach counts as 'custom', never its id
-    track('coach.chat', { coach: coachForStats(persona.id) })
+    track('coach.chat', { coach: coachForStats(persona.id), photo: pictures.length > 0 })
     setEditing(false)
     // changed, it takes the place of the last one and its reply
     void ask(editing && canRedo ? messages.slice(0, lastAsk) : messages, { role: 'user', content: text.trim(), ...(pictures.length > 0 ? { photos: pictures.map((p) => p.id) } : {}) })

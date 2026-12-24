@@ -5,6 +5,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RefreshCw, ShieldAlert } from 'lucide-react'
 import {
+  choices,
+  countCatalogue,
+  courseLabel,
   dailySeries,
   dareStatusLabel,
   dareSummary,
@@ -17,10 +20,13 @@ import {
   platformLabel,
   propCounts,
   screenLabel,
+  serviceLabel,
+  valueLabel,
   viewLabel,
   wornBySlot,
   type UsageReport,
 } from '@core/usage/report'
+import { FLAT_COURSES, NO_FLAT_COURSE, flatCourse } from '@core/journeys/flat-courses'
 import { SHELVES, shopItem } from '@core/hogbucks/shop'
 import { WATCH_SENDS } from '@core/hogbucks/watch-sends'
 import { DARES } from '@core/hogbucks/dares'
@@ -73,6 +79,18 @@ function foldSecrets(rows: readonly { id: string; key: string; label: string; va
 }
 const coachName = (id: string) => (id === 'custom' ? 'Their own coach' : Object.hasOwn(SECRET_COACHES, id) ? 'A secret coach' : (coachPackOrNull(id)?.meta.name ?? id))
 const journeyName = (id: string) => CATALOGUE.find((j) => j.id === id)?.name ?? id
+const flatName = (id: string) => (id === NO_FLAT_COURSE ? 'No map' : (flatCourse(id)?.name ?? id))
+/** A choice's value in words: the names of what CrankHog ships, else what core makes of it. */
+const choiceValue = (name: string, key: string, value: string): string => {
+  if (key === 'coach') return coachName(value)
+  if (key === 'journey') return journeyName(value)
+  if (key === 'flat') return flatName(value)
+  if (key === 'item') return itemName(value)
+  if (key === 'slot') return slotName(value)
+  // the hidden missions are never named here, where a screenshot could carry one
+  if (key === 'mission') return 'A hidden mission'
+  return valueLabel(name, key, value)
+}
 const slotName = (slot: string) => {
   const w = slot.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
   return w[0]!.toUpperCase() + w.slice(1)
@@ -236,6 +254,21 @@ function Table({ head, rows, empty = 'Nothing yet.' }: { head: readonly string[]
   )
 }
 
+/** Ranked bars, the first few with the rest a press away, so a long list is never quietly cut short. */
+function LongBars({ rows, first, unit, empty }: { rows: Parameters<typeof RankBars>[0]['rows']; first: number; unit?: string; empty?: string }) {
+  const [all, setAll] = useState(false)
+  return (
+    <>
+      <RankBars rows={all ? rows : rows.slice(0, first)} unit={unit} empty={empty} />
+      {rows.length > first && (
+        <Button size="sm" variant="ghost" className="mt-2" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${fmt(rows.length)}`}
+        </Button>
+      )}
+    </>
+  )
+}
+
 function Report({ report: r, actions }: { report: UsageReport; actions: ReactNode }) {
   const [range, setRange] = useState<'30' | '60'>('30')
   const o = r.overview
@@ -309,8 +342,9 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
       <Section title="Where riders go" subtitle="Screens and tabs opened, by riders in the last 30 days.">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel title="Screens">
-            <RankBars
-              rows={r.screens.slice(0, 20).map((s) => ({
+            <LongBars
+              first={20}
+              rows={r.screens.map((s) => ({
                 key: `${s.screen}?${s.tab ?? ''}`,
                 label: screenLabel(s.screen, s.tab),
                 value: s.riders30d,
@@ -345,12 +379,28 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
             </div>
           </Panel>
           <Panel title="Journeys ridden">
-            <RankBars rows={propCounts(r.props, 'ride.start', 'journey').slice(0, 12).map((p) => ({ key: p.value, label: journeyName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))} unit="rides" />
+            <LongBars first={12} rows={rideCounts(r, 'journey', CATALOGUE.map((j) => j.id), journeyName)} unit="rides" />
+          </Panel>
+          <Panel title="Flat courses ridden" subtitle="Every course there is, on Flat rides. Counted only on versions that say which.">
+            <LongBars first={12} rows={rideCounts(r, 'flat', FLAT_COURSES.map((c) => c.id), flatName)} unit="rides" />
           </Panel>
         </div>
       </Section>
 
       <Favourites report={r} slots={slots} />
+
+      <Section title="Connections and choices" subtitle="What riders connect, and everything the app’s events say they picked. New ones show up here by themselves.">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Panel title="Connected now" subtitle="From riders’ accounts. Strava and intervals.icu on a Mac keep their keys there, so only new ones count, under Services connected.">
+            <RankBars
+              rows={r.connections.map((c) => ({ key: c.service, label: serviceLabel(c.service), value: c.riders, sub: c.new30d === null ? undefined : `${fmt(c.new30d)} new in 30 days` }))}
+              unit="riders"
+              empty="Nothing yet: the database needs its newest usage stats migration."
+            />
+          </Panel>
+          <Choices report={r} />
+        </div>
+      </Section>
 
       <Section title="Hogbucks" subtitle="From the ledger itself, back to the start.">
         <Tiles>
@@ -411,7 +461,7 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
         </Panel>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel title="Tried on" subtitle="Things put on in the wardrobe, 30 days.">
-            <RankBars rows={foldSecrets(propCounts(r.props, 'wardrobe.wear', 'item').map((p) => ({ id: p.value, key: p.value, label: itemName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))).slice(0, 20)} unit="times" />
+            <LongBars first={20} rows={foldSecrets(propCounts(r.props, 'wardrobe.wear', 'item').map((p) => ({ id: p.value, key: p.value, label: itemName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` })))} unit="times" />
           </Panel>
         </div>
       </Section>
@@ -451,12 +501,47 @@ const pctSub = (part: number, whole: number, of = 'of riders') => {
   return p === null ? undefined : `${p}% ${of}`
 }
 
-/** Where rides were: on a journey, a route, or neither (scenery), from the ride starts of 30 days. */
+/** A catalogue's rides, the ones nobody rode as 0. */
+const rideCounts = (r: UsageReport, key: string, ids: readonly string[], name: (id: string) => string) =>
+  countCatalogue(propCounts(r.props, 'ride.start', key), ids).map((p) => ({ key: p.value, label: name(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))
+
+/** Any choice an event carries, picked from a list made of whatever the report has. */
+function Choices({ report: r }: { report: UsageReport }) {
+  const all = useMemo(() => choices(r.props), [r.props])
+  const [picked, setPicked] = useState<string | null>(null)
+  const c = all.find((x) => x.id === picked) ?? all[0]
+  const rows = c?.rows.map((x) => ({ id: x.value, key: x.value, label: choiceValue(c.name, c.key, x.value), value: x.events, sub: `${fmt(x.riders)} riders` })) ?? []
+  return (
+    <Panel title="Every choice" subtitle="Times in 30 days.">
+      {!c ? (
+        <p className="py-2 text-sm text-ink-faint">No events yet.</p>
+      ) : (
+        <div className="space-y-4">
+          <select
+            aria-label="Choice shown"
+            value={c.id}
+            onChange={(e) => setPicked(e.target.value)}
+            className="w-full rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-ink"
+          >
+            {all.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+          <LongBars key={c.id} first={12} rows={c.key === 'item' ? foldSecrets(rows) : rows} unit="times" />
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+/** Where rides were: on a journey, a route, flat or random scenery, from the ride starts of 30 days. */
 function courseParts(r: UsageReport): { label: string; value: number }[] {
-  const on = propCounts(r.props, 'ride.start', 'course').map((p) => ({ label: p.value === 'journey' ? 'On a journey' : p.value === 'route' ? 'On a route' : p.value, value: p.events }))
+  const on = propCounts(r.props, 'ride.start', 'course').map((p) => ({ label: courseLabel(p.value), value: p.events }))
   const starts = r.events.find((e) => e.name === 'ride.start')?.events30d ?? 0
   const none = starts - on.reduce((a, p) => a + p.value, 0)
-  return none > 0 ? [...on, { label: 'No course', value: none }] : on
+  return none > 0 ? [...on, { label: 'Not said (older versions)', value: none }] : on
 }
 
 type ItemType = { key: string; label: string; group: 'Worn now' | 'Owned'; rows: { key: string; label: string; value: number }[] }
