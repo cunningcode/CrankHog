@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import { cloudStore } from '../../cloud/runtime'
@@ -51,6 +51,12 @@ beforeEach(async () => {
 
 afterEach(() => cleanup())
 
+/** Paddle's page has opened and the card has heard: it starts listening for the rider's return a moment after, which a busy machine can put behind the next line. */
+const listening = () =>
+  act(async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+  })
+
 describe('Settings → AI: AI set up for you', () => {
   it('offers its plans with Paddle’s prices where the server does, opens the checkout, and points AI at it only once it’s paid', async () => {
     status = { ...off, hosted: plan({ active: false, status: null, used: 0, plan: null, cycle: null }) }
@@ -62,6 +68,7 @@ describe('Settings → AI: AI set up for you', () => {
     expect(document.body.textContent).toMatch(/CrankHog itself stays free/)
     fireEvent.click(button)
     await waitFor(() => expect(calls('files.openUrl')).toEqual([{ url: 'https://crankhog.app/checkout/?_ptxn=txn_01' }]))
+    await listening()
     expect(calls('billing.checkout')).toEqual([{ plan: 'standard', cycle: 'month' }])
     // only looked: nothing changed
     expect(calls('ai.configure')).toEqual([])
@@ -101,6 +108,7 @@ describe('Settings → AI: AI set up for you', () => {
     expect(buy.textContent).toBe('Buy an extra month · $4.99')
     fireEvent.click(buy)
     await waitFor(() => expect(calls('files.openUrl')).toEqual([{ url: 'https://crankhog.app/checkout/?_ptxn=txn_09' }]))
+    await listening()
     expect(calls('billing.extra')).toHaveLength(1)
     // nothing moves the rider's AI: they're on it already
     expect(calls('ai.configure')).toEqual([])
@@ -128,6 +136,7 @@ describe('Settings → AI: AI set up for you', () => {
       const view = render(<AiSection />)
       fireEvent.click(await screen.findByTestId('ai-hosted-extra'))
       await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
+      await listening()
       return view
     }
 
@@ -209,6 +218,7 @@ describe('Settings → AI: AI set up for you', () => {
       render(<AiSection />)
       fireEvent.click(await screen.findByTestId('ai-hosted-manage'))
       await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
+      await listening()
       // the bank went down (AI used on another device), nothing changed in Paddle: still watching
       status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', extra: 0.8 }) }
       back()
@@ -288,6 +298,7 @@ describe('Settings → AI: AI set up for you', () => {
     render(<AiSection />)
     fireEvent.click(await screen.findByTestId('ai-hosted-manage'))
     await waitFor(() => expect(calls('files.openUrl')).toEqual([{ url: 'https://customer-portal.paddle.com/cpl_01' }]))
+    await listening()
     window.dispatchEvent(new Event('focus'))
     await waitFor(() => expect(calls('ai.status').length).toBeGreaterThan(1))
     expect(calls('ai.configure')).toEqual([])
@@ -307,6 +318,7 @@ describe('Settings → AI: AI set up for you', () => {
     render(<AiSection />)
     fireEvent.click(await screen.findByTestId('ai-hosted-set-up'))
     await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
+    await listening()
     window.dispatchEvent(new Event('focus'))
     await waitFor(() => expect(calls('ai.status').some((r) => r.fresh === true)).toBe(true))
     expect(calls('ai.configure')).toEqual([])
@@ -334,6 +346,7 @@ describe('Settings → AI: AI set up for you', () => {
     expect(screen.queryByText('Model')).toBeNull()
     fireEvent.click(screen.getByTestId('ai-hosted-manage'))
     await waitFor(() => expect(calls('files.openUrl')).toEqual([{ url: 'https://customer-portal.paddle.com/cpl_01' }]))
+    await listening()
   })
 
   it('says when the month’s AI is nearly used and it’s on the smaller model', async () => {

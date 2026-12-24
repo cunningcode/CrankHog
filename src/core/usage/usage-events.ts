@@ -12,9 +12,11 @@ export const USAGE_EVENTS = {
   screen: ['screen', 'tab'],
   /**
    * A ride started recording: the ride view, whether it's a workout, what course it's on (`journey`, `route`, `scenery`
-   * with Journeys off, or none) and which shipped journey (its public id, never a rider's own route's).
+   * with Journeys off, or `flat`; older builds left a flat ride’s out) and which shipped journey (its public id,
+   * never a rider's own route's). `flat`: the flat course a Flat ride goes round, or `none` with no map. `kind`: free,
+   * workout, route or ftp-test. `shifter`: whether a Zwift Click was connected. `mission`: which hidden mission it is.
    */
-  'ride.start': ['view', 'workout', 'course', 'journey'],
+  'ride.start': ['view', 'workout', 'course', 'journey', 'flat', 'kind', 'shifter', 'mission'],
   /** A real ride was saved: how long it lasted, its moving time in whole minutes (never a simulated or thrown-away one). */
   'ride.end': ['min'],
   /** A ride first had friends riding beside it (Ride with friends): how many were out then. */
@@ -25,16 +27,32 @@ export const USAGE_EVENTS = {
   'wardrobe.wear': ['slot', 'item'],
   /** The rider opened an item in the shop. */
   'shop.look': ['item'],
-  /** The rider sent the coach chat a message (never what it said): the coach's id. */
-  'coach.chat': ['coach'],
+  /** The rider sent the coach chat a message (never what it said): the coach's id, and whether a picture went with it. */
+  'coach.chat': ['coach', 'photo'],
+  /**
+   * The rider connected something the database can't see for itself: `google` (Google Calendar), `calendar` (Plan around
+   * my calendar), `strava` or `intervals` on a Mac, which keeps its own keys. Those kept with the account (Garmin,
+   * WHOOP, Claude…) are read from its links instead (`stats.connections`).
+   */
+  connect: ['service'],
   /** The rider connected WHOOP (never a number from it). */
   'whoop.connect': [],
   /** The rider logged what they ate and drank on a session (never the amounts, or how it sat). */
   'fuel.log': [],
+  /** The rider finished a gym session set by set (never what they lifted). */
+  'gym.log': [],
   /** Home warned about training load, once a day for the same warnings: their kinds (`long-run,run-volume`), never the numbers. */
   'load.warning': ['kinds'],
   /** The rider pressed Got it on them: the same kinds. */
   'load.seen': ['kinds'],
+  /** The rider started the phone remote. */
+  'remote.start': [],
+  /** The rider opened the mini-HUD. */
+  'minihud.open': [],
+  /** The rider picked where their heart-rate zones come from: the source (`garmin`, `whoop`…), never a heart rate. */
+  'zones.source': ['source'],
+  /** The rider put their shield up against dares. */
+  'ride.shield': [],
 } as const satisfies Record<string, readonly string[]>
 
 export type UsageName = keyof typeof USAGE_EVENTS
@@ -94,12 +112,14 @@ export const SCREEN_TABS: Readonly<Record<string, readonly string[]>> = {
   // the Trough's parts (renderer features/wardrobe/trough-search.ts TROUGH_PARTS, which a test keeps the same)
   '/trough': ['body', 'helmet', 'hat', 'eyewear', 'face', 'jersey', 'back', 'pants', 'bike', 'bits', 'wheels', 'pet', 'trail', 'aura', 'road', 'cloud', 'coach', 'profile', 'stash', 'silly'],
   '/community': ['feed', 'inbox', 'boards', 'challenges', 'crews', 'friends'],
+  '/community/rider/$userId': ['activities'],
+  '/history': ['journeys'],
   '/community/crew/$crewId': ['home', 'book', 'board', 'smack', 'race'],
   '/settings': ['account', 'athlete', 'connections', 'trainer', 'coach', 'community', 'journeys', 'full-window', 'group-rides', 'ai', 'remote', 'appearance', 'data', 'about', 'profiles', 'integrations'],
 }
 
-/** A screen whose tab is in another search key: the Trough's part is `?slot=`. */
-const TAB_KEY: Readonly<Record<string, string>> = { '/trough': 'slot' }
+/** A screen whose tab is in another search key: the Trough's part is `?slot=`, a profile's Activities `?view=`. */
+const TAB_KEY: Readonly<Record<string, string>> = { '/trough': 'slot', '/community/rider/$userId': 'view' }
 
 /**
  * The screen a route is, as the stats count it: the route's pattern (ids stay `$userId`, never the id) and the tab its

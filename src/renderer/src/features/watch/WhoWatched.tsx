@@ -2,6 +2,7 @@ import { Eye } from 'lucide-react'
 import { trayItem } from '@core/hogbucks/tray'
 import { boarLabel, chaseSize, isChaseItem, SIZE_WORDS, STAMPEDE_ID } from '@core/hogbucks/boars'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { daresNet, tipsIn, useRecap, type WatchRecap } from '../../hogbucks/watch-recap'
 import { HogAmount } from '../hogbucks/HogCoin'
 import { ShaveOffer } from '../hogbucks/ShaveOffer'
@@ -15,7 +16,7 @@ export function WhoWatched({ rideId }: { rideId: string }) {
   const recap = useRecap(rideId)
   if (!recap || recap.watchers.length === 0) return null
   const tips = tipsIn(recap)
-  const net = daresNet(recap)
+  const net = daresShown() ? daresNet(recap) : { won: 0, lost: 0, capped: 0 }
   const mustached = recap.sends.some((s) => s.item === 'prank-mustache')
   return (
     <div className="mt-3 border-t border-accent/20 pt-3" data-testid="who-watched">
@@ -43,7 +44,7 @@ export function WhoWatched({ rideId }: { rideId: string }) {
         {recap.watchers.map((w) => (
           <li key={w.id} className="flex flex-wrap gap-x-2 text-ink-dim">
             <b className="font-semibold text-ink">{w.name}</b>
-            <span>{[sentBy(recap, w.id), daredBy(recap, w.id)].filter(Boolean).join('; ') || 'watched and cheered'}</span>
+            <span>{[sentBy(recap, w.id), daresShown() ? daredBy(recap, w.id) : ''].filter(Boolean).join('; ') || 'watched and cheered'}</span>
           </li>
         ))}
       </ul>

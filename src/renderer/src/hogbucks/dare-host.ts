@@ -68,6 +68,7 @@ import { getRuntime } from '../runtime/composition'
 import { liveStore } from '../stores/live'
 import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
+import { dareModeHere } from './dares-shown'
 import { hogbucksCloud } from './client'
 import { hogbucksStore } from './store'
 import { setShield, shieldStore } from './shield'
@@ -188,6 +189,12 @@ const BUSY = 'busy'
 const WARN_HOLD_MS = 20_000
 /** The banner's on-track colour holds at least this long, so nothing near the pass line blinks faster than once a second. */
 const OK_HOLD_MS = 1_000
+
+/** The rider's say on what friends may send, as it counts on this device: no dares on an iPhone. */
+function watchersHere() {
+  const w = settingsStore.getState().community.watchers
+  return { ...w, dares: dareModeHere(w.dares) }
+}
 
 export class DareHost {
   private live: LiveDare | null = null
@@ -432,7 +439,7 @@ export class DareHost {
       safetyUntil: this.safetyUntil,
       now,
     })
-    const w = settingsStore.getState().community.watchers
+    const w = watchersHere()
     const open = daresOpen(w.dares)
     // with the rider's shield up, nothing that touches the resistance: the tailwind neither
     const offer = shielded ? [] : offerNow(fit).filter((i) => modeAllows(w.dares, i) !== 'no')
@@ -974,7 +981,7 @@ export class DareHost {
   }
 
   private publish(reason?: ShieldReason | null): void {
-    const w = settingsStore.getState().community.watchers
+    const w = watchersHere()
     let r = reason === undefined ? (this.deps.view().shield?.reason ?? null) : reason
     // a safety call raises shields at once, ahead of the next tick (only a test's comes before it)
     if (this.safetyUntil > Date.now() && r !== 'test') r = 'safety'

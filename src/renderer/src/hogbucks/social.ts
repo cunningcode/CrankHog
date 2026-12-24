@@ -8,6 +8,7 @@ import { call } from './client'
 
 export const hogbucksSocial = {
   boards: (period: HogBoardPeriod) => call<HogBoards>({ op: 'hogbucksBoards', period }),
+  week: (from: number) => call<HogBoards>({ op: 'hogbucksWeek', from }),
   year: (userId: string, year: number) => call<HogYear | null>({ op: 'hogbucksYear', userId, year }),
   card: (userId: string) => call<HogSocialCard | null>({ op: 'hogbucksSocialCard', userId }),
 }

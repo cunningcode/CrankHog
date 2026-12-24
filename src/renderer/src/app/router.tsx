@@ -24,6 +24,7 @@ import { CrewPage } from '../features/community/CrewPage'
 import { JoinCrewPage } from '../features/community/JoinCrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
 import { WatchPage } from '../features/watch/WatchPage'
+import { GymPage } from '../features/gym/GymPage'
 import { YouPage, type YouTab } from '../features/you/YouPage'
 import { TroughPage } from '../features/wardrobe/WardrobePage'
 import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
@@ -49,6 +50,13 @@ const workoutsRoute = createRoute({
   component: WorkoutsPage,
 })
 const builderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/builder', validateSearch: parseBuilderSearch, component: BuilderPage })
+// a gym session as it's done; `routine`: the session in the library to do
+const gymRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/gym',
+  validateSearch: (s: Record<string, unknown>): { routine?: string } => (typeof s.routine === 'string' ? { routine: s.routine } : {}),
+  component: GymPage,
+})
 const routesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/routes',
@@ -77,12 +85,14 @@ const activityDetailRoute = createRoute({ getParentRoute: () => rootRoute, path:
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
-  // the tab, `predictions: 'open'` to open Race predictions in Community (from a crew race's pacing plan), `field:
+  // the tab, `predictions: 'open'` to open Race predictions in Community (from a crew race's pacing plan), `alerts:
+  // 'open'` to go to Community's Alerts when friends ride (where WHOOP's morning text gets its number), `field:
   // 'maxHr'` to go to Athlete & FTP's max heart rate (from the piggy bank's zones), and `garmin`: a Garmin sign-in's
   // claim, from Garmin's landing page to the web app (in the URL's fragment, never sent anywhere)
-  validateSearch: (s: Record<string, unknown>): { tab?: string; predictions?: 'open'; field?: 'maxHr'; garmin?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { tab?: string; predictions?: 'open'; alerts?: 'open'; field?: 'maxHr'; garmin?: string } => ({
     ...(typeof s.tab === 'string' ? { tab: s.tab } : {}),
     ...(s.predictions === 'open' ? { predictions: 'open' as const } : {}),
+    ...(s.alerts === 'open' ? { alerts: 'open' as const } : {}),
     ...(s.field === 'maxHr' ? { field: 'maxHr' as const } : {}),
     ...(typeof s.garmin === 'string' && /^[A-Za-z0-9-]{10,20}$/.test(s.garmin) ? { garmin: s.garmin } : {}),
   }),
@@ -215,6 +225,7 @@ const routeTree = rootRoute.addChildren([
   joinCrewRoute,
   wrappedRoute,
   builderRoute,
+  gymRoute,
   routesRoute,
   adminRoute,
   pokehogRoute,

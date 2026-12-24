@@ -1,10 +1,14 @@
 import 'fake-indexeddb/auto'
+import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addDays, dateKey } from '@core/workout/schedule'
 import { db } from '../../db/db'
-import { addToPlan, createPlan, getPlan, updatePlan } from '../../plan/plans-repo'
+import { addSessionToPlan, addToPlan, createPlan, getPlan, updatePlan } from '../../plan/plans-repo'
+import { saveSessionWorkout } from '../../workouts/sessions-repo'
 import { PlanEditor } from './PlanEditor'
+
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => async () => undefined, Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }))
 
 const today = dateKey(Date.now())
 const monday = (() => {
@@ -102,5 +106,16 @@ describe('PlanEditor', () => {
     await addToPlan(p.id, 'builtin:endurance-60')
     await editor(p.id)
     expect(await screen.findByText(/Pick the days you ride/)).toBeTruthy()
+  })
+
+  it('opens a run in the plan to show its steps', async () => {
+    const now = Date.now()
+    const run = await saveSessionWorkout({ id: 'run-1', sport: 'run', name: 'Interval run', text: 'sport: run\nname: Interval run\n\nMain set 3x\n- 1km 4:10/km Pace\n- 2m Z1 HR', tags: [], source: 'user', createdAt: now, updatedAt: now })
+    const p = await createPlan({ name: 'Runs', rideDays: [1], startDate: monday })
+    await addSessionToPlan(p.id, run)
+    await editor(p.id)
+    await waitFor(() => expect((screen.getByTestId('plan-item-open') as HTMLButtonElement).disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByTestId('plan-item-open')))
+    expect((await screen.findByTestId('session-steps')).textContent).toContain('1km 4:10/km Pace')
   })
 })

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { hogbucks, nextRank, rankFor } from '@core/hogbucks/ranks'
 import { coversThisWeek, earnedThisWeek } from '@core/hogbucks/weeks'
 import { useCloud } from '../../cloud/runtime'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { useBalanceGain } from '../../hogbucks/gain'
 import { useHogbucks } from '../../hogbucks/store'
 import { cn } from '../../ui/cn'
@@ -109,7 +110,7 @@ function ChipCard() {
       <span className={cn('mt-0.5 flex items-center gap-1.5 font-display text-2xl font-bold tabular-nums', below && 'text-bad')}>
         <HogCoin className="size-5" /> {below ? `−${hogbucks(-me.balance)}` : hogbucks(me.balance)}
       </span>
-      {below && <span className="mt-1 block text-ink-dim">A lost dare. Earn it back by training before you buy anything.</span>}
+      {below && <span className="mt-1 block text-ink-dim">{daresShown() ? 'A lost dare. Earn' : 'Earn'} it back by training before you buy anything.</span>}
       {me.owed > 0 && <span className="mt-1 block text-ink-dim">{hogbucks(me.owed)} owed from a deleted workout, paid off first.</span>}
       <span className="mt-2 flex items-center gap-2 border-t border-line pt-2">
         <RankBadge rank={rank.id} size={22} />

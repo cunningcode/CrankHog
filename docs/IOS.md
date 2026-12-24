@@ -82,7 +82,7 @@ npm run ios:release
    - choose **Product → Archive**;
    - in the Organizer, click **Distribute App → App Store Connect → Upload**.
 
-   After every upload, **commit the bumped `ios/App/App.xcodeproj/project.pbxproj`** (its `CURRENT_PROJECT_VERSION`), so the next `--bump` goes past it: App Store Connect refuses a build number it already has. Builds 1 to 3 are uploaded already, so the next one is 4.
+   After every upload, **commit the bumped `ios/App/App.xcodeproj/project.pbxproj`** (its `CURRENT_PROJECT_VERSION`), so the next `--bump` goes past it: App Store Connect refuses a build number it already has. Builds 1 to 5 are uploaded already, so the next one is 6.
 3. **TestFlight:** the build appears after processing (about 15 minutes). Install it on your phone with TestFlight and do a real ride before submitting.
 4. Fill in the listing (below), choose the build, then **Submit for Review**.
 
@@ -149,6 +149,8 @@ The policy is the live page, https://crankhog.app/privacy (the CrankHog-site rep
 - **The parody personas:** hidden in the iPhone build for now (`src/renderer/src/coach/available.ts`). The Donald and Bibi are caricatures of real politicians, built from real photos, and guidelines 1.1.1 and 5.2 make that a review risk. A rider whose saved coach is one of them, from an old setting or a restored Mac backup, gets the Drill Sergeant. The Mac and web apps keep both.
 - **Tips (3.1.1):** the bike fund's Venmo and Buy Me a Coffee links are left out of the iPhone build (`src/renderer/src/features/support/bike-fund.ts`); the Mac and web apps keep them.
 - **AI set up for you (3.1.1, 3.1.3(b)):** bought only on the web or the Mac (Paddle). The iPhone build shows no price, no button and no link for it (`HostedCard` in `features/settings/AiSection.tsx`, `billing.*` refused when native); a rider who bought it elsewhere sees it on and can use it. Strictly, 3.1.3(b) wants it offered as an in-app purchase too: if App Review asks, add StoreKit rather than a link out. Review notes: the app works with the rider's own AI key, and AI set up by CrankHog is bought outside the app.
+- **Dares, boar chases and the hype train:** left out of the iPhone build (`daresShown` in `src/renderer/src/hogbucks/dares-shown.ts`), as the crew book is (`bookShown`). An iPhone rider takes gifts and pranks only, whatever the synced setting says, and the database is told so for the ride's room. The Mac and web apps keep them all.
+- **Operation Hoarfrost (2.3.1):** the hidden mission is left out too (`missionsShown` in `src/renderer/src/missions/hoarfrost.ts`): App Review takes no hidden features.
 - **Profanity** is fine at 17+.
 - **Minimum functionality (4.2):** native Bluetooth trainer control and local FIT files make this more than a wrapped website, which is the usual reason web-shell apps get rejected.
 - **Bluetooth usage text** is set in Info.plist (`NSBluetoothAlwaysUsageDescription`). Review checks that it explains why.

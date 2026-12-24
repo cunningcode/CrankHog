@@ -18,6 +18,42 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.15.0',
+    title: 'Friends’ Hogbucks on Home’s track, and Home that listens to last night.',
+    points: [
+      'Home’s track shows the Hogbucks each friend earned this week, with a crown for the week’s leader.',
+      'After a poor night from Garmin or WHOOP, Home’s headline and suggested workout say go easy, and FTP tests wait for a better day.',
+      'Planned sessions show their shape and steps on the calendar, and a training plan’s workouts open to them.',
+      'A coach chat message sent the moment the page opened is no longer lost.',
+    ],
+  },
+  {
+    version: '2.14.1',
+    title: 'Fixes, and usage stats that keep up.',
+    points: [
+      'The web app on an iPhone or iPad no longer stays zoomed in after you tap a text box.',
+      'Usage stats now count the flat courses and the services you connect, as totals only. You can still turn them off in Settings, Account.',
+    ],
+  },
+  {
+    version: '2.14.0',
+    title: 'The gym, set by set, and Claude anywhere.',
+    points: [
+      'Log a strength session set by set: tick it off, or say or type what you lifted. Your coach sees every set.',
+      'Send the coach a screenshot or photo of a workout or plan, and it puts the sessions on your calendar for you to apply.',
+      'Use Claude with CrankHog from claude.ai or your phone, and let other workout apps send their workouts in with a link.',
+    ],
+  },
+  {
+    version: '2.13.0',
+    title: 'The coach chat, rebuilt.',
+    points: [
+      'The box grows as you write and keeps your line breaks. Copy any message, ask again, or change your last one.',
+      'Stop keeps what the coach had written. Replies can have tables, lists and links.',
+      'With Garmin Connect, activities intervals.icu got from elsewhere, like a file you uploaded, now reach your coach and Claude too.',
+    ],
+  },
+  {
     version: '2.12.1',
     title: 'Change your name and photo on your profile.',
     points: [

@@ -12,6 +12,7 @@ import { TERMS_URL } from '@core/support/contact'
 import { DARE_CHOICES, DARE_MODE_LABELS, type DareMode } from '@core/hogbucks/tray'
 import { community } from '../../community/client'
 import { bookShown } from '../../community/crew-race'
+import { dareModeHere, daresShown } from '../../hogbucks/dares-shown'
 import { publishNow, refreshCommunity, useCommunity } from '../../community/runtime'
 import { aiReady } from '../../coach/quips'
 import { useCloud } from '../../cloud/runtime'
@@ -304,7 +305,7 @@ function WatchingSection() {
 
 const ANYTHING = 'Gifts, pranks, dares, boars and tailwinds, after a friend’s first 20 seconds. Your shield is a switch beside the start button and all through the ride (or hold W): on, nothing that changes your resistance lands. It starts off for every ride. Dares hold off by themselves in FTP tests, with your heart rate over 95 % of max, in steps over 120 % of FTP and for five minutes after a safety check.'
 const DARE_HINTS: Record<DareMode, string> = {
-  off: 'Friends can watch and cheer, but can’t send you gifts, pranks or dares.',
+  off: `Friends can watch and cheer, but can’t send you gifts${daresShown() ? ', pranks or dares' : ' or pranks'}.`,
   pranks: 'Friends watching can send gifts and pranks for Hogbucks: a water bottle, tips, confetti, a cowbell, fog, a mustache and more. Nothing that changes your resistance, on any ride.',
   wave: ANYTHING,
   anytime: ANYTHING,
@@ -314,11 +315,12 @@ const DARE_HINTS: Record<DareMode, string> = {
 function WatchersFields({ off }: { off: boolean }) {
   const w = useSettings((s) => s.community.watchers)
   const set = (patch: Partial<typeof w>) => void patchSettings({ community: { watchers: { ...w, ...patch } } })
+  const mode = dareModeHere(w.dares)
   return (
     <>
-      <Field label="What friends can send" hint={DARE_HINTS[w.dares]}>
-        <Select value={w.dares === 'wave' ? 'anytime' : w.dares} disabled={off} onChange={(e) => set({ dares: e.target.value as DareMode })} aria-label="What friends can send" data-testid="watchers-dares">
-          {DARE_CHOICES.map((m) => (
+      <Field label="What friends can send" hint={DARE_HINTS[mode]}>
+        <Select value={mode === 'wave' ? 'anytime' : mode} disabled={off} onChange={(e) => set({ dares: e.target.value as DareMode })} aria-label="What friends can send" data-testid="watchers-dares">
+          {DARE_CHOICES.filter((m) => dareModeHere(m) === m).map((m) => (
             <option key={m} value={m}>
               {DARE_MODE_LABELS[m]}
             </option>
@@ -337,15 +339,17 @@ function WatchersFields({ off }: { off: boolean }) {
       <Field label="Coach announces arrivals" hint="Your coach says who’s come to watch. A soft chime plays either way, with the beeps.">
         <Switch checked={w.announce} disabled={off} onChange={(v) => set({ announce: v })} label={w.announce ? 'On' : 'Off'} />
       </Field>
-      <Field label="Dare budget" hint="The most forced effort dares can give you in any ten minutes. One dare runs at a time, with up to three waiting.">
-        <Select value={String(w.dareBudgetS)} disabled={off || w.dares === 'off' || w.dares === 'pranks'} onChange={(e) => set({ dareBudgetS: Number(e.target.value) })} aria-label="Dare budget" data-testid="watchers-budget">
-          {[0, 30, 60, 90, 120, 150, 180].map((sec) => (
-            <option key={sec} value={sec}>
-              {sec === 0 ? 'None' : sec % 60 === 0 ? `${sec / 60} min` : `${Math.floor(sec / 60) ? `${Math.floor(sec / 60)} min ` : ''}${sec % 60} s`}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      {daresShown() && (
+        <Field label="Dare budget" hint="The most forced effort dares can give you in any ten minutes. One dare runs at a time, with up to three waiting.">
+          <Select value={String(w.dareBudgetS)} disabled={off || w.dares === 'off' || w.dares === 'pranks'} onChange={(e) => set({ dareBudgetS: Number(e.target.value) })} aria-label="Dare budget" data-testid="watchers-budget">
+            {[0, 30, 60, 90, 120, 150, 180].map((sec) => (
+              <option key={sec} value={sec}>
+                {sec === 0 ? 'None' : sec % 60 === 0 ? `${sec / 60} min` : `${Math.floor(sec / 60) ? `${Math.floor(sec / 60)} min ` : ''}${sec % 60} s`}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
     </>
   )
 }
@@ -354,7 +358,8 @@ function WatchersFields({ off }: { off: boolean }) {
 export function CommunitySection() {
   const signedIn = useCloud((s) => s.status.signedIn)
   // a crew race's pacing plan links here with Race predictions open
-  const { predictions } = useSearch({ from: '/settings' })
+  // and WHOOP's morning text links here for the number, at Alerts when friends ride
+  const { predictions, alerts } = useSearch({ from: '/settings' })
   const prefs = useSettings((s) => s.community)
   const agreed = agreedToTerms(prefs)
   const [msg, setMsg] = useState<string | null>(null)
@@ -438,7 +443,7 @@ export function CommunitySection() {
         )}
       </Section>
       <RideWithFriendsSection />
-      <RideTextsSection />
+      <RideTextsSection startHere={alerts === 'open'} />
       <WatchingSection />
       {signedIn && <YourCloudSection />}
       <ProfileSection save={save} signedIn={signedIn} />

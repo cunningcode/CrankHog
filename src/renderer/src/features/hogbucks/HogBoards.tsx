@@ -11,6 +11,7 @@ import { rankFor } from '@core/hogbucks/ranks'
 import { boardShown, boardValue, HOG_BOARDS, hogBoard, type HogBoardId, type HogBoardPeriod, type HogBoards as Boards } from '@core/hogbucks/social'
 import { namesOf } from '../../community/riders'
 import { useCommunity } from '../../community/runtime'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { hogbucksSocial } from '../../hogbucks/social'
 import { useHogbucks } from '../../hogbucks/store'
 import { cn } from '../../ui/cn'
@@ -48,7 +49,7 @@ export function HogBoards() {
   if (!signedIn) return null
   const boards = data?.period === period ? data : null
   const error = failed?.period === period && !boards ? failed.message : null
-  const shown = HOG_BOARDS.filter((b) => !boards || boardShown(boards, b.id))
+  const shown = HOG_BOARDS.filter((b) => (daresShown() || (b.id !== 'boars' && b.id !== 'bolts')) && (!boards || boardShown(boards, b.id)))
   const board = shown.find((b) => b.id === pick) ?? shown[0]!
   const nameOf = (u: string) => (u === me ? 'You' : (names.get(u)?.name ?? 'A friend'))
   const rows = boards ? hogBoard(boards, board.id, nameOf) : []

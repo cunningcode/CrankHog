@@ -138,7 +138,8 @@ export class RideRunner {
     // without a journey the watts move the rider along a flat road, round the flat course the rider picked with Map on
     // Strava on, so a Flat ride still gets its map (journeys/flat-courses.ts)
     const roadPrefs = settingsStore.getState().journeys
-    const layer = journey?.layer ?? new FlatRoadLayer({ riderKg: athlete.weightKg, bikeKg: t.bikeKg, cda: t.cda, crr: t.crr }, roadPrefs.gps ? flatCourseForBuild(roadPrefs.flatCourse, isNative()) : null)
+    const flat = roadPrefs.gps ? flatCourseForBuild(roadPrefs.flatCourse, isNative()) : null
+    const layer = journey?.layer ?? new FlatRoadLayer({ riderKg: athlete.weightKg, bikeKg: t.bikeKg, cda: t.cda, crr: t.crr }, flat)
     // every ride starts at the intensity it was written at: last ride's "5 % easier" isn't this one's
     this.deps.controller.updateSettings({ intensityPct: 100 })
     // nor last ride's gear (a shifter's virtual gears start each ride in the bike's own)
@@ -202,6 +203,8 @@ export class RideRunner {
     rideStore.setState({
       active: true,
       rideId,
+      kind: session.kind,
+      flatCourse: journey || session.kind === 'route' ? null : (flat?.id ?? null),
       snapshot: session.snapshot(),
       error: null,
       lastSaved: null,
@@ -462,7 +465,7 @@ async function recordTestOnRide(rideId: string): Promise<void> {
   })
 }
 
-const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, planFinished: false, journeyCourse: null, mission: null } as const
+const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, planFinished: false, journeyCourse: null, kind: null, flatCourse: null, mission: null } as const
 
 async function saveTestFtp(session: RideSession, plan: WorkoutPlan, ftpW: number, basisW: number): Promise<number> {
   return recordFtp({

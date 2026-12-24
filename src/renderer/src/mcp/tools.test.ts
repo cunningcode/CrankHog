@@ -9,7 +9,7 @@ import { EMPTY, hogbucksStore } from '../hogbucks/store'
 import { addMark } from '../plan/day-marks-repo'
 import { scheduleSession } from '../plan/schedule-repo'
 import { rideStore } from '../stores/ride'
-import { clearClaudeChanges, loadClaudeChanges } from './changes'
+import { clearClaudeChanges } from './changes'
 import { runTool } from './tools'
 
 const today = dateKey(Date.now())
@@ -129,7 +129,6 @@ describe('changes', () => {
     expect(made.isError).toBe(false)
     expect(made.json.id).toMatch(/^ch/)
     expect(await calendar()).toEqual([[later(2), 'Squash']])
-    await loadClaudeChanges()
 
     const undone = await call('undo_change', {})
     expect(undone.json).toEqual({ undone: made.json.id, summary: 'Squash on Thursday' })
@@ -180,7 +179,6 @@ describe('plans', () => {
     expect(p).toMatchObject({ name: 'Spring 10k', anchor: 'race' })
     expect(await db().dayMarks.toArray()).toEqual([expect.objectContaining({ kind: 'event', name: 'Spring 10k', priority: 'A', date: addDays(monday, 13) })])
 
-    await loadClaudeChanges()
     await call('undo_change', { id: saved.json.id })
     expect(await db().plans.count()).toBe(0)
     expect(await calendar()).toEqual([])

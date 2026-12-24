@@ -15,6 +15,7 @@ import { SessionFields } from './SessionFields'
 import { readDraft, type SessionDraft } from './session-draft'
 import { sportLabel } from './sport'
 import { garminCredit } from '@core/sport/garmin-activity'
+import { GymLogCard } from '../gym/GymLogCard'
 import { FuelLogCard } from '../fuel/FuelLogCard'
 import { HogbucksBadge } from '../hogbucks/HogbucksBadge'
 import { hasGarminDetail } from '../../plan/garmin-detail'
@@ -63,7 +64,7 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
     ...(a.garminLoad !== null ? [['Garmin training load', String(Math.round(a.garminLoad))] as [string, string]] : []),
     // Garmin's brand rules: its data is credited to Garmin and the device
     ...(a.device || a.source === 'garmin' ? [['Recorded with', a.source === 'garmin' ? garminCredit(a.device) : a.device!] as [string, string]] : []),
-    ['From', SOURCE[a.source ?? 'fit']],
+    ['From', a.id.startsWith('wo-') ? 'Another app' : SOURCE[a.source ?? 'fit']],
     ...(a.notes ? [['Notes', a.notes] as [string, string]] : []),
   ]
 
@@ -140,6 +141,8 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
               ? 'Without a load it still counts in weekly time, but adds nothing to fitness.'
               : 'Load is on the same scale as ride TSS (an hour at threshold is 100), so it adds up with your rides in weekly volume and fitness.'}
           </p>
+          {/* its sets; a row from a watch keeps only its totals, so they can be added there too */}
+          {group === 'other' && <GymLogCard activity={a} />}
           <FuelLogCard session={a} />
         </>
       )}

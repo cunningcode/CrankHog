@@ -43,11 +43,11 @@ export const notAllowed = (p: CallProvider) => `CrankHog sends nothing to ${aiDe
 
 /**
  * What the rider starts themselves, so the one-time consent question may be put for it: the coach chat, a debrief,
- * a workout or session from the builder or a new plan, a plan and its document, a race's facts. Everything else the
+ * a workout or session from the builder or a new plan, a plan and its document, a race's facts, sets said in the gym. Everything else the
  * app does by itself (the Fitness overview, crew race takes, shout-outs, a ride's lines and quip packs) only looks the
  * answer up and never asks; a caller that the rider did start says so (`ask`: a custom coach's lines, Settings' Test).
  */
-export const ASKS: ReadonlySet<AiPurpose> = new Set(['chat', 'debrief', 'workout', 'session-workout', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info'])
+export const ASKS: ReadonlySet<AiPurpose> = new Set(['chat', 'debrief', 'workout', 'session-workout', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'gym-entry'])
 
 const describe = (e: unknown) => (e instanceof AiError ? { error: e.message, code: e.code } : { error: e instanceof Error ? e.message : String(e), code: 'provider' })
 const asAiError = (e: unknown) => (e instanceof AiError ? e : new AiError(e instanceof Error ? e.message : String(e), 'provider'))

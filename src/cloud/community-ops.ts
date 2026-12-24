@@ -196,6 +196,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.shaveBlocked()
     case 'hogbucksBoards':
       return api.hogbucksSocial.boards(op.period)
+    case 'hogbucksWeek':
+      return api.hogbucksSocial.week(op.from)
     case 'hogbucksYear':
       return api.hogbucksSocial.year(op.userId, op.year)
     case 'hogbucksSocialCard':

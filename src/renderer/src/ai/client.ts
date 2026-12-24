@@ -14,6 +14,7 @@ import { addDays, dateKey, isBikeWorkout, type ScheduledWorkout } from '@core/wo
 import { isoDay, otherActivities, pmcSeries, powerCurve, realRides, weeklyLoad } from '../db/fitness'
 import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory } from '../db/athlete-repo'
 import { allFuel } from '../db/fuel-repo'
+import { gymSessions, gymWeekOf, plannedLegClashes } from '../db/gym-repo'
 import { db } from '../db/db'
 import { hrZonesFor } from '../db/hr-zones'
 import { calendarRooms } from '../plan/calendar-busy'
@@ -27,6 +28,7 @@ import { currentLoadWarnings } from '../db/load-watch'
 import { whoopHealthDays } from '../health/whoop-health'
 import { WHOOP_COACH_KEY, whoopConsent } from '../health/whoop-consent'
 import { hogbucksCloud } from '../hogbucks/client'
+import { daresShown } from '../hogbucks/dares-shown'
 import { hogbucksStore } from '../hogbucks/store'
 import { readiness } from '@core/health/readiness'
 import { riderType, tierName, type Skill } from '@core/progression/power-skills'
@@ -119,7 +121,7 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
  * stored ride, other sport, plan and calendar entry; never Strava data, and
  * Garmin Connect's activities only when the rider allows it.
  */
-export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; whoop?: boolean; calendar?: boolean; hogbucks?: boolean } = {}): Promise<string> {
+export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; whoop?: boolean; calendar?: boolean; hogbucks?: boolean; gym?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
   // Garmin Connect's data only where a caller says so: the coach chat and its plans, with the rider's say-so (Settings →
   // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
@@ -159,6 +161,10 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     }),
   ]
   const recovery = await recoveryContext(now, { garmin, whoop: opts.whoop === true })
+  // what they lifted, everywhere but a note friends read: only from the activities given above
+  const given = new Set(activities.map((a) => a.id))
+  const gym = opts.gym === false ? [] : (await gymSessions()).filter((s) => given.has(s.activity.id))
+  const clashes = opts.gym === false ? [] : await plannedLegClashes((id) => Promise.resolve(planned.get(id) ?? null), now).catch(() => [])
   return athleteContext({
     now,
     units: { distance: distanceUnit(settings.units), weight: weightUnit(settings.weightUnit) },
@@ -170,6 +176,8 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     rides,
     activities,
     fuel: await allFuel(),
+    gym: new Map(gym.map((s) => [s.activity.id, s.log])),
+    gymWeek: opts.gym === false ? null : { week: gymWeekOf(gym, now), clashes: clashes.map((c) => c.text) },
     loadHistory: dailyLoad({ rides, activities: activities.map((a) => ({ startedAt: a.startedAt, load: activityLoad(a) })) }),
     plans,
     schedule,
@@ -197,6 +205,8 @@ async function hogbucksContext(now: number): Promise<ContextHogbucks | null> {
   try {
     const me = hogbucksStore.getState().me ?? (await hogbucksCloud.me(false))
     if (!me) return null
+    // the iPhone build has no dares, and its consent says none go to the coach
+    if (!daresShown()) return { balance: me.balance, earned: me.earned, held: 0, dares: [] }
     const start = new Date(now)
     start.setHours(0, 0, 0, 0)
     const [dares, chases, counts] = await Promise.all([

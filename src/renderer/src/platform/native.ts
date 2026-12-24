@@ -8,9 +8,17 @@ import { phoneFilesRoot } from './web-profiles'
 export const isNative = (): boolean => Capacitor.isNativePlatform()
 
 /**
- * Stops iOS zooming the page in whenever a text box is focused. It does that for any input under 16px, and every
- * box here is 14px, so the first screen (the sign-in) zoomed in and ran off the right edge. Only the iPhone app
- * asks this: in a browser, `maximum-scale` would also take pinch-zoom away on Android.
+ * An iPhone or iPad, in the app or in any browser there (all of them are WebKit). An iPad's browser calls itself a
+ * Mac, and no Mac has a touch screen.
+ */
+export const onIos = (nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> = navigator): boolean =>
+  /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)
+
+/**
+ * Stops iOS zooming the page in whenever a text box is focused. It does that for any input under 16px, and most
+ * boxes here are 14px, so the first screen (the sign-in) zoomed in and ran off the right edge, and so did the Watch
+ * page in an iPhone's browser as a rider typed a cheer, and it stayed that way. Only on iOS (`onIos`): Safari there
+ * keeps pinch-zoom whatever `maximum-scale` says, but on Android it would take it away.
  */
 export function stopFocusZoom(doc: Document = document): void {
   const meta = doc.querySelector('meta[name="viewport"]')

@@ -7,6 +7,7 @@ import type { JourneyTick } from '@core/journeys/types'
 import { isRouteTick } from '@core/ride/route-plan'
 import type { PlanTick, RescueOffer } from '@core/ride/plan'
 import type { RideSession } from '@core/ride/session'
+import type { RideKind } from '@core/ride/types'
 import type { WorkoutPlan } from '@core/ride/workout-plan'
 import type { FtpTestResult } from '@core/workout/ftp-tests'
 import type { FtpTestProtocol } from '@core/workout/model'
@@ -67,6 +68,9 @@ interface RideStoreState {
    * (routeViewCourse). Where the rider is on it: `courseTickOf`.
    */
   journeyCourse: JourneyCourse | null
+  /** What kind of ride is recording, and the flat course (its id) a ride with no road goes round, or null. */
+  kind: RideKind | null
+  flatCourse: string | null
   /** Recorded power per second of workout timeline (for the chart overlay). */
   actual: (number | null)[] | null
   /** Recorded heart rate per second of workout timeline, beside `actual` (the chart's heart-rate line). */
@@ -92,6 +96,8 @@ export const rideStore = createStore<RideStoreState>(() => ({
   plan: null,
   workout: null,
   journeyCourse: null,
+  kind: null,
+  flatCourse: null,
   actual: null,
   actualHr: null,
   rescue: null,

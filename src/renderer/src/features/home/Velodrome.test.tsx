@@ -64,4 +64,19 @@ describe('name tags over the heads', () => {
     expect(tags.map((t) => t.textContent)).toEqual(['You · 24 mi', 'Jo · 41 mi'])
     expect(screen.getAllByTestId('velodrome-friend')).toHaveLength(1)
   })
+
+  it('puts a coin before the Hogbucks, a crown on the week’s top one, and riders over Sir Loin', () => {
+    const riders = [
+      { ...rider, tag: { name: 'You', value: '87', coin: true } },
+      { id: 'friend-jo', label: 'Jo', lapS: 10, friend: true, crown: true, tag: { name: 'Jo', value: '412', coin: true } },
+      { id: 'friend-sam', label: 'Sam', lapS: 11, friend: true, tag: { name: 'Sam' } },
+    ]
+    const { container } = render(<Velodrome riders={riders} hog={hog} head={<circle />} />)
+    const tags = screen.getAllByTestId('velodrome-tag')
+    expect(tags.map((t) => t.textContent)).toEqual(['You87', 'Jo412', 'Sam'])
+    expect(tags.map((t) => !!t.querySelector('[data-part="coin"]'))).toEqual([true, true, false])
+    expect(screen.getAllByTestId('velodrome-crown')).toHaveLength(1)
+    const drawn = [...container.querySelectorAll('[data-rider]')].map((el) => el.getAttribute('data-testid'))
+    expect(drawn[0]).toBe('velodrome-hog')
+  })
 })

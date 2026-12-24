@@ -21,6 +21,7 @@ import { SendToGarmin } from '../garmin/SendToGarmin'
 import { FormatGuideLink } from '../sessions/FormatGuide'
 import { SessionSteps } from '../sessions/SessionSteps'
 import { AiPanel } from './AiPanel'
+import { DescribeRoutine } from '../gym/DescribeRoutine'
 import { draftSession } from './ai-draft'
 import { SaveState } from './BuilderEditor'
 import { Notice, type NoticeMessage } from './Notice'
@@ -427,6 +428,8 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
               </div>
             )}
           </section>
+          {/* the untouched starter is nobody's session to change */}
+          {sport === 'other' && <DescribeRoutine unit={weightUnit} current={stored || dirty ? current : null} onDrafted={drafted} />}
           {sport !== 'other' && <AiPanel placeholder={ASK_PLACEHOLDER[sport]} ask={(request) => draftSession({ sport, pool, units, thresholds, request })} onDrafted={drafted} />}
         </div>
 

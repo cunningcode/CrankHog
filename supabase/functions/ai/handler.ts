@@ -59,6 +59,7 @@ export const PURPOSE_MAX_TOKENS = {
   'shout-out': 1500,
   'race-info': 8000,
   'race-odds': 4000,
+  'gym-entry': 8000,
 } as const
 type Purpose = keyof typeof PURPOSE_MAX_TOKENS
 export const PURPOSES = Object.keys(PURPOSE_MAX_TOKENS) as Purpose[]
@@ -126,6 +127,17 @@ const PING_MS = 15_000
 export const MAX_BODY = 4_000_000
 const MAX_MESSAGES = 64
 const MAX_MESSAGE = 60_000
+/** Pictures in the coach chat, as the app makes them (src/core/ai/images.ts): JPEG, base64, at most 2,000 px a side. */
+interface Picture {
+  type: 'image/jpeg'
+  data: string
+}
+export const MAX_IMAGES = 4
+export const MAX_IMAGE_CHARS = 600_000
+export const MAX_IMAGES_CHARS = 2_400_000
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+/** The most tokens a picture that size is billed as (width × height / 750), for the most a call may cost. */
+export const PICTURE_TOKENS = 5_400
 export const MAX_SYSTEM = 50_000
 /** The coach chat's context: its voice and training data (the app's limit). */
 export const MAX_CONTEXT = 60_000
@@ -397,7 +409,7 @@ export interface CallRequest {
   system: string
   /** What the model should know that changes only with the rider's data (the coach chat's), sent after `system` and cached with it. */
   context: string | null
-  messages: { role: 'user' | 'assistant'; content: string }[]
+  messages: { role: 'user' | 'assistant'; content: string; images?: Picture[] }[]
   maxTokens: number
   effort: Effort
   timeoutMs: number
@@ -416,8 +428,20 @@ export function readCall(b: Record<string, unknown>): CallRequest | string {
   const messages: CallRequest['messages'] = []
   for (const m of b.messages) {
     if (!isPlain(m) || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || m.content.length > MAX_MESSAGE) return 'messages'
-    messages.push({ role: m.role, content: m.content })
+    if (m.images === undefined) {
+      messages.push({ role: m.role, content: m.content })
+      continue
+    }
+    // only the rider's own, in the coach chat
+    if (b.purpose !== 'chat' || m.role !== 'user' || !Array.isArray(m.images) || m.images.length > MAX_IMAGES) return 'images'
+    const images: Picture[] = []
+    for (const p of m.images) {
+      if (!isPlain(p) || p.type !== 'image/jpeg' || typeof p.data !== 'string' || p.data.length > MAX_IMAGE_CHARS || !BASE64.test(p.data)) return 'images'
+      images.push({ type: p.type, data: p.data })
+    }
+    messages.push({ role: m.role, content: m.content, ...(images.length ? { images } : {}) })
   }
+  if (messages.reduce((n, m) => n + (m.images ?? []).reduce((t, p) => t + p.data.length, 0), 0) > MAX_IMAGES_CHARS) return 'images'
   const purpose = b.purpose as Purpose
   // never more than the purpose itself asks for
   const most = PURPOSE_MAX_TOKENS[purpose]
@@ -707,6 +731,7 @@ export const HOSTED_MODEL: Record<Purpose, string> = {
   'plan-outline': HOSTED_MAIN,
   'plan-weeks': HOSTED_MAIN,
   'race-info': HOSTED_MAIN,
+  'gym-entry': HOSTED_MAIN,
   'quip-pack': HOSTED_SMALL,
   'live-line': HOSTED_SMALL,
   'ride-title': HOSTED_SMALL,
@@ -887,10 +912,10 @@ function hostedStatus(h: HostedRow): HostedStatus {
 }
 
 const utf8 = new TextEncoder()
-/** What a call sends, in UTF-8 bytes: its prompt, context, messages, tools and answer's schema. */
+/** What a call sends, in UTF-8 bytes (at most a token each): its prompt, context, messages, tools and answer's schema, and a picture as the most tokens it can be. */
 export function inputBytes(req: CallRequest): number {
   const n = (t: string) => utf8.encode(t).byteLength
-  return n(req.system) + (req.context ? n(req.context) : 0) + req.messages.reduce((t, m) => t + n(m.content), 0) + (req.tools.length ? n(JSON.stringify(req.tools)) : 0) + (req.format ? n(JSON.stringify(req.format)) : 0)
+  return n(req.system) + (req.context ? n(req.context) : 0) + req.messages.reduce((t, m) => t + n(m.content) + (m.images?.length ?? 0) * PICTURE_TOKENS, 0) + (req.tools.length ? n(JSON.stringify(req.tools)) : 0) + (req.format ? n(JSON.stringify(req.format)) : 0)
 }
 
 /** Whether a `crankhog` call may go at all (a plan, a call small enough), or why not: nothing held yet. */
@@ -957,7 +982,12 @@ export function anthropicBody(req: CallRequest, model: string, maxTokens: number
     // context after it (the coach chat's training data) too, and the chat's history up to its last message, so the
     // next turn reads all of that from the cache (as the Mac's systemBlocks and messagesOf)
     system: [{ type: 'text', text: req.system, cache_control: cached }, ...(req.context ? [{ type: 'text', text: req.context, cache_control: cached }] : [])],
-    messages: req.messages.map((m, i) => (req.context && i === last ? { role: m.role, content: [{ type: 'text', text: m.content, cache_control: cached }] } : { role: m.role, content: m.content })),
+    messages: req.messages.map((m, i) => {
+      const mark = !!req.context && i === last
+      if (!m.images?.length && !mark) return { role: m.role, content: m.content }
+      const pictures = (m.images ?? []).map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } }))
+      return { role: m.role, content: [...pictures, { type: 'text', text: m.content, ...(mark ? { cache_control: cached } : {}) }] }
+    }),
     output_config: { effort: req.effort, ...(req.format?.anthropic ? { format: req.format.anthropic } : {}) },
     ...(fallback ? { fallbacks: 'default' } : {}),
     ...(req.tools.length ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })), tool_choice: { type: 'auto' } } : {}),
@@ -1059,7 +1089,11 @@ export function openaiBody(req: CallRequest, model: string, maxTokens: number): 
     model,
     // one block of instructions, the context after the prompt (core/ai/purposes.ts systemWithContext)
     instructions: req.context ? `${req.system}\n\n${req.context}` : req.system,
-    input: req.messages.map((m) => ({ role: m.role, content: m.content })),
+    input: req.messages.map((m) =>
+      m.images?.length
+        ? { role: m.role, content: [...m.images.map((p) => ({ type: 'input_image', image_url: `data:${p.type};base64,${p.data}`, detail: 'high' })), { type: 'input_text', text: m.content }] }
+        : { role: m.role, content: m.content },
+    ),
     max_output_tokens: maxTokens,
     // not strict: strict mode wants every field required, and the app checks every call anyway
     ...(req.tools.length ? { tools: req.tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.schema, strict: false })) } : {}),

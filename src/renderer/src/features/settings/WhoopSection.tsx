@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { useCloud } from '../../cloud/runtime'
+import { community } from '../../community/client'
 import { setWhoopConsent, useWhoopConsent, WHOOP_COACH_KEY } from '../../health/whoop-consent'
 import { forgetWhoopHealth } from '../../health/whoop-health'
 import { followWhoopMax } from '../../health/whoop-max'
@@ -256,7 +257,7 @@ export function WhoopSection() {
           <MorningField />
           <Field
             label="Let my coach see WHOOP data"
-            hint="Your last few weeks of the numbers above, and heart-rate zones worked out from your WHOOP’s max, go to your AI provider when you chat with the coach, so it can plan around your recovery, and to Claude Desktop and Claude Code if you’ve turned Claude on. Drafts of a whole plan, debriefs, ride lines and anything friends or your crew see never get them. Off, they’re left out of everything the AI gets."
+            hint="Your last few weeks of the numbers above, and heart-rate zones worked out from your WHOOP’s max, go to your AI provider when you chat with the coach, so it can plan around your recovery, and to Claude if you’ve connected it below. Drafts of a whole plan, debriefs, ride lines and anything friends or your crew see never get them. Off, they’re left out of everything the AI gets."
           >
             <Switch checked={coach} onChange={(v) => void setWhoopConsent(WHOOP_COACH_KEY, v)} label={coach ? 'On' : 'Off'} />
           </Field>
@@ -283,13 +284,21 @@ const zone = (): string | null => {
   }
 }
 
-/** One note each morning once the recovery is in, opening Home's readiness card; hidden where the server is too old for it. */
+/**
+ * One note each morning once the recovery is in, opening Home's readiness card; hidden where the server is too old for
+ * it. A text is offered only where the server sends texts: until then Settings → Community has nowhere to type a number.
+ */
 function MorningField() {
   const navigate = useNavigate()
   const [m, setM] = useState<Morning | null>(null)
+  const [texts, setTexts] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
+    community
+      .rideTextsAvailable()
+      .then((x) => live && setTexts(x.texts))
+      .catch(() => undefined)
     whoop<Morning>({ op: 'morning' })
       .then((x) => live && setM(x))
       .catch(() => undefined)
@@ -298,6 +307,7 @@ function MorningField() {
     }
   }, [])
   if (!m) return null
+  const needsNumber = texts && !m.hasNumber
   const set = async (notify: boolean | null, text: boolean | null) => {
     setError(null)
     try {
@@ -310,13 +320,13 @@ function MorningField() {
     <Field label="Morning check-in" hint="Once WHOOP has scored your night, one note between 5 and 11 AM. Tap it to keep today’s session or make it easier. Neither says anything about your health: your score waits on Home.">
       <div className="space-y-2" data-testid="whoop-morning">
         <Switch checked={m.notify} onChange={(v) => void set(v, null)} label="Notification" />
-        <Switch checked={m.text} disabled={!m.hasNumber && !m.text} onChange={(v) => void set(null, v)} label="Text" />
-        {((m.notify && m.devices === 0) || !m.hasNumber) && (
+        {(texts || m.text) && <Switch checked={m.text} disabled={!m.hasNumber && !m.text} onChange={(v) => void set(null, v)} label="Text" />}
+        {((m.notify && m.devices === 0) || needsNumber) && (
           <p className="text-xs text-ink-faint">
             {m.notify && m.devices === 0 ? 'None of your phones or browsers takes CrankHog’s notifications yet. ' : ''}
-            {!m.hasNumber ? 'A text needs your number. ' : ''}
-            <button type="button" className="text-accent underline" onClick={() => void navigate({ to: '/settings', search: { tab: 'community' } })}>
-              Set them up in Settings → Community
+            {needsNumber ? 'A text needs your number. ' : ''}
+            <button type="button" className="text-accent underline" onClick={() => void navigate({ to: '/settings', search: { tab: 'community', alerts: 'open' } })}>
+              {needsNumber ? 'Add it in Settings → Community → Alerts when friends ride' : 'Set them up in Settings → Community'}
             </button>
           </p>
         )}

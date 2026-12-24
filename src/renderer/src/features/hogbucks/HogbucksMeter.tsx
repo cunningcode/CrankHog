@@ -8,6 +8,7 @@ import { hogbucksSocial } from '../../hogbucks/social'
 import { useHogbucks } from '../../hogbucks/store'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 import { Odometer, PixelArt, RankLine } from './HogCoin'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { TuskTrophies } from './TuskTrophies'
 
 const startDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -35,7 +36,7 @@ export function HogbucksMeter({ userId, mine, name }: { userId: string; mine: bo
       live = false
     }
   }, [userId])
-  const boarsEscaped = boars?.userId === userId ? boars.n : null
+  const boarsEscaped = daresShown() && boars?.userId === userId ? boars.n : null
   // the tusk wall: escaped and caught, and the titles they earn, from the database's own counts
   const [tusks, setTusks] = useState<{ userId: string; c: BoarCounts | null } | null>(null)
   useEffect(() => {
@@ -49,7 +50,7 @@ export function HogbucksMeter({ userId, mine, name }: { userId: string; mine: bo
       live = false
     }
   }, [userId])
-  const trophies = tusks?.userId === userId ? tusks.c : null
+  const trophies = daresShown() && tusks?.userId === userId ? tusks.c : null
   useEffect(() => {
     if (mine) return
     let live = true

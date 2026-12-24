@@ -70,6 +70,7 @@ import { buyProblem, owns, SHOP, shopItemForWardrobe, shopShows, type Shelf, typ
 import { track } from '../../usage/track'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { useCloud } from '../../cloud/runtime'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { buyItem, refreshShop, tapKey } from '../../hogbucks/shop'
 import { refreshHogbucks } from '../../hogbucks/runtime'
 import { useHogbucks } from '../../hogbucks/store'
@@ -400,7 +401,7 @@ export function TroughPage() {
         <>
           {/* a friend's mustache, and shaving it off early */}
           <ShaveOffer />
-          {(me?.balance ?? 0) < 0 && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 px-5 py-3 text-sm">You lost a dare and you’re below zero. Earn it back by training before you buy anything.</div>}
+          {(me?.balance ?? 0) < 0 && <div className="mb-4 rounded-2xl border border-bad/40 bg-bad/10 px-5 py-3 text-sm">{daresShown() ? 'You lost a dare and you’re below zero.' : 'You’re below zero.'} Earn it back by training before you buy anything.</div>}
           {/* the part that's open follows the URL, replacing the entry as tabs do */}
           <Gear mode="shop" part={toPart(slot) ?? 'bike'} onPart={(p) => void navigate({ to: '/trough', search: { slot: p }, replace: true })} />
         </>

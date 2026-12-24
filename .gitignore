@@ -43,3 +43,6 @@ CrankHog backup *.zip
 # local Claude Code tooling
 .claude/
 scripts/journeys/.cache/
+
+# Claude's tools bundled for the server (npm run build:claude)
+supabase/functions/claude/tools.gen.js

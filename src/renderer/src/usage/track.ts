@@ -12,8 +12,10 @@ import type { CommunityOp } from '@shared/ipc/contract'
 import { cloudStore } from '../cloud/runtime'
 import { bridge } from '../platform/bridge'
 import { isNative } from '../platform/native'
+import { devicesStore } from '../stores/devices'
 import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
+import { shieldStore } from '../hogbucks/shield'
 import { wardrobeStore } from '../wardrobe/store'
 import { rideWithFriendsStore } from '../community/ride-with-friends'
 import { UsageTracker } from './tracker'
@@ -166,9 +168,15 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
       tracker.track('ride.start', {
         view: settingsStore.getState().journeys.view,
         workout: !!s.workout,
-        ...(course ? { course: isRoute ? 'route' : scenery ? 'scenery' : 'journey' } : {}),
+        // a route with no road to show (a demo route, a shared track) has no course, and is a route all the same
+        course: isRoute || s.kind === 'route' ? 'route' : scenery ? 'scenery' : course ? 'journey' : 'flat',
         // a shipped journey's id is public; a rider's own route's never goes
         ...(course && !isRoute && !scenery ? { journey: course.id } : {}),
+        // the flat course a Flat ride goes round (one of CrankHog's own), or none
+        ...(!course && s.kind !== 'route' ? { flat: s.flatCourse ?? 'none' } : {}),
+        ...(s.kind ? { kind: s.kind } : {}),
+        shifter: devicesStore.getState().devices.some((d) => d.role === 'shifter' && d.state === 'connected'),
+        ...(s.mission ? { mission: s.mission } : {}),
       })
     }
   })
@@ -192,6 +200,11 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
 
   settingsStore.subscribe((s, prev) => {
     if (s.journeys.view !== prev.journeys.view && byRider()) tracker.track('ride.view', { view: s.journeys.view })
+  })
+
+  // only the rider ever puts it up; it comes down by itself as a ride ends
+  shieldStore.subscribe((s, prev) => {
+    if (s.on && !prev.on) tracker.track('ride.shield')
   })
 
   wardrobeStore.subscribe((s, prev) => {

@@ -18,6 +18,7 @@ import { startGarminSync } from './plan/garmin-activities'
 import { startGarminAutoSend } from './plan/garmin-push'
 import { startGoogleMirror } from './plan/google-mirror'
 import { startClaudeTools } from './mcp/listen'
+import { startClaudeZone } from './mcp/zone'
 import { startCloudSync } from './cloud/runtime'
 import { runSettingsUpgrades } from './stores/settings-upgrades'
 import { startCommunity } from './community/runtime'
@@ -28,15 +29,15 @@ import { startWatchHost } from './community/watch-host'
 import { startRideWithFriends } from './community/ride-with-friends'
 import { startCoursePrep } from './routes/course-prep'
 import './brand/fonts'
-import { isNative, stopFocusZoom } from './platform/native'
+import { isNative, onIos, stopFocusZoom } from './platform/native'
 import { startRot } from './rot/start'
 import { startStaleBuildRecovery } from './app/stale-build'
 import './styles.css'
 
 // first, before anything loads a part on first use: the web app reloads for a new build when a deploy removed a file
 startStaleBuildRecovery()
-// the iPhone app: no zooming in on every text box the rider taps
-if (isNative()) stopFocusZoom()
+// on an iPhone, in the app or a browser: no zooming in on every text box the rider taps
+if (onIos()) stopFocusZoom()
 const bridge = ensureBridge()
 // before the first await: main says whether the window can be seen once the page loads, and on every change
 startWindowShown()
@@ -83,6 +84,8 @@ void startCloudSync()
   })
 // Claude Desktop and Claude Code reach the Mac app only
 if (!__CRANKHOG_WEB__) startClaudeTools()
+// and on the web and the rider's phone, through their account, going by the zone this device is in
+startClaudeZone()
 
 // The installed web app works offline (the desktop app has no need).
 // the iPhone app serves its files from the app bundle: no service worker there

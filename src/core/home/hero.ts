@@ -1,7 +1,9 @@
 // The Home page hero's words: a time-of-day line and a headline that reads
-// the rider's week and form. Plain interface voice (the coach gets the jokes,
+// the rider's week and form. It goes by the day's call (day-call.ts), so
+// it never says go hard over a readiness card that says go easy. Plain interface voice (the coach gets the jokes,
 // and Sir Loin gets a mention when the week is empty).
 import { HOG } from '../mascot/hog'
+import { dayCall, type DayCall } from './day-call'
 
 export interface HeroInput {
   now: Date
@@ -11,6 +13,10 @@ export interface HeroInput {
   ridesEver: number
   /** Form (TSB) today, when there is any history. */
   tsb: number | null
+  /** Today's call (day-call.ts), shared with the suggestion and the readiness card; from form alone when left out. */
+  day?: DayCall | null
+  /** Last night's recovery is still being read, so nothing says go hard yet. */
+  reading?: boolean
 }
 
 export interface HeroWords {
@@ -33,9 +39,16 @@ export function heroWords(i: HeroInput): HeroWords {
   const eyebrow = `${DAYS[i.now.getDay()]} ${partOfDay(i.now.getHours())}`
   const n = i.ridesThisWeek
   if (i.ridesEver === 0) return { eyebrow, title: "You're not on the track yet.", sub: `Your first ride puts you on it. ${HOG.name} is already out there.` }
+  const form = i.tsb === null ? null : Math.round(i.tsb)
+  const fresh = i.tsb !== null && i.tsb > 5
+  const day = i.day ?? dayCall({ tsb: i.tsb })
+  const laps = n === 0 ? '' : `${n} ride${n === 1 ? '' : 's'} on the track this week. `
+  if (day.why === 'recovery') {
+    if (day.call === 'easy') return { eyebrow, title: 'Go easy today.', sub: `${fresh ? `Form is +${form}, but last night's recovery was low` : "Last night's recovery was low"}: spin, or take the day off.` }
+    return { eyebrow, title: 'Keep it steady today.', sub: `${fresh ? `Form is +${form}, but last night took something out of you` : 'Last night took something out of you'}: save the hard stuff for another day.` }
+  }
+  if (day.call === 'easy') return { eyebrow, title: "You've earned an easy one.", sub: `${laps}${day.why === 'fatigue' ? `Your form is ${form}` : 'Your last ride felt close to all-out'}: spin, don't sprint.` }
   if (n === 0) return { eyebrow, title: "You're not on the track this week.", sub: `Lap one is the hardest one. ${HOG.name} is on about his eleventh.` }
-  const laps = `${n} ride${n === 1 ? '' : 's'} on the track this week.`
-  if (i.tsb !== null && i.tsb < -25) return { eyebrow, title: "You've earned an easy one.", sub: `${laps} Your form is ${Math.round(i.tsb)}: spin, don't sprint.` }
-  if (i.tsb !== null && i.tsb > 5) return { eyebrow, title: 'Fresh legs. Spend them.', sub: `${laps} Form is +${Math.round(i.tsb)}, which is a polite way of saying go hard.` }
-  return { eyebrow, title: n >= 4 ? 'The track is getting crowded.' : 'Keep the wheels turning.', sub: laps }
+  if (fresh && day.call === 'open' && !i.reading) return { eyebrow, title: 'Fresh legs. Spend them.', sub: `${laps}Form is +${form}, which is a polite way of saying go hard.` }
+  return { eyebrow, title: n >= 4 ? 'The track is getting crowded.' : 'Keep the wheels turning.', sub: laps.trimEnd() }
 }

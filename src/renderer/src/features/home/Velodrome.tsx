@@ -3,14 +3,17 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { cn } from '../../ui/cn'
 import { InfieldCoach } from './InfieldCoach'
 import type { CoachBody, CoachTalk } from './infield-coach'
-import { CX1, CX2, CY, lanePoint, oval, VIEW, type TrackRider } from './track'
+import { CX1, CX2, CY, lanePoint, oval, placeTags, TAG_H, VIEW, type TrackRider } from './track'
 
 // The velodrome from above (the brand mark's own geometry and colours), with
 // one rider on the boards for everyone who rode this week: you (with your own
-// face, if you added one) and your friends, each under a tag with how far
-// they've ridden (track.ts weekTrack). The further, the faster they lap. The coach stands in the
-// infield, roaming about and shouting at you (InfieldCoach.tsx), their eyes
-// on Sir Loin.
+// face, if you added one) and your friends (their photo, else their avatar),
+// each under a tag with the Hogbucks they earned this week (track.ts
+// weekTrack), the week's top one crowned. The more, the faster they lap. Tags
+// keep off each other and off every face (placeTags), with a line back to
+// their rider when they've had to move, and riders go over Sir Loin, so he
+// never hides anyone. The coach stands in the infield, roaming about and
+// shouting at you (InfieldCoach.tsx), their eyes on Sir Loin.
 //
 // Sir Loin is up on the stayers' line whatever the rider did this week. On a
 // week with no rides he has the whole track to himself, which is the point.
@@ -19,12 +22,18 @@ import { CX1, CX2, CY, lanePoint, oval, VIEW, type TrackRider } from './track'
 // track, and whether it landed on him.
 
 const LANES = [128, 150, 172]
-/** How far over a head's middle its name tag sits, and the tag's height, in the picture's units. */
+/** How far over a head's middle its name tag sits (more for a crown), in the picture's units, and its padding. */
 const TAG_UP = 42
-const TAG_H = 26
+const CROWN_UP = 9
 const TAG_PAD = 20
-/** A tag's width before it's measured (and where text can't be: tests): about a character's width each. */
-const guessTagW = (text: string) => text.length * 7.6 + TAG_PAD
+/** The coin in a tag, and the gaps either side of it; a tag without one has " · " between name and value. */
+const COIN = 14
+const COIN_GAP = 5
+const DOT = ' · '
+/** A run of text's width before it's measured (and where text can't be: tests): about a character's width each. */
+const guessW = (text: string) => text.length * 7.6
+/** A head's radius on the track, before its scale. */
+const HEAD_R = 26
 
 export function Velodrome({
   riders,
@@ -47,7 +56,8 @@ export function Velodrome({
 }) {
   const reduced = useReducedMotion()
   const ref = useRef<SVGSVGElement>(null)
-  const onTrack = useMemo(() => (hog ? [...riders, hog] : [...riders]), [riders, hog])
+  // Sir Loin first, so every rider is drawn over him
+  const onTrack = useMemo(() => (hog ? [hog, ...riders] : [...riders]), [riders, hog])
   // read through a ref, so a new function from the parent doesn't restart the animation
   const speed = useRef(hogSpeed)
   useEffect(() => {
@@ -66,38 +76,72 @@ export function Velodrome({
     const svg = ref.current
     if (!svg) return
     const els = [...svg.querySelectorAll<SVGGElement>('[data-rider]')]
-    // name tags, sized to their words and kept inside the picture
-    const tags = new Map<number, { el: SVGGElement; w: number }>()
-    for (const el of svg.querySelectorAll<SVGGElement>('[data-tag]')) {
-      const i = Number(el.dataset.tag)
-      const text = el.querySelector('text')
-      const rect = el.querySelector('rect')
-      let w = guessTagW(text?.textContent ?? '')
+    // name tags, sized to their words: the name, then the coin and the number, or " · " and the value
+    const tags = new Map<number, { el: SVGGElement; line: SVGLineElement | null; w: number; lift: number }>()
+    const width = (el: SVGTextElement | null) => {
+      let w = guessW(el?.textContent ?? '')
       try {
-        const measured = text?.getComputedTextLength?.()
-        if (measured && measured > 0) w = measured + TAG_PAD
+        const measured = el?.getComputedTextLength?.()
+        if (measured && measured > 0) w = measured
       } catch {
         // not laid out (hidden, or no layout at all): keep the guess
       }
+      return w
+    }
+    for (const el of svg.querySelectorAll<SVGGElement>('[data-tag]')) {
+      const i = Number(el.dataset.tag)
+      const rider = onTrack[i]
+      if (!rider) continue
+      const name = el.querySelector<SVGTextElement>('[data-part="name"]')
+      const value = el.querySelector<SVGTextElement>('[data-part="value"]')
+      const coin = el.querySelector<SVGGElement>('[data-part="coin"]')
+      const nameW = width(name)
+      const valueW = value ? width(value) : 0
+      const mid = value && coin ? COIN_GAP * 2 + COIN : 0
+      const w = nameW + mid + valueW + TAG_PAD
+      const left = -w / 2 + TAG_PAD / 2
+      name?.setAttribute('x', String(left))
+      coin?.setAttribute('transform', `translate(${left + nameW + COIN_GAP + COIN / 2} 0)`)
+      value?.setAttribute('x', String(left + nameW + mid))
+      const rect = el.querySelector('rect')
       rect?.setAttribute('x', String(-w / 2))
       rect?.setAttribute('width', String(w))
-      tags.set(i, { el, w })
+      const s = (rider.scale ?? 1) * (rider.friend ? 0.85 : 1)
+      tags.set(i, { el, line: svg.querySelector<SVGLineElement>(`[data-tag-line="${i}"]`), w, lift: (TAG_UP + (rider.crown ? CROWN_UP : 0)) * s })
     }
     // spread the pack out, then let each ride lap at its own pace
     onTrack.forEach((r, i) => laps.current.has(r.id) || laps.current.set(r.id, i / Math.max(1, onTrack.length)))
-    const place = () =>
-      els.forEach((el, i) => {
-        const rider = onTrack[i]
-        if (!rider) return
+    const place = () => {
+      const at = onTrack.map((rider, i) => {
         const p = lanePoint(laps.current.get(rider.id) ?? 0, rider.lane ?? LANES[i % LANES.length]!)
-        if (rider.id === hogId) hogAt.current = p.x
+        const s = (rider.scale ?? 1) * (rider.friend ? 0.85 : 1)
+        return { ...p, r: HEAD_R * s + 2 }
+      })
+      els.forEach((el, i) => {
+        const p = at[i]
+        if (!p) return
+        if (onTrack[i]?.id === hogId) hogAt.current = p.x
         el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`)
-        const tag = tags.get(i)
-        if (tag) {
-          const x = Math.min(VIEW.x + VIEW.w - tag.w / 2 - 2, Math.max(VIEW.x + tag.w / 2 + 2, p.x))
-          tag.el.setAttribute('transform', `translate(${x.toFixed(1)} ${(p.y - TAG_UP * (rider.scale ?? 1)).toFixed(1)})`)
+      })
+      const order = [...tags.keys()]
+      const spots = placeTags(
+        order.map((i) => ({ ...at[i]!, w: tags.get(i)!.w, lift: tags.get(i)!.lift })),
+        at,
+      )
+      order.forEach((i, k) => {
+        const tag = tags.get(i)!
+        const spot = spots[k]!
+        const p = at[i]!
+        tag.el.setAttribute('transform', `translate(${spot.x.toFixed(1)} ${spot.y.toFixed(1)})`)
+        if (tag.line) {
+          tag.line.style.display = spot.moved ? '' : 'none'
+          tag.line.setAttribute('x1', p.x.toFixed(1))
+          tag.line.setAttribute('y1', (p.y - p.r + 2).toFixed(1))
+          tag.line.setAttribute('x2', spot.x.toFixed(1))
+          tag.line.setAttribute('y2', (spot.y + TAG_H / 2).toFixed(1))
         }
       })
+    }
     place()
     if (reduced) return
     let raf = 0
@@ -149,24 +193,44 @@ export function Velodrome({
           return (
             <g key={r.id} data-rider data-hog={r.id === hog?.id || undefined} data-testid={r.id === hog?.id ? 'velodrome-hog' : r.friend ? 'velodrome-friend' : 'velodrome-rider'}>
               <title>{r.label}</title>
-              <circle r={26 * s} fill="var(--color-board)" stroke={r.friend ? 'var(--color-line-strong)' : 'var(--color-night)'} strokeWidth={4} />
+              <circle r={HEAD_R * s} fill="var(--color-board)" stroke={r.friend ? 'var(--color-line-strong)' : 'var(--color-night)'} strokeWidth={4} />
               <g transform={`scale(${1.8 * s})`}>{r.head ?? head}</g>
+              {r.crown && (
+                <path
+                  data-testid="velodrome-crown"
+                  transform={`translate(0 ${-HEAD_R * s - 3}) scale(${s})`}
+                  d="M-9 4 L-10.5 -5 L-4.5 -0.5 L0 -8 L4.5 -0.5 L10.5 -5 L9 4 Z"
+                  fill="var(--color-gold)"
+                  stroke="var(--color-night)"
+                  strokeWidth={1.6}
+                  strokeLinejoin="round"
+                />
+              )}
             </g>
           )
         })}
+        {/* lines from a tag that had to move back to its rider, under the tags */}
+        {onTrack.map((r, i) => r.tag && <line key={`line-${r.id}`} data-tag-line={i} stroke="var(--color-line-strong)" strokeWidth={2} style={{ display: 'none' }} pointerEvents="none" />)}
         {/* name tags over the heads, drawn after every rider so none goes under someone else's head */}
         {onTrack.map(
           (r, i) =>
             r.tag && (
               <g key={`tag-${r.id}`} data-tag={i} data-testid="velodrome-tag" pointerEvents="none" aria-hidden>
-                <rect x={-guessTagW(`${r.tag.name} · ${r.tag.value}`) / 2} y={-TAG_H / 2} width={guessTagW(`${r.tag.name} · ${r.tag.value}`)} height={TAG_H} rx={TAG_H / 2} fill="var(--color-panel)" stroke="var(--color-line-strong)" strokeWidth={2} />
-                <text y={5} textAnchor="middle" fontSize={14} fontWeight={700} fill="var(--color-ink)">
+                <rect y={-TAG_H / 2} height={TAG_H} rx={TAG_H / 2} fill="var(--color-panel)" stroke={r.friend ? 'var(--color-line-strong)' : 'var(--color-accent)'} strokeWidth={2} />
+                <text data-part="name" y={5} fontSize={14} fontWeight={700} fill="var(--color-ink)">
                   {r.tag.name}
-                  <tspan fontWeight={400} fill="var(--color-ink-dim)">
-                    {' · '}
-                    {r.tag.value}
-                  </tspan>
                 </text>
+                {r.tag.value !== undefined && r.tag.coin && (
+                  <g data-part="coin">
+                    <circle r={COIN / 2 - 0.75} fill="var(--color-gold)" stroke="var(--color-gold-edge)" strokeWidth={1.5} />
+                    <ellipse cy={0.6} rx={2.6} ry={2} fill="var(--color-gold-edge)" />
+                  </g>
+                )}
+                {r.tag.value !== undefined && (
+                  <text data-part="value" y={5} fontSize={14} fontWeight={r.tag.coin ? 700 : 400} fill="var(--color-ink-dim)" className={r.tag.coin ? 'font-display' : undefined}>
+                    {r.tag.coin ? r.tag.value : `${DOT}${r.tag.value}`}
+                  </text>
+                )}
               </g>
             ),
         )}

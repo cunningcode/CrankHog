@@ -12,6 +12,7 @@ import { useCloud } from '../../cloud/runtime'
 import { community } from '../../community/client'
 import { setWithFriends, useRideWithFriends } from '../../community/ride-with-friends'
 import { useCommunity } from '../../community/runtime'
+import { dareModeHere } from '../../hogbucks/dares-shown'
 import { setShield, useShield } from '../../hogbucks/shield'
 import { useRide } from '../../stores/ride'
 import { windowShown } from '../../stores/window-shown'
@@ -84,7 +85,7 @@ export function RideWithFriendsLine({ className }: { className?: string }) {
 function useShieldOffered(): boolean {
   const signedIn = useCloud((s) => s.status.signedIn)
   const c = useSettings((s) => s.community)
-  return signedIn && c.watch.on && c.shareRides && !c.sharingPaused && agreedToTerms(c) && daresOpen(c.watchers.dares)
+  return signedIn && c.watch.on && c.shareRides && !c.sharingPaused && agreedToTerms(c) && daresOpen(dareModeHere(c.watchers.dares))
 }
 
 /** The shield for the ride about to start (hogbucks/shield.ts): off unless the rider puts it up, here or during the ride. */

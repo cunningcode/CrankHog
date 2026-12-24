@@ -60,6 +60,7 @@ import { availablePacks, SECRET_COACHES } from '../coach/available'
 import { rideAlongGapM } from '../coach/ride-along/race'
 import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { hogbucksCloud } from '../hogbucks/client'
+import { dareModeHere } from '../hogbucks/dares-shown'
 import { fullUp, setPetFed } from '../hogbucks/pets'
 import { refreshShop } from '../hogbucks/shop'
 import { hogbucksStore } from '../hogbucks/store'
@@ -609,7 +610,7 @@ let opening: Promise<unknown> = Promise.resolve()
 function room(open: boolean | null, fresh: boolean): void {
   opening = opening
     .then(() => watchOp({ op: 'room', open, fresh }))
-    .then(() => (open === null ? undefined : hogbucksCloud.watchMode(watchers().dares).catch(() => undefined)))
+    .then(() => (open === null ? undefined : hogbucksCloud.watchMode(dareModeHere(watchers().dares)).catch(() => undefined)))
     // and that this app plays treats tossed to the rider's pet: a new room forgets it, as it forgets the Dares
     .then(() => (open === null ? undefined : Promise.resolve().then(() => hogbucksCloud.watchTreats()).catch(() => undefined)))
     .then(() => (open === null ? undefined : dares.regate()))
@@ -618,7 +619,7 @@ function room(open: boolean | null, fresh: boolean): void {
 
 /** The rider changed their Dares mid-ride: the database hears at once, in turn with the room's own ops. */
 function tellDares(): void {
-  opening = opening.then(() => hogbucksCloud.watchMode(watchers().dares)).catch(() => undefined)
+  opening = opening.then(() => hogbucksCloud.watchMode(dareModeHere(watchers().dares))).catch(() => undefined)
 }
 
 /** A new ride, or the end of one: nothing from the last carries over. */

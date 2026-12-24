@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coachFeetAt, CX1, CX2, CY, HOG_LAP_S, INFIELD_R, lanePoint, MAX_FRIENDS_ON_TRACK, weekTrack } from './track'
+import { coachFeetAt, CX1, CX2, CY, HOG_LAP_S, INFIELD_R, lanePoint, MAX_FRIENDS_ON_TRACK, placeTags, TAG_H, weekTrack } from './track'
 
 describe('lanePoint', () => {
   it('goes all the way round the lane and back to the start', () => {
@@ -79,5 +79,69 @@ describe('one head per rider this week', () => {
     expect(riders).toHaveLength(MAX_FRIENDS_ON_TRACK)
     expect(riders[0]!.id).toBe(`friend-f${friends.length - 1}`)
     expect(riders.some((r) => r.id === 'me')).toBe(false)
+  })
+})
+
+describe('Hogbucks this week over every head', () => {
+  const week = (km: number, rides = 1) => ({ distanceM: km * 1000, movingS: 3600 * rides, rides })
+
+  it('ranks by Hogbucks with a coin on each tag, and crowns the week’s top one', () => {
+    const riders = weekTrack({ id: 'me', name: 'You', week: week(80), hogbucks: 87 }, [
+      { id: 'jo', name: 'Jo', week: week(10), hogbucks: 412 },
+      { id: 'sam', name: 'Sam', week: week(90), hogbucks: 318 },
+    ], 'metric', { hogbucks: true })
+    expect(riders.map((r) => r.tag)).toEqual([
+      { name: 'You', value: '87', coin: true },
+      { name: 'Jo', value: '412', coin: true },
+      { name: 'Sam', value: '318', coin: true },
+    ])
+    expect(riders.map((r) => !!r.crown)).toEqual([false, true, false])
+    expect(riders[1]!.lapS).toBeLessThan(riders[2]!.lapS)
+    expect(riders[1]!.label).toContain('412 Hogbucks')
+  })
+
+  it('shows only the name of a friend who keeps their Hogbucks to themselves, last in line', () => {
+    const riders = weekTrack(null, [
+      { id: 'jo', name: 'Jo', week: week(80), hogbucks: null },
+      { id: 'sam', name: 'Sam', week: week(5), hogbucks: 20 },
+    ], 'metric', { hogbucks: true })
+    expect(riders.map((r) => r.tag)).toEqual([{ name: 'Sam', value: '20', coin: true }, { name: 'Jo' }])
+  })
+
+  it('crowns nobody on a tie, or alone on the track', () => {
+    const tie = weekTrack(null, [
+      { id: 'jo', name: 'Jo', week: week(5), hogbucks: 50 },
+      { id: 'sam', name: 'Sam', week: week(5), hogbucks: 50 },
+    ], 'metric', { hogbucks: true })
+    expect(tie.some((r) => r.crown)).toBe(false)
+    expect(weekTrack({ id: 'me', name: 'You', week: week(5), hogbucks: 50 }, [], 'metric', { hogbucks: true })[0]!.crown).toBeFalsy()
+  })
+})
+
+describe('placing name tags', () => {
+  const overlaps = (a: { x: number; y: number; w: number }, b: { x: number; y: number; w: number }) =>
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < TAG_H
+
+  it('puts a tag straight over its head when nothing is in the way', () => {
+    const [spot] = placeTags([{ x: 500, y: 600, r: 28, w: 80, lift: 42 }], [{ x: 500, y: 600, r: 28 }])
+    expect(spot).toEqual({ x: 500, y: 558, moved: false })
+  })
+
+  it('moves two riders’ tags apart, never over another head, and says which moved', () => {
+    const heads = [
+      { x: 500, y: 600, r: 28 },
+      { x: 510, y: 605, r: 28 },
+      { x: 520, y: 560, r: 30 },
+    ]
+    const wants = heads.slice(0, 2).map((h) => ({ ...h, w: 100, lift: 42 }))
+    const spots = placeTags(wants, heads)
+    expect(spots[0]!.moved || spots[1]!.moved).toBe(true)
+    expect(overlaps({ ...spots[0]!, w: 100 }, { ...spots[1]!, w: 100 })).toBe(false)
+    for (const s of spots)
+      for (const h of heads) {
+        const own = wants.some((w) => w.x === h.x && w.y === h.y && Math.abs(w.x - s.x) < 60)
+        if (own) continue
+        expect(Math.abs(h.x - s.x) >= h.r + 50 || Math.abs(h.y - s.y) >= h.r + TAG_H / 2).toBe(true)
+      }
   })
 })
