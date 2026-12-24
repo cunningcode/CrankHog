@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight, Play } from 'lucide-react'
 import { previewLine } from '@core/coach'
 import { daysToGo, type Countdown } from '@core/home/countdown'
-import { heroWords } from '@core/home/hero'
+import { heroWords, type HeroInput } from '@core/home/hero'
 import { rivalTaunt } from '@core/home/rival'
 import { CRANK_BLUR_MS, CRANK_IDLE, crankHog, crankLevel, crankSpeed, type Crank } from '@core/mascot/crank'
 import { HOG, TRACK_QUIPS, hogLine } from '@core/mascot/hog'
@@ -46,6 +46,8 @@ export function HomeHero({
   rides,
   activities = [],
   tsb,
+  day = null,
+  reading = false,
   now,
   suggested,
   reason,
@@ -56,6 +58,10 @@ export function HomeHero({
   /** This week's activities: the rides among them synced from intervals.icu or Garmin Connect count toward your week. */
   activities?: readonly OtherActivity[]
   tsb: number | null
+  /** Today's call, shared with the suggestion and the readiness card. */
+  day?: HeroInput['day']
+  /** Last night's recovery is still being read. */
+  reading?: boolean
   now: number
   suggested: Workout | null
   reason: string | null
@@ -101,7 +107,7 @@ export function HomeHero({
   // your own head: your photo, else your avatar as you're dressed now
   const myInitials = <RiderHead photo={rider.photo} initials={riderInitials(rider.name)} />
   const myHead = rider.photo ? myInitials : <AvatarHead look={myLook} fallback={myInitials} />
-  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb })
+  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb, day, reading })
   const first = rider.name?.split(/\s+/)[0] ?? null
   // Sir Loin is up on the stayers' line every week; on a week with no rides of
   // your own he has the place to himself, and your coach yells at him (and you)

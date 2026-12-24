@@ -32,11 +32,12 @@ const clampMin = (s: number | null | undefined, lo: number, hi: number) => Math.
 /**
  * What a hard session becomes: on an easy day, a short easy one (a bike spin at 55 % FTP, at most 45 minutes); taking
  * it steady, the same length kept steady (endurance at 65 %, a run or swim at moderate effort). Null when it's not hard.
+ * `tired`: fatigue or the last ride made it an easy day, not last night, so the note says that.
  */
-export function easierAction(s: TodaySession, level: Exclude<ReadinessLevel, 'ready'>): CoachAction | null {
+export function easierAction(s: TodaySession, level: Exclude<ReadinessLevel, 'ready'>, tired = false): CoachAction | null {
   if (!isHard(s)) return null
   const ref = refOf('c', s.id)
-  const why = level === 'rest' ? 'Recovery looked low this morning: an easy day instead.' : 'Recovery was down this morning: steady instead of hard.'
+  const why = tired ? 'A lot of fatigue today: an easy day instead.' : level === 'rest' ? 'Recovery looked low this morning: an easy day instead.' : 'Recovery was down this morning: steady instead of hard.'
   if (s.sport === 'ride') {
     if (level === 'rest') {
       const min = clampMin(s.durationS, 20, 45)

@@ -19,6 +19,15 @@ describe('suggestNextWorkout', () => {
     expect(pick({})).toBe('builtin:sweet-spot-3x12')
   })
 
+  it('never suggests hard work after a bad night', () => {
+    for (const over of [{ tsb: 9 }, { hasFtp: false }, { daysSinceTest: 50 }, {}]) {
+      expect(pick({ ...over, recovery: 'rest' })).toBe('builtin:recovery-spin-30')
+      expect(pick({ ...over, recovery: 'steady' })).toBe('builtin:endurance-60')
+      expect(pick({ ...over, recovery: 'ready' })).toBe(pick(over))
+    }
+    expect(pick({ tsb: -30, recovery: 'steady' })).toBe('builtin:recovery-spin-30')
+  })
+
   it('only ever suggests workouts that exist', () => {
     const ids = new Set([...BUILTIN_WORKOUTS, ...FTP_TESTS].map((w) => w.id))
     for (const over of [{ hasFtp: false }, { tsb: -30 }, { daysSinceTest: 50 }, { hardRidesLast7: 4 }, { tsb: 9 }, {}]) expect(ids.has(pick(over))).toBe(true)
