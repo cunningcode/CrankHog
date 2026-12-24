@@ -1,9 +1,9 @@
 // When cloud sync runs, and what the Account tab shows about it. A full pass
 // (every table read and compared) runs at launch, after signing in, after a
-// failed pass and on Sync now. Lighter passes run when the window comes back
-// after a while, every 15 minutes, and a few seconds after anything changes
-// here: they pull everything new, and push only the tables that changed. None
-// runs during a ride: the ride just saved goes up as soon as it ends.
+// failed pass and on Sync now. Lighter passes run when the rider comes back to
+// the app, every 15 minutes, and a few seconds after anything changes here (at
+// once when they leave): they pull everything new, and push only the tables
+// that changed. None runs during a ride: the ride just saved goes up as soon as it ends.
 import Dexie from 'dexie'
 import { createStore, useStore } from 'zustand'
 import { hashValue } from '@core/cloud/hash'
@@ -19,7 +19,12 @@ import { DataSync, SYNCED_TABLES, type DataCloud } from './data-sync'
 
 const AFTER_CHANGE_MS = 5000
 const EVERY_MS = 15 * 60_000
+/** Back in the app after it was out of sight (a phone, a tab) sooner than this after a pass, nothing is asked. */
+const ON_RETURN_AFTER_MS = 20_000
+/** Clicking back into a window that stayed in sight: a pass runs every after-sync hook (community, Hogbucks), so not on each window switch. */
 const ON_FOCUS_AFTER_MS = 5 * 60_000
+/** A request for records that hasn't answered by now never will: a phone that put the page to sleep can leave one so, and no pass could follow it. One given up on may still land: a push sent again then changes nothing (content hashes, last writer wins). */
+const ANSWER_MS = 90_000
 
 export interface CloudState {
   status: CloudStatus
@@ -54,11 +59,20 @@ async function ok<T extends { ok: boolean; error?: string }>(p: Promise<T>): Pro
   return r
 }
 
+async function inTime<T>(p: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([p, new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('CrankHog’s server didn’t answer. It tries again by itself.')), ANSWER_MS)))])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** The page's records go through main on the Mac, straight to Supabase on the web and iPhone: the bridge hides which. */
 export const bridgeCloud: DataCloud = {
-  push: async (records: RecordPush[]) => new Map((await ok(bridge().invoke('cloud.push', { records: records as never }))).revs ?? []),
-  pull: async (since, limit) => ((await ok(bridge().invoke('cloud.pull', { since, limit }))).records ?? []) as CloudRecord[],
-  fetch: async (kind, keys) => ((await ok(bridge().invoke('cloud.fetch', { kind, keys }))).records ?? []) as CloudRecord[],
+  push: async (records: RecordPush[]) => new Map((await inTime(ok(bridge().invoke('cloud.push', { records: records as never })))).revs ?? []),
+  pull: async (since, limit) => ((await inTime(ok(bridge().invoke('cloud.pull', { since, limit })))).records ?? []) as CloudRecord[],
+  fetch: async (kind, keys) => ((await inTime(ok(bridge().invoke('cloud.fetch', { kind, keys })))).records ?? []) as CloudRecord[],
   putBlob: async (path, bytes) => void (await ok(bridge().invoke('cloud.putBlob', { path, bytes }))),
   getBlob: async (path) => {
     const r = await ok(bridge().invoke('cloud.getBlob', { path }))
@@ -208,9 +222,24 @@ export async function startCloudSync(): Promise<void> {
     if (!applyingSettings) void sync?.touchSettings()
     changed()
   })
+  // coming back brings in what other devices did meanwhile. A phone's browser says so with visibilitychange (or pageshow,
+  // from its page cache), and often never with focus; none of its timers ran while the page was away
+  const back = () => {
+    if (document.visibilityState === 'hidden') return
+    const { lastSyncAt, lastError } = cloudStore.getState()
+    if (!lastSyncAt || lastError || Date.now() - lastSyncAt > ON_RETURN_AFTER_MS) schedule(500)
+  }
   window.addEventListener('focus', () => {
     const last = cloudStore.getState().lastSyncAt
     if (!last || Date.now() - last > ON_FOCUS_AFTER_MS) schedule(1000)
+  })
+  // `persisted`: back from the page cache, not the page's first load
+  window.addEventListener('pageshow', (e) => e.persisted && back())
+  window.addEventListener('online', back)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return back()
+    // leaving with a change still waiting out its few seconds: it goes now, as the page may not run again
+    if (cloudStore.getState().pending) void runNow()
   })
   // between full passes, a pass pulls everything new but only reads the tables that changed here
   setInterval(() => schedule(0), EVERY_MS)
