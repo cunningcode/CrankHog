@@ -121,6 +121,20 @@ describe('leaving the app and coming back', () => {
     await finishPass()
   })
 
+  it('leaves a window that stayed in sight for five minutes before a click back into it syncs', async () => {
+    await synced()
+    const before = pass.calls
+    await vi.advanceTimersByTimeAsync(60_000)
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(pass.calls).toBe(before)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(pass.calls).toBe(before + 1)
+    await finishPass()
+  })
+
   it('sends a change at once when the rider leaves', async () => {
     const before = pass.calls
     await db().kv.put({ key: 'reinstall.test', value: 5 })

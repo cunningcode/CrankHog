@@ -19,9 +19,11 @@ import { DataSync, SYNCED_TABLES, type DataCloud } from './data-sync'
 
 const AFTER_CHANGE_MS = 5000
 const EVERY_MS = 15 * 60_000
-/** Back in the app sooner than this after a pass, nothing is asked: flicking between windows is no reason to. */
+/** Back in the app after it was out of sight (a phone, a tab) sooner than this after a pass, nothing is asked. */
 const ON_RETURN_AFTER_MS = 20_000
-/** A request for records that hasn't answered by now never will: a phone that put the page to sleep can leave one so, and no pass could follow it. */
+/** Clicking back into a window that stayed in sight: a pass runs every after-sync hook (community, Hogbucks), so not on each window switch. */
+const ON_FOCUS_AFTER_MS = 5 * 60_000
+/** A request for records that hasn't answered by now never will: a phone that put the page to sleep can leave one so, and no pass could follow it. One given up on may still land: a push sent again then changes nothing (content hashes, last writer wins). */
 const ANSWER_MS = 90_000
 
 export interface CloudState {
@@ -227,8 +229,12 @@ export async function startCloudSync(): Promise<void> {
     const { lastSyncAt, lastError } = cloudStore.getState()
     if (!lastSyncAt || lastError || Date.now() - lastSyncAt > ON_RETURN_AFTER_MS) schedule(500)
   }
-  window.addEventListener('focus', back)
-  window.addEventListener('pageshow', back)
+  window.addEventListener('focus', () => {
+    const last = cloudStore.getState().lastSyncAt
+    if (!last || Date.now() - last > ON_FOCUS_AFTER_MS) schedule(1000)
+  })
+  // `persisted`: back from the page cache, not the page's first load
+  window.addEventListener('pageshow', (e) => e.persisted && back())
   window.addEventListener('online', back)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'hidden') return back()
