@@ -76,7 +76,7 @@ export function Initials({ text, background, color, helmet }: { text: string; ba
     <>
       <circle r={12} fill={background} />
       {helmet && <path d="M-13 -2 A13 13 0 0 1 13 -2 Z" fill={helmet} />}
-      <text y={helmet ? 7 : 4.5} textAnchor="middle" fontSize={text.length > 2 ? 8 : 11} fontWeight={700} fill={color} className="font-display">
+      <text y={helmet ? 7 : 4.5} textAnchor="middle" fontSize={text.length > 2 ? 8 : 11} fontWeight={700} fill={color} className="font-display" data-rot-skip>
         {text}
       </text>
     </>

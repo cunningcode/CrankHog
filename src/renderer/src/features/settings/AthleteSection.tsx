@@ -361,7 +361,7 @@ function ProfileSection() {
       </Field>
       <Field label="Photo" hint="Any picture: the middle square is used, shrunk to a small thumbnail.">
         <div className="flex items-center gap-3">
-          <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-accent bg-panel-2 font-display font-bold" data-testid="rider-photo">
+          <div data-rot-skip className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-accent bg-panel-2 font-display font-bold" data-testid="rider-photo">
             {rider.photo ? <img src={rider.photo} alt="Your photo" className="size-full object-cover" /> : riderInitials(rider.name)}
           </div>
           <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => void choose(e.target.files?.[0]).finally(() => (e.target.value = ''))} data-testid="rider-photo-input" />

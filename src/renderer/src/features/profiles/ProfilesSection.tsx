@@ -149,7 +149,7 @@ function ProfileRow({
   }
   return (
     <li className={cn('flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2', open ? 'border-accent/60 bg-accent/10' : 'border-line bg-panel-2')} data-testid={`profile-${profile.id}`}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-full border border-accent bg-panel font-display text-[10px] font-bold text-ink" aria-hidden>
+      <span data-rot-skip className="grid size-8 shrink-0 place-items-center rounded-full border border-accent bg-panel font-display text-[10px] font-bold text-ink" aria-hidden>
         {riderInitials(profile.name)}
       </span>
       {editing ? (

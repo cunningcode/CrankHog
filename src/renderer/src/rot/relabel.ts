@@ -15,12 +15,18 @@ function skipped(el: Element | null): boolean {
   return !el || el.closest(SKIP) !== null
 }
 
+/** Part of a longer word or line the page wrote in pieces: the "ride" of "2 rides", with its "s" in the next node. */
+function partial(n: Text): boolean {
+  const next = n.nextSibling
+  return next instanceof Text && /^\p{L}/u.test(next.nodeValue ?? '') && !/\s$/.test(n.nodeValue ?? '')
+}
+
 function text(n: Text): void {
   const v = n.nodeValue ?? ''
   const seen = texts.get(n)
   if (seen && v === seen.to) return
   const r = rotLabel(v)
-  if (r === null || skipped(n.parentElement)) {
+  if (r === null || partial(n) || skipped(n.parentElement)) {
     if (seen) texts.delete(n)
     return
   }
