@@ -16,7 +16,10 @@
 //   (see scripts/cloud-config.mjs). Without it the release builds anyway, with
 //   no Account tab and no sync, and says so.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { withFileHash } from './feed-hash.mjs'
 import { bundleCarries, KEYCHAIN_SERVICE, resolveGoogleApp } from './google-app.mjs'
 import { CLOUD_KEYCHAIN_SERVICE, resolveCloudConfig } from './cloud-config.mjs'
 
@@ -114,8 +117,17 @@ run('spctl', ['--assess', '--type', 'execute', '-vv', app])
 
 // The in-app updater installs from the zip, whose app electron-builder
 // stapled before zipping. Its feed, latest-mac.yml, carries the zip's hash.
-// (The DMG's hash in the feed predates stapling; the Mac updater never uses it.)
 for (const f of [zip, feed]) if (!existsSync(f)) fail(`${f} is missing: the updater needs it. Check the zip target and publish config in electron-builder.yml.`)
+
+// electron-builder hashed the DMG before it was stapled, so put its stapled
+// hash and size in the feed (the Mac updater never uses the DMG, but the feed
+// should describe the files that are actually uploaded).
+try {
+  const sha512 = createHash('sha512').update(readFileSync(dmg)).digest('base64')
+  writeFileSync(feed, withFileHash(readFileSync(feed, 'utf8'), basename(dmg), sha512, statSync(dmg).size))
+} catch (e) {
+  fail(`Couldn't put the stapled DMG's hash in ${feed}: ${e instanceof Error ? e.message : e}`)
+}
 
 console.log(`\nSigned, notarized and stapled: ${dmg}`)
 
