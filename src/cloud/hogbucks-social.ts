@@ -21,6 +21,11 @@ export class HogbucksSocialApi {
     return readHogBoards(await this.rpc<unknown>('hogbucks_social_boards', { p_period: period }))
   }
 
+  /** The rider and the friends whose Hogbucks they may see, with what each earned since `from` (this week's Monday). */
+  async week(from: number): Promise<HogBoards> {
+    return readHogBoards(await this.rpc<unknown>('hogbucks_week_track', { p_from: new Date(from).toISOString() }))
+  }
+
   /** A year of a rider's Hogbucks (their own, or a friend's who shows their meter), or null. */
   async year(userId: string, year: number): Promise<HogYear | null> {
     return readHogYear(await this.rpc<unknown>('hogbucks_social_year', { p_user: userId, p_year: year }))

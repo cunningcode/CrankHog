@@ -20,7 +20,10 @@ import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { myWeek } from '@core/home/week-totals'
 import type { OtherActivity } from '../../db/db'
-import { useFriendWeeks } from '../../community/friend-weeks'
+import { useFriendCards, useFriendWeeks, useWeekHogbucks } from '../../community/friend-weeks'
+import { friendLook } from '../../wardrobe/friend-look'
+import { useWardrobe } from '../../wardrobe/store'
+import { AvatarHead } from './AvatarHead'
 import { useCommunity } from '../../community/runtime'
 import { HOG_LANE, HOG_LAP_S, HOG_SCALE, weekTrack } from './track'
 import { RidingNow } from './RidingNow'
@@ -66,18 +69,38 @@ export function HomeHero({
   const persona = useCoachPack(coach.personaId)
   const rider = useRider()
   const units = useSettings((s) => s.units)
-  // one head for everyone who rode this week, you and your friends, each with how far they've gone
+  // one head for everyone who rode this week, you and your friends, each with the Hogbucks they earned this week
   const friendRows = useCommunity((s) => s.friends)
+  const myId = useCommunity((s) => s.profile?.userId ?? null)
   const weeks = useFriendWeeks(now)
+  const coins = useWeekHogbucks(now)
+  const cardIds = useMemo(() => friendRows.filter((f) => f.direction === 'friend' && !f.photo && weeks.has(f.userId)).map((f) => f.userId), [friendRows, weeks])
+  const cards = useFriendCards(cardIds)
+  const myLook = useWardrobe((s) => s.look)
   // your week counts rides here and rides synced from elsewhere alike, so the words agree with your head on the track
   const me = useMemo(() => myWeek(rides, activities, now), [rides, activities, now])
   const mine = me?.rides ?? 0
   const riders = useMemo(() => {
+    // a friend's photo, else their avatar's head and shoulders, else (until it's in) their initials
     const friends = friendRows
       .filter((f) => f.direction === 'friend' && weeks.has(f.userId))
-      .map((f) => ({ id: f.userId, name: f.name.split(/\s+/)[0] || f.name, week: weeks.get(f.userId)!, head: <RiderHead photo={f.photo} initials={riderInitials(f.name)} /> }))
-    return weekTrack(me ? { id: 'me', name: 'You', week: me } : null, friends, units)
-  }, [me, friendRows, weeks, units])
+      .map((f) => {
+        const initials = <RiderHead photo={f.photo} initials={riderInitials(f.name)} />
+        const card = f.photo ? undefined : cards.get(f.userId)
+        return {
+          id: f.userId,
+          name: f.name.split(/\s+/)[0] || f.name,
+          week: weeks.get(f.userId)!,
+          hogbucks: coins?.get(f.userId) ?? null,
+          head: card ? <AvatarHead look={friendLook(card)} fallback={initials} /> : initials,
+        }
+      })
+    const mine = me ? { id: 'me', name: 'You', week: me, hogbucks: (myId ? coins?.get(myId) : undefined) ?? null } : null
+    return weekTrack(mine, friends, units, { hogbucks: coins !== null })
+  }, [me, myId, friendRows, weeks, coins, cards, units])
+  // your own head: your photo, else your avatar as you're dressed now
+  const myInitials = <RiderHead photo={rider.photo} initials={riderInitials(rider.name)} />
+  const myHead = rider.photo ? myInitials : <AvatarHead look={myLook} fallback={myInitials} />
   const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb })
   const first = rider.name?.split(/\s+/)[0] ?? null
   // Sir Loin is up on the stayers' line every week; on a week with no rides of
@@ -144,7 +167,7 @@ export function HomeHero({
         <Velodrome
           riders={riders}
           hog={hog}
-          head={<RiderHead photo={rider.photo} initials={riderInitials(rider.name)} />}
+          head={myHead}
           coach={talk ? { talk: talk.talk, body, onClick: talk.again, label: `Another line from ${persona.meta.name}` } : undefined}
           hogSpeed={hogSpeed}
           onCrank={crankable ? onCrank : undefined}
