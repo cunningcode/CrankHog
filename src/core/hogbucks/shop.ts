@@ -153,9 +153,9 @@ export const SHOP: readonly ShopItem[] = [
   S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.', { ready: true }),
   S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon. Pick one for any pet.', { ready: true }),
   // dares: counters, used up by the database as a dare lands (supabase/migrations/*_hogbucks_dares.sql), never by hand
-  S('dares', 'counter-rod', 'Lightning rod', 150, 'use', 'The next bolt anyone sends you hits the rod and goes straight back to zap them. They lose their stake to you.', { ready: true }),
-  S('dares', 'counter-umbrella', 'Umbrella', 100, 'use', 'Blocks the next headwind. It turns inside out once, then holds. Both stakes go back.', { ready: true }),
-  S('dares', 'counter-decoy', 'Bacon decoy', 200, 'use', 'The next boar anyone sends you chases a rasher of bacon off the road instead. Both stakes go back.', { ready: true }),
+  S('dares', 'counter-rod', 'Lightning rod', 150, 'use', 'The next bolt anyone sends you hits the rod and goes straight back to zap them. They lose their stake to you.', { noPhone: true, ready: true }),
+  S('dares', 'counter-umbrella', 'Umbrella', 100, 'use', 'Blocks the next headwind. It turns inside out once, then holds. Both stakes go back.', { noPhone: true, ready: true }),
+  S('dares', 'counter-decoy', 'Bacon decoy', 200, 'use', 'The next boar anyone sends you chases a rasher of bacon off the road instead. Both stakes go back.', { noPhone: true, ready: true }),
   // silly
   S('silly', 'burn', 'The burn pile', null, 'burn', 'Set Hogbucks on fire for nothing.', { ready: true }),
   // fed through hogbucks_big_hog_feed (core/hogbucks/big-hog.ts), never bought

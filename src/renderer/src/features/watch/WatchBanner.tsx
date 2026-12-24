@@ -4,6 +4,7 @@ import { boarLabel, isChaseItem, SHIFT_DOWN } from '@core/hogbucks/boars'
 import { daresOpen, itemName, SHIELD_WORDS, shieldWayOut } from '@core/hogbucks/dares'
 import { watchingWords } from '@core/hogbucks/arrivals'
 import { endDareNow, noteShown, toggleShields, useWatchHost, waveNow } from '../../community/watch-host'
+import { dareModeHere } from '../../hogbucks/dares-shown'
 import { useShield } from '../../hogbucks/shield'
 import type { DareView } from '../../hogbucks/dare-host'
 import { useSettings } from '../../stores/settings'
@@ -169,7 +170,7 @@ function useNameOf(id: string | null): string {
 export function ShieldButton({ className }: { className?: string }) {
   const auto = useWatchHost((s) => (s.dares.shield && s.dares.shield.reason !== 'manual' ? s.dares.shield.reason : null))
   const on = useShield()
-  const mode = useSettings((s) => s.community.watchers.dares)
+  const mode = dareModeHere(useSettings((s) => s.community.watchers.dares))
   if (!daresOpen(mode)) return null
   return (
     <button

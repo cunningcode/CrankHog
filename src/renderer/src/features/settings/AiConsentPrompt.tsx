@@ -3,6 +3,7 @@ import { aiDestination } from '@core/ai/purposes'
 import { aiConsent, setAiConsent } from '../../ai/cloud-consent'
 import { aiConsentAccount, setAiConsentGate, type ConsentProvider } from '../../platform/ai-consent'
 import { bridge } from '../../platform/bridge'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { rideStore } from '../../stores/ride'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -90,7 +91,7 @@ export function AiConsentPrompt() {
           <li>Your rides and other workouts, your training plans and calendar</li>
           <li>Your profile’s numbers: FTP, weight, height, heart rate and zones, age and sex</li>
           <li>Sleep and recovery from Garmin Connect, if you let your coach see Garmin data</li>
-          <li>Your Hogbucks and the day’s dares, in the coach chat</li>
+          <li>Your Hogbucks{daresShown() ? ' and the day’s dares' : ''}, in the coach chat</li>
           <li>What you write to the coach, your notes for it, and any picture or document you send it</li>
         </ul>
         <p className="text-ink-dim">

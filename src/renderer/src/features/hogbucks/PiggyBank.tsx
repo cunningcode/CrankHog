@@ -20,6 +20,7 @@ import { currentProfile, saveMaxHr, updateProfile } from '../../db/athlete-repo'
 import { db } from '../../db/db'
 import { moreLedger } from '../../hogbucks/earn-pass'
 import { refreshHogbucks } from '../../hogbucks/runtime'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { useHogbucks } from '../../hogbucks/store'
 import { useUnlocks } from '../../hogbucks/big-hog-unlocks'
 import { seenMax, SEEN_KEY, type SeenMax } from '../../hogbucks/zone-inputs'
@@ -105,7 +106,7 @@ function Header() {
           <div className="eyebrow text-ink-faint">Piggy bank</div>
           <HogAmount n={me.balance} className={cn('mt-1 text-5xl font-bold', me.balance < 0 && 'text-bad')} />
           <div className="mt-1 text-sm text-ink-dim">
-            {me.balance < 0 ? 'You lost a dare: earn it back before you can buy anything.' : 'What you can spend.'} Earning since {day(me.startedAt)}.
+            {me.balance < 0 ? (daresShown() ? 'You lost a dare: earn it back before you can buy anything.' : 'Below zero: earn it back before you can buy anything.') : 'What you can spend.'} Earning since {day(me.startedAt)}.
           </div>
           {me.owed > 0 && (
             <div className="mt-1 text-sm text-ink-dim" data-testid="hogbucks-owed">
@@ -114,7 +115,7 @@ function Header() {
           )}
           {hogDay && (
             <div className="mt-1 text-sm font-semibold text-accent" data-testid="hogbucks-hog-day">
-              Hog Day: the Big Hog grew, so hog of the week, a crew race finish and the FTP jackpot pay double this weekend (UTC).
+              Hog Day: the Big Hog grew, so hog of the week, a crew race finish and the {bookShown() ? 'FTP jackpot' : 'FTP bonus'} pay double this weekend (UTC).
             </div>
           )}
         </div>
@@ -304,7 +305,7 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
       return 'Paying back a deleted workout'
     case 'ftp': {
       const d = r.detail as { from?: number; to?: number } | null
-      return hogDayDouble(r.detail, d?.from && d.to ? `FTP jackpot · ${d.from} W to ${d.to} W` : 'FTP jackpot')
+      return hogDayDouble(r.detail, d?.from && d.to ? `${bets ? 'FTP jackpot' : 'FTP bonus'} · ${d.from} W to ${d.to} W` : bets ? 'FTP jackpot' : 'FTP bonus')
     }
     case 'hungry':
       return 'The hungry hog ate'
@@ -339,9 +340,9 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
     case 'stake_back':
     case 'dare_won':
     case 'dare_lost':
-      return dareWords(r, friends)
+      return bets ? dareWords(r, friends) : plainDareWords(r)
     case 'stake':
-      if (typeof r.detail?.dare === 'string') return dareWords(r, friends)
+      if (typeof r.detail?.dare === 'string') return bets ? dareWords(r, friends) : plainDareWords(r)
       // a friend's hype train is on the iPhone too, and says so; a bet's stake there is only "Held"
       return bets || r.ref.startsWith('stake:hype:') ? stakeWords(r) : 'Held'
     case 'refund':
@@ -381,6 +382,11 @@ function dareWords(r: LedgerRow, friends: Map<string, string>): string {
   if (r.kind === 'stake_back') return `${item} · stake back`
   if (r.kind === 'dare_won') return `${item} · won${typeof r.detail?.from === 'string' ? ` from ${who('from')}` : ''}`
   return `${item} · lost${typeof r.detail?.to === 'string' ? ` to ${who('to')}` : ''}`
+}
+
+/** A dare's row in the iPhone app, which has no dares: one from the rider's Mac is still in the list, so its sum adds up. */
+function plainDareWords(r: LedgerRow): string {
+  return r.kind === 'stake' ? 'With friends on another device · held' : r.kind === 'stake_back' ? 'With friends on another device · back' : 'With friends on another device'
 }
 
 /** A stake held: on a bet, the crew book, or a friend's hype train. */

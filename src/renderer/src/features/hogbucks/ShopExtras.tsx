@@ -10,6 +10,7 @@ import { useCommunity } from '../../community/runtime'
 import { useRider } from '../../db/rider'
 import { setCoachItem, useCoachDress, useCoachPicks } from '../../hogbucks/coach'
 import { wearFlair } from '../../hogbucks/flair'
+import { daresShown } from '../../hogbucks/dares-shown'
 import { useHogbucks } from '../../hogbucks/store'
 import { useSettings } from '../../stores/settings'
 import { Switch } from '../../ui/form'
@@ -165,7 +166,7 @@ export function ShelfUse({ item }: { item: ShopItem }) {
   // the titles that can't be bought, only earned (they come with dares)
   const earned = TITLES.some((t) => t.id === id) ? (
     <p className="mt-3 text-xs text-ink-faint">
-      Some titles are earned, never bought: {earnedList()}. Boars and bolts come with dares, worn from the tusk trophies on your profile; Arsonist comes from the burn pile, where you wear it.
+      Some titles are earned, never bought: {earnedList()}. {daresShown() && 'Boars and bolts come with dares, worn from the tusk trophies on your profile. '}Arsonist comes from the burn pile, where you wear it.
     </p>
   ) : null
   if (!mine) return earned
