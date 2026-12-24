@@ -38,6 +38,8 @@ async function open(messages: ChatMessage[] = []) {
   const page = createRoute({ getParentRoute: () => root, path: '/', component: CoachChatPage })
   render(<RouterProvider router={createRouter({ routeTree: root.addChildren([page]), history: createMemoryHistory({ initialEntries: ['/'] }) }) as never} />)
   await screen.findByTestId('chat-persona')
+  // the kept chat is read in before anything can be sent
+  await waitFor(() => expect(screen.getByTestId('chat-page').getAttribute('aria-busy')).toBe('false'))
   if (messages.length > 0) await screen.findAllByTestId('chat-mine')
 }
 async function answer(end: unknown, n = ai.calls.length) {

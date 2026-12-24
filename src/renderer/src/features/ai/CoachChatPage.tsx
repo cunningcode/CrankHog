@@ -73,6 +73,8 @@ export function CoachChatPage() {
   const stopped = useRef(false)
   // set synchronously, so a double click (or a click while a handoff loads) can't start a second request
   const busy = useRef(false)
+  /** The kept chat is read in: nothing is sent before then, or the chat read in would take the place of what was sent. */
+  const [loaded, setLoaded] = useState(false)
   const stream = useRef<StreamHandle | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const coach = useSettings((s) => s.coach)
@@ -196,10 +198,13 @@ export function CoachChatPage() {
         await prunePhotos(stored).catch(() => {})
         if (!live) return
         setMessages(stored)
+        setLoaded(true)
         // Something handed over from another page (the Fitness overview): share it, and let the coach say it's ready.
         const h = takeHandoff()
         if (h) void ask(stored, { role: 'user', content: handoffMessage(h), shared: h })
       })
+      // the kept chat couldn't be read: a new one can still be had
+      .catch(() => live && setLoaded(true))
     return () => {
       live = false
       // leaving the page stops the answer, so a stale stream can't overwrite a newer chat later
@@ -229,7 +234,7 @@ export function CoachChatPage() {
   }
 
   const send = async (text: string, pictures: readonly ChatPhotoRow[] = []) => {
-    if ((!text.trim() && pictures.length === 0) || busy.current) return
+    if ((!text.trim() && pictures.length === 0) || busy.current || !loaded) return
     // asked its own question, the pulled pork answers, and it never goes to the coach
     if (pictures.length === 0 && pork.allowed && asksForPulledPork(text, 'chat')) {
       setDraft('')
@@ -282,6 +287,8 @@ export function CoachChatPage() {
   return (
     <div
       className="mx-auto flex h-full max-w-3xl flex-col px-4 pb-3 md:px-8 md:pb-5"
+      aria-busy={!loaded}
+      data-testid="chat-page"
       onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
