@@ -1,0 +1,7 @@
+/* The app's own styles, with Tailwind told to read the app's components for their classes (this page's root only
+   holds main.tsx). The page sits in an iframe on the site, so none of this reaches the site's own styles. */
+@import "../../../src/renderer/src/styles.css";
+@source "../../../src/renderer/src/features/home";
+@source "../../../src/renderer/src/ui";
+@source "../../../src/renderer/src/brand";
+html, body { background: transparent; }

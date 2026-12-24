@@ -13,6 +13,7 @@ import { syntheticPoints } from '../../src/core/routes/synthetic'
 import { addDays } from '../../src/core/workout/schedule'
 import { launchApp, type Launched } from '../e2e/launch'
 import { codeFor, signIn, stack, type LocalStack } from '../e2e/local-supabase'
+import { clip, CLIPPING } from './clip'
 import { activityRow, seedRider, type Rider, type Seeded } from './community-seed'
 
 /**
@@ -90,6 +91,13 @@ const SAM: Rider = {
   },
   grand: { from: '2026-09-05', courses: ['danube'] },
   drops: ['golden-gate', 'central-park', 'tower-bridge'],
+}
+/** For the site's Home (CRANKHOG_CLIPS=1): a regular, out every day, so the week and the streak look like one. */
+const SAM_DAILY: Rider = {
+  ...SAM,
+  skip: 0.3,
+  steadyDays: 11,
+  week: { ...SAM.week, 0: { session: 'endurance', hour: 7 }, 2: { session: 'endurance', hour: 7 }, 4: { session: 'tempo', hour: 18 } },
 }
 
 /** The riders who exist only in the database: their name, FTP and weight, and a seed for their rides. */
@@ -232,7 +240,12 @@ async function shot(page: Page, name: string, height = HEIGHT): Promise<void> {
   await page.mouse.move(WIDTH - 10, height - 10)
   await page.waitForTimeout(800)
   await page.screenshot({ path: join(OUT, `${name}.png`), clip: { x: 0, y: 0, width: WIDTH, height } })
+  const seconds = CLIPS[name]
+  if (CLIPPING && seconds) await clip(page, OUT, name, seconds, { width: WIDTH, height: HEIGHT })
 }
+
+/** The Community pictures that move, for crankhog.app's moving pictures (CRANKHOG_CLIPS=1, see clip.ts). */
+const CLIPS: Record<string, number> = { 'community-profile': 8, 'watch-along': 12, 'community-wrapped': 8, 'community-wave': 8, 'crew-race': 10 }
 
 /** Scrolls the page's own scroller (the window doesn't scroll) until the card the element is in sits at the top, under the device pill. */
 async function scrollToTop(el: ReturnType<Page['locator']>): Promise<void> {
@@ -348,7 +361,7 @@ test('Kofi, Ines and Tom: friends who only exist in the database', async () => {
 
 test('you: a year of rides, signed in, and friends with all of them', async () => {
   test.setTimeout(300_000)
-  const seeded = seedRider(SAM)
+  const seeded = seedRider(CLIPPING ? SAM_DAILY : SAM)
   // nothing of yours from today either, so Marta's ride this morning tops the feed on any day (a Sunday has a ride of yours)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
@@ -466,6 +479,7 @@ test('a friend out riding now, and a wave from her', async () => {
   await page.mouse.move(WIDTH - 10, HEIGHT - 10)
   await page.waitForTimeout(1200)
   await page.screenshot({ path: join(OUT, 'community-wave.png'), clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT } })
+  if (CLIPPING) await clip(page, OUT, 'community-wave', CLIPS['community-wave']!, { width: WIDTH, height: HEIGHT }, null, true)
   await clearToasts(page)
   await admin(`/rest/v1/profiles?user_id=eq.${ids.marta}`, { method: 'PATCH', body: { riding_at: null } })
 })
@@ -620,6 +634,8 @@ test('the crew’s race: the poster, the course and everyone in it', async () =>
   await page.mouse.move(WIDTH - 10, HEIGHT - 10)
   await page.waitForTimeout(2500)
   await poster.screenshot({ path: join(OUT, 'crew-race.png') })
+  const posterBox = await poster.boundingBox()
+  if (CLIPPING && posterBox) await clip(page, OUT, 'crew-race', CLIPS['crew-race']!, { width: WIDTH, height: HEIGHT }, posterBox)
 })
 
 test('watching Marta ride, live, with friends on the clouds', async () => {
@@ -705,4 +721,33 @@ test('CrankHog Wrapped', async () => {
   await page.getByTestId('wrapped-home-open').click()
   await expect(page).toHaveURL(/community\/wrapped/)
   await shot(page, 'community-wrapped')
+})
+
+test('Home, a regular’s week with friends on the track, for crankhog.app', async () => {
+  test.skip(!CLIPPING, 'only for the site’s moving pictures (CRANKHOG_CLIPS=1)')
+  const page = you!.page
+  // the week's Hogbucks: everyone earned some, so the track's tags carry them (written as the earn pass would)
+  const monday = new Date()
+  monday.setHours(0, 0, 0, 0)
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+  const week: Record<string, number> = { sam: 958, marta: 1204, kofi: 640, ines: 812, tom: 377 }
+  const since = Math.max(monday.getTime(), Date.now() - 6 * DAY)
+  for (const [k, amount] of Object.entries(week)) {
+    const user = ids[k]!
+    await admin('/rest/v1/hogbucks_wallets', { body: { user_id: user, started_at: new Date(Date.now() - 200 * DAY).toISOString() }, prefer: 'resolution=ignore-duplicates' }).catch(() => undefined)
+    const dated = new Date(since + 3_600_000).toISOString()
+    await admin('/rest/v1/hogbucks_ledger', { body: { user_id: user, kind: 'earn', amount, earned: true, dated, ref: `site-week-${run}-${k}` } })
+    // the meter on their card, which friends need to see it
+    const [p] = await admin<{ card: Record<string, unknown> | null }[]>(`/rest/v1/profiles?user_id=eq.${user}&select=card`)
+    await admin(`/rest/v1/profiles?user_id=eq.${user}`, { method: 'PATCH', body: { card: { ...(p?.card ?? {}), meter: true } } })
+  }
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+  await nav(page, 'Home')
+  await page.waitForTimeout(6_000)
+  await clearToasts(page)
+  await page.mouse.move(WIDTH - 10, HEIGHT - 10)
+  await page.addStyleTag({ content: 'nav[aria-label="Play"]{display:none!important}' })
+  await page.screenshot({ path: join(OUT, 'home-friends.png') })
+  await clip(page, OUT, 'home-friends', 14, { width: WIDTH, height: HEIGHT })
 })
