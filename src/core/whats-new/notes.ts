@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.17.0',
+    title: 'Mark a planned session done, and see what was planned beside what you did.',
+    points: [
+      'Did a session without recording it? Mark it done on the calendar, with your notes and, for the gym, your sets. When your watch’s recording comes in later, it takes over and keeps what you typed.',
+      'A finished activity shows the session that was planned for it.',
+      'The Garmin Connect card says what Garmin isn’t sharing, and a session that won’t go to your watch says why.',
+      'Send my week also runs when you sign in, after you change your plan, and when you come back.',
+    ],
+  },
+  {
     version: '2.16.1',
     title: 'CrankHog always opens, and friends’ tags stay under their faces.',
     points: [
