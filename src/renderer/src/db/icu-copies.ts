@@ -10,6 +10,7 @@ import { notFromGarmin } from '@core/sport/intervals-sources'
 import { SAME_ACTIVITY_MS, type SyncedActivity } from '@core/sport/intervals-activity'
 import { activityGroup } from '@core/sport/group'
 import { db, type OtherActivity } from './db'
+import { handCopies, unseen } from './hand-copies'
 
 const PREFIX = 'icuCopy.'
 const range = () => db().kv.where('key').startsWith(PREFIX)
@@ -23,12 +24,20 @@ export async function ownCopies(sinceMs = 0): Promise<OtherActivity[]> {
   return rows.filter((a): a is OtherActivity => !!a && typeof a.startedAt === 'number' && a.startedAt > sinceMs && notFromGarmin(a.icuSource)).sort((a, b) => a.startedAt - b.startedAt)
 }
 
-/** `rows` (with none of Garmin's) and the copies of the ones left out, oldest first. */
+/** `rows` (with none of Garmin's) and the rider's own of the ones left out: what they typed in (hand-copies.ts) and these copies, oldest first. */
 export async function withOwnCopies(rows: readonly OtherActivity[], sinceMs = 0): Promise<OtherActivity[]> {
   // a file of the same session imported here since is that session already
   const here = (c: OtherActivity) => rows.some((a) => a.id === c.id || (Math.abs(a.startedAt - c.startedAt) < SAME_ACTIVITY_MS && activityGroup(a) === activityGroup(c)))
   const copies = (await ownCopies(sinceMs)).filter((c) => !here(c))
-  return copies.length === 0 ? [...rows] : [...rows, ...copies].sort((a, b) => a.startedAt - b.startedAt)
+  const typed = unseen(await handCopies(), rows).filter((h) => h.entry.startedAt > sinceMs)
+  const own = typed.map(({ at, entry }) => {
+    // both of the one session: the copy's numbers, the rider's words
+    const i = copies.findIndex((c) => Math.abs(c.startedAt - at) < SAME_ACTIVITY_MS && activityGroup(c) === activityGroup(entry))
+    if (i < 0) return entry
+    const [c] = copies.splice(i, 1)
+    return { ...c!, id: entry.id, label: entry.label, effort: entry.effort, notes: entry.notes }
+  })
+  return copies.length + own.length === 0 ? [...rows] : [...rows, ...copies, ...own].sort((a, b) => a.startedAt - b.startedAt)
 }
 
 /** Brings the copies in `window` in line with a sync's: call it inside a transaction on `kv`. */

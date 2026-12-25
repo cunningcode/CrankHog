@@ -10,7 +10,7 @@ import { activityGroup, SPORT_GROUP_LABEL } from '@core/sport/group'
 import { dayAndSport, matchConfirmed, type SessionSpan } from '@core/workout/confirmations'
 import { addDays, completions, dateKey, dateKeyToMs, entrySport, isBikeWorkout, type DateKey, type ScheduledWorkout } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
-import { fuelKey } from '../db/fuel-repo'
+import { keepHandCopy, moveBeside } from '../db/hand-copies'
 import { addManualActivity, type ManualActivityInput } from './activities-repo'
 
 /** What was recorded on a day, for "it was this one". */
@@ -66,7 +66,6 @@ export async function recordedFor(entry: Pick<ScheduledWorkout, 'date'>): Promis
 export async function countAs(entryId: string, recordedId: string): Promise<void> {
   await db().schedule.where('id').equals(entryId).modify((e) => {
     e.doneBy = recordedId
-    delete e.byHand
   })
 }
 
@@ -74,7 +73,6 @@ export async function countAs(entryId: string, recordedId: string): Promise<void
 export async function uncount(entryId: string): Promise<void> {
   await db().schedule.where('id').equals(entryId).modify((e) => {
     delete e.doneBy
-    delete e.byHand
   })
 }
 
@@ -126,17 +124,12 @@ export async function foldConfirmed(now = Date.now()): Promise<number> {
         // moved on to something else by the rider since: their later word stands
         if (e.doneBy && e.doneBy !== handId) return
         e.doneBy = recordedId
-        e.byHand = true
       })
       const to = activities.find((x) => x.id === recordedId)
       if (to) await d.activities.update(recordedId, Object.fromEntries((['label', 'effort', 'notes'] as const).filter((k) => a[k] != null && to[k] == null).map((k) => [k, a[k]])))
-      // its sets (db/gym-repo.ts) and its fuel, kept under the activity's id
-      for (const key of [(id: string) => `gym.log.${id}`, fuelKey]) {
-        const row = await d.kv.get(key(handId))
-        if (!row) continue
-        if (!(await d.kv.get(key(recordedId)))) await d.kv.put({ ...row, key: key(recordedId) })
-        await d.kv.delete(key(handId))
-      }
+      // its sets and fuel, and the entry itself for readers who can't see a recording from a sync (Garmin's, for Claude)
+      await moveBeside(handId, recordedId)
+      if (to && to.source !== 'fit') await keepHandCopy(to, a)
       await d.activities.delete(handId)
     }
     return pairs.size

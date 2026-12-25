@@ -66,7 +66,7 @@ export async function replaceIntervalsImports(from: DateKey, to: DateKey, entrie
     await d.schedule.bulkPut(
       entries.map((e) => {
         const old = existing.get(e.id)
-        return { ...e, createdAt: old?.createdAt ?? e.createdAt, ...(old?.doneBy ? { doneBy: old.doneBy } : {}), ...(old?.byHand ? { byHand: true as const } : {}) }
+        return { ...e, createdAt: old?.createdAt ?? e.createdAt, ...(old?.doneBy ? { doneBy: old.doneBy } : {}) }
       }),
     )
     return { added: entries.length - existing.size, updated: existing.size, removed: gone.length }

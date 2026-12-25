@@ -14,6 +14,7 @@ import { addDays, dateKey, isBikeWorkout, type ScheduledWorkout } from '@core/wo
 import { isoDay, otherActivities, pmcSeries, powerCurve, realRides, weeklyLoad } from '../db/fitness'
 import { currentFtp, currentProfile, DEFAULT_FTP_W, ftpHistory } from '../db/athlete-repo'
 import { allFuel } from '../db/fuel-repo'
+import { doneByHand, handCopies } from '../db/hand-copies'
 import { gymSessions, gymWeekOf, plannedLegClashes } from '../db/gym-repo'
 import { db } from '../db/db'
 import { hrZonesFor } from '../db/hr-zones'
@@ -164,8 +165,11 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
   const recovery = await recoveryContext(now, { garmin, whoop: opts.whoop === true })
   // what they lifted, everywhere but a note friends read: only from the activities given above
   const given = new Set(activities.map((a) => a.id))
-  const gym = opts.gym === false ? [] : (await gymSessions()).filter((s) => given.has(s.activity.id))
+  const gym = opts.gym === false ? [] : (await gymSessions({ own: !garmin })).filter((s) => given.has(s.activity.id))
   const clashes = opts.gym === false ? [] : await plannedLegClashes((id) => Promise.resolve(planned.get(id) ?? null), now).catch(() => [])
+  // a session typed in before Garmin's recording of it: its fuel is kept under the recording
+  const fuel = await allFuel()
+  if (!garmin) for (const c of await handCopies()) if (fuel.has(c.recordedId)) fuel.set(c.entry.id, fuel.get(c.recordedId)!)
   return athleteContext({
     now,
     units: { distance: distanceUnit(settings.units), weight: weightUnit(settings.weightUnit) },
@@ -176,12 +180,12 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     weeks,
     rides,
     activities,
-    fuel: await allFuel(),
+    fuel,
     gym: new Map(gym.map((s) => [s.activity.id, s.log])),
     gymWeek: opts.gym === false ? null : { week: gymWeekOf(gym, now), clashes: clashes.map((c) => c.text) },
     loadHistory: dailyLoad({ rides, activities: activities.map((a) => ({ startedAt: a.startedAt, load: activityLoad(a) })) }),
     plans,
-    schedule,
+    schedule: garmin ? schedule : await doneByHand(schedule, [...rides, ...activities]),
     planned,
     marks,
     // never a crew race note friends read: only where a caller says so

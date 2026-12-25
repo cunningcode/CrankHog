@@ -17,6 +17,7 @@ import { bridge } from '../platform/bridge'
 import { settingsStore } from '../stores/settings'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, HIDDEN_KEY } from './activities-repo'
 import { foldConfirmed } from './session-done'
+import { restoreHandCopies } from '../db/hand-copies'
 
 /** The first sync, and the one when the rider turns it on, look at least this far back, so fitness has the weeks it needs. */
 export const FIRST_SYNC_DAYS = 90
@@ -102,6 +103,7 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
 
   const window = [dateKeyToMs(oldest), dateKeyToMs(addDays(today, 1))] as const
   const d = db()
+  let gone: string[] = []
   const result = await d.transaction('rw', [d.activities, d.rides, d.kv], async () => {
     // a day either side, so a twin a few seconds over the window's edge still matches
     const lo = window[0] - 86_400_000
@@ -137,12 +139,14 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
       const twin = fetched.find((a) => a.icu_training_load !== null && onARide(a, icuStart(a) ?? -Infinity, [r]))
       if (twin) await d.rides.update(r.id, { icuLoad: twin.icu_training_load })
     }
-    await d.activities.bulkDelete(plan.remove)
+    gone = plan.remove
+    await d.activities.bulkDelete(gone)
     const r: ActivitySyncResult = { added: plan.counts.added, updated: plan.counts.updated, removed: plan.counts.removed, fromStrava, sources: countSources(fetched), at: now }
     await d.kv.put({ key: LAST_KEY, value: r })
     if (opts.full || !last) await d.kv.put({ key: DETAIL_KEY, value: DETAIL })
     return r
   })
+  await restoreHandCopies(gone)
   await foldConfirmed(now).catch(() => 0)
   return result
 }

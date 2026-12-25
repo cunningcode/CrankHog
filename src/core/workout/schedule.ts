@@ -45,8 +45,6 @@ export interface ScheduledWorkout {
   garminSentVersion?: number
   /** The ride or activity the rider said was this one (renderer plan/session-done.ts), whatever its sport. Counts for nothing once that's gone. */
   doneBy?: string
-  /** The rider marked it done by hand before a recording took that over, so their word still stands where the recording can't be shown. */
-  byHand?: true
   createdAt: number
 }
 
@@ -169,16 +167,6 @@ export function completions(entries: readonly ScheduledWorkout[], rides: readonl
     if (hit) done.set(e.id, hit.id)
   }
   return done
-}
-
-/**
- * Stand-ins for the recordings that took over a session the rider had marked done by hand, where those recordings are
- * left out (Garmin's never reach Claude): the rider's own word, on the planned day in the planned sport, with nothing
- * of what was recorded.
- */
-export function handStandIns(entries: readonly ScheduledWorkout[], known: readonly { id: string }[]): ScheduleActivity[] {
-  const have = new Set(known.map((x) => x.id))
-  return entries.flatMap((e) => (e.byHand && e.doneBy && !have.has(e.doneBy) ? [{ id: e.doneBy, startedAt: dateKeyToMs(e.date) + 12 * 3_600_000, group: entrySport(e) }] : []))
 }
 
 function push<T>(m: Map<string, T[]>, k: string, v: T): void {

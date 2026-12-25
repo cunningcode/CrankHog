@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { matchConfirmed, type ConfirmedSpan, type SessionSpan } from './confirmations'
-import { completions, handStandIns, type ScheduledWorkout } from './schedule'
+import { completions, type ScheduledWorkout } from './schedule'
 
 const at = (h: number, day = 23) => new Date(2026, 11, day, h).getTime()
 const hand = (id: string, h: number, min: number, group: SessionSpan['group'] = 'swim', day = 23): ConfirmedSpan => ({ id, entryId: `e-${id}`, startedAt: at(h, day), group, movingS: min * 60 })
@@ -38,12 +38,5 @@ describe('what the rider said was the session', () => {
     const swim = entry({ id: 'first', workoutId: null, sport: 'swim', createdAt: 0 })
     const other = entry({ id: 'second', workoutId: null, sport: 'swim', createdAt: 1, doneBy: 's' })
     expect([...completions([swim, other], [], [{ id: 's', startedAt: at(7), group: 'swim' }])]).toEqual([['second', 's']])
-  })
-
-  it('stands without the recording only where the rider marked it done by hand first', () => {
-    expect(handStandIns([entry({ doneBy: 'garmin-1' })], [])).toEqual([])
-    const e = entry({ doneBy: 'garmin-1', byHand: true })
-    expect(completions([e], [], handStandIns([e], [])).get('e')).toBe('garmin-1')
-    expect(handStandIns([e], [{ id: 'garmin-1' }])).toEqual([])
   })
 })

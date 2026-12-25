@@ -5,6 +5,7 @@ import { SPORT_GROUP_LABEL, type SportGroup } from '@core/sport/group'
 import { effortLoad, type Effort } from '@core/sport/load'
 import { dateKey, dateKeyToMs, type DateKey } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
+import { handCopyKey } from '../db/hand-copies'
 
 /** intervals.icu activity ids the rider removed here, so a sync doesn't bring them back. */
 export const HIDDEN_KEY = 'intervals.activities.hidden'
@@ -91,7 +92,6 @@ export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'e
     // the session it was is no longer done by it
     await db().schedule.filter((e) => e.doneBy === a.id).modify((e) => {
       delete e.doneBy
-      delete e.byHand
     })
     if (a.externalId) await remember(HIDDEN_KEY, a.externalId)
     if (a.garminId) await remember(GARMIN_HIDDEN_KEY, a.garminId)
@@ -103,6 +103,8 @@ export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'e
     await db().activities.delete(a.id)
     // its sets (db/gym-repo.ts) mean nothing without it
     await db().kv.delete(`gym.log.${a.id}`)
+    // nor what was typed in for it before its recording came: that's gone too, not back in its place
+    await db().kv.delete(handCopyKey(a.id))
   })
 }
 

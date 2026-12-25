@@ -8,6 +8,7 @@ import { finalizeRide } from '@core/ride/finalize'
 import { athleteSnapshot } from './athlete-repo'
 import { db } from './db'
 import { rememberGarminZones } from './hr-zones'
+import { restoreHandCopies } from './hand-copies'
 import { foldConfirmed } from '../plan/session-done'
 
 export interface FitImportReport {
@@ -102,7 +103,7 @@ async function importLeg(fileName: string, decoded: DecodedFit, into: { starts: 
     imported: { fileName, device: imp.device ?? undefined },
     elevationGainM: imp.elevationGainM,
   })
-  await db().transaction('rw', db().rides, db().rideStreams, db().activities, async () => {
+  const replaced = await db().transaction('rw', db().rides, db().rideStreams, db().activities, async () => {
     // the same ride synced from intervals.icu or brought in from Garmin Connect earlier: the ride, with its streams,
     // takes its place (the Garmin sync's own rules keep Garmin's copy out after this)
     const twins = await db()
@@ -114,8 +115,12 @@ async function importLeg(fileName: string, decoded: DecodedFit, into: { starts: 
     const icuLoad = fin.summary.tss === null ? (twins.find((t) => t.icuLoad != null)?.icuLoad ?? null) : null
     await db().rides.put(icuLoad !== null ? { ...fin.summary, icuLoad } : fin.summary)
     await db().rideStreams.put(fin.streams)
-    await db().activities.bulkDelete(twins.map((t) => t.id))
+    const gone = twins.map((t) => t.id)
+    await db().activities.bulkDelete(gone)
+    return gone
   })
+  // typed in before the twin came: back, for the ride to take its place (foldConfirmed, once all are in)
+  await restoreHandCopies(replaced)
   starts.push(imp.startedAt)
   report.imported.push({ name, rideId })
 }
