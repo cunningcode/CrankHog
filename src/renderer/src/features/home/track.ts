@@ -139,59 +139,7 @@ export function weekTrack(me: Omit<WeekPerson, 'friend'> | null, friends: readon
   })
 }
 
-// ---- Name tags that keep out of each other's way, and off everyone's face
+// ---- Name tags
 
-/** A tag's height and the gap kept round it, in the picture's units. */
+/** A tag's height, in the picture's units. */
 export const TAG_H = 26
-const TAG_GAP = 4
-/** How far a tag may step sideways, a step at a time, before it tries a row higher. */
-const SIDE_STEP = 24
-const SIDE_STEPS = [0, 1, -1, 2, -2] as const
-const ROWS = 6
-
-export interface TagWant {
-  /** The head it belongs to: its middle and radius. */
-  x: number
-  y: number
-  r: number
-  /** The tag's width, and how far over the head's middle it sits when nothing's in the way. */
-  w: number
-  lift: number
-}
-
-export interface TagSpot {
-  x: number
-  y: number
-  /** It had to move from straight over its head: draw a line back to it. */
-  moved: boolean
-}
-
-/**
- * Where each tag goes, in the order given (the first gets first pick): straight over its head when that's clear of
- * the tags already placed and of every head (`heads`, Sir Loin's too), else a step to either side, then a row higher,
- * and so on; kept inside the picture. When nothing is clear it stays straight over its head.
- */
-export function placeTags(tags: readonly TagWant[], heads: readonly { x: number; y: number; r: number }[], view: { x: number; y: number; w: number; h: number } = VIEW): TagSpot[] {
-  const placed: { x: number; y: number; w: number }[] = []
-  const inside = (x: number, w: number) => Math.min(view.x + view.w - w / 2 - 2, Math.max(view.x + w / 2 + 2, x))
-  const clear = (x: number, y: number, w: number, own: TagWant) =>
-    placed.every((o) => Math.abs(o.x - x) >= (o.w + w) / 2 + TAG_GAP || Math.abs(o.y - y) >= TAG_H + TAG_GAP) &&
-    heads.every((h) => (h.x === own.x && h.y === own.y) || Math.abs(h.x - x) >= h.r + w / 2 || Math.abs(h.y - y) >= h.r + TAG_H / 2)
-  return tags.map((t) => {
-    const topmost = view.y + TAG_H / 2 + 2
-    const home = { x: inside(t.x, t.w), y: Math.max(topmost, t.y - t.lift) }
-    let spot = home
-    search: for (let row = 0; row < ROWS; row++)
-      for (const side of SIDE_STEPS) {
-        const x = inside(t.x + side * SIDE_STEP, t.w)
-        const y = t.y - t.lift - row * (TAG_H + TAG_GAP)
-        if (y < topmost) break search
-        if (clear(x, y, t.w, t)) {
-          spot = { x, y }
-          break search
-        }
-      }
-    placed.push({ ...spot, w: t.w })
-    return { ...spot, moved: Math.abs(spot.x - home.x) > 1 || Math.abs(spot.y - home.y) > 1 }
-  })
-}
