@@ -152,7 +152,7 @@ function Under({ session: s, onChange, onGone }: { session: GymNow; onChange: (s
         }
       />
       <section className="mb-4 rounded-2xl border border-line bg-panel p-3 md:p-4" aria-label="Say what you did">
-        <SayBox label="Say what you did" placeholder={on === null ? 'Back squat 3x8 at 185, two left' : `${s.exercises[on]!.name}: “8 at 185, two left”`} action="Log" onSay={say} testid="gym-say" />
+        <SayBox label="Say what you did" placeholder={on === null ? 'Back squat 3x8 at 185, two left' : `${shortName(s.exercises[on]!.name)}: “8 at 185, two left”`} action="Log" onSay={say} testid="gym-say" />
         {heard && (
           <p role="status" className="mt-2 text-xs text-ink-dim" data-testid="gym-heard">
             {heard} Check it below.
@@ -216,6 +216,9 @@ function Under({ session: s, onChange, onGone }: { session: GymNow; onChange: (s
     </div>
   )
 }
+
+/** An exercise's name in the box's two lines, with room left for the example: a circuit's can be a whole list. */
+const shortName = (name: string) => (name.length > 24 ? `${name.slice(0, 22).trimEnd()}…` : name)
 
 type Keep = 'today' | 'routine' | 'new'
 

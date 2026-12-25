@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useEffect } from 'react'
 import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { Wordmark } from '../brand/Wordmark'
 import { RideButton } from './RideButton'
@@ -20,6 +20,7 @@ import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
 import { useGlobalHotkeys } from './hotkeys'
 import { ToastHost } from './ToastHost'
 import { GearChip } from '../features/ride/GearChip'
+import { followKeyboard } from './keyboard'
 import { MobileTabBar, MobileTopBar } from './MobileNav'
 import { ReinstallNotice } from './ReinstallNotice'
 import { badgeText, GROUP_LABEL } from './nav'
@@ -30,6 +31,7 @@ import { useCommunity } from '../community/runtime'
 import { PlayCorner } from './PlayCorner'
 
 export function AppShell() {
+  useEffect(followKeyboard, [])
   useGlobalHotkeys()
   const nav = useNavItems()
   // the iPhone app needs an account: with none signed in on this profile, the sign-in stands in place of the app

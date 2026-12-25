@@ -84,7 +84,8 @@ export function MobileTabBar() {
   )
   return (
     <>
-      <nav aria-label="Tabs" className="flex shrink-0 items-start border-t border-line bg-panel px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
+      {/* out of the way while the keyboard is up (keyboard.ts) */}
+      <nav aria-label="Tabs" className="[html[data-keyboard]_&]:hidden flex shrink-0 items-start border-t border-line bg-panel px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
         {left.map(tab)}
         <MobileRideTab />
         {right.map(tab)}

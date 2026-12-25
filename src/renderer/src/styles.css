@@ -204,6 +204,10 @@
       height: max(100%, min(100lvh, calc(100% + env(safe-area-inset-top))));
     }
   }
+  /* A phone's keyboard is up over the page: the app fits above it (app/keyboard.ts). */
+  html[data-keyboard] {
+    height: var(--above-keyboard);
+  }
   body.minihud {
     background: transparent;
   }
