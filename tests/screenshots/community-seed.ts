@@ -91,6 +91,8 @@ export interface Rider {
   week: Partial<Record<number, { session: Session | Session[]; hour: number }>>
   /** The share of planned rides missed. */
   skip: number
+  /** No days missed in the last this many (a streak). */
+  steadyDays?: number
   /** Long rides go along this grand journey, from this date (YYYY-MM-DD), and on to the next when it's done. */
   grand?: { from: string; courses: string[] }
   /** Drops ridden now and then on a 'drop' day, in order, each the whole way. */
@@ -190,7 +192,7 @@ export function seedRider(r: Rider, now = Date.now()): Seeded {
     const startedAt = day.getTime() + plan.hour * 3_600_000 + Math.round(next() * 20) * 60_000
     if (startedAt > now - 30 * 60_000) continue
     // today's ride always happens; otherwise riders miss a few
-    if (d < 0 && next() < r.skip) continue
+    if (d < 0 && -d > (r.steadyDays ?? 0) && next() < r.skip) continue
     const recoveryWeek = Math.floor((d + 371) / 7) % 4 === 3 && d < -1
     const ftp = ftpOn(r, startedAt, first, now)
     const week = Math.floor((d + 371) / 7)

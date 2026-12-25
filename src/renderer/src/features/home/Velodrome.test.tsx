@@ -61,7 +61,7 @@ describe('name tags over the heads', () => {
     ]
     render(<Velodrome riders={riders} hog={hog} head={<circle />} />)
     const tags = screen.getAllByTestId('velodrome-tag')
-    expect(tags.map((t) => t.textContent)).toEqual(['You · 24 mi', 'Jo · 41 mi'])
+    expect(tags.map((t) => t.textContent)).toEqual(['Jo · 41 mi', 'You · 24 mi'])
     expect(screen.getAllByTestId('velodrome-friend')).toHaveLength(1)
   })
 
@@ -73,10 +73,38 @@ describe('name tags over the heads', () => {
     ]
     const { container } = render(<Velodrome riders={riders} hog={hog} head={<circle />} />)
     const tags = screen.getAllByTestId('velodrome-tag')
-    expect(tags.map((t) => t.textContent)).toEqual(['You87', 'Jo412', 'Sam'])
-    expect(tags.map((t) => !!t.querySelector('[data-part="coin"]'))).toEqual([true, true, false])
+    expect(tags.map((t) => t.textContent)).toEqual(['Sam', 'Jo412', 'You87'])
+    expect(tags.map((t) => !!t.querySelector('[data-part="coin"]'))).toEqual([false, true, true])
     expect(screen.getAllByTestId('velodrome-crown')).toHaveLength(1)
     const drawn = [...container.querySelectorAll('[data-rider]')].map((el) => el.getAttribute('data-testid'))
     expect(drawn[0]).toBe('velodrome-hog')
+  })
+
+  it('keeps every tag just under its own face, with no line off to it', () => {
+    const riders = Array.from({ length: 15 }, (_, i) => ({ id: `friend-${i}`, label: `F${i}`, lapS: 10, friend: true, tag: { name: `F${i}`, value: '10', coin: true } }))
+    const { container } = render(<Velodrome riders={[{ ...rider, tag: { name: 'You' } }, ...riders]} hog={hog} head={<circle />} />)
+    expect(container.querySelector('line[data-tag-line]')).toBeNull()
+    const spot = (el: Element | null) => (el?.getAttribute('transform') ?? '').match(/translate\(([-\d.]+) ([-\d.]+)\)/)!.slice(1).map(Number)
+    for (const tag of container.querySelectorAll('[data-tag]')) {
+      const i = Number(tag.getAttribute('data-tag'))
+      const [hx, hy] = spot(container.querySelectorAll('[data-rider]')[i]!)
+      const [tx, ty] = spot(tag)
+      expect(tx).toBeCloseTo(hx!, 1)
+      expect(ty! - hy!).toBeGreaterThan(20)
+      expect(ty! - hy!).toBeLessThan(50)
+    }
+  })
+
+  it('stacks the tags yours on top, then the week’s best down, and lifts the one pointed at', () => {
+    const riders = [
+      { ...rider, tag: { name: 'You' } },
+      { id: 'friend-jo', label: 'Jo', lapS: 10, friend: true, tag: { name: 'Jo' } },
+      { id: 'friend-sam', label: 'Sam', lapS: 11, friend: true, tag: { name: 'Sam' } },
+    ]
+    render(<Velodrome riders={riders} hog={hog} head={<circle />} />)
+    const stack = () => screen.getAllByTestId('velodrome-tag').map((t) => t.textContent)
+    expect(stack()).toEqual(['Sam', 'Jo', 'You'])
+    fireEvent.pointerOver(screen.getAllByTestId('velodrome-friend')[1]!.querySelector('circle')!)
+    expect(stack()).toEqual(['Jo', 'You', 'Sam'])
   })
 })

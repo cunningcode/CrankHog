@@ -18,6 +18,31 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.16.1',
+    title: 'CrankHog always opens, and friends’ tags stay under their faces.',
+    points: [
+      'If the first page fails to load, CrankHog keeps trying and shows its window anyway.',
+      'On Home’s track, each Hogbucks tag rides just under its rider. Point at or tap a rider to bring theirs to the front.',
+    ],
+  },
+  {
+    version: '2.16.0',
+    title: 'Your coach can see your sleep and recovery, once you say yes.',
+    points: [
+      'With a Garmin or WHOOP connected, the coach chat asks once whether your coach may see your sleep, HRV and other daily numbers. Nothing goes until you press Allow.',
+      'Ask how you have been sleeping or recovering, and the coach answers from those numbers, with dates and the trend.',
+      'Without them, the coach says what is missing and where to turn it on.',
+    ],
+  },
+  {
+    version: '2.15.1',
+    title: 'Changes on one device show up on the others sooner.',
+    points: [
+      'Switching back to CrankHog brings in what your other devices did meanwhile, on a phone too.',
+      'A change made just before you leave the app is sent at once.',
+    ],
+  },
+  {
     version: '2.15.0',
     title: 'Friends’ Hogbucks on Home’s track, and Home that listens to last night.',
     points: [

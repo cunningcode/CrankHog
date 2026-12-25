@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { WebSocket } from 'ws'
 import { StandInServer } from '../../src/main/group-ride/stand-in-server'
 import { launchApp, type Launched } from '../e2e/launch'
+import { type Box, clip, CLIPPING } from './clip'
 import { ladderRides, WARDROBE_SEED, wardrobeRides } from './wardrobe-seed'
 
 /**
@@ -253,7 +254,24 @@ async function shot(page: Page, name: string, opts: { fullPage?: boolean; jpeg?:
   await page.waitForTimeout(600)
   const file = opts.jpeg ? { path: join(OUT, `${name}.jpg`), type: 'jpeg' as const, quality: 85 } : { path: join(OUT, `${name}.png`) }
   await page.screenshot({ ...file, fullPage: opts.fullPage ?? false })
+  const seconds = CLIPS[name]
+  if (CLIPPING && seconds) await clipOf(page, name, seconds)
 }
+
+const CLIPS: Record<string, number> = {
+  home: 10,
+  'home-light': 10,
+  coach: 8,
+  'coach-picker': 8,
+  route: 10,
+  wardrobe: 8,
+  'wardrobe-ladder': 10,
+  'ride-3d': 12,
+  'ride-map': 10,
+  'group-ride': 12,
+}
+
+const clipOf = (page: Page, name: string, seconds: number, box?: Box) => clip(page, OUT, name, seconds, { width: WIDTH, height: HEIGHT }, box)
 
 const nav = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).click()
 
@@ -597,6 +615,8 @@ test('coach settings, and the coach picker', async () => {
   await page.mouse.move(WIDTH - 10, HEIGHT - 10)
   await page.waitForTimeout(800)
   await picker.screenshot({ path: join(OUT, 'coach-picker.png') })
+  const pickerBox = await picker.boundingBox()
+  if (CLIPPING && pickerBox) await clipOf(page, 'coach-picker', CLIPS['coach-picker']!, pickerBox)
   await page.keyboard.press('Escape')
   await expect(picker).toHaveCount(0)
 })

@@ -8,6 +8,10 @@ import { db } from '../db/db'
 /** Settings → Coach → Let my coach see Garmin data: the coach chat and the plans it drafts get Garmin data. */
 export const GARMIN_COACH_KEY = 'garmin.consent.coach'
 
+/** What saying yes to it covers, in full: under the switch, and in the coach chat's question (features/ai/ShareHealthCard.tsx). */
+export const GARMIN_COACH_TERMS =
+  'Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) and of your daily numbers (sleep with its stages, naps, bedtime and wake time, and your pulse ox, breathing and breathing variations overnight; HRV; resting heart rate and the day’s lowest and highest; stress, its highest and the time at each level; Body Battery, its level on waking and the day’s highest and lowest; steps, distance, floors, intensity minutes, time active, calories burned and your goals; VO2 max and fitness age; Health Snapshot averages; pulse ox, breathing and skin temperature; weigh-ins and body composition; blood pressure; and the food and water totals you log) go to your AI provider when you chat with the coach and when it drafts a plan, so it can answer about them and plan around them. Debriefs, the fitness overview, ride lines and anything friends or your crew see never get them, and nor do Claude Desktop and Claude Code. Off, they’re left out of everything the AI gets. Garmin data is never used to train AI.'
+
 /**
  * Settings → Connections → Garmin Connect → Send my week: the coming week's sessions go to Garmin without pressing Send
  * (Garmin's agreement §4.5: sending is the rider's say-so).

@@ -25,6 +25,7 @@ import { describeWorkout, getWorkout, loadLibrary, plannedStatsOf } from '../wor
 import { listSessionWorkouts, plannedFrom, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
 import { garminHealthDays, withoutGarminHeartRate } from '../health/garmin-health'
 import { currentLoadWarnings } from '../db/load-watch'
+import { healthMissing } from '../health/coach-health'
 import { whoopHealthDays } from '../health/whoop-health'
 import { WHOOP_COACH_KEY, whoopConsent } from '../health/whoop-consent'
 import { hogbucksCloud } from '../hogbucks/client'
@@ -121,7 +122,7 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
  * stored ride, other sport, plan and calendar entry; never Strava data, and
  * Garmin Connect's activities only when the rider allows it.
  */
-export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; whoop?: boolean; calendar?: boolean; hogbucks?: boolean; gym?: boolean } = {}): Promise<string> {
+export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; whoop?: boolean; calendar?: boolean; hogbucks?: boolean; gym?: boolean; health?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
   // Garmin Connect's data only where a caller says so: the coach chat and its plans, with the rider's say-so (Settings →
   // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
@@ -190,6 +191,8 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     progression: await progressionContext(now),
     // sleep and recovery from the rider's WHOOP or Garmin, each with their say-so only
     recovery,
+    // with none, why, so the coach can say how to get it: the coach chat only
+    recoveryMissing: opts.health && !recovery ? await healthMissing(now) : null,
     // from what's given above and nothing more: Garmin's runs and either's recovery only with the same say-so
     loadWarnings: (await currentLoadWarnings(now, { garmin, health: recovery?.days ?? [] }).catch(() => [])).map((w) => w.text),
     // the piggy bank and today's dares: the coach chat only (the balance is private)

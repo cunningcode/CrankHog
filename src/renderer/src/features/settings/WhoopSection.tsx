@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { useCloud } from '../../cloud/runtime'
 import { community } from '../../community/client'
-import { setWhoopConsent, useWhoopConsent, WHOOP_COACH_KEY } from '../../health/whoop-consent'
+import { setWhoopConsent, useWhoopConsent, WHOOP_COACH_KEY, WHOOP_COACH_TERMS } from '../../health/whoop-consent'
 import { forgetWhoopHealth } from '../../health/whoop-health'
 import { followWhoopMax } from '../../health/whoop-max'
 import { bridge } from '../../platform/bridge'
@@ -257,7 +257,7 @@ export function WhoopSection() {
           <MorningField />
           <Field
             label="Let my coach see WHOOP data"
-            hint="Your last few weeks of the numbers above, and heart-rate zones worked out from your WHOOP’s max, go to your AI provider when you chat with the coach, so it can plan around your recovery, and to Claude if you’ve connected it below. Drafts of a whole plan, debriefs, ride lines and anything friends or your crew see never get them. Off, they’re left out of everything the AI gets."
+            hint={WHOOP_COACH_TERMS}
           >
             <Switch checked={coach} onChange={(v) => void setWhoopConsent(WHOOP_COACH_KEY, v)} label={coach ? 'On' : 'Off'} />
           </Field>

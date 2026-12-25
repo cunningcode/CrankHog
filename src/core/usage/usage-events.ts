@@ -29,6 +29,8 @@ export const USAGE_EVENTS = {
   'shop.look': ['item'],
   /** The rider sent the coach chat a message (never what it said): the coach's id, and whether a picture went with it. */
   'coach.chat': ['coach', 'photo'],
+  /** The rider answered the coach chat's question about their Garmin or WHOOP data: which, and whether they allowed it (never a number from it). */
+  'coach.health': ['source', 'on'],
   /**
    * The rider connected something the database can't see for itself: `google` (Google Calendar), `calendar` (Plan around
    * my calendar), `strava` or `intervals` on a Mac, which keeps its own keys. Those kept with the account (Garmin,
