@@ -25,7 +25,7 @@ import { CoachPicker } from './CoachPicker'
 import { CustomCoachDialog } from './CustomCoachDialog'
 import { Segmented, type SegmentedOption } from '../../ui/Segmented'
 import { NaturalVoiceSelect, VoiceEngineField } from './NaturalVoices'
-import { GARMIN_COACH_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
+import { GARMIN_COACH_KEY, GARMIN_COACH_TERMS, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
 import { useCoachDress } from '../../hogbucks/coach'
 
 const SPICE: readonly { label: string; hint: string }[] = [
@@ -253,7 +253,7 @@ export function CoachSection() {
         {/* Garmin's agreement §15.10: an AI transparency statement and consent the rider gives and can take back (crankhog.app/privacy/#garmin-ai) */}
         <Field
           label="Let my coach see Garmin data"
-          hint="Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) and of your daily numbers (sleep with its stages, naps, bedtime and wake time, and your pulse ox, breathing and breathing variations overnight; HRV; resting heart rate and the day’s lowest and highest; stress, its highest and the time at each level; Body Battery, its level on waking and the day’s highest and lowest; steps, distance, floors, intensity minutes, time active, calories burned and your goals; VO2 max and fitness age; Health Snapshot averages; pulse ox, breathing and skin temperature; weigh-ins and body composition; blood pressure; and the food and water totals you log) go to your AI provider when you chat with the coach and when it drafts a plan, so it can answer about them and plan around them. Debriefs, the fitness overview, ride lines and anything friends or your crew see never get them, and nor do Claude Desktop and Claude Code. Off, they’re left out of everything the AI gets. Garmin data is never used to train AI."
+          hint={GARMIN_COACH_TERMS}
         >
           <Switch checked={garminCoach} onChange={(v) => void setGarminConsent(GARMIN_COACH_KEY, v)} label={garminCoach ? 'On' : 'Off'} />
         </Field>

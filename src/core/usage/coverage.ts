@@ -14,7 +14,7 @@ export type Counted = readonly UsageName[] | 'screens' | 'database' | { readonly
 export const FEATURES: Readonly<Record<string, Counted>> = {
   account: ['app.open'],
   admin: { not: 'the page that reads the stats' },
-  ai: ['coach.chat'],
+  ai: ['coach.chat', 'coach.health'],
   avatar: 'database',
   builder: 'screens',
   calendar: 'screens',

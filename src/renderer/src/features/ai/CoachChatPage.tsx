@@ -28,6 +28,7 @@ import { ChangesCard } from './ChangesCard'
 import { ChatPhotos } from './ChatPhotos'
 import { Composer } from './Composer'
 import { PlanDraftCard } from './PlanDraftCard'
+import { ShareHealthCard } from './ShareHealthCard'
 import { GARMIN_COACH_KEY, garminConsent } from '../../plan/garmin-consent'
 import { coachForStats, track } from '../../usage/track'
 
@@ -132,7 +133,7 @@ export function CoachChatPage() {
     try {
       // a long master prompt or notes leave less room, so the data drops detail (far days, laps) rather than overfill the context
       const room = CONTEXT_ROOM - coachVoiceNow().length
-      data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)), { garmin: await garminConsent(GARMIN_COACH_KEY), whoop: true, calendar: true, hogbucks: true })
+      data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)), { garmin: await garminConsent(GARMIN_COACH_KEY), whoop: true, calendar: true, hogbucks: true, health: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setMessages([...prior])
@@ -431,6 +432,7 @@ export function CoachChatPage() {
           </Button>
         )}
       </div>
+      <ShareHealthCard />
       {editing && (
         <div className="mb-2 flex items-center justify-between gap-2 px-2 text-xs text-ink-dim">
           Changing your last message: the reply to it is replaced.

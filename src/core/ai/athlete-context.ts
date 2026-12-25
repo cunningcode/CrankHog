@@ -131,6 +131,8 @@ export interface AthleteContextInput {
    * weeks' nights, only with Settings → Coach → Let my coach see Garmin data on, never for Claude over MCP.
    */
   recovery?: ContextRecovery | null
+  /** With no recovery: why, and where the rider can put it right, in words (renderer health/coach-health.ts). The coach chat only. */
+  recoveryMissing?: string | null
   /** What Home warns about in the rider's training load now (core/metrics/load-watch.ts), from the same data as the rest. */
   loadWarnings?: readonly string[]
   /**
@@ -566,6 +568,7 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
           })),
         }
       : undefined,
+    recoveryMissing: input.recovery ? undefined : (input.recoveryMissing ?? undefined),
     workouts: input.workouts.slice(0, d.workouts).map((w) => ({
       name: clip(w.name, 80),
       sport: w.sport,
