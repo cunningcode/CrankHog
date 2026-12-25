@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.16.0',
+    title: 'Your coach can see your sleep and recovery, once you say yes.',
+    points: [
+      'With a Garmin or WHOOP connected, the coach chat asks once whether your coach may see your sleep, HRV and other daily numbers. Nothing goes until you press Allow.',
+      'Ask how you have been sleeping or recovering, and the coach answers from those numbers, with dates and the trend.',
+      'Without them, the coach says what is missing and where to turn it on.',
+    ],
+  },
+  {
     version: '2.15.1',
     title: 'Changes on one device show up on the others sooner.',
     points: [
