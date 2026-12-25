@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.16.1',
+    title: 'CrankHog always opens, and friends’ tags stay under their faces.',
+    points: [
+      'If the first page fails to load, CrankHog keeps trying and shows its window anyway.',
+      'On Home’s track, each Hogbucks tag rides just under its rider. Point at or tap a rider to bring theirs to the front.',
+    ],
+  },
+  {
     version: '2.16.0',
     title: 'Your coach can see your sleep and recovery, once you say yes.',
     points: [
