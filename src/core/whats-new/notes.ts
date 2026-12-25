@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.15.1',
+    title: 'Changes on one device show up on the others sooner.',
+    points: [
+      'Switching back to CrankHog brings in what your other devices did meanwhile, on a phone too.',
+      'A change made just before you leave the app is sent at once.',
+    ],
+  },
+  {
     version: '2.15.0',
     title: 'Friends’ Hogbucks on Home’s track, and Home that listens to last night.',
     points: [
