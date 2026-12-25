@@ -28,6 +28,10 @@ export const SERVICE = {
   /** Wahoo KICKR Headwind fan. Sources disagree between ...ee0c and ...ee0b; accept both. */
   wahooHeadwind: 'a026ee0c-0a7d-4ab3-97fa-f1500f9feb8b',
   wahooHeadwindAlt: 'a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',
+  /** A KICKR's tilt control for the CLIMB, its own service (the Headwind's other id)... */
+  wahooTilt: 'a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',
+  /** ...or here on some KICKR COREs. */
+  userData: uuid16(0x181c),
   /** Moxy muscle oxygen monitor (unofficial, community-documented). */
   moxy: '6404d801-4cb9-11e8-b566-0800200c9a66',
   /** Zwift Click / Ride / Play shifters (community-documented, see codecs/zwift-click.ts). */
@@ -74,6 +78,8 @@ export const CHAR = {
   wahooTrainerControl: 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b',
   // KICKR Headwind control point (write-without-response + notify).
   wahooHeadwindControl: 'a026e038-0a7d-4ab3-97fa-f1500f9feb8b',
+  // KICKR tilt control, for the CLIMB (write without response + notify)
+  wahooTilt: 'a026e037-0a7d-4ab3-97fa-f1500f9feb8b',
   // CORE
   coreTempMeasurement: '00002101-5b1e-4347-b07c-97b514dae121',
   coreTempControlPoint: '00002102-5b1e-4347-b07c-97b514dae121',
@@ -89,7 +95,7 @@ export const CHAR = {
  * Every service a device might need, so Web Bluetooth grants access up front.
  * (Services not listed in filters or optionalServices throw SecurityError.)
  */
-export const ALL_OPTIONAL_SERVICES: string[] = Object.values(SERVICE)
+export const ALL_OPTIONAL_SERVICES: string[] = [...new Set(Object.values(SERVICE))]
 
 /**
  * The characteristics CrankHog looks for in each service. A Web Bluetooth that
@@ -123,7 +129,8 @@ export const KNOWN_CHARACTERISTICS: Readonly<Record<string, readonly string[]>> 
   ],
   [SERVICE.coreTemp]: [CHAR.coreTempMeasurement, CHAR.coreTempControlPoint],
   [SERVICE.wahooHeadwind]: [CHAR.wahooHeadwindControl],
-  [SERVICE.wahooHeadwindAlt]: [CHAR.wahooHeadwindControl],
+  [SERVICE.wahooHeadwindAlt]: [CHAR.wahooHeadwindControl, CHAR.wahooTilt],
+  [SERVICE.userData]: [CHAR.wahooTilt],
   [SERVICE.moxy]: [CHAR.moxyData],
   [SERVICE.zwiftRide]: [CHAR.zwiftAsync, CHAR.zwiftSyncRx, CHAR.zwiftSyncTx],
   [SERVICE.zwiftRideShort]: [CHAR.zwiftAsync, CHAR.zwiftSyncRx, CHAR.zwiftSyncTx],

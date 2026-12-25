@@ -29,6 +29,7 @@ import { CHAR, SERVICE } from '../../ble/uuids'
 import type { DriverContext, SpinDownCapable, SpinDownStart, SpinDownUpdate, TrainerDriver } from '../driver'
 import { TrainerZeroFilter } from '../trainer-zeros'
 import type { CommandResult, Range, TrainerCaps, TrainerCommand } from '../types'
+import { WahooTilt } from './wahoo-tilt'
 
 const CP_TIMEOUT_MS = 3000
 
@@ -48,6 +49,8 @@ export class FtmsTrainerDriver implements TrainerDriver, SpinDownCapable {
   readonly kind = 'ftms' as const
   readonly role = 'trainer' as const
   caps: TrainerCaps
+  /** A KICKR's tilt control for a CLIMB: nothing is asked of it until it's opened. */
+  climbTilt: WahooTilt | null = null
   private session: GattSession | null = null
   private ctx: DriverContext | null = null
   private unsubs: (() => Promise<void>)[] = []
@@ -82,6 +85,8 @@ export class FtmsTrainerDriver implements TrainerDriver, SpinDownCapable {
     this.started = false
     this.attached = true
     this.zeros.reset()
+    this.climbTilt?.close()
+    this.climbTilt = new WahooTilt(session, ctx)
     const S = SERVICE.fitnessMachine
     const chars = await session.characteristics(S)
 
@@ -128,6 +133,8 @@ export class FtmsTrainerDriver implements TrainerDriver, SpinDownCapable {
 
   detach(): void {
     this.attached = false
+    this.climbTilt?.close()
+    this.climbTilt = null
     this.failPending(FtmsResult.OperationFailed)
     for (const u of this.unsubs) void u().catch(() => undefined)
     this.unsubs = []

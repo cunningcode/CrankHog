@@ -11,6 +11,7 @@ import { listRoutes, type RouteEntry } from '../../routes/routes-repo'
 import { routeThumb, type RouteThumb } from '../../routes/route-codec'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
+import { ClimbChoice } from '../devices/ClimbChoice'
 import { cn } from '../../ui/cn'
 import { Dialog } from '../../ui/Dialog'
 import { ElevationThumb } from '../routes/ElevationThumb'
@@ -183,6 +184,7 @@ export function RouteCard({ className }: { className?: string }) {
       <Button ref={changeButton} size="sm" onClick={() => setOpen(true)} aria-label="Change route" data-testid="route-change">
         <MapPinned className="size-3.5" /> Change
       </Button>
+      {choice.kind !== 'none' && prefs.enabled && <ClimbChoice className="w-full border-t border-line pt-2" />}
       {open && (
         <RouteChooser
           current={choice}

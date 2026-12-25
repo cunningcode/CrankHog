@@ -23,6 +23,7 @@ import { Notice, type NoticeMessage } from '../builder/Notice'
 import { RouteDetailDialog } from '../routes/RouteDetailDialog'
 import { WorkoutDetailDialog } from '../workouts/WorkoutDetailDialog'
 import { startWorkout } from '../workouts/start'
+import { ClimbChoice } from '../devices/ClimbChoice'
 import { RouteCard } from '../journeys/RouteCard'
 import { FtpResultCard } from './FtpResultCard'
 import { SavedRideCard } from './SavedRideCard'
@@ -89,6 +90,7 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
       {current ? (
         <div className="rounded-2xl border border-line bg-panel p-5">
           {choice === 'time' && <TimeSetup />}
+          {choice === 'route' && <ClimbChoice className="mb-4" />}
           {choice === 'route' && <RoutePicker />}
           {choice === 'workout' && <WorkoutPicker />}
         </div>

@@ -6,6 +6,7 @@ import { startWindowShown } from './stores/window-shown'
 import { router } from './app/router'
 import { startTheme } from './app/theme'
 import { initRuntime, startAutoConnect } from './runtime/composition'
+import { startClimb } from './runtime/climb'
 import { startFanControl } from './runtime/fan'
 import { startShifter } from './runtime/shifter'
 import { loadSettings } from './stores/settings'
@@ -49,6 +50,7 @@ startUpdateStatus()
 startNaturalVoicesStatus()
 const runtime = initRuntime(info)
 startFanControl(runtime)
+startClimb(runtime)
 startShifter(runtime)
 
 const root = document.getElementById('root')

@@ -139,6 +139,8 @@ export const UNCOUNTED_SETTINGS: readonly string[] = [
   'remote.tiles',
   'remote.controls',
   'remote.coachLine',
+  'climb.have',
+  'climb.follow',
   'fan.mode',
   'fan.fixedPct',
   'fan.hrStart',

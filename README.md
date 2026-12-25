@@ -403,7 +403,7 @@ If pairing doesn't work in Bluefy, report a bug from **Settings → About**: the
 
 1. **Free your trainer.** A KICKR accepts several Bluetooth connections but only one controller. Quit Zwift and the Wahoo app, and unpair any head unit that controls it. If something else grabs control, CrankHog says so.
 2. **Heart rate from a Garmin watch.** Turn on heart-rate broadcast: on most models it's **Settings → Health & Wellness (or Wrist Heart Rate) → Broadcast Heart Rate**. A chest strap needs no setup.
-3. **Connect.** Open **Devices**, then **Connect trainer** and **Connect heart rate**, and pick each from the list. macOS asks for Bluetooth permission the first time. CrankHog remembers your devices and reconnects them at launch. A KICKR CLIMB pairs with the KICKR, not with CrankHog: see the note on the **Devices** page.
+3. **Connect.** Open **Devices**, then **Connect trainer** and **Connect heart rate**, and pick each from the list. macOS asks for Bluetooth permission the first time. CrankHog remembers your devices and reconnects them at launch. A KICKR CLIMB pairs with the KICKR, not with CrankHog: turn it on under **Devices**, and each ride's route offers *Follow the hills* or *Stay level*.
 4. **Tell it about you.** In **Settings → Athlete & FTP**, enter your weight and your FTP if you know it. If you don't, open **Workouts → FTP tests** and take the ramp test (about 20 minutes).
 5. **Ride.** Press the big **Ride** button, pick a kind of ride and set it up. Press **Finish** when you're done; the ride is saved, and so is its FIT file.
 

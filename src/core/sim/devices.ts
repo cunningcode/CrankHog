@@ -53,9 +53,13 @@ export class SimFtmsTrainer extends VirtualPeripheral {
       CHAR.fitnessMachineStatus,
     ],
     [SERVICE.cyclingPower]: [CHAR.cyclingPowerMeasurement, CHAR.cyclingPowerFeature],
+    [SERVICE.wahooTilt]: [CHAR.wahooTilt],
     [SERVICE.deviceInformation]: DIS_CHARS,
   }
 
+  /** Where a CLIMB paired with it stands, %, and its lock. */
+  tiltPct = 0
+  tiltLocked = false
   hasControl = false
   started = false
   mode: SimTrainerMode = 'none'
@@ -218,7 +222,21 @@ export class SimFtmsTrainer extends VirtualPeripheral {
     }
   }
 
+  /** The tilt control, as the codec's notes have it (ble/codecs/wahoo-tilt.ts). */
+  private onTilt(bytes: Uint8Array): void {
+    const say = (...b: number[]) => queueMicrotask(() => this.notify(SERVICE.wahooTilt, CHAR.wahooTilt, u8(...b)))
+    if (bytes[0] === 0x67) say(0xfe, 0x67, 0x01, this.tiltLocked ? 1 : 0)
+    else if (bytes[0] === 0x69) say(0xfe, 0x69, 0x01, 0x18, 0xfc, 0xd0, 0x07) // −10 to 20 %
+    else if (bytes[0] === 0x66 && bytes.length === 3) {
+      say(0xfe, 0x66, 0x01)
+      if (this.tiltLocked) return
+      this.tiltPct = new DataView(bytes.buffer, bytes.byteOffset).getInt16(1, true) / 100
+      say(0xfd, 0x34, bytes[1]!, bytes[2]!)
+    }
+  }
+
   protected onWrite(_service: Uuid, characteristic: Uuid, bytes: Uint8Array): void {
+    if (characteristic === CHAR.wahooTilt) return this.onTilt(bytes)
     if (characteristic !== CHAR.fitnessMachineControlPoint) return
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     const cmd = decodeFtmsCommand(view)

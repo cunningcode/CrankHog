@@ -41,6 +41,26 @@ export interface TrainerDriver extends Driver {
   onControlLost(listener: () => void): () => void
 }
 
+/** What's known of a trainer's tilt control: 'none' without one, 'refused' when it only turns tilts down. */
+export interface ClimbTiltState {
+  status: 'closed' | 'opening' | 'ready' | 'none' | 'refused'
+  /** How far it goes, %. */
+  limits: { min: number; max: number } | null
+  /** The CLIMB's own lock (it holds still); null when it hasn't said. */
+  locked: boolean | null
+}
+
+/** Tilts the KICKR CLIMB paired with a KICKR, apart from the resistance. Silent until `open`. */
+export interface ClimbTilt {
+  /** A new object each time something changes. */
+  readonly state: ClimbTiltState
+  open(): Promise<void>
+  /** To this tilt, %, held to its limits. */
+  setTilt(pct: number): Promise<CommandResult>
+}
+
+export const hasClimbTilt = (d: TrainerDriver): d is TrainerDriver & { climbTilt: ClimbTilt | null } => 'climbTilt' in d
+
 /** What a trainer said to Spin Down Control (Start): ok with the speed window to reach, or why not. */
 export interface SpinDownStart {
   result: CommandResult

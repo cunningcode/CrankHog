@@ -42,6 +42,14 @@ export const TrainerPrefsSchema = z.object({
   powerMatch: z.boolean().default(true),
 })
 
+/** The KICKR CLIMB paired with this trainer (it pairs with the KICKR, so CrankHog can't see it). */
+export const ClimbPrefsSchema = z.object({
+  /** The rider has one: rides offer the choice below. */
+  have: z.boolean().default(false),
+  /** The choice for the next ride, the last one kept: it tilts with the road, or stays level. */
+  follow: z.boolean().default(true),
+})
+
 export const CoachPrefsSchema = z.object({
   enabled: z.boolean().default(true),
   personaId: z.string().max(60).default('drill-sergeant'),
@@ -544,6 +552,7 @@ export const AppSettingsSchema = z.object({
   /** One-time changes an update has already made to this device's settings, by id (src/renderer/src/stores/settings-upgrades.ts). */
   upgrades: z.array(z.string().max(80)).max(100).default([]),
   trainer: TrainerPrefsSchema.default(TrainerPrefsSchema.parse({})),
+  climb: ClimbPrefsSchema.default(ClimbPrefsSchema.parse({})),
   coach: CoachPrefsSchema.default(CoachPrefsSchema.parse({})),
   fueling: FuelingPrefsSchema.default(FuelingPrefsSchema.parse({})),
   beeps: BeepPrefsSchema.default(BeepPrefsSchema.parse({})),

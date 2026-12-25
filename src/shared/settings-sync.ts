@@ -19,6 +19,8 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   // the phone remote is served by this Mac
   remote: 'device',
   fan: 'device',
+  // the CLIMB stands by the trainer this device rides
+  climb: 'device',
   updates: 'device',
   whatsNewSeen: 'device',
   upgrades: 'device',

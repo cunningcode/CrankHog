@@ -27,6 +27,7 @@ describe('codecs barrel', () => {
         'RevolutionRateCalculator', 'wheelSpeedMps',
         // Wahoo, Headwind
         'WahooOp', 'decodeWahooCommand', 'encodeWahooCommand', 'encodeWahooResponse', 'parseWahooResponse',
+        'encodeTiltLimitsQuery', 'encodeTiltLockQuery', 'encodeTiltTarget', 'parseTiltMessage',
         'HEADWIND_MODES', 'decodeHeadwindCommand', 'encodeHeadwindEvent', 'encodeHeadwindSetMode', 'encodeHeadwindSetSpeed',
         'parseHeadwindEvent',
         'ZWIFT_V2_BITS', 'encodeZwiftHandshake', 'isZwiftRideOn', 'parseZwiftFrame', 'shiftFor',
