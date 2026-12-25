@@ -18,6 +18,7 @@ import { addDays, completions, dateKey, dateKeyToMs, isBikeWorkout, type DateKey
 import { currentFtp, DEFAULT_FTP_W, recordFtp, updateProfile } from '../db/athlete-repo'
 import { saveGymLog } from '../db/gym-repo'
 import { db } from '../db/db'
+import { doneByHand } from '../db/hand-copies'
 import { withOwnCopies } from '../db/icu-copies'
 import { addManualActivity } from '../plan/activities-repo'
 import { addMark, addMarks, removeMark, removeMarks, restoreMark, updateMark } from '../plan/day-marks-repo'
@@ -76,7 +77,7 @@ export async function actionWorld(now = Date.now(), opts: { garmin?: boolean } =
   const [rides, all] = await Promise.all([db().rides.where('startedAt').aboveOrEqual(start).toArray(), db().activities.where('startedAt').aboveOrEqual(start).toArray()])
   const activities = opts.garmin === true ? all : await withOwnCopies(all.filter((a) => a.source !== 'garmin'), start)
   const done = completions(
-    schedule,
+    await doneByHand(schedule, [...rides, ...activities]),
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),
     activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })),
   )

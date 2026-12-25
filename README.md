@@ -67,7 +67,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 <p align="center"><img src="docs/screenshots/coach-plan.png" alt="A draft plan in the coach chat: twelve weeks to an Olympic triathlon, a bar for each week's hours, base, build, peak and taper with their key sessions, hours of each sport, and week one's sessions" width="900"></p>
 
-**A calendar for the whole week, not just the rides.** Every planned workout shows its length, load and shape; done turns green and missed turns red. Runs, swims and squash come in from Garmin Connect, intervals.icu or your watch's FIT files, or you log them by hand, and each week adds up your ride, run, swim and other time against the plan. Drag a session to another day, mark your races and days off, and Google Calendar follows along.
+**A calendar for the whole week, not just the rides.** Every planned workout shows its length, load and shape; done turns green and missed turns red. Runs, swims and squash come in from Garmin Connect, intervals.icu or your watch's FIT files, or you log them by hand, and each week adds up your ride, run, swim and other time against the plan. Drag a session to another day, mark your races and days off, and Google Calendar follows along. Open any session for its steps, and mark it done yourself when nothing recorded it: a recording that turns up later takes over, so it counts once.
 
 <p align="center"><img src="docs/screenshots/calendar.png" alt="The Calendar a month ahead: the triathlon plan's swims, rides and runs on their days, each with its length and load, and beside every week its planned time by sport and the fitness, fatigue and form it leads to" width="900"></p>
 

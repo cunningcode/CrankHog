@@ -20,6 +20,7 @@ import { profileKey } from '../platform/web-profiles'
 import { addManualActivity } from '../plan/activities-repo'
 import { getSessionWorkout, plannedFrom, saveSessionWorkout, sessionThresholds } from '../workouts/sessions-repo'
 import { db, type OtherActivity } from './db'
+import { handCopies } from './hand-copies'
 
 const PREFIX = 'gym.log.'
 export const gymKey = (activityId: string) => `${PREFIX}${activityId}`
@@ -50,11 +51,18 @@ export interface DoneGym {
   log: GymLog
 }
 
-/** Every logged gym session, newest first. */
-export async function gymSessions(): Promise<DoneGym[]> {
+/** Every logged gym session, newest first. With `own`, for a reader who can't see Garmin's: as the rider typed it in, where Garmin's recording took its place. */
+export async function gymSessions(opts: { own?: boolean } = {}): Promise<DoneGym[]> {
   const logs = await allGymLogs()
   const rows = await db().activities.bulkGet([...logs.keys()])
-  return rows.flatMap((a) => (a ? [{ activity: a, log: logs.get(a.id)! }] : [])).sort((a, b) => b.activity.startedAt - a.activity.startedAt)
+  const typed = new Map(opts.own ? (await handCopies()).map((c) => [c.recordedId, c.entry]) : [])
+  return [...logs]
+    .flatMap(([id, log], i) => {
+      const a = rows[i]
+      const activity = !a || a.source === 'garmin' ? (typed.get(id) ?? a) : a
+      return activity ? [{ activity, log }] : []
+    })
+    .sort((a, b) => b.activity.startedAt - a.activity.startedAt)
 }
 
 /** The last time each exercise was done, by its name in lower case: when, and its sets. */

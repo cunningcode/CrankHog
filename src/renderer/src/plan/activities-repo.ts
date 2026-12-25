@@ -5,6 +5,7 @@ import { SPORT_GROUP_LABEL, type SportGroup } from '@core/sport/group'
 import { effortLoad, type Effort } from '@core/sport/load'
 import { dateKey, dateKeyToMs, type DateKey } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
+import { handCopyKey } from '../db/hand-copies'
 
 /** intervals.icu activity ids the rider removed here, so a sync doesn't bring them back. */
 export const HIDDEN_KEY = 'intervals.activities.hidden'
@@ -30,6 +31,8 @@ export interface ManualActivityInput {
   /** A load typed in; otherwise the effort gives one. */
   load?: number | null
   notes?: string
+  /** The calendar entry it marks done (plan/session-done.ts). */
+  confirms?: string
 }
 
 const newId = () => `man-${Date.now().toString(36)}${crypto.randomUUID().slice(0, 6)}`
@@ -65,7 +68,7 @@ function fields(input: ManualActivityInput): Omit<OtherActivity, 'id' | 'started
 
 /** Saves an activity typed in for a day. */
 export async function addManualActivity(input: ManualActivityInput, now = Date.now()): Promise<OtherActivity> {
-  const row: OtherActivity = { id: newId(), startedAt: input.startedAt ?? manualStart(input.date, input.durationS, now), ...fields(input) }
+  const row: OtherActivity = { id: newId(), startedAt: input.startedAt ?? manualStart(input.date, input.durationS, now), ...fields(input), ...(input.confirms ? { confirms: input.confirms } : {}) }
   await db().activities.put(row)
   return row
 }
@@ -85,7 +88,11 @@ export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'e
     const hidden = Array.isArray(row?.value) ? (row.value as string[]) : []
     if (!hidden.includes(id)) await db().kv.put({ key, value: [...hidden, id] })
   }
-  await db().transaction('rw', db().activities, db().kv, async () => {
+  await db().transaction('rw', db().activities, db().kv, db().schedule, async () => {
+    // the session it was is no longer done by it
+    await db().schedule.filter((e) => e.doneBy === a.id).modify((e) => {
+      delete e.doneBy
+    })
     if (a.externalId) await remember(HIDDEN_KEY, a.externalId)
     if (a.garminId) await remember(GARMIN_HIDDEN_KEY, a.garminId)
     // removed by the rider, so it stays off intervals.icu's list after Garmin is disconnected too
@@ -96,6 +103,8 @@ export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'e
     await db().activities.delete(a.id)
     // its sets (db/gym-repo.ts) mean nothing without it
     await db().kv.delete(`gym.log.${a.id}`)
+    // nor what was typed in for it before its recording came: that's gone too, not back in its place
+    await db().kv.delete(handCopyKey(a.id))
   })
 }
 

@@ -278,6 +278,8 @@ export const GarminOpSchema = z.discriminatedUnion('op', [
   // the one-time claim Garmin's landing page gave the rider's browser: links the account for this session only
   z.object({ op: z.literal('finish'), claim: z.string().min(1).max(40) }),
   z.object({ op: z.literal('disconnect') }),
+  // asks Garmin itself what the rider allows now
+  z.object({ op: z.literal('check') }),
   z.object({ op: z.literal('activities'), since: z.number().int().min(0) }),
   // a workout core/workout/garmin-workout.ts built, onto a day in the rider's Garmin Connect (with no day: into their
   // Garmin workouts, a library workout's send), in place of `replace`

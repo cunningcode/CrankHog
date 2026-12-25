@@ -1030,3 +1030,32 @@ describe('more health', () => {
     expect(healthRows({ healthSnapshot: [{ ...snap(midnight, 400), summaries: [{ summaryType: 'heart_rate', avgValue: 400 }, { summaryType: 'spo2', avgValue: 120 }, { summaryType: 'stress', avgValue: 30 }] }] }).get('g1')).toEqual([{ day: '2026-12-13', snapStress: 30 }])
   })
 })
+
+describe('check', () => {
+  const tokenRow = [{ garmin_user_id: 'g-user-1', access: 'a1', refresh: 'r1', access_expires_at: new Date(NOW + 3_600_000).toISOString(), refresh_expires_at: null }]
+  const run = (db: Db, permissions: () => Response) =>
+    handle(post({ op: 'check' }), { app, db, urls, fetch: fakeGarmin((c) => (c.url === urls.permissions ? permissions() : new Response('', { status: 404 }))).fetchImpl, now: () => NOW })
+
+  it('keeps what Garmin allows now, whatever it said when they connected', async () => {
+    const { db, calls } = fakeDb({ garmin_tokens: tokenRow })
+    const res = await run(db, () => Response.json({ permissions: ['ACTIVITY_EXPORT', 'WORKOUT_IMPORT'] }))
+    expect(await res.json()).toEqual({ permissions: ['ACTIVITY_EXPORT', 'WORKOUT_IMPORT'] })
+    expect(calls.find((c) => c.fn === 'garmin_set_permissions')?.args).toEqual({ p_garmin_user: 'g-user-1', p_permissions: ['ACTIVITY_EXPORT', 'WORKOUT_IMPORT'] })
+    // a rider who really allows nothing is kept as that
+    expect(await (await run(fakeDb({ garmin_tokens: tokenRow }).db, () => Response.json([]))).json()).toEqual({ permissions: [] })
+  })
+
+  it('changes and deletes nothing when Garmin refuses the token, is down, or answers with no list', async () => {
+    for (const [answer, status] of [
+      [() => new Response('', { status: 401 }), 401],
+      [() => new Response('', { status: 500 }), 502],
+      [() => Response.json({ error: 'busy' }), 502],
+      [() => new Response('<html>', { status: 200 }), 502],
+    ] as const) {
+      const { db, calls } = fakeDb({ garmin_tokens: tokenRow })
+      expect((await run(db, answer)).status).toBe(status)
+      expect(calls.map((c) => c.fn)).toEqual(['garmin_tokens'])
+    }
+    expect((await run(fakeDb({ garmin_tokens: [] }).db, () => Response.json([]))).status).toBe(409)
+  })
+})

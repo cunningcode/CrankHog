@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addDays, dateKey } from '@core/workout/schedule'
 import { db } from '../../db/db'
+import { addManualActivity } from '../../plan/activities-repo'
 import { listScheduled, scheduleSession, scheduleWorkout } from '../../plan/schedule-repo'
 import { PlannedWorkoutDialog } from './PlannedWorkoutDialog'
 
@@ -48,7 +50,7 @@ describe('PlannedWorkoutDialog', () => {
     expect(details).toMatch(/Easy/)
     expect(details).toMatch(/60 TSS/)
     expect(screen.queryByTestId('planned-ride')).toBeNull()
-    expect(screen.getByText(/turns green once a run lands on its day/)).toBeTruthy()
+    expect(screen.getByText(/done once a run lands on its day, from Garmin Connect/)).toBeTruthy()
   })
 
   it('sends a planned run to intervals.icu when it is set up, and says it was sent', async () => {
@@ -93,5 +95,56 @@ describe('PlannedWorkoutDialog', () => {
     render(<PlannedWorkoutDialog entry={e} status="planned" onClose={() => undefined} />)
     expect((await screen.findByTestId('planned-steps')).textContent).toMatch(/12m/)
     expect(screen.getByTestId('planned-bike-details').textContent).toMatch(/TSS/)
+  })
+})
+
+describe('what a planned session is, and marking it done', () => {
+  const today = dateKey(Date.now())
+  const swim = 'Warmup\n- 300mtr Z1 Pace\n\nMain set 4x\n- 100mtr Z3 Pace\n- 20s rest'
+
+  it('shows a swim’s steps and a bike workout’s shape', async () => {
+    render(<PlannedWorkoutDialog entry={await scheduleSession(today, 'swim', 'Easy technique swim', { distanceM: 700, text: swim })} status="today" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-steps')).textContent).toMatch(/300.*4×.*100/)
+    cleanup()
+    render(<PlannedWorkoutDialog entry={await scheduleWorkout(today, { id: 'builtin:sweet-spot-3x12', name: 'Sweet spot 3×12' })} status="today" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-bike-details')).textContent).toMatch(/TSS/)
+  })
+
+  it('marks one done, filled in from the plan', async () => {
+    const e = await scheduleSession(today, 'other', 'Squash', { durationS: 3600, effort: 'hard' })
+    const onClose = vi.fn()
+    render(<PlannedWorkoutDialog entry={e} status="today" onClose={onClose} />)
+    fireEvent.click(screen.getByTestId('planned-done'))
+    expect(((await screen.findByTestId('done-time')) as HTMLInputElement).value).toBe('60')
+    fireEvent.change(screen.getByTestId('done-time'), { target: { value: '50' } })
+    fireEvent.click(screen.getByTestId('planned-done-save'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    const [a] = await db().activities.toArray()
+    expect(a).toMatchObject({ label: 'Squash', movingS: 3000, effort: 'hard', source: 'manual', confirms: e.id })
+    expect((await db().schedule.get(e.id))?.doneBy).toBe(a!.id)
+  })
+
+  it('offers the day’s recordings that ticked nothing off, and nothing on a day to come', async () => {
+    const e = await scheduleWorkout(today, { id: 'builtin:sweet-spot-3x12', name: 'Sweet spot 3×12' })
+    await addManualActivity({ date: today, group: 'ride', label: 'Out on the road', durationS: 60 })
+    render(<PlannedWorkoutDialog entry={e} status="today" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-recorded')).textContent).toMatch(/Out on the road/)
+    fireEvent.click(screen.getByTestId('planned-it-was'))
+    await waitFor(async () => expect((await db().schedule.get(e.id))?.doneBy).toMatch(/^man-/))
+    cleanup()
+    render(<PlannedWorkoutDialog entry={await scheduleSession(addDays(today, 1), 'run', 'Run', { durationS: 1800 })} status="planned" onClose={() => undefined} />)
+    expect(screen.queryByTestId('planned-done')).toBeNull()
+  })
+
+  it('says why a session isn’t going to Garmin', async () => {
+    let permissions: string[] = []
+    window.crankhog = { invoke: vi.fn(async (c: string) => (c === 'garmin' ? { ok: true, data: { connected: true, permissions, connectedAt: 1 } } : { configured: false })), on: () => () => undefined, send: () => undefined } as unknown as typeof window.crankhog
+    const e = await scheduleSession(today, 'other', 'Squash', { durationS: 3600 })
+    render(<PlannedWorkoutDialog entry={e} status="today" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-garmin-why')).textContent).toMatch(/isn’t letting CrankHog send workouts/)
+    cleanup()
+    permissions = ['WORKOUT_IMPORT']
+    render(<PlannedWorkoutDialog entry={e} status="today" onClose={() => undefined} />)
+    expect((await screen.findByTestId('planned-garmin-why')).textContent).toMatch(/Only bike workouts, runs, swims/)
   })
 })

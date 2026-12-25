@@ -113,6 +113,8 @@ export interface OtherActivity {
   manualLoad?: number | null
   effort?: Effort
   notes?: string
+  /** The calendar entry it was typed in for, marking it done (plan/session-done.ts): a recording of the same session takes its place. */
+  confirms?: string
   /** The intervals.icu activity id, once matched to one. */
   externalId?: string
   /** Garmin Connect's activity id, on a row Garmin Connect brought in (source 'garmin'). */

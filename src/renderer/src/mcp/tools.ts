@@ -16,6 +16,7 @@ import { applyProposal, checkProposal, type CardItem } from '../ai/coach-actions
 import { coachContext, plannedFacts } from '../ai/client'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
+import { doneByHand } from '../db/hand-copies'
 import { withOwnCopies } from '../db/icu-copies'
 import { hogbucksCloud } from '../hogbucks/client'
 import { hogbucksStore } from '../hogbucks/store'
@@ -107,7 +108,7 @@ async function calendar(q: CalendarQuery, now: number): Promise<ToolAnswer> {
   // the rider's own copy of one, uploaded to intervals.icu, does (db/icu-copies.ts)
   const activities = (await withOwnCopies(kept, start)).filter((a) => a.startedAt < end)
   const done = completions(
-    entries,
+    await doneByHand(entries, [...rides, ...activities]),
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),
     activities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })),
   )

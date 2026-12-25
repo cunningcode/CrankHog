@@ -181,9 +181,13 @@ async function relay(plan: TrainingPlan): Promise<void> {
     // a run or swim in the plan is done by an activity on its day (a ride without a workout, by any ride)
     const sessionDays = mine.filter((e) => !isBikeWorkout(e)).map((e) => e.date)
     const span = sessionDays.length > 0 ? ([dateKeyToMs(sessionDays.reduce((a, b) => (a < b ? a : b))), dateKeyToMs(addDays(sessionDays.reduce((a, b) => (a > b ? a : b)), 1))] as const) : null
-    const activities = span ? await d.activities.where('startedAt').between(span[0], span[1]).toArray() : []
+    // and anything by the ride or activity the rider said was it, whatever its sport
+    const said = mine.map((e) => e.doneBy).filter((x): x is string => !!x)
+    const [saidRides, saidActivities] = await Promise.all([d.rides.bulkGet(said), d.activities.bulkGet(said)])
+    const onDays = span ? await d.activities.where('startedAt').between(span[0], span[1]).toArray() : []
+    const activities = [...new Map([...onDays, ...saidActivities.filter((a) => !!a)].map((a) => [a.id, a])).values()]
     const sameDayRides = span ? await d.rides.where('startedAt').between(span[0], span[1]).toArray() : []
-    const allRides = [...new Map([...rides, ...sameDayRides].map((r) => [r.id, r])).values()]
+    const allRides = [...new Map([...rides, ...sameDayRides, ...saidRides.filter((r) => !!r)].map((r) => [r.id, r])).values()]
     const done = completions(
       mine,
       allRides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),

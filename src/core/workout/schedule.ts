@@ -43,6 +43,8 @@ export interface ScheduledWorkout {
   garminSentHash?: string
   /** Which build of Garmin workouts sent it (core/workout/garmin-workout.ts `GARMIN_WORKOUT_VERSION`). */
   garminSentVersion?: number
+  /** The ride or activity the rider said was this one (renderer plan/session-done.ts), whatever its sport. Counts for nothing once that's gone. */
+  doneBy?: string
   createdAt: number
 }
 
@@ -122,6 +124,7 @@ export interface ScheduleActivity {
  * - A bike workout is done by a real ride of the same workout on the same day.
  * - Any other session is done by an activity of its sport on its day; a ride
  *   planned without a workout is also done by any real ride that day.
+ * - Before either, what the rider said was the session (`doneBy`) is it.
  * One ride or activity completes one entry, earliest planned first, and bike
  * workouts claim their rides before sessions do.
  */
@@ -145,14 +148,20 @@ export function completions(entries: readonly ScheduledWorkout[], rides: readonl
     if (hit) used.add(hit.id)
     return hit
   }
+  const real = new Set([...rides.filter((r) => !r.simulated).map((r) => r.id), ...activities.map((a) => a.id)])
   for (const e of ordered) {
-    if (!isBikeWorkout(e)) continue
+    if (!e.doneBy || !real.has(e.doneBy) || used.has(e.doneBy)) continue
+    used.add(e.doneBy)
+    done.set(e.id, e.doneBy)
+  }
+  for (const e of ordered) {
+    if (done.has(e.id) || !isBikeWorkout(e)) continue
     const w = plannedWorkoutId(e)
     const ride = w ? take(byDayAndWorkout.get(`${e.date}|${w}`)) : undefined
     if (ride) done.set(e.id, ride.id)
   }
   for (const e of ordered) {
-    if (isBikeWorkout(e)) continue
+    if (done.has(e.id) || isBikeWorkout(e)) continue
     const sport = entrySport(e)
     const hit = take(activitiesByDay.get(`${e.date}|${sport}`)) ?? (sport === 'ride' ? take(ridesByDay.get(e.date)) : undefined)
     if (hit) done.set(e.id, hit.id)

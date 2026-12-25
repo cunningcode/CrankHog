@@ -62,6 +62,12 @@ export class GarminApi {
     return { connected: true, switched: r.switched === true }
   }
 
+  /** Asks Garmin what the rider allows now, rather than what it said when they connected. */
+  async checkNow(): Promise<{ permissions: string[] }> {
+    const r = await this.call<{ permissions?: unknown }>({ op: 'check' })
+    return { permissions: Array.isArray(r.permissions) ? r.permissions.filter((x): x is string => typeof x === 'string') : [] }
+  }
+
   async disconnect(): Promise<GarminDisconnect> {
     const r = await this.call<{ garmin?: unknown }>({ op: 'disconnect' })
     return r.garmin === 'removed' || r.garmin === 'not-reached' ? r.garmin : 'none'
@@ -130,6 +136,8 @@ export async function runGarminOp(api: GarminApi, op: GarminOp): Promise<unknown
       return api.finish(op.claim)
     case 'disconnect':
       return { garmin: await api.disconnect() }
+    case 'check':
+      return api.checkNow()
     case 'activities':
       return api.activities(op.since)
     case 'sendWorkout':
