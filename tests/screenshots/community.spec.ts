@@ -747,18 +747,23 @@ test('Home, a regular’s week with friends on the track, for crankhog.app', asy
   }
   // faces for the friends who only exist in the database, as their apps would put them up, so none is a pair of initials
   const looks: Record<string, Record<string, unknown>> = {
-    kofi: { v: 1, outfit: { helmet: 'helmet.aero', jersey: 'jersey.hoops', eyewear: 'eyewear.classic' }, sex: 'male', skin: 'deep', hair: 'black' },
-    ines: { v: 1, outfit: { helmet: 'helmet.climber', jersey: 'jersey.dots' }, sex: 'female', skin: 'olive', hair: 'auburn' },
+    kofi: { v: 1, outfit: { helmet: 'helmet.aero', jersey: 'jersey.hoops', eyewear: 'eyewear.classic' }, sex: 'male', skin: 'olive', hair: 'dark-brown' },
+    ines: { v: 1, outfit: { helmet: 'helmet.climber', jersey: 'jersey.dots' }, sex: 'male', skin: 'peach', hair: 'brown' },
     tom: { v: 1, outfit: { helmet: 'helmet.road-white', jersey: 'jersey.band', eyewear: 'eyewear.classic' }, sex: 'male', skin: 'fair', hair: 'blonde' },
   }
   // and their head and shoulders as their photo, for the round faces in Riding now
   for (const [k, avatar] of Object.entries(looks)) await admin(`/rest/v1/profiles?user_id=eq.${ids[k]}`, { method: 'PATCH', body: { avatar, photo: avatarPhoto(avatar) } })
-  // two of them out on the bike now, under the countdown with the green dot
-  for (const k of ['kofi', 'ines']) await admin(`/rest/v1/profiles?user_id=eq.${ids[k]}`, { method: 'PATCH', body: { riding_at: new Date().toISOString() } })
+  // two of them out on the bike now, under the countdown with the green dot, each letting friends watch (Watch beside them)
+  // named for Ray's friends on the site (his ask), first names only; their looks stay made up
+  const riding: Record<string, string> = { ines: 'Jackson', kofi: 'Will' }
+  for (const [k, name] of Object.entries(riding)) {
+    await admin(`/rest/v1/profiles?user_id=eq.${ids[k]}`, { method: 'PATCH', body: { display_name: name, riding_at: new Date().toISOString(), watch_open: true, watch_key: `site-${run}-${k}` } })
+  }
   await page.reload()
   await page.waitForLoadState('domcontentloaded')
   await nav(page, 'Home')
   await expect(page.getByTestId('hero-riding-now')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByTestId('hero-riding-now').getByTestId('watch-open')).toHaveCount(2, { timeout: 90_000 })
   await page.waitForTimeout(6_000)
   await clearToasts(page)
   await page.mouse.move(WIDTH - 10, HEIGHT - 10)
