@@ -553,6 +553,8 @@ export const AppSettingsSchema = z.object({
   upgrades: z.array(z.string().max(80)).max(100).default([]),
   trainer: TrainerPrefsSchema.default(TrainerPrefsSchema.parse({})),
   climb: ClimbPrefsSchema.default(ClimbPrefsSchema.parse({})),
+  /** The phone's bottom row, left to right without Ride and More (renderer app/nav.ts shownTabs); empty is the usual one. */
+  tabBar: z.array(z.string().max(40)).max(3).default([]),
   coach: CoachPrefsSchema.default(CoachPrefsSchema.parse({})),
   fueling: FuelingPrefsSchema.default(FuelingPrefsSchema.parse({})),
   beeps: BeepPrefsSchema.default(BeepPrefsSchema.parse({})),

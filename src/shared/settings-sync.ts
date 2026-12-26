@@ -21,6 +21,7 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   fan: 'device',
   // the CLIMB stands by the trainer this device rides
   climb: 'device',
+  tabBar: 'device',
   updates: 'device',
   whatsNewSeen: 'device',
   upgrades: 'device',

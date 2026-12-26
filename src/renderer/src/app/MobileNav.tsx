@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bike, Bug, Menu } from 'lucide-react'
+import { Bike, Bug, Menu, SlidersHorizontal } from 'lucide-react'
 import { Wordmark } from '../brand/Wordmark'
 import { DeviceStatusBar } from '../features/devices/DeviceStatusBar'
 import { BalanceChip } from '../features/hogbucks/BalanceChip'
@@ -11,18 +11,18 @@ import { bikeFundShown } from '../features/support/bike-fund'
 import { AccountRow } from '../features/account/AccountButton'
 import { chooseRide } from '../features/ride/setup'
 import { useRide } from '../stores/ride'
+import { useSettings } from '../stores/settings'
 import { useWardrobe } from '../wardrobe/store'
 import { Dialog } from '../ui/Dialog'
 import { cn } from '../ui/cn'
-import { badgeText, NAV } from './nav'
+import { badgeText, shownTabs } from './nav'
+import { TabBarEditor } from './TabBarEditor'
 import { useNavItems } from './use-nav'
 
 // Phone layout (under the md breakpoint; the Mac window never gets that
 // narrow): a top bar with the wordmark and device chips, and a bottom tab
-// bar with Ride as the raised centre button. Tabs that don't fit go in More.
-
-const TABS = new Set(['/', '/workouts', '/coach'])
-const [left, right] = [NAV.filter((n) => TABS.has(n.to)).slice(0, 2), NAV.filter((n) => TABS.has(n.to)).slice(2)]
+// bar with Ride as the raised centre button. The three tabs around it are the
+// rider's choice (More → Edit bottom row); the rest go in More.
 
 export function MobileTopBar() {
   const piggy = useShowsBalance()
@@ -44,7 +44,7 @@ export function MobileTopBar() {
 }
 
 const tabClass = 'flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-[11px] text-ink-dim'
-const tabActive = { className: 'text-ink [&>svg]:text-accent' }
+const tabActive = { className: 'text-ink [&_svg]:text-accent' }
 
 function MobileRideTab() {
   const active = useRide((s) => s.active)
@@ -70,26 +70,33 @@ export function MobileTabBar() {
   const [more, setMore] = useState(false)
   const [fund, setFund] = useState(false)
   const path = useRouterState({ select: (s) => s.location.pathname })
-  const MORE = useNavItems().filter((n) => !TABS.has(n.to))
+  const [edit, setEdit] = useState(false)
+  const items = useNavItems()
+  const chosen = useSettings((s) => s.tabBar)
+  const tabs = shownTabs(chosen, items)
+  const MORE = items.filter((n) => !tabs.includes(n))
   const fresh = useWardrobe((s) => s.fresh.length)
   const waiting = MORE.reduce((n, m) => n + m.badge, 0) + fresh
   // what the dot stands for, item by item ("7 new, 2 waiting"): the Locker's new things are on the rider's tile
   const waitingLabel = [...(fresh > 0 ? [`${fresh} new`] : []), ...MORE.filter((m) => m.badge > 0).map((m) => m.badgeLabel)].join(', ')
-  const inMore = MORE.some((n) => path.startsWith(n.to)) || path.startsWith('/you')
-  const tab = ({ to, label, icon: Icon }: (typeof NAV)[number]) => (
+  const inMore = MORE.some((n) => (n.to === '/' ? path === '/' : path.startsWith(n.to))) || path.startsWith('/you')
+  const tab = ({ to, label, icon: Icon, badge, badgeLabel }: (typeof tabs)[number]) => (
     <Link key={to} to={to} activeOptions={{ exact: to === '/' }} className={tabClass} activeProps={tabActive}>
-      <Icon className="size-5" aria-hidden />
-      <span className="truncate">{label}</span>
+      <span className="relative">
+        <Icon className="size-5" aria-hidden />
+        {badge > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent" aria-label={badgeLabel} />}
+      </span>
+      <span className="max-w-full truncate">{label}</span>
     </Link>
   )
   return (
     <>
       {/* out of the way while the keyboard is up (keyboard.ts) */}
       <nav aria-label="Tabs" className="[html[data-keyboard]_&]:hidden flex shrink-0 items-start border-t border-line bg-panel px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
-        {left.map(tab)}
+        {tabs.slice(0, 2).map(tab)}
         <MobileRideTab />
-        {right.map(tab)}
-        <button type="button" onClick={() => setMore(true)} className={cn(tabClass, inMore && 'text-ink [&>svg]:text-accent')}>
+        {tabs.slice(2).map(tab)}
+        <button type="button" onClick={() => setMore(true)} className={cn(tabClass, inMore && 'text-ink [&_svg]:text-accent')}>
           <span className="relative">
             <Menu className="size-5" aria-hidden />
             {waiting > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent" aria-label={waitingLabel} />}
@@ -103,6 +110,7 @@ export function MobileTabBar() {
             <Link
               key={to}
               to={to}
+              activeOptions={{ exact: to === '/' }}
               onClick={() => setMore(false)}
               className="flex items-center gap-3 rounded-xl border border-line bg-panel-2 px-3 py-3 text-sm text-ink-dim"
               activeProps={{ className: 'border-accent text-ink' }}
@@ -138,9 +146,20 @@ export function MobileTabBar() {
               <Bike className="size-4" aria-hidden /> Bike fund
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setMore(false)
+              setEdit(true)
+            }}
+            className="col-span-2 flex items-center gap-3 rounded-xl border border-line bg-panel-2 px-3 py-3 text-sm text-ink-dim"
+          >
+            <SlidersHorizontal className="size-4" aria-hidden /> Edit bottom row
+          </button>
           <AccountRow onClick={() => setMore(false)} className="col-span-2 rounded-xl border border-line bg-panel-2 px-3 py-3" />
         </div>
       </Dialog>
+      <TabBarEditor open={edit} onOpenChange={setEdit} items={items} />
       {bikeFundShown() && <BikeFundDialog open={fund} onOpenChange={setFund} />}
     </>
   )
