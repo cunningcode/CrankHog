@@ -47,6 +47,7 @@ export function HomeHero({
   activities = [],
   tsb,
   day = null,
+  plan = null,
   reading = false,
   now,
   suggested,
@@ -60,6 +61,8 @@ export function HomeHero({
   tsb: number | null
   /** Today's call, shared with the suggestion and the readiness card. */
   day?: HeroInput['day']
+  /** Today's session as the words read it (the hardest, or the longest, when there's more than one). */
+  plan?: HeroInput['plan']
   /** Last night's recovery is still being read. */
   reading?: boolean
   now: number
@@ -107,7 +110,7 @@ export function HomeHero({
   // your own head: your photo, else your avatar as you're dressed now
   const myInitials = <RiderHead photo={rider.photo} initials={riderInitials(rider.name)} />
   const myHead = rider.photo ? myInitials : <AvatarHead look={myLook} fallback={myInitials} />
-  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb, day, reading })
+  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb, day, plan, reading })
   const first = rider.name?.split(/\s+/)[0] ?? null
   // Sir Loin is up on the stayers' line every week; on a week with no rides of
   // your own he has the place to himself, and your coach yells at him (and you)

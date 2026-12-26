@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { easedWords, type DayCall } from '@core/home/day-call'
+import { easedWords, planWords, type DayCall, type PlannedToday } from '@core/home/day-call'
 import { bodyBatteryWords, hm, learningWords, READINESS_WORDS } from '@core/health/readiness'
 import type { TodaysReadiness } from '../../health/recovery'
 import { hardToday, keepPlan, keptToday, SwapChanged, swapMade, swapToday, undoSwap, type SwapDone, type SwapOffer } from '../../health/readiness-swap'
@@ -15,9 +15,9 @@ const TONE = { ready: 'border-good/50', steady: 'border-warn/50', rest: 'border-
 
 /**
  * `read` is Home's one read of last night (`useReadiness`), and `day` the call its headline and suggestion go by: a good
- * night under a lot of fatigue doesn't say go hard here either.
+ * night under a lot of fatigue doesn't say go hard here either. `plan` is today's session, which the advice is about.
  */
-export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | null; day?: DayCall | null }) {
+export function ReadinessCard({ read, day = null, plan = null }: { read: TodaysReadiness | null; day?: DayCall | null; plan?: PlannedToday | null }) {
   const r = read?.readiness ?? null
   // an easy day for fatigue or the last ride, whatever last night was: the swap offers an easy session then too
   const tired = day?.call === 'easy' && day.why !== 'recovery'
@@ -82,10 +82,12 @@ export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | nu
   }
   if (!read || !r) return null
   const learning = learningWords(r)
-  const eased = day && easedWords(r.level, day)
+  const eased = day && easedWords(r.level, day, plan)
   // an easier call for other reasons is a verdict of its own, even while it's still learning the rider's normal
   const learningTitle = eased ? null : (learning?.title ?? null)
-  const words = eased ?? READINESS_WORDS[r.level]
+  // a low night with something planned: what to do about that session, not a bike workout nobody planned
+  const low = plan && r.level !== 'ready' ? { title: READINESS_WORDS[r.level].title, advice: `${r.reasons.length > 0 ? '' : 'Recovery looks low. '}${planWords(r.level === 'rest' ? 'easy' : 'steady', plan)}` } : null
+  const words = eased ?? low ?? READINESS_WORDS[r.level]
   const facts = [
     r.today.recovery != null ? `Recovery ${Math.round(r.today.recovery)} %` : null,
     r.today.sleepS !== null ? `Sleep ${hm(r.today.sleepS)}${r.today.sleepScore !== null ? ` · score ${Math.round(r.today.sleepScore)}` : ''}` : null,

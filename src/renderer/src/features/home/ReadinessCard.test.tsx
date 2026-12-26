@@ -58,6 +58,14 @@ describe('ReadinessCard', () => {
     plan.offer = null
   })
 
+  it('talks about today’s run on a low night, not an easy spin', () => {
+    days.now = [{ day: today, hrv: 53, restingHr: 48, sleepS: 27000, recovery: 20 }]
+    render(<ReadinessCard read={read()} day={{ call: 'easy', why: 'recovery' }} plan={{ name: 'Long run 12 mi', effort: 'easy', durationS: 6240 }} />)
+    const text = screen.getByTestId('readiness-card').textContent
+    expect(text).toContain('Long run 12 mi is on your plan: keep it easy, and cut it short')
+    expect(text).not.toContain('spin')
+  })
+
   it('gives the easy call while still learning the rider’s normal', () => {
     days.now = [{ day: today, hrv: 44, restingHr: 52, sleepS: 27000 }]
     render(<ReadinessCard read={read()} day={{ call: 'easy', why: 'fatigue' }} />)

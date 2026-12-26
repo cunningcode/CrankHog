@@ -100,6 +100,40 @@ function stepSPerM(st: SessionStep, sport: SessionSport, t: SessionThresholds): 
   return f && f > 0 ? thr / f : null
 }
 
+/** Work at this fraction of threshold or more is hard (heart-rate zone 4 and pace zone 4 up); up to EASY_TOP is easy. */
+const HARD_FRACTION = 0.95
+const EASY_TOP = 0.88
+/** Less hard work than this (a few strides) doesn't make a session a hard one. */
+const HARD_MIN_S = 300
+
+/**
+ * How hard a run or swim is by its steps, for one planned without an effort. Undefined when that can't be told: no steps,
+ * a pace with no threshold pace to read it against, or another sport (a strength circuit's steps say nothing of effort).
+ */
+export function stepsEffort(sport: SessionSport, sections: readonly SessionSection[], t: SessionThresholds = {}): Effort | undefined {
+  if (sport === 'other') return undefined
+  let hardS = 0
+  let known = true
+  let easy = true
+  let any = false
+  for (const sec of sections)
+    for (const st of sec.steps) {
+      if (st.rest) continue
+      any = true
+      const f = intensity(st, sport, t)
+      if (f === null) {
+        known = false
+        continue
+      }
+      if (f > EASY_TOP) easy = false
+      // with no threshold pace, a distance's time is a guess at an ordinary one (6:00/km, 2:00/100 m)
+      if (f >= HARD_FRACTION) hardS += sec.repeat * (st.durationS ?? (st.distanceM ?? 0) * (stepSPerM(st, sport, t) ?? (sport === 'swim' ? 1.2 : 0.36)))
+    }
+  if (!any) return undefined
+  if (hardS >= HARD_MIN_S) return 'hard'
+  return known ? (easy ? 'easy' : 'moderate') : undefined
+}
+
 const load = (hours: number, f: number, sport: SessionSport) => hours * (sport === 'swim' ? f ** 3 : f ** 2) * 100
 
 const round = (v: number, dp = 1) => Math.round(v * 10 ** dp) / 10 ** dp

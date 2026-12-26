@@ -7,12 +7,12 @@ import type { CoachAction } from '@core/coach-actions/actions'
 import { hashValue } from '@core/cloud/hash'
 import { easierAction, type TodaySession } from '@core/health/swap'
 import type { ReadinessLevel } from '@core/health/readiness'
-import { workoutStats } from '@core/workout/stats'
-import { dateKey, entrySport, type ScheduledWorkout } from '@core/workout/schedule'
+import { dateKey, type ScheduledWorkout } from '@core/workout/schedule'
 import { actionWorld, applyProposal, undoSteps, type Applied } from '../ai/coach-actions'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
-import { getWorkout } from '../workouts/library'
+import { sessionThresholds } from '../workouts/sessions-repo'
+import { todaySession } from './today-session'
 
 export const SWAP_KEY = 'readiness.swap'
 
@@ -59,19 +59,12 @@ export async function hardToday(level: ReadinessLevel, now = Date.now(), tired =
   const world = await actionWorld(now, { garmin: true })
   const open = new Set(world.entries.filter((e) => e.date === today && !e.done && !e.fromIntervals).map((e) => e.id))
   const ftp = (await currentFtp(now))?.ftpW ?? DEFAULT_FTP_W
+  const thresholds = await sessionThresholds()
   const entries = (await db().schedule.where('date').equals(today).toArray()).filter((e) => open.has(e.id)).sort((a, b) => a.createdAt - b.createdAt)
   for (const e of entries) {
-    const sport = entrySport(e)
-    let s: TodaySession = { id: e.id, name: e.name, sport, durationS: e.session?.durationS ?? null, effort: e.session?.effort }
-    if (sport === 'ride') {
-      const w = e.workout ?? (e.workoutId ? await getWorkout(e.workoutId) : null)
-      if (w) {
-        const st = workoutStats(w, ftp)
-        s = { ...s, intensity: st.if, durationS: st.durationS }
-      }
-    }
+    const s = await todaySession(e, ftp, thresholds)
     const action = easierAction(s, level, tired)
-    if (action) return { entryId: e.id, name: e.name, sport, action }
+    if (action) return { entryId: e.id, name: e.name, sport: s.sport, action }
   }
   return null
 }

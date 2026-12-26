@@ -8,7 +8,6 @@ import {
   pushedChanges,
   pushedExternalId,
   scheduleStatus,
-  todaysWorkout,
   type ScheduleRide,
   type ScheduledWorkout,
 } from './schedule'
@@ -115,19 +114,6 @@ describe('scheduleStatus', () => {
     expect(scheduleStatus(e, false, '2026-11-14')).toBe('today')
     expect(scheduleStatus(e, false, '2026-11-13')).toBe('planned')
     expect(scheduleStatus(e, false, '2026-11-15')).toBe('missed')
-  })
-})
-
-describe('todaysWorkout', () => {
-  it('is the first of today’s workouts still to ride', () => {
-    const e = [entry('a', '2026-11-14', 'w1'), entry('b', '2026-11-14', 'w2'), entry('c', '2026-11-15', 'w3')]
-    expect(todaysWorkout(e, [], at(2026, 11, 14, 6))?.id).toBe('a')
-    expect(todaysWorkout(e, [ride('r', at(2026, 11, 14, 7), 'w1')], at(2026, 11, 14, 9))?.id).toBe('b')
-  })
-  it('is null on a rest day or once everything is ridden', () => {
-    const e = [entry('a', '2026-11-14', 'w1')]
-    expect(todaysWorkout(e, [], at(2026, 11, 13))).toBeNull()
-    expect(todaysWorkout(e, [ride('r', at(2026, 11, 14, 7), 'w1')], at(2026, 11, 14, 9))).toBeNull()
   })
 })
 

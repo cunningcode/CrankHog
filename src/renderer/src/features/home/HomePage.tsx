@@ -5,17 +5,17 @@ import { Battery, BatteryLow, BatteryMedium, Bike, Calendar, Flame, Gauge, Moon,
 import { computeAchievements, computeStreaks, type AchievementIcon, type AchievementRide } from '@core/metrics/achievements'
 import { suggestNextWorkout } from '@core/workout/suggest'
 import { countdown } from '@core/home/countdown'
-import { dayCall } from '@core/home/day-call'
+import { dayCall, FORM_LEARNING_DAYS, learningForm, mainSession } from '@core/home/day-call'
 import { weekStart } from '@core/home/week-totals'
 import { activityGroup } from '@core/sport/group'
-import { dateKey, dateKeyToMs, todaysWorkout } from '@core/workout/schedule'
+import { completions, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { listScheduled } from '../../plan/schedule-repo'
 import { upcomingEvents } from '../../plan/day-marks-repo'
 import { BUILTINS } from '../../workouts/library'
 import type { InvokeRes } from '@shared/ipc/contract'
-import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../../db/athlete-repo'
+import { currentFtp, currentProfile, DEFAULT_FTP_W, DEFAULT_WEIGHT_KG, ftpHistory } from '../../db/athlete-repo'
 import { db } from '../../db/db'
-import { pmcSeries, powerCurve, weeklyLoad } from '../../db/fitness'
+import { historyDays, pmcSeries, powerCurve, weeklyLoad } from '../../db/fitness'
 import { cn } from '../../ui/cn'
 import { formatDate, formatDurationShort } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
@@ -23,6 +23,8 @@ import { HomeHero } from './HomeHero'
 import { HomeProgress } from '../progression/HomeProgress'
 import { HomeCommunity } from '../community/HomeCommunity'
 import { GarminCredit } from '../garmin/GarminCredit'
+import { todaySession } from '../../health/today-session'
+import { sessionThresholds } from '../../workouts/sessions-repo'
 import { useReadiness } from '../../health/use-readiness'
 import { ReadinessCard } from './ReadinessCard'
 import { GarminHeartNote } from './GarminHeartNote'
@@ -56,10 +58,11 @@ export function HomePage() {
 
   const data = useLiveQuery(async () => {
     const todayKey = dateKey(Date.now())
-    const [rides, ftp, profile, pmc, week, curve, schedule, events, weekActivities] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), pmcSeries(1), weeklyLoad(1), powerCurve(), listScheduled(todayKey, todayKey), upcomingEvents(Date.now()), db().activities.where('startedAt').aboveOrEqual(weekStart(Date.now())).toArray()])
+    const [rides, ftp, profile, pmc, week, curve, schedule, events, weekActivities, trainedDays, ftpNow, thresholds] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), pmcSeries(1), weeklyLoad(1), powerCurve(), listScheduled(todayKey, todayKey), upcomingEvents(Date.now()), db().activities.where('startedAt').aboveOrEqual(weekStart(Date.now())).toArray(), historyDays(), currentFtp(), sessionThresholds()])
     const eftpW = curve.eftp.method === 'cp' ? Math.round(curve.eftp.ftpW) : null
+    const sessions = await Promise.all(schedule.map((e) => todaySession(e, ftpNow?.ftpW ?? DEFAULT_FTP_W, thresholds)))
     const dayStart = dateKeyToMs(todayKey)
-    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, today: pmc.at(-1) ?? null, week: week.at(-1) ?? null, eftpW, schedule, events, weekActivities, todaysActivities: weekActivities.filter((a) => a.startedAt >= dayStart) }
+    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, today: pmc.at(-1) ?? null, week: week.at(-1) ?? null, eftpW, trainedDays, schedule, sessions, events, weekActivities, todaysActivities: weekActivities.filter((a) => a.startedAt >= dayStart) }
   }, [])
 
   const derived = useMemo(() => {
@@ -69,19 +72,25 @@ export function HomePage() {
     const lastRide = [...data.rides].filter((r) => !r.simulated).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
     const real = data.rides.filter((r) => !r.simulated)
     const lastTestRow = [...data.ftp].reverse().find((f) => f.source.startsWith('test'))
+    // for the first six weeks form only says how short the history is, so last night and the last ride decide
+    const tsb = learningForm(data.trainedDays) ? null : (data.today?.tsb ?? null)
     const input = {
       hasFtp: data.ftp.length > 0,
       daysSinceTest: lastTestRow ? (now - lastTestRow.date) / DAY : null,
-      tsb: data.today?.tsb ?? null,
+      tsb,
       lastRpe: lastRide?.rpe ?? null,
       hardRidesLast7: real.filter((r) => now - r.startedAt < 7 * DAY && ((r.intensityFactor ?? 0) >= 0.85 || (r.tss ?? 0) >= 80)).length,
       hoursSinceLastRide: lastRide ? (now - lastRide.endedAt) / 3_600_000 : null,
       recovery,
     }
     const suggestion = suggestNextWorkout(input)
-    const planned = todaysWorkout(data.schedule, data.rides, now, data.todaysActivities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })))
+    const activities = data.todaysActivities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) }))
+    const done = completions(data.schedule, data.rides, activities)
+    const plan = mainSession(data.sessions.filter((s) => !done.has(s.id)))
+    // the button opens the session the words are about
+    const planned = data.schedule.find((e) => e.id === plan?.id) ?? null
     // counted from today as of now, so a page left open past midnight moves on a day
-    return { achievements, streaks: computeStreaks(rides, now), lastRide, suggestion, day: dayCall(input), suggested: reading ? null : (BUILTINS.find((w) => w.id === suggestion.workoutId) ?? null), planned, countdown: countdown(data.events, dateKey(now)) }
+    return { achievements, streaks: computeStreaks(rides, now), lastRide, suggestion, tsb, plan, day: dayCall(input), suggested: reading ? null : (BUILTINS.find((w) => w.id === suggestion.workoutId) ?? null), planned, countdown: countdown(data.events, dateKey(now)) }
   }, [data, now, recovery, reading])
 
   const ftpNow = data?.ftp.at(-1) ?? null
@@ -94,7 +103,7 @@ export function HomePage() {
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-10">
       {/* clears the Mac window's top strip (the piggy bank and devices sit over the page); a phone has its own top bar */}
       <div className="pt-6 md:pt-12" />
-      <HomeHero rides={data?.rides ?? []} activities={data?.weekActivities} tsb={data?.today?.tsb ?? null} day={derived?.day} reading={reading} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
+      <HomeHero rides={data?.rides ?? []} activities={data?.weekActivities} tsb={derived?.tsb ?? null} day={derived?.day} plan={derived?.plan ?? null} reading={reading} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
 
       <GymResume />
 
@@ -120,7 +129,7 @@ export function HomePage() {
           to="/workouts"
           search={{ filter: 'tests' }}
         />
-        <FormCard ctl={data?.today?.ctl ?? null} atl={data?.today?.atl ?? null} tsb={data?.today?.tsb ?? null} />
+        <FormCard ctl={data?.today?.ctl ?? null} atl={data?.today?.atl ?? null} tsb={data?.today?.tsb ?? null} days={data?.trainedDays ?? null} />
         <Stat
           label="This week"
           value={data?.week ? `${Math.round(data.week.tss)} TSS` : '—'}
@@ -135,7 +144,7 @@ export function HomePage() {
         />
       </section>
 
-      <ReadinessCard read={readiness ?? null} day={derived?.day ?? null} />
+      <ReadinessCard read={readiness ?? null} day={derived?.day ?? null} plan={derived?.plan ?? null} />
 
       <GarminHeartNote />
       <LoadWarningsCard changed={data} />
@@ -230,10 +239,11 @@ function Stat({ label, value, sub, note, to, search }: { label: string; value: s
   )
 }
 
-/** Fitness (CTL), fatigue (ATL) and form (TSB) today; form carries an icon and a label, not just a colour. */
-function FormCard({ ctl, atl, tsb }: { ctl: number | null; atl: number | null; tsb: number | null }) {
+/** Fitness (CTL), fatigue (ATL) and form (TSB) today; form carries an icon and a label, not just a colour. No verdict in the first six weeks (`days` trained). */
+export function FormCard({ ctl, atl, tsb, days = null }: { ctl: number | null; atl: number | null; tsb: number | null; days?: number | null }) {
+  const learning = tsb !== null && learningForm(days)
   const [Icon, label, tone] =
-    tsb === null ? [Battery, 'No data yet', 'text-ink-faint'] : tsb > 5 ? [Battery, 'Fresh', 'text-good'] : tsb >= -10 ? [BatteryMedium, 'Neutral', 'text-ink-dim'] : tsb >= -30 ? [BatteryMedium, 'Training hard', 'text-warn'] : [BatteryLow, 'Very tired', 'text-bad']
+    tsb === null ? [Battery, 'No data yet', 'text-ink-faint'] : learning ? [BatteryMedium, 'Still learning', 'text-ink-dim'] : tsb > 5 ? [Battery, 'Fresh', 'text-good'] : tsb >= -10 ? [BatteryMedium, 'Neutral', 'text-ink-dim'] : tsb >= -30 ? [BatteryMedium, 'Training hard', 'text-warn'] : [BatteryLow, 'Very tired', 'text-bad']
   return (
     <Link to="/fitness" className="rounded-2xl border border-line bg-panel px-5 py-4 hover:bg-panel-2">
       <div className="eyebrow text-ink-faint">Form</div>
@@ -244,6 +254,11 @@ function FormCard({ ctl, atl, tsb }: { ctl: number | null; atl: number | null; t
       <div className="tabular mt-2 text-xs text-ink-faint">
         Fitness {ctl === null ? '—' : Math.round(ctl)} · Fatigue {atl === null ? '—' : Math.round(atl)}
       </div>
+      {learning && (
+        <div className="mt-1 text-xs text-ink-faint" data-testid="form-learning">
+          {days} of {FORM_LEARNING_DAYS} days of training: form reads low until then, so it doesn’t count yet.
+        </div>
+      )}
     </Link>
   )
 }

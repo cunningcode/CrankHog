@@ -52,6 +52,22 @@ export async function pmcSeries(days = 180, opts: SportsOption = {}): Promise<Pm
   return computePmc(dailyLoad({ rides, activities: activities.map((a) => ({ startedAt: a.startedAt, load: activityLoad(a) })) }), { from, to: today })
 }
 
+/**
+ * Days of training kept, from the first session with a load to today, both counted; null when there's none. Under
+ * FORM_LEARNING_DAYS (core/home/day-call.ts), form is still finding its feet.
+ */
+export async function historyDays(now = Date.now()): Promise<number | null> {
+  const [ride, other] = await Promise.all([
+    db().rides.orderBy('startedAt').filter((r) => !r.simulated && (r.tss ?? r.icuLoad ?? 0) > 0).first(),
+    db().activities.orderBy('startedAt').filter((a) => (activityLoad(a) ?? 0) > 0).first(),
+  ])
+  const first = Math.min(ride?.startedAt ?? Infinity, other?.startedAt ?? Infinity)
+  if (!Number.isFinite(first)) return null
+  // calendar days, so a clock change doesn't count as one
+  const day = (ms: number) => Date.parse(`${isoDay(ms)}T00:00:00Z`) / DAY
+  return Math.max(1, day(now) - day(first) + 1)
+}
+
 export interface WeeklyLoad {
   weekStart: number
   tss: number

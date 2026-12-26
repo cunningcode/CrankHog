@@ -181,17 +181,6 @@ export function scheduleStatus(e: ScheduledWorkout, done: boolean, today: DateKe
   return e.date > today ? 'planned' : 'missed'
 }
 
-/** The first of today's workouts not ridden yet, or null. */
-export function todaysWorkout(entries: readonly ScheduledWorkout[], rides: readonly ScheduleRide[], now: number, activities: readonly ScheduleActivity[] = []): ScheduledWorkout | null {
-  const today = dateKey(now)
-  const done = completions(entries, rides, activities)
-  return (
-    entries
-      .filter((e) => e.date === today && !done.has(e.id))
-      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0] ?? null
-  )
-}
-
 /** A planned workout from intervals.icu's calendar, as main passes it on. */
 export interface IntervalsPlannedEvent {
   id: number | string
