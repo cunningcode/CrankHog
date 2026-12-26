@@ -771,3 +771,38 @@ test('Home, a regular’s week with friends on the track, for crankhog.app', asy
   await page.screenshot({ path: join(OUT, 'home-friends.png') })
   await clip(page, OUT, 'home-friends', 14, { width: WIDTH, height: HEIGHT })
 })
+
+test('Home’s daily report from Garmin, made-up numbers, for crankhog.app', async () => {
+  test.skip(!CLIPPING, 'only for the site’s moving pictures (CRANKHOG_CLIPS=1)')
+  const page = you!.page
+  // connected to Garmin Connect with the Health permission, and three weeks of made-up nights
+  await admin('/rest/v1/garmin_links', { body: { user_id: ids.sam, garmin_user_id: `site-${run}`, permissions: ['ACTIVITY_EXPORT', 'HEALTH_EXPORT'] } })
+  const days: { user_id: string; day: string; data: Record<string, number> }[] = []
+  for (let back = 20; back >= 0; back--) {
+    const d = new Date(Date.now() - back * DAY)
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const wobble = (n: number) => Math.round(n * Math.sin(back * 1.7))
+    // last night: HRV down on the week, everything else about usual
+    const data =
+      back === 0
+        ? { sleepS: 7 * 3600 + 12 * 60, sleepScore: 78, hrv: 49, restingHr: 49, bbWake: 64, bbSleep: 52 }
+        : { sleepS: 7.5 * 3600 + wobble(1200), sleepScore: 82 + wobble(5), hrv: 61 + wobble(3), restingHr: 48 + wobble(1), bbWake: 75 + wobble(8), bbSleep: 60 + wobble(6) }
+    days.push({ user_id: ids.sam!, day, data })
+  }
+  await admin('/rest/v1/garmin_health', { body: days })
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+  await nav(page, 'Home')
+  const card = page.getByTestId('readiness-card')
+  await expect(card).toBeVisible({ timeout: 90_000 })
+  await page.waitForTimeout(2_000)
+  await clearToasts(page)
+  await page.mouse.move(WIDTH - 10, HEIGHT - 10)
+  // drawn twice as large, so the card wraps as it would in a narrower window and stays sharp on the site
+  await page.evaluate(() => (document.documentElement.style.zoom = '2'))
+  await page.waitForTimeout(1_000)
+  await card.scrollIntoViewIfNeeded()
+  await card.screenshot({ path: join(OUT, 'garmin-report-card.png') })
+  await page.screenshot({ path: join(OUT, 'garmin-report-home.png') })
+  await page.evaluate(() => (document.documentElement.style.zoom = ''))
+})

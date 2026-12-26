@@ -70,9 +70,9 @@ const RACE = ahead(toMonday + 7 * (WEEKS - 1) + 6)
 
 const tool = (name: string, input: unknown) => `\n\n\`\`\`crankhog-tool\n${JSON.stringify({ tool: name, input })}\n\`\`\``
 
-/** The data the app sent with the rider's latest message. */
-function dataOf(user: string): { calendar: { ref: string; name: string; date: string; sport: string }[] } {
-  return JSON.parse(/My training data \(JSON\):\n(.*)\n/.exec(user)![1]!) as { calendar: { ref: string; name: string; date: string; sport: string }[] }
+/** The training data the app sent as the chat's context. */
+function dataOf(system: string): { calendar: { ref: string; name: string; date: string; sport: string }[] } {
+  return JSON.parse(/The rider's training data \(JSON\):\n(.*)/.exec(system)![1]!) as { calendar: { ref: string; name: string; date: string; sport: string }[] }
 }
 
 const BRIEF = {
@@ -95,13 +95,14 @@ const BRIEF = {
 }
 
 /** What the coach says, by what the rider asked. */
-function chatReply(user: string): string {
-  const q = user.slice(user.lastIndexOf('Question: ') + 'Question: '.length)
+function chatReply(system: string, user: string): string {
+  // the rider's own words, after any [App] notes CrankHog put before them
+  const q = user.replace(/^(?:\[App\][^\n]*\n)+\n/, '')
   if (q.startsWith('Build me a plan'))
     return 'An Olympic, recruit? Outstanding. Before I draft a single session, you answer me these:\n1. How many hours a week now, and at most?\n2. Which days, and how long on each?\n3. Where do you swim?\n4. Anything hurt?'
   if (q.startsWith('Six hours')) return `Calf noted. Your run volume will climb like a sensible person's. Drafting your orders now.${tool('draft_plan', BRIEF)}`
   if (q.startsWith('Work is eating')) {
-    const cal = dataOf(user).calendar
+    const cal = dataOf(system).calendar
     // calendar dates come with their weekday ("2026-11-24 Tue"), and a bike session's sport is ride
     const at = (date: string, sport: string) => cal.find((e) => e.date.startsWith(date) && e.sport === sport)!.ref
     return `I've heard better excuses from a flat tyre. Fine. Tuesday becomes a spin, the swim moves up a day, and Friday is a travel day. Press Apply before I change my mind.${tool('propose_changes', {
@@ -218,7 +219,7 @@ function startFakeCoach(): Promise<string> {
           res.end(JSON.stringify({ model: j.model, created_at: new Date().toISOString(), message: { role: 'assistant', content: JSON.stringify(value) }, done: true, done_reason: 'stop' }))
           return
         }
-        reply = chatReply(user)
+        reply = chatReply(system, user)
       } catch (err) {
         // a script that no longer fits the app's data fails its test, not the worker
         console.error('fake coach:', err)
@@ -597,6 +598,8 @@ test('a route ride', async () => {
   await page.getByTestId('ride-route-reactive').click()
   await expect(page.getByTestId('route-view')).toBeVisible()
   await expect.poll(async () => Number(await page.getByTestId('route-distance-value').textContent()), { timeout: 20_000 }).toBeGreaterThan(0.2)
+  // from the top: the ride can open where the routes page was scrolled to
+  await page.getByTestId('pixel-road-panel').evaluate((el) => el.scrollIntoView({ block: 'end' }))
   await shot(page, 'route')
   await page.getByTestId('finish-ride').click()
   await page.getByRole('button', { name: 'Discard' }).click()
