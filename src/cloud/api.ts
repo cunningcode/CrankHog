@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient, type SupportedStorage } from '@supab
 import { PUSH_BATCH, PULL_PAGE, type CloudRecord, type CloudScope, type RecordPush } from '@core/cloud/records'
 import { AiAccountApi } from './ai'
 import { BillingApi } from './billing'
+import { ServerClock } from './clock'
 import { WatchApi } from './watch'
 import { CommunityApi } from './community'
 import { GarminApi } from './garmin'
@@ -42,7 +43,7 @@ export class CloudError extends Error {
 const BUCKET = 'crankhog'
 /** Where supabase-js keeps the session, and the name of its cross-tab channel and lock. Never rename it: it holds every signed-in session. */
 export const CLOUD_AUTH_KEY = 'crankhog-cloud'
-const COLUMNS = 'scope,kind,key,data,blob_path,deleted,hash,changed_at,device_id,rev'
+const COLUMNS = 'scope,kind,key,data,blob_path,deleted,hash,changed_at,updated_at,device_id,rev'
 
 interface Row {
   scope: CloudScope
@@ -53,11 +54,13 @@ interface Row {
   deleted: boolean
   hash: string | null
   changed_at: string
+  /** When it got here, by the server's clock. */
+  updated_at: string
   device_id: string
   rev: number | string
 }
 
-const fromRow = (r: Row): CloudRecord => ({
+const fromRow = (r: Row, offset: number): CloudRecord => ({
   scope: r.scope,
   kind: r.kind,
   key: r.key,
@@ -65,7 +68,8 @@ const fromRow = (r: Row): CloudRecord => ({
   blobPath: r.blob_path,
   deleted: r.deleted,
   hash: r.hash,
-  changedAt: Date.parse(r.changed_at),
+  // never later than when it got to the server (a record from before the server held stamps to that), and by this device's clock
+  changedAt: Math.min(Date.parse(r.changed_at), Date.parse(r.updated_at)) - offset,
   deviceId: r.device_id,
   rev: Number(r.rev),
 })
@@ -207,9 +211,16 @@ export class CloudApi {
     return account.userId
   }
 
+  /** The server's time; null from one that hasn't *_sync_server_clock.sql yet, which goes by each device's clock. */
+  private readonly clock = new ServerClock(async () => {
+    const ms = await check(this.client.rpc('sync_clock').then((res) => (res.error?.code === 'PGRST202' ? { data: null, error: null } : res)))
+    return ms === null ? null : Number(ms)
+  })
+
   /** Upserts records. Returns the rev of each one the server took; a record skipped for an older change than the server's comes back without one. */
   async push(records: readonly RecordPush[]): Promise<Map<string, number>> {
     const uid = await this.userId()
+    const offset = await this.clock.offset()
     const revs = new Map<string, number>()
     for (let i = 0; i < records.length; i += PUSH_BATCH) {
       const rows = records.slice(i, i + PUSH_BATCH).map((r) => ({
@@ -221,8 +232,10 @@ export class CloudApi {
         blob_path: r.blobPath,
         deleted: r.deleted,
         hash: r.hash,
-        changed_at: iso(r.changedAt),
+        changed_at: iso(r.changedAt + (offset ?? 0)),
         device_id: r.deviceId,
+        // a server without the clock hasn't the column either
+        ...(offset === null ? {} : { base_rev: r.baseRev ?? null }),
       }))
       const data = await check(this.client.from('records').upsert(rows, { onConflict: 'user_id,kind,key' }).select('kind,key,rev'))
       for (const row of (data ?? []) as { kind: string; key: string; rev: number | string }[]) revs.set(`${row.kind}|${row.key}`, Number(row.rev))
@@ -232,16 +245,18 @@ export class CloudApi {
 
   /** Records of a scope changed after `since`, oldest first. */
   async pull(scope: CloudScope, since: number, limit = PULL_PAGE): Promise<CloudRecord[]> {
+    const offset = (await this.clock.offset()) ?? 0
     const data = await check(this.client.from('records').select(COLUMNS).eq('scope', scope).gt('rev', since).order('rev', { ascending: true }).limit(limit))
-    return ((data ?? []) as Row[]).map(fromRow)
+    return ((data ?? []) as Row[]).map((r) => fromRow(r, offset))
   }
 
   /** Specific records, current state. */
   async fetch(kind: string, keys: readonly string[]): Promise<CloudRecord[]> {
+    const offset = (await this.clock.offset()) ?? 0
     const out: CloudRecord[] = []
     for (let i = 0; i < keys.length; i += 100) {
       const data = await check(this.client.from('records').select(COLUMNS).eq('kind', kind).in('key', keys.slice(i, i + 100)))
-      out.push(...((data ?? []) as Row[]).map(fromRow))
+      out.push(...((data ?? []) as Row[]).map((r) => fromRow(r, offset)))
     }
     return out
   }
@@ -292,8 +307,9 @@ export class CloudApi {
   }
 
   /** Stores a key or token in Vault. Returns its record's rev, or null when the cloud already has a newer change. */
-  async putSecret(name: string, value: string, changedAt: number, deviceId: string): Promise<number | null> {
-    const rev = await check(this.client.rpc('put_my_secret', { p_name: name, p_value: value, p_changed_at: iso(changedAt), p_device_id: deviceId }))
+  async putSecret(name: string, value: string, changedAt: number, deviceId: string, baseRev?: number): Promise<number | null> {
+    const offset = await this.clock.offset()
+    const rev = await check(this.client.rpc('put_my_secret', { p_name: name, p_value: value, p_changed_at: iso(changedAt + (offset ?? 0)), p_device_id: deviceId, ...(offset === null ? {} : { p_base_rev: baseRev ?? null }) }))
     return rev === null ? null : Number(rev)
   }
 
@@ -303,8 +319,9 @@ export class CloudApi {
     return new Map(((data ?? []) as { name: string; value: string }[]).map((r) => [r.name, r.value]))
   }
 
-  async deleteSecret(name: string, changedAt: number, deviceId: string): Promise<number | null> {
-    const rev = await check(this.client.rpc('delete_my_secret', { p_name: name, p_changed_at: iso(changedAt), p_device_id: deviceId }))
+  async deleteSecret(name: string, changedAt: number, deviceId: string, baseRev?: number): Promise<number | null> {
+    const offset = await this.clock.offset()
+    const rev = await check(this.client.rpc('delete_my_secret', { p_name: name, p_changed_at: iso(changedAt + (offset ?? 0)), p_device_id: deviceId, ...(offset === null ? {} : { p_base_rev: baseRev ?? null }) }))
     return rev === null ? null : Number(rev)
   }
 

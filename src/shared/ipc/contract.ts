@@ -248,6 +248,7 @@ const DataPushSchema = z.object({
   hash: z.string().max(64).nullable(),
   changedAt: z.number(),
   deviceId: z.string().min(1).max(64),
+  baseRev: z.number().int().min(0).optional(),
 })
 export const CloudStatusSchema = z.object({
   /** This build carries a cloud project (its URL and publishable key). */

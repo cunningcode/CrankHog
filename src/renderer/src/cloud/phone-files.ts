@@ -69,13 +69,14 @@ export async function syncPhoneFiles(api: CloudApi, deviceId: () => string, allo
     const blobPath = fileBlobPath(item.key)
     await api.putBlob(blobPath, bytes)
     const id = recordId(KIND.file, item.key)
-    const revs = await api.push([{ scope: 'files', kind: KIND.file, key: item.key, data: { size: f.size, mtimeMs: f.mtimeMs }, blobPath, deleted: false, hash, changedAt: f.mtimeMs, deviceId: device }])
+    const revs = await api.push([{ scope: 'files', kind: KIND.file, key: item.key, data: { size: f.size, mtimeMs: f.mtimeMs }, blobPath, deleted: false, hash, changedAt: f.mtimeMs, deviceId: device, baseRev: byId.get(id)?.rev }])
     await db().syncState.put({ id, kind: KIND.file, key: item.key, hash, rev: revs.get(id) ?? 0, size: f.size, mtimeMs: f.mtimeMs })
   }
   if (plan.deletes.length > 0) {
     const now = Date.now()
-    const revs = await api.push(plan.deletes.map((d) => ({ scope: 'files' as const, kind: KIND.file, key: d.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device })))
-    await api.removeBlobs(plan.deletes.map((d) => fileBlobPath(d.key)))
+    const revs = await api.push(plan.deletes.map((d) => ({ scope: 'files' as const, kind: KIND.file, key: d.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device, baseRev: byId.get(recordId(KIND.file, d.key))?.rev })))
+    // a delete the server refused leaves the newer file its content. It isn't fetched back: files only go up from a phone
+    await api.removeBlobs(plan.deletes.filter((d) => revs.has(recordId(KIND.file, d.key))).map((d) => fileBlobPath(d.key)))
     await db().syncState.bulkPut(plan.deletes.map((d) => ({ id: recordId(KIND.file, d.key), kind: KIND.file, key: d.key, hash: '', rev: revs.get(recordId(KIND.file, d.key)) ?? 0, deleted: true })))
   }
   return { held: plan.held.map(({ kind, count, of }) => ({ kind, count, of })) }

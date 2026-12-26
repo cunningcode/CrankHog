@@ -14,6 +14,7 @@ import { INLINE_MAX_CHARS, KIND, fileBlobPath, recordId, type CloudRecord, type 
 
 export interface FilesCloud {
   pull(scope: 'files', since: number): Promise<CloudRecord[]>
+  fetch(kind: string, keys: readonly string[]): Promise<CloudRecord[]>
   push(records: readonly RecordPush[]): Promise<Map<string, number>>
   putBlob(path: string, bytes: Uint8Array): Promise<void>
   getBlob(path: string): Promise<Uint8Array>
@@ -133,48 +134,53 @@ export class FilesSync {
     for (;;) {
       const page = await cloud.pull('files', s.cursor)
       if (page.length === 0) return
-      const files = page.filter((r) => r.kind === KIND.file && this.pathOf(r.key) !== null)
-      const decisions = planPull({
-        remote: files,
-        local: (id) => {
-          const key = id.slice(KIND.file.length + 1)
-          const path = this.pathOf(key)
-          if (!path || !existsSync(path)) return undefined
-          const st = statSync(path)
-          return { hash: this.localHash(path, st.size, Math.floor(st.mtimeMs), s.entries[id]), changedAt: Math.floor(st.mtimeMs) }
-        },
-        state: new Map(Object.entries(s.entries)),
-        deviceId: this.deps.deviceId(),
-      })
-      for (const d of decisions) {
-        const r = d.record
-        const id = recordId(r.kind, r.key)
-        const path = this.pathOf(r.key)!
-        if (d.action === 'put') {
-          if (!r.blobPath) continue
-          const bytes = await cloud.getBlob(r.blobPath)
-          if (r.hash && sha256(bytes) !== r.hash) continue // damaged on the way: try again next pass
-          mkdirSync(dirname(path), { recursive: true })
-          const tmp = `${path}.crankhog-tmp`
-          writeFileSync(tmp, bytes)
-          const mtime = Number((r.data as { mtimeMs?: number } | null)?.mtimeMs ?? r.changedAt) / 1000
-          utimesSync(tmp, mtime, mtime)
-          renameSync(tmp, path)
-          const st = statSync(path)
-          s.entries[id] = { ...stateAfterPull(d, r.hash ?? sha256(bytes), s.entries[id])!, size: st.size, mtimeMs: Math.floor(st.mtimeMs) }
-        } else if (d.action === 'delete') {
-          if (existsSync(path)) await this.deps.trash(path)
-          s.entries[id] = stateAfterPull(d, undefined, s.entries[id])!
-        } else if (d.action === 'same') {
-          const next = stateAfterPull(d, r.hash ?? undefined, s.entries[id])
-          if (next && existsSync(path)) {
-            const st = statSync(path)
-            s.entries[id] = { ...next, size: st.size, mtimeMs: Math.floor(st.mtimeMs) }
-          } else if (next) s.entries[id] = next
-        }
-      }
+      await this.apply(cloud, s, page)
       s.cursor = maxRev(page, s.cursor)
       this.save(s)
+    }
+  }
+
+  /** Writes, trashes or leaves each file these records name. */
+  private async apply(cloud: FilesCloud, s: State, records: readonly CloudRecord[]): Promise<void> {
+    const files = records.filter((r) => r.kind === KIND.file && this.pathOf(r.key) !== null)
+    const decisions = planPull({
+      remote: files,
+      local: (id) => {
+        const key = id.slice(KIND.file.length + 1)
+        const path = this.pathOf(key)
+        if (!path || !existsSync(path)) return undefined
+        const st = statSync(path)
+        return { hash: this.localHash(path, st.size, Math.floor(st.mtimeMs), s.entries[id]), changedAt: Math.floor(st.mtimeMs) }
+      },
+      state: new Map(Object.entries(s.entries)),
+      deviceId: this.deps.deviceId(),
+    })
+    for (const d of decisions) {
+      const r = d.record
+      const id = recordId(r.kind, r.key)
+      const path = this.pathOf(r.key)!
+      if (d.action === 'put') {
+        if (!r.blobPath) continue
+        const bytes = await cloud.getBlob(r.blobPath)
+        if (r.hash && sha256(bytes) !== r.hash) continue // damaged on the way: try again next pass
+        mkdirSync(dirname(path), { recursive: true })
+        const tmp = `${path}.crankhog-tmp`
+        writeFileSync(tmp, bytes)
+        const mtime = Number((r.data as { mtimeMs?: number } | null)?.mtimeMs ?? r.changedAt) / 1000
+        utimesSync(tmp, mtime, mtime)
+        renameSync(tmp, path)
+        const st = statSync(path)
+        s.entries[id] = { ...stateAfterPull(d, r.hash ?? sha256(bytes), s.entries[id])!, size: st.size, mtimeMs: Math.floor(st.mtimeMs) }
+      } else if (d.action === 'delete') {
+        if (existsSync(path)) await this.deps.trash(path)
+        s.entries[id] = stateAfterPull(d, undefined, s.entries[id])!
+      } else if (d.action === 'same') {
+        const next = stateAfterPull(d, r.hash ?? undefined, s.entries[id])
+        if (next && existsSync(path)) {
+          const st = statSync(path)
+          s.entries[id] = { ...next, size: st.size, mtimeMs: Math.floor(st.mtimeMs) }
+        } else if (next) s.entries[id] = next
+      }
     }
   }
 
@@ -195,18 +201,22 @@ export class FilesSync {
       const hash = sha256(bytes)
       const path = blobPath(item.key)
       await cloud.putBlob(path, bytes)
-      const revs = await cloud.push([{ scope: 'files', kind: KIND.file, key: item.key, data: { size: f.size, mtimeMs: f.mtimeMs }, blobPath: path, deleted: false, hash, changedAt: f.mtimeMs, deviceId: device }])
       const id = recordId(KIND.file, item.key)
+      const revs = await cloud.push([{ scope: 'files', kind: KIND.file, key: item.key, data: { size: f.size, mtimeMs: f.mtimeMs }, blobPath: path, deleted: false, hash, changedAt: f.mtimeMs, deviceId: device, baseRev: s.entries[id]?.rev }])
       s.entries[id] = { id, kind: KIND.file, key: item.key, hash, rev: revs.get(id) ?? 0, size: f.size, mtimeMs: f.mtimeMs }
     }
     if (plan.deletes.length > 0) {
       const now = Date.now()
-      const revs = await cloud.push(plan.deletes.map((d) => ({ scope: 'files', kind: KIND.file, key: d.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device })))
-      await cloud.removeBlobs(plan.deletes.map((d) => blobPath(d.key)))
+      const revs = await cloud.push(plan.deletes.map((d) => ({ scope: 'files', kind: KIND.file, key: d.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device, baseRev: s.entries[recordId(KIND.file, d.key)]?.rev })))
+      // a delete the server refused leaves the newer file its content
+      await cloud.removeBlobs(plan.deletes.filter((d) => revs.has(recordId(KIND.file, d.key))).map((d) => blobPath(d.key)))
       for (const d of plan.deletes) {
         const id = recordId(KIND.file, d.key)
         s.entries[id] = { id, kind: KIND.file, key: d.key, hash: '', rev: revs.get(id) ?? 0, deleted: true }
       }
+      // and the newer file comes back now: the pull's cursor may be past it
+      const refused = plan.deletes.filter((d) => !revs.has(recordId(KIND.file, d.key))).map((d) => d.key)
+      if (refused.length > 0) await this.apply(cloud, s, await cloud.fetch(KIND.file, refused))
     }
     return plan.held
   }

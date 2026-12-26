@@ -15,10 +15,13 @@ class FakeCloud implements SecretsCloud, FilesCloud {
   vault = new Map<string, string>()
   blobs = new Map<string, Uint8Array>()
   private rev = 0
-  private write(r: RecordPush): number | null {
+  private write({ baseRev, ...r }: RecordPush): number | null {
     const id = recordId(r.kind, r.key)
     const cur = this.records.get(id)
-    if (cur && r.changedAt < cur.changedAt) return null
+    if (cur && r.changedAt < cur.changedAt) {
+      if (baseRev !== cur.rev) return null
+      r.changedAt = cur.changedAt
+    }
     const rec = structuredClone({ ...r, rev: ++this.rev })
     this.records.set(id, rec)
     return rec.rev
@@ -37,16 +40,16 @@ class FakeCloud implements SecretsCloud, FilesCloud {
   async fetch(kind: string, keys: readonly string[]) {
     return keys.map((k) => this.records.get(recordId(kind, k))).filter((r): r is CloudRecord => !!r)
   }
-  async putSecret(name: string, value: string, changedAt: number, deviceId: string) {
-    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: false, hash: null, changedAt, deviceId })
+  async putSecret(name: string, value: string, changedAt: number, deviceId: string, baseRev?: number) {
+    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: false, hash: null, changedAt, deviceId, baseRev })
     if (rev !== null) this.vault.set(name, value)
     return rev
   }
   async getSecrets(names: readonly string[]) {
     return new Map(names.filter((n) => this.vault.has(n)).map((n) => [n, this.vault.get(n)!]))
   }
-  async deleteSecret(name: string, changedAt: number, deviceId: string) {
-    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: true, hash: null, changedAt, deviceId })
+  async deleteSecret(name: string, changedAt: number, deviceId: string, baseRev?: number) {
+    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: true, hash: null, changedAt, deviceId, baseRev })
     if (rev !== null) this.vault.delete(name)
     return rev
   }
@@ -178,6 +181,36 @@ describe('files sync', () => {
     await b.sync.pass(cloud)
     expect(b.trashed).toEqual([join(b.docs, 'Rides', 'one.fit')])
     expect(cloud.blobs.size).toBe(0)
+  })
+
+  it('brings a file back when the server keeps a newer copy than the one deleted here', async () => {
+    const cloud = new FakeCloud()
+    const a = macFiles('a')
+    const b = macFiles('b')
+    const on = (docs: string) => join(docs, 'Rides', 'one.fit')
+    mkdirSync(join(a.docs, 'Rides'), { recursive: true })
+    writeFileSync(on(a.docs), 'old')
+    await a.sync.pass(cloud)
+    await b.sync.pass(cloud)
+    rmSync(on(b.docs))
+    // the other Mac's newer copy lands between this one's pull and its delete
+    writeFileSync(on(a.docs), 'newer')
+    const soon = Date.now() / 1000 + 60
+    utimesSync(on(a.docs), soon, soon)
+    const push = cloud.push.bind(cloud)
+    cloud.push = async (rs) => {
+      cloud.push = push
+      await a.sync.pass(cloud)
+      return push(rs)
+    }
+    await b.sync.pass(cloud)
+    expect(readFileSync(on(b.docs), 'utf8')).toBe('newer')
+    // and it stays, on both
+    await b.sync.pass(cloud)
+    await a.sync.pass(cloud)
+    expect(readFileSync(on(b.docs), 'utf8')).toBe('newer')
+    expect(a.trashed).toEqual([])
+    expect(cloud.records.get('file|Rides/one.fit')?.deleted).toBe(false)
   })
 
   it('holds back deleting a whole moved folder', async () => {

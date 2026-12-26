@@ -11,9 +11,9 @@ import type { SecretStore } from '../secrets/secret-store'
 export interface SecretsCloud {
   pull(scope: 'secrets', since: number): Promise<CloudRecord[]>
   fetch(kind: string, keys: readonly string[]): Promise<CloudRecord[]>
-  putSecret(name: string, value: string, changedAt: number, deviceId: string): Promise<number | null>
+  putSecret(name: string, value: string, changedAt: number, deviceId: string, baseRev?: number): Promise<number | null>
   getSecrets(names: readonly string[]): Promise<Map<string, string>>
-  deleteSecret(name: string, changedAt: number, deviceId: string): Promise<number | null>
+  deleteSecret(name: string, changedAt: number, deviceId: string, baseRev?: number): Promise<number | null>
 }
 
 const STATE = 'cloud.state.secrets'
@@ -137,14 +137,14 @@ export class SecretsSync {
     for (const item of plan.upserts) {
       const value = this.secrets.get(item.key)
       if (value === null) continue
-      const rev = await cloud.putSecret(item.key, value, item.changedAt, this.deviceId())
       const id = recordId(KIND.secret, item.key)
+      const rev = await cloud.putSecret(item.key, value, item.changedAt, this.deviceId(), s.entries[id]?.rev)
       if (rev !== null) s.entries[id] = { id, kind: KIND.secret, key: item.key, hash: item.hash, rev }
       else await this.apply(cloud, await cloud.fetch(KIND.secret, [item.key])) // the cloud has a newer one: take it
     }
     for (const del of plan.deletes) {
-      const rev = await cloud.deleteSecret(del.key, now, this.deviceId())
       const id = recordId(KIND.secret, del.key)
+      const rev = await cloud.deleteSecret(del.key, now, this.deviceId(), s.entries[id]?.rev)
       if (rev !== null) s.entries[id] = { id, kind: KIND.secret, key: del.key, hash: '', rev, deleted: true }
       else await this.apply(cloud, await cloud.fetch(KIND.secret, [del.key]))
     }

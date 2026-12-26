@@ -9,17 +9,23 @@ import { recordSettings, RIDER_SETTINGS_VERSION } from '@shared/settings-sync'
 import { CrankHogDb } from '../db/db'
 import { DataSync, forgetGarminHere, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
 
-/** The server's rules in memory: one counter, and an older change never overwrites a newer one. */
+/** The server's rules in memory (*_sync_server_clock.sql): one counter, an older change never overwrites a newer one unless it was made on it, and none is later than now. */
 class FakeCloud implements DataCloud {
   records = new Map<string, CloudRecord>()
   blobs = new Map<string, Uint8Array>()
   private rev = 0
+  /** The server's clock; left out of it until a test sets one. */
+  time = Infinity
   async push(rs: RecordPush[]) {
     const out = new Map<string, number>()
-    for (const r of rs) {
+    for (const { baseRev, ...r } of rs) {
       const id = recordId(r.kind, r.key)
       const cur = this.records.get(id)
-      if (cur && r.changedAt < cur.changedAt) continue
+      r.changedAt = Math.min(r.changedAt, this.time)
+      if (cur && r.changedAt < cur.changedAt) {
+        if (baseRev !== cur.rev) continue
+        r.changedAt = cur.changedAt
+      }
       const rec = structuredClone({ ...r, rev: ++this.rev })
       this.records.set(id, rec)
       out.set(id, rec.rev)
@@ -551,6 +557,115 @@ describe('cloud data sync between two devices', () => {
     expect([...other.records.keys()].some((k) => k.includes('garmin-1'))).toBe(false)
     expect((await mac.db.kv.get('intervals.activities.hidden'))?.value).toEqual(['i2'])
     expect(await mac.db.kv.get('garmin.activities.cursor')).toBeUndefined()
+  })
+})
+
+/** What CloudApi does for a device whose clock is `ahead` of the server's: its times go up by the server's clock and come down by its own. */
+const through = (cloud: FakeCloud, ahead: number): DataCloud => ({
+  push: (rs) => cloud.push(rs.map((r) => ({ ...r, changedAt: r.changedAt - ahead }))),
+  pull: async (since, limit) => (await cloud.pull(since, limit)).map((r) => ({ ...r, changedAt: r.changedAt + ahead })),
+  fetch: async (kind, keys) => (await cloud.fetch(kind, keys)).map((r) => ({ ...r, changedAt: r.changedAt + ahead })),
+  putBlob: (path, bytes) => cloud.putBlob(path, bytes),
+  getBlob: (path) => cloud.getBlob(path),
+  removeBlobs: (paths) => cloud.removeBlobs(paths),
+})
+/** An app from before the server's clock: its own times, and no word of what a change was made on. */
+const before = (cloud: FakeCloud): DataCloud => ({
+  ...through(cloud, 0),
+  push: (rs) => cloud.push(rs.map(({ baseRev: _, ...r }) => r)),
+})
+
+describe('devices whose clocks are wrong', () => {
+  const DAY = 24 * 3600_000
+  const NOON = 1_000 * DAY
+  let cloud: FakeCloud
+
+  beforeEach(() => {
+    cloud = new FakeCloud()
+  })
+  /** `ahead`: how far out its clock is. */
+  const device = async (name: string, ahead: number, old = false) => {
+    const d = new Device(name, old ? before(cloud) : through(cloud, ahead))
+    await d.sync.ensureAccount('ray@example.test')
+    return { ...d, db: d.db, sync: d.sync, at: (t: number) => ((cloud.time = t), (d.clock = t + ahead)), kv: async () => (await d.db.kv.get('k'))?.value }
+  }
+
+  for (const [what, ahead, old] of [
+    ['a day ahead', DAY, false],
+    ['a day behind', -DAY, false],
+    ['a day ahead, on an app from before', DAY, true],
+  ] as const) {
+    it(`takes turns with one ${what}, every change reaching the other`, async () => {
+      const wrong = await device('wrong', ahead, old)
+      const right = await device('right', 0)
+      let t = NOON
+      for (const [d, other, value] of [
+        [wrong, right, 1],
+        [right, wrong, 2],
+        [wrong, right, 3],
+        [right, wrong, 4],
+      ] as const) {
+        d.at((t += 60_000))
+        await d.db.kv.put({ key: 'k', value })
+        await d.sync.pass()
+        other.at((t += 60_000))
+        await other.sync.pass()
+        expect(await other.kv()).toBe(value)
+      }
+    })
+
+    if (old) continue
+    it(`settles a workout changed offline on both by when it really was, with one ${what}`, async () => {
+      for (const [offline, online] of [
+        [NOON + 1 * 3600_000, NOON + 2 * 3600_000],
+        [NOON + 2 * 3600_000, NOON + 1 * 3600_000],
+      ] as const) {
+        cloud = new FakeCloud()
+        const wrong = await device('wrong', ahead)
+        const right = await device('right', 0)
+        const save = (d: typeof wrong, t: number, name: string) => d.db.workouts.put({ id: 'w', name, updatedAt: d.at(t) } as never)
+        await save(right, NOON, 'first')
+        await right.sync.pass()
+        wrong.at(NOON)
+        await wrong.sync.pass()
+
+        await save(wrong, offline, 'offline')
+        await save(right, online, 'online')
+        await right.sync.pass()
+        wrong.at(NOON + 5 * 3600_000)
+        await wrong.sync.pass()
+        right.at(NOON + 6 * 3600_000)
+        await right.sync.pass()
+        const last = offline > online ? 'offline' : 'online'
+        expect((await wrong.db.workouts.get('w'))?.name).toBe(last)
+        expect((await right.db.workouts.get('w'))?.name).toBe(last)
+      }
+    })
+  }
+
+  it('takes the newer row at once when the server refuses its own, rather than keep them apart', async () => {
+    const a = await device('a', 0)
+    const b = await device('b', 0)
+    a.at(NOON)
+    await a.db.workouts.put({ id: 'w', name: 'first', updatedAt: NOON } as never)
+    await a.sync.pass()
+    await b.sync.pass()
+    // b saves a newer one between a's pull and a's push
+    await a.db.workouts.put({ id: 'w', name: 'older', updatedAt: NOON + 1 } as never)
+    const pull = cloud.pull.bind(cloud)
+    let raced = false
+    cloud.pull = async (since, limit) => {
+      const page = await pull(since, limit)
+      if (!raced && page.length === 0) {
+        raced = true
+        b.at(NOON + 1000)
+        await b.db.workouts.put({ id: 'w', name: 'newer', updatedAt: NOON + 1000 } as never)
+        await b.sync.pass()
+      }
+      return page
+    }
+    await a.sync.pass()
+    expect((await a.db.workouts.get('w'))?.name).toBe('newer')
   })
 })
 

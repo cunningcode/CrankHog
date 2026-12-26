@@ -19,7 +19,7 @@ export interface CloudRecord {
   deleted: boolean
   /** The content hash (src/core/cloud/hash.ts); null for secrets, which never send one. */
   hash: string | null
-  /** When the change was made, epoch ms. The later change wins a conflict. */
+  /** When the change was made, epoch ms by this device's clock (CloudApi turns it into the server's and back). The later change wins a conflict. */
   changedAt: number
   deviceId: string
   /** Set by the server: the rider's own counter, in commit order. */
@@ -27,7 +27,13 @@ export interface CloudRecord {
 }
 
 /** A record on its way up: the server sets rev. */
-export type RecordPush = Omit<CloudRecord, 'rev'>
+export type RecordPush = Omit<CloudRecord, 'rev'> & {
+  /**
+   * The rev this change was made on: the record's when it last synced here. When that's still the server's, nothing
+   * came in between, and the change goes in whatever either clock says.
+   */
+  baseRev?: number
+}
 
 /** Kinds. Dexie tables are 'db:' plus the table name. */
 export const KIND = {

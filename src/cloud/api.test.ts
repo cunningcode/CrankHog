@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // supabase-js stands in here: what signInWithPassword hands it, and how a refusal reads
-const auth = vi.hoisted(() => ({ signInWithPassword: vi.fn() }))
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth }) }))
+const auth = vi.hoisted(() => ({ signInWithPassword: vi.fn(), getSession: vi.fn() }))
+const db = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }))
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth, ...db }) }))
 const { CloudApi, CloudError, PASSWORD_REFUSED, projectUrl } = await import('./api')
 
 const memory = () => {
@@ -50,5 +51,64 @@ describe('signing in with a password (App Review’s account)', () => {
     await expect(api().signInWithPassword('a@b.co', 'x')).rejects.toMatchObject({ kind: 'offline' })
     auth.signInWithPassword.mockResolvedValueOnce({ data: { user: null, session: null }, error: { status: 429, code: 'over_request_rate_limit', message: 'Too many' } })
     await expect(api().signInWithPassword('a@b.co', 'x')).rejects.toMatchObject({ kind: 'rate' })
+  })
+})
+
+describe('syncing by the server’s clock', () => {
+  const DAY = 24 * 3600_000
+  const api = () => new CloudApi({ url: 'http://127.0.0.1:54321', key: 'anon' }, memory())
+  const change = { scope: 'data', kind: 'db:kv', key: 'k', data: 1, blobPath: null, deleted: false, hash: 'h', changedAt: 0, deviceId: 'd', baseRev: 7 } as const
+  let sent: Record<string, unknown>[]
+  let rows: Record<string, unknown>[]
+  /** `ahead`: how far this device's clock is ahead of the server's; null for a server from before the clock. */
+  const server = (ahead: number | null) =>
+    db.rpc.mockImplementation(async (fn: string) => (fn !== 'sync_clock' ? { data: 1, error: null } : ahead === null ? { data: null, error: { code: 'PGRST202', message: 'no function' } } : { data: Date.now() - ahead, error: null }))
+  beforeEach(() => {
+    sent = []
+    rows = []
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'u1', email: 'a@b.co' } } }, error: null })
+    db.from.mockImplementation(() => {
+      const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok) }
+      for (const m of ['select', 'eq', 'gt', 'order', 'limit', 'in']) q[m] = () => q
+      q.upsert = (r: Record<string, unknown>[]) => (sent.push(...r), q)
+      return q
+    })
+  })
+
+  it('gives a wrong clock’s changes the server’s time, and says what they were made on', async () => {
+    server(DAY)
+    const now = Date.now()
+    await api().push([{ ...change, changedAt: now }])
+    expect(Math.abs(Date.parse(sent[0]!.changed_at as string) - (now - DAY))).toBeLessThan(5000)
+    expect(sent[0]!.base_rev).toBe(7)
+  })
+
+  it('leaves a right clock’s times as they are', async () => {
+    server(900)
+    const now = Date.now()
+    await api().push([{ ...change, changedAt: now }])
+    expect(sent[0]!.changed_at).toBe(new Date(now).toISOString())
+  })
+
+  it('reads records by its own clock, none later than when it got to the server', async () => {
+    server(DAY)
+    const t = Date.now() - 5 * DAY
+    const row = { scope: 'data', kind: 'db:kv', key: 'k', data: 1, blob_path: null, deleted: false, hash: 'h', device_id: 'x', rev: 1, updated_at: new Date(t).toISOString() }
+    rows = [
+      { ...row, changed_at: new Date(t).toISOString() },
+      { ...row, changed_at: new Date(t + 9 * DAY).toISOString() },
+    ]
+    for (const r of await api().pull('data', 0)) expect(Math.abs(r.changedAt - (t + DAY))).toBeLessThan(5000)
+  })
+
+  it('works as before with a server that hasn’t the clock', async () => {
+    server(null)
+    const now = Date.now()
+    const a = api()
+    await a.push([{ ...change, changedAt: now }])
+    expect(sent[0]!.changed_at).toBe(new Date(now).toISOString())
+    expect(sent[0]).not.toHaveProperty('base_rev')
+    await a.putSecret('s', 'v', now, 'd', 7)
+    expect(db.rpc.mock.lastCall).toEqual(['put_my_secret', { p_name: 's', p_value: 'v', p_changed_at: new Date(now).toISOString(), p_device_id: 'd' }])
   })
 })

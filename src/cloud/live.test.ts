@@ -162,6 +162,21 @@ describe.skipIf(!LIVE)('cloud, against a local Supabase', () => {
     expect(next.map((r) => r.data)).toEqual([{ n: 'new' }])
   })
 
+  it('goes by the server’s clock: a stamp from tomorrow holds nothing back, and a change made on the current copy always goes in', async () => {
+    const DAY = 24 * 3600_000
+    // a CloudApi stamps by its own clock, right here: a day out, it only has a wrong stamp left to send
+    await a.push([rec('db:kv', 'clock', 1, Date.now() + DAY)])
+    const first = (await a.fetch('db:kv', ['clock']))[0]!
+    expect(first.changedAt).toBeLessThan(Date.now() + 5000)
+    const revs = await a.push([rec('db:kv', 'clock', 2, Date.now())])
+    const rev = revs.get('db:kv|clock')!
+    expect(rev).toBeGreaterThan(first.rev)
+    // older than what's here: refused on another rev, taken on this one
+    expect((await a.push([rec('db:kv', 'clock', 3, Date.now() - DAY, { baseRev: first.rev })])).size).toBe(0)
+    expect((await a.push([rec('db:kv', 'clock', 4, Date.now() - DAY, { baseRev: rev })])).size).toBe(1)
+    expect((await a.fetch('db:kv', ['clock']))[0]!.data).toBe(4)
+  })
+
   it("keeps riders apart: B sees none of A's records, blobs or secrets", async () => {
     await a.putBlob('streams/r1.bin.gz', new Uint8Array([1, 2, 3]))
     await a.putSecret('strava.tokens', '{"refreshToken":"a-secret"}', Date.now(), 'live-test')

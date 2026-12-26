@@ -455,25 +455,30 @@ export class DataSync {
         blobPath = blobPathFor(kind, item.key)
         await this.cloud.putBlob(blobPath, gzipSync(strToU8(text)) as Uint8Array<ArrayBuffer>)
       }
-      records.push({ scope: 'data', kind, key: item.key, data: blobPath ? null : json, blobPath, deleted: false, hash: item.hash, changedAt: item.changedAt, deviceId: device })
+      records.push({ scope: 'data', kind, key: item.key, data: blobPath ? null : json, blobPath, deleted: false, hash: item.hash, changedAt: item.changedAt, deviceId: device, baseRev: byId.get(recordId(kind, item.key))?.rev })
     }
     for (const del of plan.deletes) {
-      records.push({ scope: 'data', kind, key: del.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device })
+      records.push({ scope: 'data', kind, key: del.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device, baseRev: byId.get(recordId(kind, del.key))?.rev })
     }
     const next: SyncStateRow[] = []
+    /** What the server refused, for a newer change of its own. */
+    const refused = new Set<string>()
     for (let i = 0; i < records.length; i += PUSH_BATCH) {
       const batch = records.slice(i, i + PUSH_BATCH)
       const revs = await this.cloud.push(batch)
       for (const r of batch) {
         const id = recordId(kind, r.key)
+        if (!revs.has(id)) refused.add(r.key)
         const entry: SyncEntry = r.deleted ? { id, kind, key: r.key, hash: '', rev: revs.get(id) ?? 0, deleted: true } : { id, kind, key: r.key, hash: r.hash!, rev: revs.get(id) ?? 0 }
         next.push(auto && !r.deleted ? { ...entry, localId: localIds.get(r.key)! } : entry)
       }
     }
     await this.db.syncState.bulkPut(next)
     // deleted rows' blobs (only streams and big rows have one; removing a missing blob is harmless)
-    const gone = plan.deletes.map((d) => blobPathFor(kind, d.key))
+    const gone = plan.deletes.filter((d) => !refused.has(d.key)).map((d) => blobPathFor(kind, d.key))
     if (gone.length > 0) await this.cloud.removeBlobs(gone)
+    // the newer change is taken now: the pull's cursor may be past it, and this device would keep its own for good
+    if (refused.size > 0) await this.applyTable(table, await this.cloud.fetch(kind, [...refused]), kind)
     return { pushed: records.length, held: plan.held }
   }
 
@@ -491,11 +496,13 @@ export class DataSync {
     for (const i of items) {
       const hash = hashValue(i.data)
       if (state.get(recordId(i.kind, i.key))?.hash === hash) continue
-      records.push({ scope: 'data', kind: i.kind, key: i.key, data: i.data, blobPath: null, deleted: false, hash, changedAt: i.changedAt, deviceId: device })
+      records.push({ scope: 'data', kind: i.kind, key: i.key, data: i.data, blobPath: null, deleted: false, hash, changedAt: i.changedAt, deviceId: device, baseRev: state.get(recordId(i.kind, i.key))?.rev })
     }
     if (records.length === 0) return 0
     const revs = await this.cloud.push(records)
     await this.db.syncState.bulkPut(records.map((r) => ({ id: recordId(r.kind, r.key), kind: r.kind, key: r.key, hash: r.hash!, rev: revs.get(recordId(r.kind, r.key)) ?? 0 })))
+    // refused for a newer copy: taken now, as for any row
+    if (records.some((r) => r.kind === KIND.settings) && !revs.has(recordId(KIND.settings, RIDER_SETTINGS_KEY))) await this.applySettings(await this.cloud.fetch(KIND.settings, [RIDER_SETTINGS_KEY]))
     return records.length
   }
 }
