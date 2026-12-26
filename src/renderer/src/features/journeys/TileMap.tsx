@@ -20,7 +20,7 @@ import { MAP_STYLE_BASE, TERRAIN_ATTRIBUTION, TERRAIN_MAX_ZOOM, TERRAIN_TILES } 
 import { useTheme, type Theme } from '../../app/theme'
 import { avatarColors, monogram } from '../../coach/avatar'
 import { useFtp } from '../../db/use-athlete'
-import { rideAlongGapM } from '../../coach/ride-along/race'
+import { advanceRideAlong } from '../../coach/ride-along/race'
 import { easeCoachGap } from '@core/community/watch'
 import { drawnCoachId } from '../watch/watched-coach'
 import { toonFor } from '../../coach/toon/heads'
@@ -1034,7 +1034,8 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       const theirs = watchedRef.current ? (watchedRef.current.coach?.() ?? null) : null
       if (theirs) watchedGap = watchedGap === null ? theirs.gap : easeCoachGap(watchedGap, theirs.gap, dt)
       if (watchedRef.current ? !!theirs && !theirs.off3d : settingsStore.getState().coach.onRoad !== 'off') {
-        const cm = m + dir * (watchedRef.current ? (watchedGap ?? 0) : rideAlongGapM())
+        // the race moves on every frame, as on the Pixel Road: read off its half-second clock, the coach hopped along
+        const cm = m + dir * (watchedRef.current ? (watchedGap ?? 0) : advanceRideAlong(performance.now(), ftpRef.current).gapM)
         coachHeading.s ??= damped(roadHeading(cm, dir))
         const cBefore = coachHeading.s.value
         const ch = dampAngle(coachHeading.s, roadHeading(cm, dir), 0.3, dt)

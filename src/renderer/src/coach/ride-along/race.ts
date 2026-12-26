@@ -10,7 +10,7 @@ import { settingsStore } from '../../stores/settings'
 
 const race = { state: RIDE_ALONG_START, rideId: null as string | null, last: 0 }
 
-/** The coach's lead on the ride-along road, m (negative: behind), for the 3D view to put them on the map. */
+/** The coach's lead on the ride-along road, m (negative: behind) as of the last step, for a friend watching (community/watch-host.ts). */
 export const rideAlongGapM = (): number => (race.rideId === rideStore.getState().rideId ? race.state.gapM : 0)
 
 /** Moves the race to `now` (a performance.now() reading) and hands back where it is. */
