@@ -1,5 +1,5 @@
 /**
- * Makes the PokéHog title screen a live picture (Ray, December 2026): rain, the barn's fire flickering with embers
+ * Makes the Hoggeymon title screen a live picture (Ray, December 2026): rain, the barn's fire flickering with embers
  * going up, the red moon breathing, the blade's runes pulsing, their light shimmering on the water, now and then a
  * soft flash of far lightning, and the whole picture drifting in slowly. Drawn over Ray's still art on a canvas, in the
  * art's own 1280 × 720 space; the colours are the art's, not the interface's. Nothing moves under Reduce Motion.

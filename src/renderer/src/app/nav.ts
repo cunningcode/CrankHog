@@ -18,7 +18,7 @@ import {
 /**
  * Where a tab sits in the sidebar: Home on its own at the top; what's coming (plan), what's been done (progress) and
  * who's with you (people) under their labels; games in a Play corner of their own near the foot, apart from training
- * (Ray's pick, December 2026: PokéHog as a card there, `PlayCorner`); setting up the app at the foot.
+ * (Ray's pick, December 2026: Hoggeymon as a card there, `PlayCorner`); setting up the app at the foot.
  */
 export type NavGroup = 'top' | 'plan' | 'progress' | 'people' | 'play' | 'setup'
 
@@ -38,7 +38,7 @@ export const GROUP_LABEL: Partial<Record<NavGroup, string>> = { plan: 'Plan', pr
 
 /**
  * The sidebar tabs, in order. Ride isn't one: it's the big button above them (RideButton). The Trough is the Hogbucks
- * shop (Ray's name for it), up top beside Home; PokéHog is in the Play corner (`play`), drawn as a card; what the rider
+ * shop (Ray's name for it), up top beside Home; Hoggeymon is in the Play corner (`play`), drawn as a card; what the rider
  * has is their Locker, on the You page (their name at the foot).
  */
 export const NAV: NavItem[] = [
@@ -54,7 +54,7 @@ export const NAV: NavItem[] = [
   { to: '/community', label: 'Community', icon: Users, group: 'people', cloud: true },
   // the Hogfather's Debt campaign's title screen, a teaser until the game is built (Ray, December 2026); not on the
   // iPhone, as the title art is bloody and the name plays on a guarded one. In the Play corner, never with the training
-  { to: '/pokehog', label: 'PokéHog', icon: Gamepad2, group: 'play', notOnPhone: true },
+  { to: '/pokehog', label: 'Hoggeymon', icon: Gamepad2, group: 'play', notOnPhone: true },
   { to: '/devices', label: 'Devices', icon: Bluetooth, group: 'setup' },
   { to: '/settings', label: 'Settings', icon: Settings, group: 'setup' },
 ]

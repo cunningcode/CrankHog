@@ -180,7 +180,7 @@ const adminRoute = createRoute({
   component: lazyRouteComponent(() => import('../features/admin/AdminPage'), 'AdminPage'),
 })
 
-// PokéHog (fetched only when opened; not in the iPhone app): first the choice of campaign or multiplayer (Ray, December
+// Hoggeymon (fetched only when opened; not in the iPhone app): first the choice of campaign or multiplayer (Ray, December
 // 2026), then the Hogfather's Debt campaign's title screen, coming soon
 const pokehogRoute = createRoute({
   getParentRoute: () => rootRoute,

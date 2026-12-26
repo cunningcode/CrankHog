@@ -236,7 +236,7 @@ const LABELS: Record<string, string> = {
   // the sidebar and the You page
   "Trough": "The drip shop",
   "Play": "Brain break",
-  "PokéHog": "Gotta mog 'em all",
+  "Hoggeymon": "Gotta mog 'em all",
   "Pick a ride": "Pick your arc",
   "Start pedaling": "Pedala pedala",
   "Locker": "Drip vault",
@@ -449,7 +449,7 @@ const LABELS: Record<string, string> = {
   "Change your look": "Change the fit",
   "Put on a diet": "Ozempic arc",
   "Your pet's hat": "Lil guy's lid",
-  // PokéHog
+  // Hoggeymon
   "Campaign": "Story arc",
   "Multiplayer": "1v1 me bro",
   "Against other riders": "Versus the opps",

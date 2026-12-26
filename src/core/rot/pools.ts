@@ -108,7 +108,7 @@ export const CAPTIONS = [
   'Zone 5 crash out',
   'readiness: cooked',
   'flat course, bumpy life',
-  'pokéhog when',
+  'hoggeymon when',
   'coach got bribed 🤝',
   'one more set bro',
   'golden toilet W',
@@ -193,7 +193,7 @@ export const CHAT_LINES = [
   'WHOOP said no and he said yes',
   'the Hogfather is behind you',
   'not the rubber chicken',
-  'pokéhog when',
+  'hoggeymon when',
   'he bought a golden toilet instead of a gel',
 ]
 

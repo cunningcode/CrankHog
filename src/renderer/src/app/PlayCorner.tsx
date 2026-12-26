@@ -4,7 +4,7 @@ import type { NavItem } from './nav'
 
 /**
  * The sidebar's Play corner: games kept apart from the training tabs, near the foot (Ray's pick of the mockups,
- * December 2026). PokéHog is a little cartridge of its title art rather than a row like the rest. Nothing shows where
+ * December 2026). Hoggeymon is a little cartridge of its title art rather than a row like the rest. Nothing shows where
  * no game is offered (the iPhone app).
  */
 export function PlayCorner({ items }: { items: NavItem[] }) {
@@ -19,7 +19,7 @@ export function PlayCorner({ items }: { items: NavItem[] }) {
 }
 
 /**
- * PokéHog's card: the title art's wordmark across the top, the name under it in the game's own lettering. On a short
+ * Hoggeymon's card: the title art's wordmark across the top, the name under it in the game's own lettering. On a short
  * window it's a slim strip, Sir Loin to the right and the name on the left, so the tabs above keep their room.
  */
 function PokeHogCartridge({ label }: { label: string }) {

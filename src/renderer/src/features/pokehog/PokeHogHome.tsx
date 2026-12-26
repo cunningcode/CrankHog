@@ -8,16 +8,16 @@ import battle from './battle.jpg'
 const PICTURE = 'block size-full object-cover opacity-90 transition-[opacity,transform] duration-500 group-hover:scale-[1.03] group-hover:opacity-100 motion-reduce:transition-none'
 
 /**
- * PokéHog's front door, where the sidebar's Play card leads (Ray, December 2026): the rider picks the campaign (Sir
+ * Hoggeymon's front door, where the sidebar's Play card leads (Ray, December 2026): the rider picks the campaign (Sir
  * Loin's story, `/pokehog/campaign`, its title screen) or multiplayer, Hoggeymon battles against other riders, which
- * isn't built yet and says so (its picture is a bout in the pet battles draft's arena).
+ * isn't built yet and says so (its picture is the game's own fight screen on the `pet-battles` branch).
  */
 export function PokeHogHome() {
   const [soon, setSoon] = useState(false)
   const battles = useRef<HTMLButtonElement>(null)
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-8 bg-night px-4 pb-10 pt-14 text-board">
-      <h1 className="font-display text-4xl font-bold uppercase tracking-[0.2em] sm:text-5xl">PokéHog</h1>
+      <h1 className="font-display text-4xl font-bold uppercase tracking-[0.2em] sm:text-5xl">Hoggeymon</h1>
       <div className="grid w-full max-w-5xl gap-5 md:grid-cols-2">
         <Link
           to="/pokehog/campaign"
@@ -38,15 +38,18 @@ export function PokeHogHome() {
           onClick={() => setSoon(true)}
           className="group flex flex-col overflow-hidden rounded-2xl border border-board/15 bg-board/5 text-left shadow-2xl outline-none ring-board/60 hover:bg-board/10 focus-visible:ring-2"
         >
-          {/* a look at a bout, from the pet battles draft's arena (the Pen) */}
-          <span className="relative block aspect-video overflow-hidden">
+          {/* a fight in the Pen, from the game's own fight screen */}
+          <span className="block aspect-video overflow-hidden">
             <img src={battle} alt="" aria-hidden className={PICTURE} />
-            <span className="eyebrow absolute right-3 top-3 rounded-full bg-night/85 px-2.5 py-1 text-board">Coming soon</span>
           </span>
           <div className="px-6 pb-6 pt-4">
-            <div className="eyebrow text-board/70">Against other riders</div>
+            {/* beside the words, not on the picture, where it hid a name card */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="eyebrow text-board/70">Against other riders</div>
+              <span className="eyebrow shrink-0 rounded-full bg-board/15 px-2.5 py-0.5 text-board">Coming soon</span>
+            </div>
             <div className="font-display text-3xl font-bold uppercase">Multiplayer</div>
-            <p className="mt-1 text-sm text-board/80">Hoggeymon battles: your pets against your friends' pets, powered by your legs.</p>
+            <p className="mt-1 text-sm text-board/80">Hoggeymon battles: yours against your friends', powered by your legs.</p>
           </div>
         </button>
       </div>

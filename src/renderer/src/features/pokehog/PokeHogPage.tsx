@@ -7,10 +7,10 @@ import { ART_H, ART_W, titleMotion } from './title-motion'
 import title from './title.jpg'
 
 /**
- * PokéHog: the title screen of the Hogfather's Debt campaign (Ray's own art), up while the game is built on the
+ * Hoggeymon: the title screen of the Hogfather's Debt campaign (Ray's own art), up while the game is built on the
  * `pet-battles` branch (Ray, December 2026). The picture is live (rain, fire, the moon, the runes:
  * `title-motion.ts`), Sir Loin's line sits under it, and Press start opens a window saying the campaign is coming soon.
- * Reached from PokéHog's front door (`PokeHogHome`), Campaign. Not in the iPhone app (the nav and the route leave it out).
+ * Reached from Hoggeymon's front door (`PokeHogHome`), Campaign. Not in the iPhone app (the nav and the route leave it out).
  */
 export function PokeHogPage() {
   const [open, setOpen] = useState(false)
@@ -30,7 +30,7 @@ export function PokeHogPage() {
       <div className="-mb-3 w-full max-w-5xl">
         <Link to="/pokehog" className="inline-flex items-center gap-1 rounded-lg py-1 pr-2 text-sm text-board/70 outline-none ring-board/60 hover:text-board focus-visible:ring-2">
           <ChevronLeft className="size-4" aria-hidden />
-          PokéHog
+          Hoggeymon
         </Link>
       </div>
       <div className="relative w-full max-w-5xl overflow-hidden rounded-2xl border border-board/15 shadow-2xl">
