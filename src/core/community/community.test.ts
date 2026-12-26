@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { activityFromRide, activityWkg, HOURS_WINDOW_DAYS, powerTrace, SHARE_WINDOW_DAYS, shouldShare, shouldShareTotals, TOTALS_ONLY_KINDS, type FeedActivity } from './activity'
-import { challengeProgress, challengesFor, daysLeft, formatFriendCode, leaderboard, monthKey, monthStart, periodWindow, timeAgo, weekStart, type Rider } from './boards'
+import { boardEntries, challengeProgress, challengesFor, daysLeft, formatFriendCode, leaderboard, metricsFor, mixWords, monthKey, monthStart, periodWindow, timeAgo, weekStart, type Rider } from './boards'
+import type { SportShare } from './garmin-share'
 import type { RideSummary } from '../ride/types'
 
 const DAY = 86_400_000
@@ -91,25 +92,44 @@ describe('leaderboards', () => {
   const { from, to } = periodWindow('week', now)
 
   it('totals the window and ranks it, riders with nothing last', () => {
-    const rows = leaderboard(riders, acts, 'distance', from, to)
+    const rows = leaderboard(riders, boardEntries(acts, []), 'ride', 'distance', from, to)
     expect(rows.map((r) => [r.rider.name, r.value, r.rank])).toEqual([
       ['Bo', 50_000, 1],
       ['Ray', 40_000, 2],
       ['Cy', 0, 0],
     ])
-    expect(leaderboard(riders, acts, 'time', from, to)[0]!.rider.name).toBe('Ray')
+    expect(leaderboard(riders, boardEntries(acts, []), 'ride', 'time', from, to)[0]!.rider.name).toBe('Ray')
   })
 
   it('ranks FTP per kilo, riders without one unranked', () => {
-    const rows = leaderboard(riders, acts, 'wkg', from, to)
+    const rows = leaderboard(riders, boardEntries(acts, []), 'ride', 'wkg', from, to)
     expect(rows.map((r) => r.rider.name)).toEqual(['Bo', 'Ray', 'Cy'])
     expect(rows[0]!.value).toBe(4)
     expect(rows[2]).toEqual(expect.objectContaining({ value: null, rank: 0 }))
   })
 
   it('gives a tie the same rank', () => {
-    const rows = leaderboard([rider('a', 'Ray'), rider('b', 'Bo')], [act('a', now - DAY), act('b', now - DAY)], 'kj', from, to)
+    const rows = leaderboard([rider('a', 'Ray'), rider('b', 'Bo')], boardEntries([act('a', now - DAY), act('b', now - DAY)], []), 'ride', 'kj', from, to)
     expect(rows.map((r) => r.rank)).toEqual([1, 1])
+  })
+
+  it('counts runs, swims and gym sessions beside rides, all together or a sport at a time', () => {
+    const share = (userId: string, sport: SportShare['sport'], movingS: number, distanceM = 0): SportShare => ({ id: `${userId}-${sport}`, userId, shareId: 'garmin-1', startedAt: now - DAY, name: 'x', sport, movingS, distanceM, climbM: null, hasPage: false })
+    // Cy never rides, and trains the most
+    const entries = boardEntries([act('a', now - DAY)], [share('c', 'run', 6000, 19_000), share('c', 'other', 2000), share('a', 'swim', 1800, 1500), { ...share('b', 'run', 9999), startedAt: now - 30 * DAY }])
+    const all = leaderboard(riders, entries, 'all', 'time', from, to)
+    expect(all.map((r) => [r.rider.name, r.value, r.rank])).toEqual([
+      ['Cy', 8000, 1],
+      ['Ray', 5400, 2],
+      ['Bo', 0, 0],
+    ])
+    expect(mixWords(all[0]!.counts)).toBe('1 run · 1 other')
+    expect(mixWords(all[2]!.counts)).toBeNull()
+    expect(leaderboard(riders, entries, 'swim', 'distance', from, to)[0]).toMatchObject({ value: 1500, sessions: 1 })
+    expect(leaderboard(riders, entries, 'ride', 'time', from, to)[0]!.rider.name).toBe('Ray')
+    // miles ridden and miles swum never add up
+    expect(metricsFor('all').map((m) => m.id)).toEqual(['time', 'sessions'])
+    expect(metricsFor('run').map((m) => m.id)).not.toContain('tss')
   })
 })
 

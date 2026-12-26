@@ -323,7 +323,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
   - **Race day:** everyone stands on the road to the finish at their predicted time, then gives their split for the podium. Anyone within 1 % "Called it".
   - **The smack board:** posts of up to 280 characters, 22 pixel stickers, @mentions to the Inbox, reactions and ride moments.
 - **Duels, challenges and Wrapped.** Duel a friend for the week, send them a workout, race the ghost of one of their rides, take on the monthly 500 km, 20 hours and Everest, or set a challenge of your own. Home recaps last week on Mondays, and in December, CrankHog Wrapped is your year in review.
-- **Rides done elsewhere count.** Outdoor rides and other apps' rides that intervals.icu or Garmin Connect bring in add their time, distance and climbing to your year in review, your totals, friends' boards, challenges, duels and your crew race's hours, as totals only. A ride recorded twice counts once.
+- **Rides done elsewhere count.** Outdoor rides and other apps' rides that intervals.icu or Garmin Connect bring in add their time, distance and climbing to your year in review, your totals, friends' boards, challenges, duels and your crew race's hours, as totals only. A ride recorded twice counts once. Friends' leaderboards count the runs, swims and other sessions Garmin Connect brings in too: every sport together by time and sessions, or a sport at a time.
 
 ## Install
 

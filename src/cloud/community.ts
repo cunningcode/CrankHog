@@ -867,9 +867,10 @@ export class CommunityApi {
 
   /** This rider's and their friends' Garmin runs, swims and the rest started in [from, to), newest first (one rider's with `userId`). */
   async sportShares(from: number, to: number, userId?: string): Promise<SportShare[]> {
-    let q = this.client.from('sport_shares').select(SPORT_COLUMNS).gte('started_at', iso(from)).lt('started_at', iso(to)).order('started_at', { ascending: false }).limit(500)
+    let q = this.client.from('sport_shares').select(SPORT_COLUMNS).gte('started_at', iso(from)).lt('started_at', iso(to)).order('started_at', { ascending: false }).limit(1000)
     if (userId) q = q.eq('user_id', userId)
-    return ((await this.check(q)) as SportRow[]).map(fromSport)
+    // a database from before sport_shares has none
+    return ((await sportSharesOr(this.check, q, [])) as SportRow[]).map(fromSport)
   }
 
   /**
