@@ -22,6 +22,7 @@ import { useNow } from '../../ui/useNow'
 import { HomeHero } from './HomeHero'
 import { HomeProgress } from '../progression/HomeProgress'
 import { HomeCommunity } from '../community/HomeCommunity'
+import { HomeHoggeymon } from '../pokehog/HomeHoggeymon'
 import { GarminCredit } from '../garmin/GarminCredit'
 import { todaySession } from '../../health/today-session'
 import { sessionThresholds } from '../../workouts/sessions-repo'
@@ -150,6 +151,8 @@ export function HomePage() {
       <LoadWarningsCard changed={data} />
 
       <HomeCommunity />
+
+      <HomeHoggeymon />
 
       <HomeProgress />
 
