@@ -18,6 +18,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.17.1',
+    title: 'Your devices stay in step, even when one’s clock is wrong.',
+    points: [
+      'A device whose clock was off could hold back your changes from your other devices. Syncing now goes by CrankHog’s own clock.',
+    ],
+  },
+  {
     version: '2.17.0',
     title: 'Mark a planned session done, and see what was planned beside what you did.',
     points: [
