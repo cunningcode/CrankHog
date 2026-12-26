@@ -8,6 +8,7 @@ import { countdown } from '@core/home/countdown'
 import { dayCall, FORM_LEARNING_DAYS, learningForm, mainSession } from '@core/home/day-call'
 import { weekStart } from '@core/home/week-totals'
 import { activityGroup } from '@core/sport/group'
+import { activityLoad } from '@core/sport/load'
 import { completions, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { listScheduled } from '../../plan/schedule-repo'
 import { upcomingEvents } from '../../plan/day-marks-repo'
@@ -83,6 +84,7 @@ export function HomePage() {
       hardRidesLast7: real.filter((r) => now - r.startedAt < 7 * DAY && ((r.intensityFactor ?? 0) >= 0.85 || (r.tss ?? 0) >= 80)).length,
       hoursSinceLastRide: lastRide ? (now - lastRide.endedAt) / 3_600_000 : null,
       recovery,
+      loadToday: real.filter((r) => r.startedAt >= dateKeyToMs(dateKey(now))).reduce((n, r) => n + (r.tss ?? 0), 0) + data.todaysActivities.reduce((n, a) => n + (activityLoad(a) ?? 0), 0),
     }
     const suggestion = suggestNextWorkout(input)
     const activities = data.todaysActivities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) }))
