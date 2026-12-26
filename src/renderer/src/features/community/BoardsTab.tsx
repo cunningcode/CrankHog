@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useNow } from '../../ui/useNow'
-import type { FeedActivity } from '@core/community/activity'
-import { BOARD_METRICS, leaderboard, periodWindow, type BoardMetric, type BoardPeriod } from '@core/community/boards'
-import { distanceUnit, formatLongDistance } from '@core/units'
+import { BOARD_SPORTS, boardEntries, countWords, leaderboard, metricsFor, mixWords, periodWindow, type BoardEntry, type BoardMetric, type BoardPeriod, type BoardSport } from '@core/community/boards'
+import { formatSportDistance } from '@core/sport/format'
 import { community } from '../../community/client'
 import { ridersOf } from '../../community/riders'
 import { useCommunity } from '../../community/runtime'
@@ -18,25 +17,30 @@ import { HogsOfTheWeek } from '../hogbucks/HogsOfTheWeek'
 import { Empty, RiderFace } from './shared'
 import { GoldName } from '../hogbucks/Flair'
 
-/** This week's or month's totals, or FTP per kilo, for you and your friends. */
+const BOARD_NOTE = { run: 'Runs', swim: 'Swims', other: 'Strength, squash, yoga and everything else' } as const
+
+/** This week's or month's totals, of every sport or one, or FTP per kilo, for you and your friends. */
 export function BoardsTab() {
   const state = useCommunity((s) => s)
   const riders = ridersOf(state)
   const me = state.profile?.userId
   const units = useSettings((s) => s.units)
   const [period, setPeriod] = useState<BoardPeriod>('week')
-  const [metric, setMetric] = useState<BoardMetric>('time')
-  const [data, setData] = useState<{ key: string; acts: FeedActivity[] } | null>(null)
+  const [sport, setSport] = useState<BoardSport>('all')
+  const [picked, setMetric] = useState<BoardMetric>('time')
+  const [data, setData] = useState<{ key: string; acts: BoardEntry[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { from, to } = periodWindow(period, useNow())
+  const metrics = metricsFor(sport)
+  // what was picked for one sport may not fit the next (distance over every sport): time then, and back to it after
+  const metric = metrics.some((m) => m.id === picked) ? picked : 'time'
   const key = `${from}-${to}`
   const acts = data?.key === key ? data.acts : null
 
   useEffect(() => {
     let live = true
-    community
-      .activities(from, to)
-      .then((a) => live && setData({ key: `${from}-${to}`, acts: a }))
+    Promise.all([community.activities(from, to), community.sportShares(from, to)])
+      .then(([rides, sports]) => live && setData({ key: `${from}-${to}`, acts: boardEntries(rides, sports) }))
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
     return () => {
       live = false
@@ -46,17 +50,19 @@ export function BoardsTab() {
   const show = (v: number | null): string => {
     if (v === null) return '—'
     if (metric === 'time') return formatDurationShort(v)
-    if (metric === 'distance') return `${formatLongDistance(v, units)} ${distanceUnit(units)}`
+    if (metric === 'sessions') return String(v)
+    if (metric === 'distance') return formatSportDistance(v, sport === 'all' ? 'ride' : sport, units)
     if (metric === 'kj') return `${Math.round(v).toLocaleString()} kJ`
     if (metric === 'tss') return String(Math.round(v))
     return `${v.toFixed(2)} W/kg`
   }
 
   if (error) return <Empty title="Couldn't load the boards">{error}</Empty>
-  const rows = acts ? leaderboard(riders, acts, metric, from, to) : []
+  const rows = acts ? leaderboard(riders, acts, sport, metric, from, to) : []
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
+        <Segmented ariaLabel="Sport" value={sport} onChange={setSport} options={BOARD_SPORTS} />
         {metric !== 'wkg' && (
           <Segmented
             ariaLabel="Period"
@@ -69,7 +75,7 @@ export function BoardsTab() {
           />
         )}
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="What to rank">
-          {BOARD_METRICS.map((m) => (
+          {metrics.map((m) => (
             <button
               key={m.id}
               type="button"
@@ -93,15 +99,23 @@ export function BoardsTab() {
             <li key={r.rider.userId} className={cn('flex items-center gap-3 px-4 py-3', r.rider.userId === me && 'bg-accent/5')}>
               <span className="w-6 text-center font-display text-lg font-bold tabular-nums text-ink-dim">{r.rank || '·'}</span>
               <RiderFace rider={r.rider} size="sm" />
-              <Link to="/community/rider/$userId" params={{ userId: r.rider.userId }} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-accent">
-                <GoldName userId={r.rider.userId}>{r.rider.name}</GoldName>
-                {r.rider.userId === me && ' (you)'}
-              </Link>
-              {metric !== 'wkg' && <span className="text-xs text-ink-faint">{r.rides === 1 ? '1 ride' : `${r.rides} rides`}</span>}
-              <span className="w-28 text-right font-display text-lg font-bold tabular-nums">{show(r.value)}</span>
+              {/* the count goes under the name: "2 rides · 1 run · 3 other" beside it leaves a phone no room for the name */}
+              <div className="min-w-0 flex-1">
+                <Link to="/community/rider/$userId" params={{ userId: r.rider.userId }} className="block truncate text-sm font-medium hover:text-accent">
+                  <GoldName userId={r.rider.userId}>{r.rider.name}</GoldName>
+                  {r.rider.userId === me && ' (you)'}
+                </Link>
+                {metric !== 'wkg' && <div className="text-xs text-ink-faint">{(sport === 'all' ? mixWords(r.counts) : null) ?? countWords(r.sessions, sport)}</div>}
+              </div>
+              <span className="shrink-0 text-right font-display text-lg font-bold tabular-nums">{show(r.value)}</span>
             </li>
           ))}
         </ol>
+      )}
+      {sport !== 'ride' && (
+        <p className="text-xs text-ink-faint" data-testid="boards-counts">
+          {sport === 'all' ? 'Rides, plus runs, swims and other sessions' : BOARD_NOTE[sport]} shared from Garmin Connect. Ones typed in by hand or imported another way don’t count here yet.
+        </p>
       )}
       <HillBoard />
       <HogsOfTheWeek />

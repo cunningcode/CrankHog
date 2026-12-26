@@ -37,10 +37,10 @@ const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
 ]
 
 const GARMIN_RIDES_HINT =
-  'Everything Garmin Connect sends here (Settings, Connections), each with its page as you see it, under the switches above: rides in the feed like your CrankHog rides, and runs, swims and the rest on your profile. Each is credited to Garmin and your device. They count in your profile’s totals, year, form and awards, and rides on friends’ boards too. Off leaves Garmin out of everything friends see, and takes down what’s up, from every device; turned back on, the last five weeks go up again.'
+  'Everything Garmin Connect sends here (Settings, Connections), each with its page as you see it, under the switches above: rides, runs, swims and the rest, in the feed and on your profile. Each is credited to Garmin and your device. They count in your profile’s totals, year, form and awards, and on friends’ leaderboards too. Off leaves Garmin out of everything friends see, and takes down what’s up, from every device; turned back on, the last five weeks go up again.'
 
 const GARMIN_ROUTES_HINT =
-  'The GPS track of your Garmin activities, drawn as an outline on your friends’ own devices, never on a map service. Only friends see it: never crew-mates who aren’t friends, anyone watching you ride, your coach or Claude. Off takes the routes already shared down.'
+  'The GPS track of your Garmin activities, drawn as an outline (in the feed and on each one’s page) on your friends’ own devices, never on a map service. Only friends see it: never crew-mates who aren’t friends, anyone watching you ride, your coach or Claude. Off takes the routes already shared down.'
 
 const GARMIN_ENDS_HINT = `Leaves the first and last ${HIDE_ENDS_M} m off every route before it leaves this device, so a ride from your door doesn’t show where you live. A route under ${(HIDE_ENDS_M * 2) / 1000} km doesn’t go at all.`
 

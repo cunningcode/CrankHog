@@ -12,10 +12,9 @@ import type uPlot from 'uplot'
 import { ArrowLeft } from 'lucide-react'
 import { HR_ZONE_COUNT, hrZoneOf } from '@core/metrics/hr-zones5'
 import { hrZonesSubtitle } from '@core/ride/hr-zones'
-import { buildRoute } from '@core/routes/route'
 import { sportLabel } from '@core/fit/sport'
 import { garminCredit } from '@core/sport/garmin-activity'
-import { chartRows, hrHistZones, lapsFromStreams, readHrHist, trackOf, type GarminFitDetail, type GarminStreams } from '@core/sport/garmin-detail'
+import { chartRows, hrHistZones, lapsFromStreams, readHrHist, type GarminFitDetail, type GarminStreams } from '@core/sport/garmin-detail'
 import { cadenceOf, garminTiles, lapDistance, paceText, runCadenceFactor, strokeWords } from '@core/sport/garmin-view'
 import { activityGroup, type SportGroup } from '@core/sport/group'
 import { displayElevation, displayTempC, elevationUnit, speedUnit, tempUnit } from '@core/units'
@@ -34,6 +33,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { formatDateTime, formatDuration } from '../../ui/format'
 import { HR_ZONE_LABELS, hrZoneVar } from '../../ui/zones'
+import { garminRoute } from './garmin-route'
 import { RouteOutline } from '../routes/RouteOutline'
 import { realMapAllowed } from '../ride/ride-views'
 
@@ -236,18 +236,7 @@ function ActivityMap({ g, a, friend }: { g: GarminStreams; a: OtherActivity; fri
   const realMap = useSettings((s) => s.journeys.realMap)
   const [failed, setFailed] = useState(false)
   const route = useMemo(() => {
-    const track = trackOf(g)
-    if (!track) return null
-    let dist = 0
-    const points = track.map((p, i) => {
-      if (i > 0) dist += haversine(track[i - 1]!, p)
-      return { lat: p.lat, lon: p.lon, ele: p.ele, distM: dist, t: p.t * 1000 }
-    })
-    try {
-      return buildRoute(points, { id: trackCourseId(a.garminId ?? a.id), name: a.label ?? a.name, source: 'fit' })
-    } catch {
-      return null
-    }
+    return garminRoute(g, { id: trackCourseId(a.garminId ?? a.id), name: a.label ?? a.name })
   }, [g, a.garminId, a.id, a.label, a.name])
   if (!route) return null
   const real = !friend && !failed && realMapAllowed(realMap, route.id)
@@ -272,14 +261,6 @@ function ActivityMap({ g, a, friend }: { g: GarminStreams; a: OtherActivity; fri
       </CardBody>
     </Card>
   )
-}
-
-function haversine(p: { lat: number; lon: number }, q: { lat: number; lon: number }): number {
-  const r = (d: number) => (d * Math.PI) / 180
-  const dLat = r(q.lat - p.lat)
-  const dLon = r(q.lon - p.lon)
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(p.lat)) * Math.cos(r(q.lat)) * Math.sin(dLon / 2) ** 2
-  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
 /** Each lap: the FIT file's in full when it's been read, else worked out from the samples. */

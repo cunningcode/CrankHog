@@ -151,7 +151,7 @@ export const readsSports = (f: ActivityFilter): boolean => f !== 'ride'
  * activities the next page could miss or repeat are ones at the very millisecond this page stops at; when one left over
  * shares it, the page stops short of that millisecond and the next one starts with all of them.
  */
-export function pageOf(given: readonly RiderActivity[], limit: number): ActivitiesPage {
+export function pageOf<T extends { key: string; startedAt: number }>(given: readonly T[], limit: number): { items: T[]; before: number | null } {
   const all = [...given].sort((a, b) => b.startedAt - a.startedAt || a.key.localeCompare(b.key))
   const items = all.slice(0, limit)
   const left = all.slice(limit)

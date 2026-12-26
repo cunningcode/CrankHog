@@ -9,6 +9,8 @@ const feed = (ids: string[], social: string[]): Feed => ({
   kudos: social.map((a) => ({ activityId: a, userId: 'jax' })),
   comments: social.map((a) => ({ id: `c-${a}`, activityId: a, userId: 'jax', body: 'old', at: 0 })),
   reactions: [],
+  sports: [],
+  before: null,
 })
 
 describe('withRide', () => {

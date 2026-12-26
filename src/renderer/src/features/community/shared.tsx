@@ -108,3 +108,13 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
 export function FriendCoachAvatar({ coach }: { coach: { id: string; name: string } }) {
   return <PersonaAvatar persona={friendCoach(coach).avatar} />
 }
+
+/** A number on a feed card. */
+export function FeedStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="eyebrow">{label}</div>
+      <div className="font-display text-lg font-bold tabular-nums">{value}</div>
+    </div>
+  )
+}

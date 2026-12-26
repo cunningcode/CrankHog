@@ -7,6 +7,7 @@ export function withRide(feed: Feed, one: Feed | null): Feed {
   if (!one || !id) return feed
   const others = <T extends { activityId: string }>(xs: T[]) => xs.filter((x) => x.activityId !== id)
   return {
+    ...feed,
     activities: feed.activities.some((a) => a.id === id) ? feed.activities : [...feed.activities, ...one.activities],
     kudos: [...others(feed.kudos), ...one.kudos],
     comments: [...others(feed.comments), ...one.comments],
