@@ -101,13 +101,17 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       # Hoggeymon's code lives in a private repository (Ray, December 2026): it never belongs in this public one.
+      # Only the coming soon screens in features/pokehog are public, by name: a new one has to be added here.
       - name: No Hoggeymon code
         if: ${{ !github.event.repository.private }}
         run: |
           found=$(git ls-files | grep -E \
             -e '^src/core/(battles|campaign|world)/' \
             -e '^src/renderer/src/(battles|features/battles|features/world-art)/' \
-            -e '^supabase/migrations/[0-9]+_(pet|hog_ball|hoggeymon)_' || true)
+            -e '^src/renderer/src/features/pokehog/' \
+            -e '^src/cloud/pet-bouts' \
+            -e '^supabase/migrations/[0-9]+_(pet_|hog_ball|hoggeymon)' \
+            | grep -vE '^src/renderer/src/features/pokehog/(PokeHogHome\.tsx|PokeHogPage\.tsx|HomeHoggeymon(\.test)?\.tsx|title-motion\.ts|[a-z-]+\.jpg)$' || true)
           if [ -n "$found" ]; then
             echo "::error::Hoggeymon's code belongs in its private repository, not here. Take these out, and delete the branch:"
             echo "$found" | sed -n '1,20p'
