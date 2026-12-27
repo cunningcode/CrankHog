@@ -116,7 +116,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 <p align="center"><img src="docs/screenshots/group-ride.png" alt="Herne Hill Velodrome on Ride with others (beta): every rider a dot on the track, and On the track listing Marta and Kofi on OpenRadlr and Ines on CrankHog, each with the gap, their speed and their watts, above you" width="900"></p>
 
-**Bring your friends.** With an account, friends' rides come into a feed: the numbers, the power trace and a Pixel Road still of where each ride ended, with kudos, comments and reactions. Turn on shout-outs and your coach writes a line under a new best. Find riders by name, as on Strava, or add everyone in your crew in one tap. A friend's face carries a dot wherever it shows: green while they're riding, blue while they're on CrankHog.
+**Bring your friends.** With an account, friends' training comes into a feed: their runs, swims and other sessions, from Garmin Connect or logged in CrankHog if they choose to share those, with distance, pace and the route's shape, all open to kudos and comments, and their rides with the numbers, the power trace and a Pixel Road still of where each ride ended, with kudos, comments and reactions. Turn on shout-outs and your coach writes a line under a new best. Find riders by name, as on Strava, or add everyone in your crew in one tap. A friend's face carries a dot wherever it shows: green while they're riding, blue while they're on CrankHog.
 
 <p align="center"><img src="docs/screenshots/community-feed.png" alt="The Community feed: Marta's ride over the Stelvio this morning, with its numbers, power trace and a Pixel Road still of the pines where it ended, Beat Sir Loin, her coach Angry Goose's line about a twenty-minute best, three kudos, reactions and two comments from friends" width="900"></p>
 
@@ -323,7 +323,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
   - **Race day:** everyone stands on the road to the finish at their predicted time, then gives their split for the podium. Anyone within 1 % "Called it".
   - **The smack board:** posts of up to 280 characters, 22 pixel stickers, @mentions to the Inbox, reactions and ride moments.
 - **Duels, challenges and Wrapped.** Duel a friend for the week, send them a workout, race the ghost of one of their rides, take on the monthly 500 km, 20 hours and Everest, or set a challenge of your own. Home recaps last week on Mondays, and in December, CrankHog Wrapped is your year in review.
-- **Rides done elsewhere count.** Outdoor rides and other apps' rides that intervals.icu or Garmin Connect bring in add their time, distance and climbing to your year in review, your totals, friends' boards, challenges, duels and your crew race's hours, as totals only. A ride recorded twice counts once.
+- **Rides done elsewhere count.** Outdoor rides and other apps' rides that intervals.icu or Garmin Connect bring in add their time, distance and climbing to your year in review, your totals, friends' boards, challenges, duels and your crew race's hours, as totals only. A ride recorded twice counts once. Friends' leaderboards count the runs, swims and other sessions Garmin Connect brings in too: every sport together by time and sessions, or a sport at a time.
 
 ## Install
 

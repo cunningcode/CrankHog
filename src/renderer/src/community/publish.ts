@@ -10,6 +10,7 @@
 import { gzipSync, strToU8 } from 'fflate'
 import { activityFromRide, activityFromSynced, activityTotalsFromRide, GARMIN_RIDE_PREFIX, isSyncedRide, oneRidePerId, powerTrace, shouldShare, shouldShareSynced, shouldShareTotals, syncedRideId, type ActivityPush } from '@core/community/activity'
 import { garminShapeOf, garminShareId, HIDE_ROUTE_ENDS_DEFAULT, narrowerNow, shouldShareGarmin } from '@core/community/garmin-share'
+import { isLoggedSession, ownShareId, sessionShareFrom, shouldShareSession } from '@core/community/session-share'
 import { DEFAULT_SHARE, sharedStreams, sharedStreamsPath, type SharePrefs } from '@core/community/share'
 import { hashValue } from '@core/cloud/hash'
 import type { ProfilePush } from '@cloud/community'
@@ -24,12 +25,18 @@ const stateId = (key: string) => `${KIND}|${key}`
 const RIDE = 'ride:'
 /** A ride synced from intervals.icu, shared as its totals (core/community/activity.ts activityFromSynced). */
 const SYNCED = 'synced:'
+/** The Gym page's sets, kept beside an activity (db/gym-repo.ts). */
+const GYM_LOG = 'gym.log.'
 /** Set once synced rides were all taken down for being kept back, so it's done once each time. */
 const SYNCED_OFF = 'synced-off'
 /** The UTC day a Garmin ride's totals were last put back where nothing was (an older build may have taken them down). */
 const GARMIN_TOTALS_DAY = 'garmin-totals-day'
 /** Activities from Garmin turned off and Garmin Connect's taken down: kept until the switch is on again. */
 const GARMIN_OFF = 'garmin-off'
+/** A session the rider logged themselves (core/community/session-share.ts). */
+const OWN = 'own:'
+/** Sessions they logged turned off, and taken down: kept until the switch is on again. */
+const OWN_OFF = 'own-off'
 /** A ride from before the feed's window that never went up in full, shared as its totals (activityTotalsFromRide). */
 const TOTALS = 'older:'
 
@@ -49,7 +56,7 @@ const NO_AVATAR_COLUMN = /PGRST204|42703|avatar|findable/i
 
 export async function publishCommunity(deps: {
   db: CrankHogDb
-  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced' | 'unpublishGarmin' | 'publishSports' | 'unpublishSports' | 'garminRows' | 'dropGarminCopies'>
+  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced' | 'unpublishGarmin' | 'publishSports' | 'unpublishSports' | 'garminRows' | 'dropGarminCopies' | 'unpublishSessions'>
   blobs: ChartBlobs
   profile: () => Promise<ProfilePush>
   prefs?: () => SharePrefs
@@ -57,6 +64,8 @@ export async function publishCommunity(deps: {
   syncedRides?: () => boolean
   /** Whether Garmin Connect's activities go up (Settings → Community → Activities from Garmin, `community.shareGarminRides`). */
   garminRides?: () => boolean
+  /** Whether sessions the rider logged themselves go up (Settings → Community → Sessions I log myself, `community.shareSessions`). */
+  sessions?: () => boolean
   /** Their routes: Show my routes to friends, Hide where I start and finish (`community.garminShare`). */
   garminRoutes?: () => { routes: boolean; hideEnds: boolean }
   /** Where the rider's five heart-rate zones start, for the time in each on a Garmin activity's page. */
@@ -274,6 +283,8 @@ export async function publishCommunity(deps: {
   const totalsOnlyGone = totalsGone.filter((id) => !gone.includes(id))
   if (totalsOnlyGone.length > 0) await client.unpublish(totalsOnlyGone)
 
+  await publishSessions(db, client, allActivities, state, deps.sessions?.() ?? false, now)
+
   await db.syncState.bulkPut(next)
   if (gone.length > 0) await db.syncState.bulkDelete(gone.map((id) => stateId(RIDE + id)))
   if (syncedGone.length > 0) await db.syncState.bulkDelete(syncedGone.map((id) => stateId(SYNCED + id)))
@@ -283,4 +294,45 @@ export async function publishCommunity(deps: {
   if (garminOn && state.has(GARMIN_OFF)) await db.syncState.delete(stateId(GARMIN_OFF))
   if (totalsGone.length > 0) await db.syncState.bulkDelete(totalsGone.map((id) => stateId(TOTALS + id)))
   return { published: ups.length + keepUps.length + refreshUps.length + garmin.sports.length, removed: gone.length + syncedGone.length + totalsOnlyGone.length + garminGone.length }
+}
+
+/**
+ * The sessions the rider logged themselves, up or down (core/community/session-share.ts). Last, and on its own: a
+ * database from before it takes them (*_every_sport_social.sql) refuses, which keeps no record and holds nothing else
+ * back; the next pass tries again. What went up stays as it ages, as Garmin's does, and comes down when it's deleted
+ * here or a watch's recording takes its place. Turned off, everything comes down once, whichever device put it up.
+ */
+async function publishSessions(db: CrankHogDb, client: Pick<CommunityClient, 'publishSports' | 'unpublishSports' | 'unpublishSessions'>, activities: readonly OtherActivity[], state: ReadonlyMap<string, SyncStateRow>, on: boolean, now: number): Promise<void> {
+  const had = [...state.keys()].filter((k) => k.startsWith(OWN))
+  try {
+    if (!on) {
+      if (state.has(OWN_OFF)) return
+      await client.unpublishSessions()
+      await db.syncState.bulkDelete(had.map(stateId))
+      await db.syncState.put({ id: stateId(OWN_OFF), kind: KIND, key: OWN_OFF, hash: '', rev: 0 })
+      return
+    }
+    const mine = activities.filter(isLoggedSession)
+    // sets logged on the Gym page say it was a gym session, whatever the rider called it
+    const gym = new Set((await db.kv.where('key').startsWith(GYM_LOG).primaryKeys()).map((k) => String(k).slice(GYM_LOG.length)))
+    const ups = mine
+      .filter((a) => shouldShareSession(a, now))
+      .map((a) => sessionShareFrom(a, gym.has(a.id)))
+      .map((row) => ({ row, hash: hashValue(row) }))
+      .filter((u) => state.get(OWN + u.row.shareId)?.hash !== u.hash)
+    for (let i = 0; i < ups.length; i += 50) {
+      const some = ups.slice(i, i + 50)
+      await client.publishSports(some.map((u) => u.row))
+      await db.syncState.bulkPut(some.map((u) => ({ id: stateId(OWN + u.row.shareId), kind: KIND, key: OWN + u.row.shareId, hash: u.hash, rev: 0 })))
+    }
+    const here = new Set(mine.map(ownShareId))
+    const gone = had.filter((k) => !here.has(k.slice(OWN.length)))
+    if (gone.length > 0) {
+      await client.unpublishSports(gone.map((k) => k.slice(OWN.length)))
+      await db.syncState.bulkDelete(gone.map(stateId))
+    }
+    if (state.has(OWN_OFF)) await db.syncState.delete(stateId(OWN_OFF))
+  } catch (e) {
+    console.warn('CrankHog: logged sessions not shared this time', e)
+  }
 }

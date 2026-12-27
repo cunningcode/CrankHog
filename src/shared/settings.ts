@@ -372,6 +372,11 @@ export const CommunityPrefsSchema = z.object({
    */
   garminShare: GarminSharePrefsSchema.default(GarminSharePrefsSchema.parse({})),
   /**
+   * Sessions the rider logged themselves (the Gym page, typed in, a FIT file) go to friends: sport, time and distance
+   * under a plain name (core/community/session-share.ts). Off until they turn it on: nothing of these went up before.
+   */
+  shareSessions: z.boolean().default(false),
+  /**
    * Which rides that went up as totals only the profile's Activities tab lists (ActivityListPrefsSchema). A group of its
    * own, two levels deep: an older version that drops it gets it put back (RIDER_SETTINGS_VERSION 19), so neither switch
    * turned off ever turns itself back on.

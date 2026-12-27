@@ -79,7 +79,7 @@ export async function loadRecent(s: Pick<CommunityState, 'profile' | 'friends' |
   ])
   for (const r of activity?.onMyRides ?? []) {
     const id = r.kind === 'comment' ? `comment:${r.id}` : r.kind === 'kudos' ? `kudos:${r.activityId}:${r.userId}` : `reaction:${r.activityId}:${r.userId}:${r.reaction}`
-    out.push({ id, kind: r.kind, from: r.userId, at: r.at, rideId: r.activityId, ...(r.rideName ? { rideName: r.rideName } : {}), ...(r.body ? { body: r.body } : {}), ...(r.reaction ? { reaction: r.reaction } : {}) })
+    out.push({ id, kind: r.kind, from: r.userId, at: r.at, rideId: r.activityId, ...(r.rideName ? { rideName: r.rideName } : {}), ...(r.sport ? { sport: r.sport } : {}), ...(r.body ? { body: r.body } : {}), ...(r.reaction ? { reaction: r.reaction } : {}) })
   }
   for (const f of activity?.accepted ?? []) out.push({ id: `friend:${f.userId}`, kind: 'friend', from: f.userId, at: f.at })
   for (const c of cheers) {

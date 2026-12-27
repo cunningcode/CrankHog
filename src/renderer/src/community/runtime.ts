@@ -241,6 +241,7 @@ const publish = () =>
     prefs: () => settingsStore.getState().community.share,
     syncedRides: () => settingsStore.getState().community.shareSyncedRides,
     garminRides: () => settingsStore.getState().community.shareGarminRides,
+    sessions: () => settingsStore.getState().community.shareSessions,
     garminRoutes: () => settingsStore.getState().community.garminShare,
     // the rider's zones now, the app's one model, as their own page shows them (db/hr-zones.ts: their Garmin's first,
     // a max of their own over it); none from their WHOOP's max, which friends never see

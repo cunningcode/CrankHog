@@ -25,6 +25,7 @@ import type {
   ProfilePush,
   RiderProfile,
   Wave,
+  SocialOn,
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
 import type { FriendOut, LiveFriend } from '@core/community/ride-with-friends'
@@ -78,7 +79,7 @@ export const community = {
   kudosCounts: (other?: string) => call<KudosCounts>({ op: 'kudosCounts', ...(other ? { other } : {}) }),
   inboxActivity: (since: number) => call<InboxActivity>({ op: 'inboxActivity', since }),
   feedRide: (activityId: string) => call<Feed>({ op: 'feedRide', activityId }),
-  react: (activityId: string, kind: ReactionKind, on: boolean) => call<void>({ op: 'react', activityId, kind, on }),
+  react: (activityId: string, kind: ReactionKind, on: boolean, of: SocialOn = 'ride') => call<void>({ op: 'react', activityId, kind, on, of }),
   duels: () => call<Duel[]>({ op: 'duels' }),
   startDuel: (opponent: string, metric: DuelMetric, startsAt: number, endsAt: number) => call<Duel>({ op: 'startDuel', opponent, metric, startsAt, endsAt }),
   answerDuel: (id: string, accept: boolean) => call<void>({ op: 'answerDuel', id, accept }),
@@ -126,6 +127,7 @@ export const community = {
   unpublish: (rideIds: string[]) => call<void>({ op: 'unpublish', rideIds }),
   unpublishSynced: () => call<void>({ op: 'unpublishSynced' }),
   unpublishGarmin: () => call<void>({ op: 'unpublishGarmin' }),
+  unpublishSessions: () => call<void>({ op: 'unpublishSessions' }),
   publishSports: (rows: SportSharePush[]) => call<string[] | undefined>({ op: 'publishSports', rows }),
   unpublishSports: (shareIds: string[]) => call<void>({ op: 'unpublishSports', shareIds }),
   garminRows: () => call<GarminRowShape[]>({ op: 'garminRows' }),
@@ -138,8 +140,8 @@ export const community = {
     call<ActivitiesPage>({ op: 'riderActivities', userId, filter, limit, ...(before != null ? { before } : {}), ...(hide.length > 0 ? { hide: [...hide] } : {}) }),
   ride: (activityId: string) => call<SharedActivity | null>({ op: 'ride', activityId }),
   rideStreams: (activityId: string) => call<Uint8Array | null>({ op: 'rideStreams', activityId }),
-  kudos: (activityId: string, on: boolean) => call<void>({ op: 'kudos', activityId, on }),
-  comment: (activityId: string, body: string) => call<Comment>({ op: 'comment', activityId, body }),
+  kudos: (activityId: string, on: boolean, of: SocialOn = 'ride') => call<void>({ op: 'kudos', activityId, on, of }),
+  comment: (activityId: string, body: string, of: SocialOn = 'ride') => call<Comment>({ op: 'comment', activityId, body, of }),
   deleteComment: (id: string) => call<void>({ op: 'deleteComment', id }),
   entries: (challengeIds: string[]) => call<{ challengeId: string; userId: string }[]>({ op: 'entries', challengeIds }),
   join: (challengeId: string, on: boolean) => call<void>({ op: 'join', challengeId, on }),

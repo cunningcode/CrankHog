@@ -24,6 +24,8 @@ export interface InboxEvent {
   /** The ride it's about: the shared activity's id and name. */
   rideId?: string
   rideName?: string
+  /** It's on a run, swim or other session of theirs, not a ride: `rideId` and `rideName` are that session's. */
+  sport?: 'run' | 'swim' | 'other'
   reaction?: ReactionKind
   /** What they wrote: a comment, a cheer, a smack board post, a gift's note. */
   body?: string
@@ -114,7 +116,11 @@ export function namesLine(names: readonly string[]): string {
   return `${names[0]}, ${names[1]} and ${names.length - 2} others`
 }
 
-const ride = (e: InboxEvent) => (e.rideName ? `your ride ${e.rideName}` : 'your ride')
+const ride = (e: InboxEvent) => {
+  if (e.sport === 'run' || e.sport === 'swim') return `your ${e.sport}`
+  if (e.sport) return e.rideName && e.rideName !== 'Workout' ? `your session ${e.rideName}` : 'your workout'
+  return e.rideName ? `your ride ${e.rideName}` : 'your ride'
+}
 const money = (stake: number | undefined, hog?: boolean) => (stake ? (hog ? ` (${stake.toLocaleString('en-US')} Hogbucks)` : ` ($${stake})`) : '')
 
 /** What a line says after the names: 'gave kudos to your ride Morning Ride'. Quotes (a comment, a cheer) go under it. */

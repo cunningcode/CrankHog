@@ -87,7 +87,7 @@ describe('another sport’s line', () => {
   it('opens its Garmin page as a sport, when its copy is up', () => {
     expect(sportLine(sport()).page).toEqual({ to: 'garmin', activityId: 's1', sport: true })
     expect(sportLine(sport({ hasPage: false })).page).toBeNull()
-    expect(sportLine(sport({ sport: 'swim' }))).toMatchObject({ sport: 'swim', kudos: null, key: 'sport:s1' })
+    expect(sportLine(sport({ sport: 'swim' }))).toMatchObject({ sport: 'swim', kudos: 0, key: 'sport:s1' })
   })
 
   it('goes under its type, credited to Garmin and the device', () => {
