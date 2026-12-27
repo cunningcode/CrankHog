@@ -57,6 +57,7 @@ export const community = {
   setRiding: (on: boolean) => call<void>({ op: 'setRiding', on }),
   rideWithFriends: (on: boolean, watts: number | null, paused: boolean) => call<LiveFriend[]>({ op: 'rideWithFriends', on, watts, paused }),
   friendsRidingWithFriends: () => call<FriendOut[]>({ op: 'friendsRidingWithFriends' }),
+  ridingBeside: (rider: string) => call<FriendOut[]>({ op: 'ridingBeside', rider }),
   rideTextsAvailable: () => call<AlertsAvailable>({ op: 'rideTextsAvailable' }),
   rideTexts: () => call<RideTexts>({ op: 'rideTexts' }),
   rideTextsSet: (on: boolean | null, tellFriends: boolean | null, zone: string | null) => call<RideTexts>({ op: 'rideTextsSet', on, tellFriends, zone }),

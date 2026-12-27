@@ -429,6 +429,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('setRiding'), on: z.boolean() }),
   z.object({ op: z.literal('rideWithFriends'), on: z.boolean(), watts: z.number().int().min(0).max(3000).nullable(), paused: z.boolean() }),
   z.object({ op: z.literal('friendsRidingWithFriends') }),
+  z.object({ op: z.literal('ridingBeside'), rider: Uuid }),
   // texts when friends ride (core/community/ride-texts.ts); the number only ever goes up, written in full
   z.object({ op: z.literal('rideTextsAvailable') }),
   z.object({ op: z.literal('rideTexts') }),

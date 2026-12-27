@@ -30,11 +30,14 @@ import {
 import { noteSeen } from '@core/pixel-road/moments'
 import { tossActOf } from '@core/hogbucks/moments'
 import { watchViewStore } from '../../community/watch-view'
+import { ridingBesideStore, useRidingBeside } from '../../community/riding-beside'
+import { friendOffsetPx, MAX_ON_ROAD } from '@core/community/ride-with-friends'
+import { useFriendTags } from '../pixel-road/FriendTags'
 import { currentPace, pixelFrameDue } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
-import { COACH_RPM, setSpot } from '../pixel-road/use-pixel-loop'
+import { COACH_RPM, GHOST_RPM, setSpot } from '../pixel-road/use-pixel-loop'
 import { avatarHue } from '../../coach/avatar'
 import { drawnCoachId } from './watched-coach'
 import { waveStyleOf } from '../../hogbucks/flair'
@@ -47,6 +50,8 @@ import { CrownBanner } from '../wardrobe/CrownBanner'
 // rides with them where their own screen puts them (the tick's `coach`: as
 // far ahead or behind as their road has them, beside them when they don't
 // share their FTP), in the coach's own look; Sir Loin is theirs to see.
+// Friends riding with them who are friends here too ride beside them in their
+// own looks, their names over them, as on their own road (riding-beside.ts).
 // What friends watching
 // send them (a wave back, gifts and pranks) plays on it as on their own
 // screen, and a mustache drawn on them shows while it lasts.
@@ -82,6 +87,7 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
   const canvas = useRef<HTMLCanvasElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
+  const { tags: friendTags, onFriendHeads } = useFriendTags(useRidingBeside((s) => s.friends))
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   const lookRef = useRef(look)
   useEffect(() => {
@@ -132,6 +138,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
     let coachGap = 0
     let coachCrank = 0
     let coachStanding = false
+    // friends riding beside them: each one's own cranks, so they never pedal in step
+    const beside = new Map<string, { crank: number; standing: boolean }>()
     let last = 0
     let prev = 0
     let raf = 0
@@ -189,10 +197,24 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
       standing = standingNext(standing, road.poseGradePct(cameraM + (x - layout.riderX) / PX_PER_M))
       const coachX = castScreenX(layout, 'coach', coachGap)
       if (coach) coachStanding = standingNext(coachStanding, road.poseGradePct(cameraM + (coachX - layout.riderX) / PX_PER_M))
+      const { friends, looks } = ridingBesideStore.getState()
+      for (const id of beside.keys()) if (!friends.some((f) => f.userId === id)) beside.delete(id)
+      const drawn = friends.flatMap((f) => (looks[f.userId] ? [{ id: f.userId, look: looks[f.userId]! }] : [])).slice(0, MAX_ON_ROAD)
+      const friendCast = drawn.map(({ id, look: friendWears }, k) => {
+        const fx = layout.riderX + friendOffsetPx(k)
+        const m = cameraM + (fx - layout.riderX) / PX_PER_M
+        const f = beside.get(id) ?? { crank: k * 1.7, standing: false }
+        f.standing = standingNext(f.standing, road.poseGradePct(m))
+        if (!reduced && moving) f.crank += (GHOST_RPM / 60) * Math.PI * 2 * dt
+        beside.set(id, f)
+        return { kind: 'friend' as const, x: fx, crankRad: f.crank, wheelM: m, standing: f.standing, bob: f.standing && !reduced && Math.sin(f.crank * 2) > 0 ? 1 : 0, look: friendWears }
+      })
       const photoHead = !!overlay && wantsPhotoHead(lookRef.current)
       const moments = s.moments
       if (moments.length > 0 || seenAt.size > 0) noteSeen(seenAt, moments, cameraM)
       const clock = Date.now()
+      // room for everyone on the road, so a sprite is never drawn again every frame
+      caches.sprites.fit(friendCast.length + 2)
       const shown = renderFrame(
         raster,
         {
@@ -219,6 +241,7 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
                   },
                 ]
               : []),
+            ...friendCast,
             {
               kind: 'rider',
               x,
@@ -246,6 +269,14 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
       ctx.putImageData(image, 0, 0)
       overlay?.show(photoHead ? shown.photos?.[0] : null, layout.cssPerArt * dpr, layout.offsetX, 0, dpr)
       if (spot && shown.rider) setSpot(spot, el, layout, shown.rider)
+      // each friend's name over their head: they come after the coach, where one rides
+      const first = coach ? 1 : 0
+      onFriendHeads(
+        drawn.flatMap(({ id }, i) => {
+          const b = shown.cast[first + i]
+          return b ? [{ id, x: layout.offsetX + (b.x + b.w / 2) * layout.cssPerArt, top: b.y * layout.cssPerArt }] : []
+        }),
+      )
       // the sky carries on above art too short for the box
       const top = raster.px[0]!
       box.style.background = `rgb(${top & 255}, ${(top >>> 8) & 255}, ${(top >>> 16) & 255})`
@@ -264,7 +295,7 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
       caches.sky.clear()
       overlay?.hide()
     }
-  }, [layout, reduced, spot])
+  }, [layout, reduced, spot, onFriendHeads])
 
   return (
     <div ref={wrap} className="absolute inset-0 overflow-hidden bg-panel-2" data-testid="watched-road">
@@ -280,6 +311,7 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
             aria-label="Your friend riding through a pixel-art world"
           />
           <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden />
+          {friendTags}
           {/* their full pet's words while the pointer moves over the road, as on their own screen */}
           <CrownBanner pet={look.pet} target={wrap} className="left-4 right-auto top-20 h-auto w-[min(40%,18rem)]" />
         </div>

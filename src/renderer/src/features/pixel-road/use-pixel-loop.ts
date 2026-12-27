@@ -96,7 +96,7 @@ const NIGHT_CHECK_MS = 5_000
 /** The coach's cadence on the road, rpm (and on a friend's road being watched, WatchedRoad.tsx). */
 export const COACH_RPM = 88
 const HOG_RPM = 94
-const GHOST_RPM = 90
+export const GHOST_RPM = 90
 const TAU = Math.PI * 2
 
 /** Where a friend riding beside you is on screen, CSS px from the art's top left: their middle, and the top of their head. */

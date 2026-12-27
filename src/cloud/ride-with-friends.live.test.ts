@@ -94,6 +94,28 @@ describe.skipIf(!LIVE)('Ride with friends, against a local Supabase', () => {
     expect(sql(`select has_function_privilege('anon', 'public.friends_riding_with_friends()', 'execute')`)).toBe('f')
   })
 
+  it('tells someone watching a friend who rides beside them, only friends of both', async () => {
+    // Ana watches Bo: Cy, out too and Bo's friend, is a stranger to her until they're friends as well
+    await api.b.community.addFriend(emails.c)
+    await api.c.community.addFriend(emails.b)
+    await out('b')
+    await out('c')
+    sql(`update public.ride_ghosts set at = now()`)
+    expect(await api.a.community.ridingBeside(uid.b)).toEqual([])
+    expect(await api.a.community.ridingBeside(uid.c)).toEqual([])
+    // Bo watches Ana: Cy is Bo's friend, but not Ana's, so isn't beside her
+    expect(await api.b.community.ridingBeside(uid.a)).toEqual([])
+    await api.a.community.addFriend(emails.c)
+    await api.c.community.addFriend(emails.a)
+    expect(await api.a.community.ridingBeside(uid.b)).toEqual([{ userId: uid.c, name: 'Cy Cole' }])
+    // nobody once the rider being watched isn't out with friends
+    sql(`update public.ride_ghosts set at = now() - interval '16 seconds' where user_id = '${uid.b}'`)
+    expect(await api.a.community.ridingBeside(uid.b)).toEqual([])
+    expect(sql(`select has_function_privilege('anon', 'public.riding_beside(uuid)', 'execute')`)).toBe('f')
+    await api.a.community.removeFriend(uid.c)
+    await api.b.community.removeFriend(uid.c)
+  })
+
   it('hears nobody, and is seen by nobody, unless out riding', async () => {
     expect(await api.a.community.rideWithFriends(false, null, false)).toEqual([])
     expect(row('a')).toBe('')

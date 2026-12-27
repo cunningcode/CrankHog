@@ -536,6 +536,12 @@ export class CommunityApi {
     return readFriendsOut(rows).map((f) => ({ ...f, name: cleanText(f.name) }))
   }
 
+  /** Who is out riding beside a friend being watched, friends of both, by name only (*_riding_beside.sql). */
+  async ridingBeside(rider: string): Promise<FriendOut[]> {
+    const rows = (await this.check(this.client.rpc('riding_beside', { p_rider: rider }))) as unknown[] | null
+    return readFriendsOut(rows).map((f) => ({ ...f, name: cleanText(f.name) }))
+  }
+
   /** Stamps this rider as on CrankHog now, by the database's clock, or clears it (*_on_crankhog.sql). */
   async markSeen(on: boolean): Promise<void> {
     await this.check(this.client.rpc('mark_seen', { p_on: on }))

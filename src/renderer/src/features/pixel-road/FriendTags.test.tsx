@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { LiveFriend } from '@core/community/ride-with-friends'
 import { rideWithFriendsStore } from '../../community/ride-with-friends'
 import type { FriendHead } from './use-pixel-loop'
 import { useFriendTags } from './FriendTags'
@@ -10,8 +11,8 @@ import { useFriendTags } from './FriendTags'
 const STORE = rideWithFriendsStore.getState()
 type Place = (heads: readonly FriendHead[]) => void
 
-function Tags({ onReady }: { onReady: (place: Place) => void }) {
-  const { tags, onFriendHeads } = useFriendTags()
+function Tags({ onReady, beside }: { onReady: (place: Place) => void; beside?: readonly LiveFriend[] }) {
+  const { tags, onFriendHeads } = useFriendTags(beside)
   useEffect(() => onReady(onFriendHeads), [onReady, onFriendHeads])
   return <div>{tags}</div>
 }
@@ -40,5 +41,11 @@ describe('friend tags', () => {
     act(() => place([]))
     expect(tag.style.display).toBe('none')
     expect(tag.hasAttribute('data-snap-hide')).toBe(false)
+  })
+
+  it('names those beside a friend being watched in place of this rider’s own ride’s, with no watts', () => {
+    rideWithFriendsStore.setState({ out: true, rideId: 'r1', heardAt: Date.now(), friends: [{ userId: 's', name: 'Sam', watts: 250, paused: false, at: 0 }] })
+    render(<Tags onReady={() => undefined} beside={[{ userId: 'w', name: 'Will Turner', watts: null, paused: false, at: 0 }]} />)
+    expect(screen.getAllByTestId('friend-tag').map((t) => t.textContent)).toEqual(['Will'])
   })
 })

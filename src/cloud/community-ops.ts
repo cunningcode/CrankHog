@@ -98,6 +98,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.rideWithFriends(op.on, op.watts, op.paused)
     case 'friendsRidingWithFriends':
       return api.friendsRidingWithFriends()
+    case 'ridingBeside':
+      return api.ridingBeside(op.rider)
     case 'rideTextsAvailable':
       return api.texts.available()
     case 'rideTexts':

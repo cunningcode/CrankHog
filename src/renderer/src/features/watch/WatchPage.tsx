@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Hand, Send } from 'lucide-react'
 import { withPetFed, type Look } from '@core/wardrobe'
 import { CHEER_MAX, EMOTES, type Emote } from '@core/community/watch'
+import { namesOut } from '@core/community/ride-with-friends'
 import { sampleAt } from '@core/routes/lookup'
 import type { JourneyCourse } from '@core/journeys/course'
 import type { JourneyTick } from '@core/journeys/types'
@@ -11,6 +12,7 @@ import type { PixelLayout } from '@core/pixel-road'
 import { castTopCss } from '@core/pixel-road'
 import { stickerLabel } from '@core/crew-race/stickers'
 import { blockedWatcher, riderPetNow, sendCheer, sendEmote, startWatching, stopWatching, useWatchView, watchAgain, watchViewStore } from '../../community/watch-view'
+import { ridingBesideStore, useFollowRidingBeside, useRidingBeside } from '../../community/riding-beside'
 import { useCommunity } from '../../community/runtime'
 import { loadCourse } from '../../journeys/catalogue'
 import { useSettings } from '../../stores/settings'
@@ -69,6 +71,8 @@ export function WatchPage() {
     startWatching(userId)
     return () => stopWatching()
   }, [userId])
+  // friends of both out riding with them now, beside them on the road
+  useFollowRidingBeside(userId, status === 'watching')
 
   const can3d = !!hello?.course && realMapAllowed(realMap, hello.course.id)
   const shown = can3d ? view : 'road'
@@ -93,6 +97,7 @@ export function WatchPage() {
             <h1 className="truncate font-display text-xl font-bold">Watching {name}</h1>
           </div>
           <TitleLine />
+          <BesideLine />
         </div>
         {can3d && (
           <Segmented
@@ -148,11 +153,23 @@ function TitleLine() {
   )
 }
 
+/** Who's riding with them, in words: the road shows them, a screen reader reads this. */
+function BesideLine() {
+  const friends = useRidingBeside((s) => s.friends)
+  if (friends.length === 0) return null
+  return (
+    <p className="truncate text-sm text-ink-dim" data-testid="watch-beside">
+      Riding with {namesOut(friends.map((f) => f.name))}
+    </p>
+  )
+}
+
 /** The friend in 3D on their journey, where they let friends see it. */
 export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Look; ftpW: number | null }) {
   const [course, setCourse] = useState<JourneyCourse | null>(null)
   const [failed, setFailed] = useState(false)
   const tick = useWatchView((s) => s.tick)
+  const beside = useRidingBeside((s) => s.friends)
   const lengthM = useWatchView((s) => s.hello?.course?.lengthM ?? 0)
   useEffect(() => {
     let live = true
@@ -178,8 +195,11 @@ export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Lo
       waveStyle: () => waveStyleOf(watchViewStore.getState().rider),
       // their coach where their own road puts them
       coach: () => watchViewStore.getState().tick?.coach ?? null,
+      // friends riding with them, in their own looks
+      beside,
+      lookOf: (id: string) => ridingBesideStore.getState().looks[id] ?? null,
     }),
-    [look, ftpW],
+    [look, ftpW, beside],
   )
   if (failed || !tick?.pos) return <WatchedRoad look={look} />
   if (!course) return <div className="size-full bg-panel-2" />

@@ -39,7 +39,7 @@ import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
 import { riderLayer, type FriendOnRoad, type Placed } from './rider/rider-layer'
 import { friendLookOf, friendsOutWith } from '../../community/ride-with-friends'
-import { friendSpot3d, MAX_ON_ROAD } from '@core/community/ride-with-friends'
+import { friendSpot3d, MAX_ON_ROAD, type LiveFriend } from '@core/community/ride-with-friends'
 import { rideStore } from '../../stores/ride'
 import { useFriendTags } from '../pixel-road/FriendTags'
 import { courseSummits } from '@core/hogbucks/road'
@@ -510,6 +510,9 @@ export interface WatchedRider {
   waveStyle?: () => Emote | null
   /** Their coach as their app last said (the tick's `coach`): null, or left out, rides no coach. */
   coach?: () => { id: string | null; gap: number; off3d?: boolean } | null
+  /** Friends riding beside them (community/riding-beside.ts), and each one's look once it's in; left out, nobody. */
+  beside?: readonly LiveFriend[]
+  lookOf?: (userId: string) => Look | null
 }
 
 interface Sample {
@@ -526,7 +529,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   // the coach's name tag, moved over their head every frame
   const tag = useRef<HTMLDivElement>(null)
   // and each friend riding at the same time's, with their watts (Ride with friends)
-  const { tags: friendTags, onFriendHeads } = useFriendTags()
+  const { tags: friendTags, onFriendHeads } = useFriendTags(watched?.beside)
   const friendHeads = useRef(onFriendHeads)
   // the coach riding now: a friend's coach swap puts another in for a while
   const personaId = useRideCoachId()
@@ -1060,13 +1063,14 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       const moments = watchedRef.current ? (watchedRef.current.moments?.() ?? []) : watchHostStore.getState().moments
       // the wave in its style from the shop: the friend's being watched, or the rider's own
       const waveStyle = watchedRef.current ? (watchedRef.current.waveStyle?.() ?? null) : hogbucksStore.getState().flair.wave
-      // friends riding at the same time, beside the rider in their own looks once their avatar cards are in (never on
-      // a friend's ride being watched): the first on the rider's right, then in pairs a bike ahead (friendSpot3d)
+      // friends riding at the same time, beside the rider in their own looks once their avatar cards are in (on a
+      // friend's ride being watched, those riding beside them): the first on the rider's right, then in pairs a bike ahead (friendSpot3d)
       const friends: FriendOnRoad[] = []
-      if (!watchedRef.current) {
+      {
+        const theirs = watchedRef.current
         let k = 0
-        for (const g of friendsOutWith(rideStore.getState().rideId).slice(0, MAX_ON_ROAD)) {
-          const look = friendLookOf(g.userId)
+        for (const g of (theirs ? (theirs.beside ?? []) : friendsOutWith(rideStore.getState().rideId)).slice(0, MAX_ON_ROAD)) {
+          const look = theirs ? (theirs.lookOf?.(g.userId) ?? null) : friendLookOf(g.userId)
           if (!look) continue
           const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
           const fm = m + dir * spot.alongM

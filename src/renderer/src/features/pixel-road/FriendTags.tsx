@@ -14,8 +14,10 @@ const NONE: readonly LiveFriend[] = []
 /** CSS px between a head and its tag. */
 const LIFT = 4
 
-export function useFriendTags(): { tags: ReactNode; onFriendHeads: (heads: readonly FriendHead[]) => void } {
-  const friends = useRideWithFriends((s) => (s.out ? s.friends : NONE))
+/** `beside` is who's beside a friend being watched (community/riding-beside.ts), in place of this rider's own ride's. */
+export function useFriendTags(beside?: readonly LiveFriend[]): { tags: ReactNode; onFriendHeads: (heads: readonly FriendHead[]) => void } {
+  const own = useRideWithFriends((s) => (s.out ? s.friends : NONE))
+  const friends = beside ?? own
   const els = useRef(new Map<string, HTMLDivElement>())
 
   const onFriendHeads = useCallback((heads: readonly FriendHead[]) => {
