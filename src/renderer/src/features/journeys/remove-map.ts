@@ -1,6 +1,12 @@
 import type { Map as MapLibre } from 'maplibre-gl'
 
-type RemovableMap = Pick<MapLibre, 'getLayersOrder' | 'getLayer' | 'removeLayer' | 'remove'>
+type RemovableMap = Pick<MapLibre, 'style' | 'getLayersOrder' | 'getLayer' | 'removeLayer' | 'remove'>
+
+/** Takes a map's custom layers off, which calls their `onRemove`. A map that lost its graphics has no style: its layers have already gone. */
+export function dropCustomLayers(map: RemovableMap): void {
+  if (!map.style) return
+  for (const id of map.getLayersOrder()) if (map.getLayer(id)?.type === 'custom') map.removeLayer(id)
+}
 
 /**
  * Removes a map and what was drawn into it. MapLibre's `remove()` never calls a custom layer's `onRemove`: the 3D
@@ -10,7 +16,7 @@ type RemovableMap = Pick<MapLibre, 'getLayersOrder' | 'getLayer' | 'removeLayer'
  */
 export function removeMap(map: RemovableMap): void {
   try {
-    for (const id of map.getLayersOrder()) if (map.getLayer(id)?.type === 'custom') map.removeLayer(id)
+    dropCustomLayers(map)
   } finally {
     map.remove()
   }

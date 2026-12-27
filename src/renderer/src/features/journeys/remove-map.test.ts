@@ -6,6 +6,7 @@ import { removeMap } from './remove-map'
 function fakeMap(layers: { id: string; type: string }[], failOn?: string) {
   const calls: string[] = []
   const map = {
+    style: {},
     getLayersOrder: () => layers.map((l) => l.id),
     getLayer: (id: string) => layers.find((l) => l.id === id),
     removeLayer: (id: string) => {
@@ -32,6 +33,13 @@ describe('removeMap', () => {
   it('removes the map even when a layer will not come off', () => {
     const { map, calls } = fakeMap([{ id: 'ch-riders', type: 'custom' }], 'ch-riders')
     expect(() => removeMap(map)).toThrow('style not loaded')
+    expect(calls).toEqual(['remove'])
+  })
+
+  it('removes a map that has lost its graphics, whose style and layers have already gone', () => {
+    const { map, calls } = fakeMap([{ id: 'ch-riders', type: 'custom' }])
+    Object.assign(map, { style: null })
+    removeMap(map)
     expect(calls).toEqual(['remove'])
   })
 })

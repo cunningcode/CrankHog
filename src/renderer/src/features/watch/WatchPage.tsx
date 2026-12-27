@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Hand, Send } from 'lucide-react'
@@ -63,6 +63,12 @@ export function WatchPage() {
   }, [riderAvatar, mustacheUntil, clock, petFed])
   const realMap = useSettings((s) => s.journeys.realMap)
   const [view, setView] = useState<'road' | '3d'>('road')
+  // 3D couldn't draw, or stopped: back to the Pixel Road, with a note saying so until the watcher picks a view
+  const [no3d, setNo3d] = useState(false)
+  const pick = (v: 'road' | '3d') => {
+    setNo3d(false)
+    setView(v)
+  }
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   // where their rider is on screen: what friends send flies there from their clouds (WatchedRoad or the 3D view set it)
   const [spot] = useState(() => createSkySpot())
@@ -103,7 +109,7 @@ export function WatchPage() {
           <Segmented
             ariaLabel="Watch view"
             value={view}
-            onChange={setView}
+            onChange={pick}
             options={[
               { value: 'road', label: 'Pixel Road' },
               { value: '3d', label: '3D' },
@@ -124,11 +130,20 @@ export function WatchPage() {
             {shown === 'road' || !hello?.course ? (
               <WatchedRoad look={look} onLayout={setLayout} />
             ) : (
-              <Watched3d courseId={hello.course.id} look={look} ftpW={hello.ftpW} />
+              <Watched3d
+                courseId={hello.course.id}
+                look={look}
+                ftpW={hello.ftpW}
+                onFail={() => {
+                  setView('road')
+                  setNo3d(true)
+                }}
+              />
             )}
             <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={top} bottom={shown === 'road' ? bottom : 220} labels me={me} viewer={{ blocked: blockedWatcher }} />
           </div>
           {highFived !== null && <HighFiveNote key={highFived} name={name} />}
+          {no3d && can3d && <No3dNote onRetry={() => pick('3d')} />}
           <StatusCover name={name} userId={userId} />
         </SkySpotContext.Provider>
       </section>
@@ -168,9 +183,12 @@ function BesideLine() {
 }
 
 /** The friend in 3D on their journey, where they let friends see it. */
-export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Look; ftpW: number | null }) {
+export function Watched3d({ courseId, look, ftpW, onFail }: { courseId: string; look: Look; ftpW: number | null; onFail: () => void }) {
   const [course, setCourse] = useState<JourneyCourse | null>(null)
-  const [failed, setFailed] = useState(false)
+  const failRef = useRef(onFail)
+  useEffect(() => {
+    failRef.current = onFail
+  }, [onFail])
   const tick = useWatchView((s) => s.tick)
   const beside = useRidingBeside((s) => s.friends)
   const lengthM = useWatchView((s) => s.hello?.course?.lengthM ?? 0)
@@ -178,7 +196,7 @@ export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Lo
     let live = true
     loadCourse(courseId)
       .then((c) => live && setCourse(c))
-      .catch(() => live && setFailed(true))
+      .catch(() => live && failRef.current())
     return () => {
       live = false
     }
@@ -204,7 +222,7 @@ export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Lo
     }),
     [look, ftpW, beside],
   )
-  if (failed || !tick?.pos) return <WatchedRoad look={look} />
+  if (!tick?.pos) return <WatchedRoad look={look} />
   if (!course) return <div className="size-full bg-panel-2" />
   const at = sampleAt(course.route.profile, tick.pos.m)
   const jt: JourneyTick = {
@@ -229,11 +247,23 @@ export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Lo
     next: null,
   }
   return (
-    <FailsQuietly onFail={() => setFailed(true)}>
+    <FailsQuietly onFail={onFail}>
       <Suspense fallback={<div className="size-full bg-panel-2" />}>
-        <TileMap course={course} tick={jt} zoom="today" tilt height={0} fill onFail={() => setFailed(true)} watched={watched} />
+        <TileMap course={course} tick={jt} zoom="today" tilt height={0} fill onFail={onFail} watched={watched} />
       </Suspense>
     </FailsQuietly>
+  )
+}
+
+/** 3D couldn't draw: says so over the Pixel Road, with another go at it. */
+export function No3dNote({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="status" className="absolute bottom-3 right-3 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl border border-line bg-panel/90 py-2 pl-3 pr-2 text-sm text-ink-dim shadow-lg" data-testid="watch-no-3d">
+      <span>The 3D view couldn’t draw, so here’s the Pixel Road.</span>
+      <Button variant="secondary" size="sm" onClick={onRetry} data-testid="watch-retry-3d">
+        Try 3D again
+      </Button>
+    </div>
   )
 }
 

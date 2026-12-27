@@ -32,9 +32,10 @@ import { settingsStore } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { keepCreditsFolded } from './credits'
+import { DrawWatch, mayRemake } from './draw-watch'
 import { currentPace, frameDue } from './frame-pace'
 import { addPhotoLayers, regionalPhotosCover } from './photos'
-import { removeMap } from './remove-map'
+import { dropCustomLayers, removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
 import { riderLayer, type FriendOnRoad, type Placed } from './rider/rider-layer'
@@ -542,6 +543,12 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   const mapRef = useRef<MapLibre | null>(null)
   const dot = useRef<Marker | null>(null)
   const [ready, setReady] = useState(0)
+  // counts up each time the map is made again after losing its graphics or its workers
+  const [made, setMade] = useState(0)
+  const remakes = useRef<number[]>([])
+  // whether the chase view has drawn itself yet on this map: until it has, a cover says it's on its way
+  const [drawn, setDrawn] = useState(false)
+  const drawWatch = useRef(new DrawWatch())
   const theme = useTheme()
   const reduced = useReducedMotion()
   const failRef = useRef(onFail)
@@ -601,7 +608,8 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   const lensBack = useRef<(() => void) | null>(null)
   const loaded = () => (mapRef.current && readyFor.current === mapRef.current ? mapRef.current : null)
 
-  // the map itself, made again when the theme flips or 3D comes and goes (its style and colours change with them)
+  // the map itself, made again when the theme flips or 3D comes and goes (its style and colours change with them), or
+  // when it lost what it draws with
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -628,6 +636,19 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       return
     }
     let started = false
+    // The computer took the map's graphics away, or MapLibre started its background workers again (it says the same thing
+    // for both; a busy computer is enough, when they take over half a second to answer as the window comes back). It
+    // puts its own style back but never the riders' layer, so the map is made again whole.
+    let remake: ReturnType<typeof setTimeout> | undefined
+    map.on('webglcontextlost', () => {
+      if (remake !== undefined) return
+      dropCustomLayers(map)
+      // once MapLibre is done with it
+      remake = setTimeout(() => {
+        if (mayRemake(remakes.current, performance.now())) setMade((n) => n + 1)
+        else failRef.current()
+      }, 0)
+    })
     const timer = setTimeout(() => {
       if (!started) failRef.current()
     }, START_TIMEOUT_MS)
@@ -648,25 +669,33 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       if (!map.hasImage(id)) map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) })
     })
     map.on('style.load', () => {
+      // a map about to be made again
+      if (remake !== undefined) return
       started = true
       clearTimeout(timer)
-      readyFor.current = map
-      addLayers(map, p, lat0, points, course)
-      if (tilt && map.getLayer('building-3d')) {
-        // the style's buildings are one pale grey at 80 %: solid, in a mix of plaster, stone and brick, glassier when tall
-        map.setPaintProperty('building-3d', 'fill-extrusion-color', BUILDINGS)
-        map.setPaintProperty('building-3d', 'fill-extrusion-opacity', 1)
-      }
-      if (tilt) {
-        // up close, the base map's own roads, road names, route shields and shop icons go: its copy of the journey's road
-        // sits a few metres off the one drawn to scale here, and a shield along a line repeats every few metres from the saddle
-        for (const l of map.getStyle().layers) {
-          const from = (l as { 'source-layer'?: string })['source-layer']
-          if (from && HIDDEN_UP_CLOSE.has(from)) map.setLayerZoomRange(l.id, l.minzoom ?? 0, 16.5)
+      try {
+        readyFor.current = map
+        addLayers(map, p, lat0, points, course)
+        if (tilt && map.getLayer('building-3d')) {
+          // the style's buildings are one pale grey at 80 %: solid, in a mix of plaster, stone and brick, glassier when tall
+          map.setPaintProperty('building-3d', 'fill-extrusion-color', BUILDINGS)
+          map.setPaintProperty('building-3d', 'fill-extrusion-opacity', 1)
         }
+        if (tilt) {
+          // up close, the base map's own roads, road names, route shields and shop icons go: its copy of the journey's road
+          // sits a few metres off the one drawn to scale here, and a shield along a line repeats every few metres from the saddle
+          for (const l of map.getStyle().layers) {
+            const from = (l as { 'source-layer'?: string })['source-layer']
+            if (from && HIDDEN_UP_CLOSE.has(from)) map.setLayerZoomRange(l.id, l.minzoom ?? 0, 16.5)
+          }
+        }
+        if (tilt) map.setSky(packSky(null))
+        setReady((n) => n + 1)
+      } catch (e) {
+        // no use waiting for a map its road couldn't be drawn on
+        console.error('The map could not be set up', e)
+        failRef.current()
       }
-      if (tilt) map.setSky(packSky(null))
-      setReady((n) => n + 1)
     })
     dot.current = new Marker({ element: dotElement() }).setLngLat([tick.lon, tick.lat]).addTo(map)
     // the (i) credits bubble starts closed, and stays so until the rider opens it
@@ -678,16 +707,18 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       ro.disconnect()
       unfold()
       clearTimeout(timer)
+      clearTimeout(remake)
       // the riders' layer with it: map.remove() alone never frees a custom layer (see removeMap)
       removeMap(map)
       mapRef.current = null
       readyFor.current = null
       dot.current = null
       setReady(0)
+      setDrawn(false)
     }
     // the dot's first position only places the camera; later ones are the effects' business
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, tilt])
+  }, [theme, tilt, made])
 
   // the sky and photos as the road packs have them, once the map's style is in (and again when it's made anew)
   useEffect(() => {
@@ -830,6 +861,21 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     })
     if (s.length > 6) s.shift()
   }, [tick.positionM, tick.reversed, tick.speedMps])
+
+  // the chase view given up on if it stops drawing, or never starts (draw-watch.ts)
+  useEffect(() => {
+    if (!chase) return
+    const watch = (drawWatch.current = new DrawWatch())
+    let raf = requestAnimationFrame(function look(now) {
+      if (watch.stuck(now, currentPace() !== 'paused')) {
+        console.error('The 3D view stopped drawing')
+        failRef.current()
+        return
+      }
+      raf = requestAnimationFrame(look)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [chase, theme, made])
 
   // third person: the rider (and coach) on the road, and the camera just behind, every frame
   useEffect(() => {
@@ -975,13 +1021,31 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     /** Which way the road runs at `m`, over the 10 m around it (so a single kink in the line doesn't turn the rider). */
     const roadHeading = (m: number, dir: 1 | -1) => headingAt(points, m - dir * 5, dir * 10)
 
+    // the map drew a frame the riders were placed for (its own drawing fails apart from this loop)
+    let placedOnce = false
+    const onRender = () => {
+      if (!placedOnce) return
+      placedOnce = false
+      drawWatch.current.drew()
+      setDrawn(true)
+    }
+    map.on('render', onRender)
+    let failedOnce = false
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop)
+      try {
+        frame(now)
+      } catch (e) {
+        // one bad frame never stops the camera for good; a view that keeps failing is given up on (draw-watch.ts)
+        if (!failedOnce) console.error('A frame of the 3D view failed', e)
+        failedOnce = true
+      }
+    }
+
     let drawnAt = -Infinity
     const frame = (now: number) => {
       // out of sight, or another app in use: fewer frames or none (only the drawing; the ride ticks on)
-      if (!frameDue(currentPace(), now, drawnAt)) {
-        raf = requestAnimationFrame(frame)
-        return
-      }
+      if (!frameDue(currentPace(), now, drawnAt)) return
       drawnAt = now
       const perf0 = performance.now()
       const dt = Math.min(0.1, (now - last) / 1000)
@@ -1176,12 +1240,13 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         map.jumpTo(map.calculateCameraOptionsFromTo(new LngLat(eye[0], eye[1]), eyeAlt - shake, new LngLat(look[0], look[1]), lookAlt - shake))
       }
       if (Math.abs(lens - map.getVerticalFieldOfView()) > 0.05) map.setVerticalFieldOfView(lens)
+      placedOnce = true
       if (import.meta.env.DEV) Object.assign(window, { __chaseMs: Math.round(performance.now() - perf0) })
-      raf = requestAnimationFrame(frame)
     }
-    raf = requestAnimationFrame(frame)
+    raf = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(raf)
+      map.off('render', onRender)
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointermove', onMove)
       el.removeEventListener('pointerup', onUp)
@@ -1207,6 +1272,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   return (
     <div className={cn('relative w-full', fill && 'h-full')} style={fill ? undefined : { height }}>
       <div ref={box} className={cn('journey-tiles size-full overflow-hidden bg-panel-2', !fill && 'rounded-xl')} data-testid="journey-tiles" data-third-person={chase || undefined} />
+      {chase && !drawn && <StartCover rounded={!fill} />}
       {/* a full pet's words (core/wardrobe/pet-growth.ts), while the pointer moves over the 3D view; a friend's being watched too */}
       {chase && <CrownBanner pet={watched?.look.pet ?? ownPet} target={box} className={fill ? 'left-4 right-auto top-20 h-auto w-[min(40%,18rem)]' : 'left-3 right-auto top-3 h-auto w-[min(45%,16rem)]'} />}
       {/* golden hour (a road pack): warm light over the whole scene, as the Pixel Road's palette warms its own; it tints, never hides */}
@@ -1257,6 +1323,25 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+/** How long the 3D view has before its cover says anything, and before it says it's slow. */
+const COVER_SAYS_MS = 1_200
+const COVER_SLOW_MS = 9_000
+
+/** Over the 3D view until it first draws, in place of the map's bare background: a slow computer can take a while. */
+function StartCover({ rounded }: { rounded: boolean }) {
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    const timers = [COVER_SAYS_MS, COVER_SLOW_MS].map((ms, i) => setTimeout(() => setStep(i + 1), ms))
+    return () => timers.forEach(clearTimeout)
+  }, [])
+  return (
+    <div className={cn('pointer-events-none absolute inset-0 grid place-items-center bg-panel-2 px-6 text-center text-sm text-ink-dim', rounded && 'rounded-xl')} role="status" data-testid="tiles-starting">
+      {step === 1 && <span>Getting the 3D view ready…</span>}
+      {step === 2 && <span>The 3D view is taking a while. Pixel Road works in the meantime.</span>}
     </div>
   )
 }

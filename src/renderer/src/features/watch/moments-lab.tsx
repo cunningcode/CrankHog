@@ -22,7 +22,7 @@ import type { SkyState } from '../../community/watch-sky'
 import { PixelRoad, PixelRoadFill } from '../pixel-road/PixelRoad'
 import { WatchedRoad } from './WatchedRoad'
 import { WatchSky } from './WatchSky'
-import { Watched3d } from './WatchPage'
+import { No3dNote, Watched3d } from './WatchPage'
 
 // The moments lab (moments-lab.html, dev only): a watched ride's Hogbucks
 // moments on the rider's own Pixel Road (the panel, and filling a box as the
@@ -275,12 +275,15 @@ function Watcher() {
   const sky = useWatchView(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive, moments: s.moments, greeted: s.greeted, arrived: s.arrived })))
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   const [spot] = useState(() => createSkySpot())
+  const [no3d, setNo3d] = useState(false)
+  const third = params.has('3d') && !no3d
   const look = cardLook(null, WARDROBE_ACCENT)
   return (
     <section className="relative aspect-[16/10] w-full max-w-4xl overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="lab-watcher">
       <SkySpotContext.Provider value={spot}>
-        {params.has('3d') ? <Watched3d courseId="stelvio" look={look} ftpW={250} /> : <WatchedRoad look={look} onLayout={setLayout} />}
-        <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={56} bottom={params.has('3d') ? 220 : layout ? castTopCss(layout) - 6 : 160} labels me={DANA} viewer={{ blocked: () => undefined }} />
+        {third ? <Watched3d courseId="stelvio" look={look} ftpW={250} onFail={() => setNo3d(true)} /> : <WatchedRoad look={look} onLayout={setLayout} />}
+        <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={56} bottom={third ? 220 : layout ? castTopCss(layout) - 6 : 160} labels me={DANA} viewer={{ blocked: () => undefined }} />
+        {no3d && <No3dNote onRetry={() => setNo3d(false)} />}
       </SkySpotContext.Provider>
     </section>
   )
