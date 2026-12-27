@@ -18,6 +18,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.20.1',
+    title: 'Friends’ names stay readable when you watch a ride.',
+    points: ['On the Watch page in 3D, watchers’ clouds no longer cover the names of friends riding beside the rider.'],
+  },
+  {
     version: '2.20.0',
     title: 'Watch a friend ride and see who’s riding with them.',
     points: [
