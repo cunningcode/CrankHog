@@ -62,8 +62,11 @@ const layer3d = () => screen.queryByTestId('crew-banner-3d')
 const flip = () => screen.getByTestId('crew-banner-view')
 const view = (v: '2d' | '3d') => settingsStore.setState({ ...DEFAULT_SETTINGS, avatar: { ...DEFAULT_SETTINGS.avatar, view: v } }, true)
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // a scene still on its way when the last test ended lands in `made` after it's cleared, and the next test would read
+  // it as its own (it failed CI: a leftover scene in made[0], never the one that test's banner disposed)
+  await vi.dynamicImportSettled()
   reduced = false
   patched.length = 0
   three.cantDraw = false
@@ -166,7 +169,10 @@ describe('the crew banner’s 2D / 3D switch', () => {
     await waitFor(() => expect(layer3d()!.className).not.toContain('invisible'))
     fireEvent.click(flip())
     await waitFor(() => expect(layer3d()).toBeNull())
-    expect(three.made[0]!.dispose).toHaveBeenCalledTimes(1)
+    // the scene that couldn't stand anyone up is the one let go
+    const failed = three.made.filter((s) => s.setRiders.mock.results.length > 0)
+    expect(failed).toHaveLength(1)
+    expect(failed[0]!.dispose).toHaveBeenCalledTimes(1)
     expect(pixelCanvas().className).not.toContain('invisible')
     // a flip back isn't a failure
     expect(flip().getAttribute('title')).toBe('Show the banner in 3D')
