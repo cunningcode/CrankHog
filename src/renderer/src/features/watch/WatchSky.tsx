@@ -368,7 +368,7 @@ function Cloud({
       />
       <span
         className={cn(
-          // over a bubble's tail when the bubble hangs under the cloud
+          // over a bubble's tail when the bubble hangs under the cloud; under the names of friends riding (FriendTags)
           'absolute left-1/2 top-[92%] z-[1] -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 font-display text-xs font-semibold transition-opacity duration-500',
           mine ? 'bg-accent text-on-accent' : 'bg-panel/85 text-ink',
           labels || mine || menu ? 'opacity-100' : 'opacity-0',
@@ -433,7 +433,8 @@ function Bubble({ text, room, spillUp }: { text: string; room: { above: number; 
       ref={box}
       role="status"
       className={cn(
-        'absolute left-1/2 w-max max-w-[15rem] -translate-x-1/3 px-2.5 py-1.5 font-display text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]',
+        // over the names of friends riding with a watched rider (FriendTags), which are over the clouds
+        'absolute left-1/2 z-[3] w-max max-w-[15rem] -translate-x-1/3 px-2.5 py-1.5 font-display text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]',
         under ? 'top-[calc(100%+16px)]' : 'bottom-[calc(100%-4px)]',
       )}
       style={{ background: fill, boxShadow: `0 -2px 0 0 ${edge}, 0 2px 0 0 ${edge}, -2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}` }}

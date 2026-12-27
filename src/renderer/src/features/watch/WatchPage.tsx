@@ -119,12 +119,15 @@ export function WatchPage() {
 
       <section className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-line bg-panel-2" aria-label={`${name}'s ride`} data-testid="watch-scene">
         <SkySpotContext.Provider value={spot}>
-          {shown === 'road' || !hello?.course ? (
-            <WatchedRoad look={look} onLayout={setLayout} />
-          ) : (
-            <Watched3d courseId={hello.course.id} look={look} ftpW={hello.ftpW} />
-          )}
-          <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={top} bottom={shown === 'road' ? bottom : 220} labels me={me} viewer={{ blocked: blockedWatcher }} />
+          {/* a layer of its own, so the names over the clouds never go over the notes below */}
+          <div className="absolute inset-0 isolate">
+            {shown === 'road' || !hello?.course ? (
+              <WatchedRoad look={look} onLayout={setLayout} />
+            ) : (
+              <Watched3d courseId={hello.course.id} look={look} ftpW={hello.ftpW} />
+            )}
+            <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={top} bottom={shown === 'road' ? bottom : 220} labels me={me} viewer={{ blocked: blockedWatcher }} />
+          </div>
           {highFived !== null && <HighFiveNote key={highFived} name={name} />}
           <StatusCover name={name} userId={userId} />
         </SkySpotContext.Provider>

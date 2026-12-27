@@ -1,6 +1,7 @@
 import { useCallback, useRef, type ReactNode } from 'react'
 import { friendTag, stackTags, type LiveFriend } from '@core/community/ride-with-friends'
 import { useRideWithFriends } from '../../community/ride-with-friends'
+import { cn } from '../../ui/cn'
 import type { FriendHead } from './use-pixel-loop'
 
 // The tags over friends riding beside you on the Pixel Road (Ride with friends): their first name and watts, "Will ·
@@ -14,7 +15,12 @@ const NONE: readonly LiveFriend[] = []
 /** CSS px between a head and its tag. */
 const LIFT = 4
 
-/** `beside` is who's beside a friend being watched (community/riding-beside.ts), in place of this rider's own ride's. */
+/**
+ * `beside` is who's beside a friend being watched (community/riding-beside.ts), in place of this rider's own ride's. In
+ * 3D the watchers' clouds hang over the road ahead, where those names are, so there the names go over the clouds and what's
+ * written on them, and only a cheer's bubble and a cloud's menu go over the names (WatchSky). The Watch page holds the
+ * road and the sky in a layer of their own (`isolate`), so none of it goes over the page's notes.
+ */
 export function useFriendTags(beside?: readonly LiveFriend[]): { tags: ReactNode; onFriendHeads: (heads: readonly FriendHead[]) => void } {
   const own = useRideWithFriends((s) => (s.out ? s.friends : NONE))
   const friends = beside ?? own
@@ -46,7 +52,7 @@ export function useFriendTags(beside?: readonly LiveFriend[]): { tags: ReactNode
           if (el) els.current.set(g.userId, el)
           else els.current.delete(g.userId)
         }}
-        className="pointer-events-none absolute left-0 top-0"
+        className={cn('pointer-events-none absolute left-0 top-0', beside && 'z-[2]')}
         style={{ display: 'none' }}
         data-testid="friend-tag"
         aria-hidden

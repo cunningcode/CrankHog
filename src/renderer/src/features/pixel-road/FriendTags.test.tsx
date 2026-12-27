@@ -48,4 +48,13 @@ describe('friend tags', () => {
     render(<Tags onReady={() => undefined} beside={[{ userId: 'w', name: 'Will Turner', watts: null, paused: false, at: 0 }]} />)
     expect(screen.getAllByTestId('friend-tag').map((t) => t.textContent)).toEqual(['Will'])
   })
+
+  it('puts the names over the clouds only while watching a friend', () => {
+    const will: LiveFriend = { userId: 'w', name: 'Will', watts: null, paused: false, at: 0 }
+    rideWithFriendsStore.setState({ out: true, rideId: 'r1', heardAt: Date.now(), friends: [will] })
+    const { rerender } = render(<Tags onReady={() => undefined} beside={[will]} />)
+    expect(screen.getByTestId('friend-tag').className).toContain('z-[2]')
+    rerender(<Tags onReady={() => undefined} />)
+    expect(screen.getByTestId('friend-tag').className).not.toContain('z-')
+  })
 })
