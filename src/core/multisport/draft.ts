@@ -7,6 +7,7 @@
 // weight; a section's repeat is its sets.
 import type { SessionKind } from '../workout/exercises'
 import type { DistanceUnit, PoolLength, SessionSection, SessionStep, StepTarget } from './model'
+import { yardPool } from './pool'
 import { KG_PER_LB, METRES, parseSession } from './parse'
 
 export type BuildSport = 'run' | 'swim' | 'other'
@@ -281,8 +282,7 @@ export function draftFromText(text: string, runPace: PacePer = 'km'): { draft: S
   if (sport !== 'run' && sport !== 'swim' && sport !== 'other') return { error: 'The builder builds runs, swims and other sessions. This one stays as text.' }
   if (!p.sections.some((s) => s.steps.length > 0)) return { error: 'This session has no steps to build with. Add some in the text, or keep it as text.' }
   // no pool line: a swim whose distances are all in yards is in a yard pool
-  const distances = p.sections.flatMap((s) => s.steps).filter((st) => st.distanceM !== undefined)
-  const pool = p.header.pool ?? (sport === 'swim' && distances.length > 0 && distances.every((st) => st.distanceUnit === 'y') ? '25y' : '25m')
+  const pool = p.header.pool ?? ((sport === 'swim' ? yardPool(p.sections) : null) ?? '25m')
   const per = sport === 'swim' ? swimPer(pool) : runPace
   return { draft: { sport, name: p.name, pool, ...(sport === 'other' ? { kind: p.header.kind ?? kindFromName(p.name) } : {}), notes: p.header.notes ?? '', sections: sectionsDraft(p.sections, sport, pool, per) } }
 }
