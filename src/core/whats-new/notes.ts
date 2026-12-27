@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.20.0',
+    title: 'Watch a friend ride and see who’s riding with them.',
+    points: [
+      'When the friend you’re watching rides with others, the ones who are your friends too ride beside them.',
+      'Each shows in their own look with their first name, on the Pixel Road and in 3D.',
+      'Names only: their watts stay with the friends riding alongside.',
+    ],
+  },
+  {
     version: '2.19.0',
     title: 'A KICKR CLIMB that follows the hills, in ERG too, and Home advice that fits your plan.',
     points: [
