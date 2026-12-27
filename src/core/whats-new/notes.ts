@@ -18,6 +18,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.20.2',
+    title: 'The 3D view gets back on its feet.',
+    points: ['If the 3D view loses its picture on a busy Mac, it rebuilds itself, or switches to the Pixel Road and says so.'],
+  },
+  {
     version: '2.20.1',
     title: 'Friends’ names stay readable when you watch a ride.',
     points: ['On the Watch page in 3D, watchers’ clouds no longer cover the names of friends riding beside the rider.'],
