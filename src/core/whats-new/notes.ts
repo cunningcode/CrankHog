@@ -18,6 +18,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.21.1',
+    title: 'Off your cadence is no longer on target.',
+    points: ['When a step has a cadence range and you ride outside it, the coach and the ride screen ask you to spin faster or slower instead of saying you’re on target.'],
+  },
+  {
     version: '2.21.0',
     title: 'Time to eat or drink, said with the whole window.',
     points: [
