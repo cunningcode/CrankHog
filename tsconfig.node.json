@@ -13,6 +13,8 @@
     "src/shared/**/*.ts",
     "src/core/**/*.ts",
     "src/cloud/**/*.ts",
+    "game/src/core/**/*.ts",
+    "game/src/cloud/**/*.ts",
     "tests/**/*.ts",
     "tests/**/*.d.ts",
     "scripts/**/*.ts",

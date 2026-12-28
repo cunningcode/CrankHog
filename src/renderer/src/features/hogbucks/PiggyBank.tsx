@@ -1,3 +1,4 @@
+import { gameBonusWords } from '@game/state'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { HeartPulse, Info } from 'lucide-react'
@@ -368,7 +369,7 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
     case 'side': {
       // a Hog Day double's ref is `hogday:` + the first payment's
       const ref = r.ref.replace(/^hogday:/, '')
-      return hogDayDouble(r.detail, ref.startsWith('hogweek:') ? 'Hog of the week' : ref.startsWith('race:') ? `Finished ${typeof r.detail?.name === 'string' ? r.detail.name : 'the crew race'}` : 'A bonus')
+      return hogDayDouble(r.detail, ref.startsWith('hogweek:') ? 'Hog of the week' : ref.startsWith('race:') ? `Finished ${typeof r.detail?.name === 'string' ? r.detail.name : 'the crew race'}` : (gameBonusWords(ref) ?? 'A bonus'))
     }
   }
 }

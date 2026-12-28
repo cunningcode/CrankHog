@@ -1,6 +1,7 @@
 // The admin page's report (supabase/migrations/*_usage_admin.sql `usage_report`), read from the database's JSON and
 // put into words and series the page draws. Pure, so the sums are tested here, not by looking at the page.
 
+import { GAME_EVENT_WORDS, GAME_PROP_WORDS, GAME_SCREENS } from '@game/core'
 import type { USAGE_EVENTS, UsageName } from './usage-events'
 
 export interface Overview {
@@ -254,6 +255,7 @@ const SCREENS: Record<string, string> = {
   '/wardrobe': 'Wardrobe (now the Locker)',
   '/pokehog': 'Hoggeymon',
   '/pokehog/campaign': 'Hoggeymon campaign',
+  ...GAME_SCREENS,
   '/community': 'Community',
   '/community/ride/$activityId': 'A friend’s ride',
   '/community/garmin/$activityId': 'A friend’s Garmin activity',
@@ -300,6 +302,7 @@ const EVENTS: Record<UsageName | 'watch.join' | 'watch.left' | 'watch.cheer', st
   'remote.start': 'Started the phone remote',
   'minihud.open': 'Opened the mini-HUD',
   'zones.source': 'Picked where zones come from',
+  ...GAME_EVENT_WORDS,
   'watch.join': 'Joined a watch-along',
   'watch.left': 'Left a watch-along',
   'watch.cheer': 'Cheered a rider they watched',
@@ -339,6 +342,7 @@ const PROPS: { [N in UsageName]: Record<(typeof USAGE_EVENTS)[N][number], string
   'minihud.open': {},
   'zones.source': { source: 'Heart-rate zones from' },
   'ride.shield': {},
+  ...GAME_PROP_WORDS,
 }
 
 const SERVICES: Record<string, string> = {

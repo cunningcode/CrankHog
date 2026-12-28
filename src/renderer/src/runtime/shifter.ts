@@ -32,6 +32,19 @@ export function onShifterRelease(listener: (press: ShifterPress) => void): () =>
   return () => releaseListeners.delete(listener)
 }
 
+let captor: ((direction: ShiftDirection) => void) | null = null
+
+/**
+ * While a screen picks with the shifter (a live bout's moves: + to the next, − to pick), its presses go there and not to
+ * the gears, so choosing a move never changes the rider's gear. The last to capture has them; the returned function lets go.
+ */
+export function captureShifter(fn: (direction: ShiftDirection) => void): () => void {
+  captor = fn
+  return () => {
+    if (captor === fn) captor = null
+  }
+}
+
 /** Moves the virtual gear one up or down and hands it to the trainer. */
 export function shiftGear(rt: Pick<Runtime, 'controller'>, direction: ShiftDirection): number {
   const gear = clampGear(gearStore.getState().gear + (direction === 'up' ? 1 : -1))
@@ -54,6 +67,8 @@ export function handlePress(rt: Pick<Runtime, 'controller'>, press: ShifterPress
 
 /** A shift from anywhere (a shifter's button, the phone remote): a gear on Slope or Level, else the ride screen's ↑ / ↓. */
 export function shift(rt: Pick<Runtime, 'controller'>, direction: ShiftDirection): void {
+  // a screen picking with the shifter has it, from a Click or the phone alike (the Mac's test: the phone's Shift changed gear)
+  if (captor) return captor(direction)
   // by what the ride wants, not what the trainer is sent: ERG sends a Level while paused or let go at low cadence, and
   // that's just when the rider wants ERG easier
   const mode = rt.controller.snapshot.desired.mode

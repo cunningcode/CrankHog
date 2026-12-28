@@ -25,6 +25,7 @@ import { followKeyboard } from './keyboard'
 import { MobileTabBar, MobileTopBar } from './MobileNav'
 import { ReinstallNotice } from './ReinstallNotice'
 import { badgeText, GROUP_LABEL } from './nav'
+import { isGamePage, isTownPage } from './game-page'
 import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
 import { WhoIsRiding } from '../features/profiles/WhoIsRiding'
@@ -35,6 +36,8 @@ export function AppShell() {
   useEffect(followKeyboard, [])
   useGlobalHotkeys()
   const nav = useNavItems()
+  const playing = useRouterState({ select: (s) => isGamePage(s.location.pathname) })
+  const town = useRouterState({ select: (s) => isTownPage(s.location.pathname) })
   // the iPhone app needs an account: with none signed in on this profile, the sign-in stands in place of the app
   // (never over a ride, never for being offline; hosted-gate.ts)
   const gated = useHostedGate()
@@ -49,10 +52,11 @@ export function AppShell() {
     )
   return (
     <div className="flex h-full flex-col md:flex-row">
-      <MobileTopBar />
+      <MobileTopBar town={town} />
       {/* a phone held sideways is wide enough for the sidebar: it grows by the Dynamic Island's inset and lifts the account row off the home bar (both insets are 0 on the Mac),
-          and as it's too short for every tab (under 500 px; the Mac window never is) the whole sidebar scrolls, rather than squeezing the tabs to nothing between the Ride button and the foot */}
-      <aside className="hidden md:flex w-[calc(208px+env(safe-area-inset-left,0px))] shrink-0 flex-col border-r border-line bg-panel pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] [@media(max-height:500px)]:overflow-y-auto">
+          and as it's too short for every tab (under 500 px; the Mac window never is) the whole sidebar scrolls, rather than squeezing the tabs to nothing between the Ride button and the foot.
+          Inside the game a window that short leaves the sidebar out altogether (Ray, December 2026), and the game's page has its own way out */}
+      <aside className={cn('hidden md:flex', playing && 'md:[@media(max-height:500px)]:hidden', 'w-[calc(208px+env(safe-area-inset-left,0px))] shrink-0 flex-col border-r border-line bg-panel pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] [@media(max-height:500px)]:overflow-y-auto')}>
         {/* traffic-light gutter + window drag area (a phone has no traffic lights) */}
         <div className="drag-region h-11 [@media(max-height:500px)]:h-2" />
         <div className="px-5 pb-5 pt-1 [@media(max-height:820px)]:pb-2">
@@ -90,9 +94,9 @@ export function AppShell() {
         <AccountLink />
       </aside>
       {/* sideways, the page stops short of the Dynamic Island when it's on the right (a margin, so the device chips and anything placed against main move in too) */}
-      <main className="relative mr-[env(safe-area-inset-right)] flex min-h-0 min-w-0 flex-1 flex-col">
+      <main className={cn('relative mr-[env(safe-area-inset-right)] flex min-h-0 min-w-0 flex-1 flex-col', playing && 'md:[@media(max-height:500px)]:ml-[env(safe-area-inset-left)]', town && 'max-md:[@media(max-height:500px)_and_(orientation:landscape)]:ml-[env(safe-area-inset-left)]')}>
         {/* the piggy bank on the left and the devices on the right, both out of the window's drag strip */}
-        <div className="drag-region absolute inset-x-0 top-0 z-10 hidden h-11 items-center justify-between gap-3 px-4 md:flex">
+        <div className={cn('drag-region absolute inset-x-0 top-0 z-10 hidden h-11 items-center justify-between gap-3 px-4 md:flex', town && 'max-md:[@media(max-height:500px)_and_(orientation:landscape)]:flex')}>
           <BalanceChip />
           <span className="ml-auto">
             <DeviceStatusBar />
@@ -107,7 +111,7 @@ export function AppShell() {
           </CommunityUpdateGate>
         </div>
       </main>
-      <MobileTabBar />
+      <MobileTabBar town={town} />
       <ChooserDialog />
       <FuelAlarm />
       <ToastHost />

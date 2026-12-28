@@ -88,6 +88,11 @@ export interface SceneInput {
   boards: { unitM: number; label: 'km' | 'mi' } | null
   /** The road's shape: the seed's hills when left out, the real road's on a ride with a real grade. */
   road?: RoadShape
+  /**
+   * A mountain nobody lives on: 'pines', no cabins in the trees; 'rock', above the tree line, no
+   * pines either, only rock. Left out, the mountains as they always were.
+   */
+  wild?: 'pines' | 'rock'
   /** Billboards back in the tree line, and which ones; none when left out. */
   billboards?: BillboardContext | null
   /** A board being smoked (`smoker.ts`): its stretch (the start board's is START_SLOT), and how full of smoke it is, 0 to 1. */
@@ -161,6 +166,21 @@ const MOON = [92, 40, 8] as const // x from the right
 
 const pick = (m: BiomeMix, x: number, y: number): BiomeId => (m.t > bayer(x, y) ? m.b : m.a)
 
+const ABOVE_TREES = new WeakMap<Palette, Palette>()
+/** A mountain palette with its wooded slopes and green verge turned to rock and scree (kept, since it's per frame). */
+function aboveTrees(p: Palette): Palette {
+  let q = ABOVE_TREES.get(p)
+  if (!q) {
+    q = {
+      ...p,
+      mid: mix(p.rock, p.far, 0.35), midHi: mix(p.rock, p.snow, 0.3), midShade: p.rockShade, field: mix(p.rockShade, p.mid, 0.3),
+      grass: mix(p.rock, p.grass, 0.3), grassShade: mix(p.rockShade, p.grassShade, 0.3),
+    }
+    ABOVE_TREES.set(p, q)
+  }
+  return q
+}
+
 function farHeight(b: BiomeId, L: number, seed: number): number {
   switch (b) {
     case 'meadow':
@@ -187,7 +207,22 @@ function farHeight(b: BiomeId, L: number, seed: number): number {
   }
 }
 
-function midHeight(b: BiomeId, L: number, seed: number): number {
+/**
+ * Above the trees: the mid range as a broken rock ridge, uneven teeth of different widths and
+ * heights with a notch here and there, never the conifer row's regular saw.
+ */
+function ridgeHeight(L: number, seed: number): number {
+  const w = 14 + Math.floor(hash(Math.floor(L / 40), seed + 81) * 3) * 6 // a tooth 14 to 26 wide, changing every 40
+  const i = Math.floor(L / w), f = mod(L, w) / w
+  const peak = 0.25 + hash(i, seed + 82) * 0.5 // never in the middle, so the teeth lean
+  const tall = 4 + hash(i, seed + 83) * 12
+  const tooth = (f < peak ? f / peak : (1 - f) / (1 - peak)) * tall
+  const notch = hash(i, seed + 84) > 0.8 ? -6 * Math.sin(Math.PI * f) : 0
+  return 18 + 20 * fbm(L / 110, seed + 4) + tooth + notch
+}
+
+function midHeight(b: BiomeId, L: number, seed: number, rock = false): number {
+  if (rock && b === 'mountains') return ridgeHeight(L, seed)
   switch (b) {
     case 'meadow':
       return 10 + 24 * fbm(L / 120, seed + 2)
@@ -415,7 +450,10 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
   const night = moon || golden ? 0 : clamp(s.night, 0, 1)
   const nt = Math.round(night * 4)
   const oc = moon ? 0 : Math.round(clamp(wv.overcast, 0, 1) * 3)
-  const P = (b: BiomeId) => (moon ? moonPalette() : golden ? goldenPalette(b, oc) : paletteFor(b, nt, oc))
+  const P0 = (b: BiomeId) => (moon ? moonPalette() : golden ? goldenPalette(b, oc) : paletteFor(b, nt, oc))
+  // above the tree line on a mountain: the slopes and the verge in the rock's own greys and
+  // a thin grass, so nothing says forest where the story says just rock and wind
+  const P = (b: BiomeId) => (s.wild === 'rock' && b === 'mountains' ? aboveTrees(P0(b)) : P0(b))
   const camPx = s.cameraM * PX_PER_M - s.riderX // world px at the screen's left edge
   const mAt = (x: number) => s.cameraM + (x - s.riderX) / PX_PER_M
   const mixAtLayer = (L: number, p: number) => biomeAt(world, L / p / PX_PER_M)
@@ -567,7 +605,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       const m = mixAtLayer(L, pL)
       const b = pick(m, L, 1)
       const p = P(b)
-      const h = lerp(midHeight(m.a, L, seed), midHeight(m.b, L, seed), m.t)
+      const h = lerp(midHeight(m.a, L, seed, s.wild === 'rock'), midHeight(m.b, L, seed, s.wild === 'rock'), m.t)
       if (h < 0.5) {
         prev = h
         continue
@@ -583,6 +621,17 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         if (mod(L, 34) === 0) r.rect(x, top, 1, h, p.objShade)
         r.rect(x, top, 1, 1, p.midHi)
         if (mod(L, 11) === 0 && hash(L, 63) > 0.45) r.disc(x, top - 1, 2, p.objShade)
+      } else if (b === 'mountains' && s.wild === 'rock') {
+        // a ridge of bare rock: lit faces rising, shaded ones falling, and a pale fan of scree under some of the teeth
+        const lit = prev !== null && h > prev
+        r.rect(x, top, 1, h, lit ? p.mid : p.midShade)
+        r.rect(x, top, 1, 1, p.midHi)
+        const tw = 14 + Math.floor(hash(Math.floor(L / 40), seed + 81) * 3) * 6, ti = Math.floor(L / tw)
+        if (hash(ti, seed + 85) > 0.6) {
+          const f = mod(L, tw) / tw, fan = Math.max(0, 1 - Math.abs(f - 0.5) * 2.4) * Math.min(14, h * 0.5)
+          if (fan > 0.5) r.rect(x, MID_BASE - fan, 1, fan, mix(p.midHi, p.mid, 0.35))
+        }
+        if (hash(L, 86) > 0.93) r.rect(x, top + 2 + Math.floor(hash(L, 87) * h * 0.5), 1, 2, p.rockShade)
       } else if (b === 'mountains') {
         r.rect(x, top, 1, h, p.mid)
         r.rect(x, MID_BASE - h * 0.3, 1, h * 0.3, p.midShade)
@@ -653,7 +702,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         else if (q < 0.45) roundTree(r, x, y, 6 + hash(i, 9) * 4, p, lean)
         else if (q < 0.6) haybale(r, x, y, p)
       } else if (b === 'mountains') {
-        if (mod(i, 11) === 0) cabin(r, x, y, p)
+        if (s.wild === 'rock') { if (q < 0.6) boulder(r, x, y + 1, 3 + hash(i, 9) * 5, p); if (hash(i, 10) < 0.5) boulder(r, x + 9, y + 2, 2 + hash(i, 11) * 2, p) }
+        else if (mod(i, 11) === 0 && !s.wild) cabin(r, x, y, p)
         else if (q < 0.75) pine(r, x, y, 20 + hash(i, 9) * 16, p, true, lean)
       } else if (b === 'canyon') {
         if (q < 0.22) {
@@ -825,7 +875,11 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
           r.set(x + 20, y - 2, p.flower1)
         }
       } else if (b === 'mountains') {
-        if (q < 0.32) pine(r, x + 10, y, 28 + hash(i, 18) * 14, p, false)
+        if (s.wild === 'rock') {
+          // above the trees: stones, more of them, and the odd one big
+          if (q < 0.55) boulder(r, x + 6, y + 1, 3 + hash(i, 19) * 4, p)
+          if (hash(i, 20) < 0.6) boulder(r, x + 15, y + 1, 2 + hash(i, 21) * 2, p)
+        } else if (q < 0.32) pine(r, x + 10, y, 28 + hash(i, 18) * 14, p, false)
         else if (q < 0.46) boulder(r, x + 6, y + 1, 4 + hash(i, 19) * 3, p)
       } else if (b === 'canyon') {
         if (q < 0.22) cactus(r, x + 8, y, 16 + hash(i, 18) * 10, p, i)

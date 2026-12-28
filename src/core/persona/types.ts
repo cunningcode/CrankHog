@@ -220,6 +220,7 @@ export const DATA_KEYS = {
   hrCap: 'Heart-rate cap of the current zone, bpm.',
   cadence: 'Cadence, rpm.',
   cadenceAvg: 'Average cadence of the current segment, rpm.',
+  cadenceOff: 'high or low when the rider is outside the step’s cadence range just now (pct is then never 95 to 98 or over).',
   segmentKind: `One of: ${SEGMENT_KINDS.join(', ')}. For countdown_10s, the upcoming segment.`,
   hard: 'Whether the segment is a hard effort. Derived from segmentKind when omitted.',
   segmentLabel: 'Segment label from the workout, e.g. "VO2 #3".',

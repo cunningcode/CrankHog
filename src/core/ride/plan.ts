@@ -127,6 +127,8 @@ export interface RidePlan {
    * is, on a journey the ride really rides (else null): ↑/↓ on a step riding that road drops to a slope at that grade.
    */
   command?(cmd: RideCommand, movingS: number, roadGradePct?: number | null): boolean
+  /** The name the ride saves under, when it's come to differ from `name` along the way (a live bout's later fights). */
+  finalName?(): string
 }
 
 /** On a virtual road, a rider still rolling faster than this (about 3 km/h) is coasting, not stopped. */

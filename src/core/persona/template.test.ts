@@ -88,6 +88,12 @@ describe('buildFacts', () => {
     expect(facts.targetW).toBe(300)
   })
 
+  it('never calls watts on target while the rider is off the step’s cadence', () => {
+    expect(buildFacts(ctx({ power: 300, targetW: 300, cadenceOff: 'high' })).pct).toBe(97)
+    expect(buildFacts(ctx({ power: 250, targetW: 300, cadenceOff: 'low' })).pct).toBeCloseTo(83.3, 1)
+    expect(buildFacts(ctx({ power: 300, targetW: 300 })).pct).toBe(100)
+  })
+
   it('derives percentages, gaps, torque, FTP deltas and reps left', () => {
     const facts = buildFacts(
       ctx({ power: 270, targetW: 300, cadence: 90, cadenceAvg: 95, ftpOld: 275, ftpNew: 287, projectedFtp: 290, rep: 3, reps: 5, elapsedS: 1830 }),

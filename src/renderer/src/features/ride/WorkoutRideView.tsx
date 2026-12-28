@@ -8,6 +8,7 @@ import { getRuntime } from '../../runtime/composition'
 import { onShift } from '../../runtime/shifter'
 import { useLive } from '../../stores/live'
 import { useRide } from '../../stores/ride'
+import { useRpmOff } from './rpm-off'
 import { Button } from '../../ui/Button'
 import { MetricTile } from '../../ui/MetricTile'
 import { Segmented } from '../../ui/Segmented'
@@ -191,6 +192,7 @@ function PowerTile() {
   const ftpW = useRide((s) => s.workout?.plan.ftpW ?? 0)
   const effort = useRide((s) => !!s.plan?.effort)
   const pct = target !== null && ftpW > 0 ? `${Math.round((target / ftpW) * 100)} % FTP` : null
+  const rpmOff = useRpmOff()
   return (
     <MetricTile
       label="Power · 3 s"
@@ -199,7 +201,7 @@ function PowerTile() {
       size="lg"
       accent="var(--color-power)"
       testId="power"
-      status={target !== null && !effort ? <Compliance power={p3} target={target} /> : undefined}
+      status={target !== null && !effort ? <Compliance power={p3} target={target} rpmOff={rpmOff} /> : undefined}
       sub={
         target === null ? (
           'ERG off: your call'
@@ -262,11 +264,18 @@ function EffortTile() {
 }
 
 
-/** On target / under / over, as an icon + label (never colour alone). */
-function Compliance({ power, target }: { power: number | null; target: number }) {
+/** On target / under / over, as an icon + label (never colour alone). The watts on target off the step's cadence aren't on target: it says which way to spin. */
+function Compliance({ power, target, rpmOff }: { power: number | null; target: number; rpmOff: 'high' | 'low' | null }) {
   if (power === null || target <= 0) return null
   const d = (power - target) / target
-  const [Icon, text, tone] = Math.abs(d) <= 0.05 ? [CheckCircle2, 'On target', 'text-good'] : d < 0 ? [ArrowDown, 'Under', 'text-warn'] : [ArrowUp, 'Over', 'text-ink-dim']
+  const [Icon, text, tone] =
+    Math.abs(d) <= 0.05
+      ? rpmOff
+        ? [rpmOff === 'high' ? ArrowDown : ArrowUp, rpmOff === 'high' ? 'Spin slower' : 'Spin faster', 'text-warn']
+        : [CheckCircle2, 'On target', 'text-good']
+      : d < 0
+        ? [ArrowDown, 'Under', 'text-warn']
+        : [ArrowUp, 'Over', 'text-ink-dim']
   return (
     <span className={cn('flex items-center gap-1 text-xs font-medium', tone)} data-testid="compliance">
       <Icon className="size-3.5" /> {text}

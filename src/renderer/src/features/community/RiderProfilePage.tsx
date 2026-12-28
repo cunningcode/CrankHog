@@ -48,6 +48,7 @@ import { WaveButton } from './WaveButton'
 import { WatchButton } from '../watch/WatchButton'
 import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
 import { HogbucksMeter } from '../hogbucks/HogbucksMeter'
+import { GameProfileLine, GameVersusLine } from '@game/ui'
 import { CurveCompare, HeaderTotals, OtherSports, Passport, RecentRides, YearSquares } from './profile/sections'
 import { ActivitiesTab } from './profile/ActivitiesTab'
 import { FrontMedals, TrophyCase } from './profile/TrophyCase'
@@ -251,6 +252,7 @@ export function Profile({ userId, embedded = false, view, onView }: { userId: st
             </Empty>
           )}
           {!mine && !card && <Empty title={`${shown.name} keeps their awards and totals to themselves`}>Their rides still show in the feed.</Empty>}
+          {!mine && <GameProfileLine friend={shown.userId} name={shown.name} />}
           {!mine && <Versus me={p.userId} them={shown} rides={rides} duels={state.duels} scores={state.scores} kudos={kudos} units={units} now={now} />}
           {card?.year && <YearSquares year={card.year} />}
           <HogbucksMeter userId={shown.userId} mine={mine} name={shown.name} />
@@ -706,6 +708,7 @@ function Versus({
           ) : (
             <p className="text-ink-dim">No duels between you yet.</p>
           )}
+          <GameVersusLine friend={them.userId} name={them.name} />
           {live && liveOutcome && liveOutcome.state === 'live' && (
             <p className="rounded-xl bg-panel-2 px-3 py-2">
               This week’s duel ({METRIC_LABEL[live.metric].toLowerCase()}):{' '}

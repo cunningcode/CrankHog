@@ -1,5 +1,4 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
-import { AppShell } from './AppShell'
+import { createHashHistory, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
 import { RouteError } from './RouteError'
 import { HomePage } from '../features/home/HomePage'
 import { DevicesPage } from '../features/devices/DevicesPage'
@@ -29,8 +28,8 @@ import { YouPage, type YouTab } from '../features/you/YouPage'
 import { TroughPage } from '../features/wardrobe/WardrobePage'
 import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
 import { isNative } from '../platform/native'
-
-const rootRoute = createRootRoute({ component: AppShell })
+import { GAME_CAMPAIGN, GAME_HOME, GAME_ROUTES } from '@game/routes'
+import { rootRoute } from './root-route'
 
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: HomePage })
 
@@ -181,14 +180,14 @@ const adminRoute = createRoute({
 })
 
 // Hoggeymon (fetched only when opened; not in the iPhone app): first the choice of campaign or multiplayer (Ray, December
-// 2026), then the Hogfather's Debt campaign's title screen, coming soon
+// 2026); what each opens is the game's to say (`@game/routes`): its title screen, coming soon, in a build without it
 const pokehogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog',
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },
-  component: lazyRouteComponent(() => import('../features/pokehog/PokeHogHome'), 'PokeHogHome'),
+  component: GAME_HOME,
 })
 
 const pokehogCampaignRoute = createRoute({
@@ -197,7 +196,7 @@ const pokehogCampaignRoute = createRoute({
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },
-  component: lazyRouteComponent(() => import('../features/pokehog/PokeHogPage'), 'PokeHogPage'),
+  component: GAME_CAMPAIGN,
 })
 
 const routeTree = rootRoute.addChildren([
@@ -230,6 +229,7 @@ const routeTree = rootRoute.addChildren([
   adminRoute,
   pokehogRoute,
   pokehogCampaignRoute,
+  ...GAME_ROUTES,
 ])
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })

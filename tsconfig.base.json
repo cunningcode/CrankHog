@@ -19,7 +19,8 @@
       "@core/*": ["./src/core/*"],
       "@shared/*": ["./src/shared/*"],
       "@renderer/*": ["./src/renderer/src/*"],
-      "@cloud/*": ["./src/cloud/*"]
+      "@cloud/*": ["./src/cloud/*"],
+      "@game/*": ["./game/*", "./src/game-absent/*"]
     }
   }
 }

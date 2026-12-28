@@ -54,6 +54,7 @@ export function pickTrick(last: Emote | null, r: number, o: { canHover?: boolean
 export type ArmPose =
   | 'down'
   | 'rest'
+  | 'walk'
   | 'hip'
   | 'wave1'
   | 'wave2'

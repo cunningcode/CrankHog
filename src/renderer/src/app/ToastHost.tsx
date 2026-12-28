@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { CupSoda, Hand, Info, PiggyBank, Trophy, X } from 'lucide-react'
 import { readAvatar } from '@core/avatar/card'
 import { sendWave } from '../community/waves'
@@ -25,9 +26,10 @@ export function ToastHost() {
 
 function ToastCard({ toast }: { toast: Toast }) {
   useEffect(() => {
-    const id = setTimeout(() => dismissToast(toast.id), SHOW_MS)
+    const id = setTimeout(() => dismissToast(toast.id), toast.holdMs ?? SHOW_MS)
     return () => clearTimeout(id)
-  }, [toast.id])
+  }, [toast.id, toast.holdMs])
+  const navigate = useNavigate()
   const Icon = ICONS[toast.tone]
   return (
     <div
@@ -38,6 +40,19 @@ function ToastCard({ toast }: { toast: Toast }) {
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">{toast.title}</div>
         {toast.body && <div className="mt-0.5 text-xs text-ink-dim">{toast.body}</div>}
+        {toast.action && (
+          <button
+            type="button"
+            onClick={() => {
+              dismissToast(toast.id)
+              void navigate({ to: toast.action!.to, search: toast.action!.search } as never)
+            }}
+            className="mt-1 inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-on-accent"
+            data-testid="toast-action"
+          >
+            {toast.action.label}
+          </button>
+        )}
       </div>
       <button type="button" className="text-ink-faint hover:text-ink" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}>
         <X className="size-4" />

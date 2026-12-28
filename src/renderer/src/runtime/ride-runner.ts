@@ -37,6 +37,7 @@ import { dismissFuelAlarm, pushToast, rideStore, showFuelAlarm } from '../stores
 import { settingsStore } from '../stores/settings'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
+import { gameRideFinished, gameRideOver, gameRideStarted, gameRideThrown } from '@game/runtime'
 
 /** The note that this browser can't keep the screen on goes up once a page load. */
 let screenWakeNoted = false
@@ -93,6 +94,8 @@ export class RideRunner {
   private readonly sessionListeners = new Set<(session: RideSession) => void>()
   /** The mission this ride is, if any. */
   private mission: MissionRide | null = null
+  /** The flat course this ride goes round (a Flat ride with Map on Strava on), for Hoggeymon. */
+  private flatCourse: string | null = null
 
   constructor(private readonly deps: RideRunnerDeps) {
     bridge().on('ride.command', (cmd) => this.command(cmd))
@@ -165,6 +168,8 @@ export class RideRunner {
     this.session = session
     this.journey = journey
     this.mission = opts.mission ?? null
+    this.flatCourse = !journey && !(plan instanceof RoutePlan) && roadPrefs.gps ? (flatCourseForBuild(roadPrefs.flatCourse, isNative())?.id ?? null) : null
+    gameRideStarted()
     // before the store takes the new ride's id, so Sir Loin's race is read as it stood. Only extras:
     // if watching for them fails, the ride goes on without them (like prepareRideJourney)
     this.stopExtras()
@@ -311,7 +316,7 @@ export class RideRunner {
       const rj = this.journey ? await finishRideJourney(this.journey, { rideId: session.rideId, endedAt, simulated: session.options.simulated }).catch(() => null) : null
       const saved = await saveFinishedRide({
         rideId: session.rideId,
-        name: rideName({ name: session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title } : {}) }),
+        name: rideName({ name: plan?.finalName?.() ?? session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title } : {}) }),
         ...(rj ? { descriptionExtra: rj.description } : {}),
         kind: session.kind,
         simulated: session.options.simulated,
@@ -325,6 +330,8 @@ export class RideRunner {
         ...(this.mission ? { lapLabels: [...this.mission.lapLabels], mission: { id: this.mission.id, complete: this.mission.complete() } } : {}),
       })
       await recordTestOnRide(session.rideId)
+      const { startedAt, movingS, distanceM } = saved.summary
+      await gameRideFinished({ rideId: session.rideId, startedAt, endedAt, simulated: session.options.simulated, athlete: session.options.athlete, records, movingS, distanceM, flatCourse: this.flatCourse })
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
       const finishedJourney = rj?.saved.justFinished && rj.saved.journeyId ? await getJourney(rj.saved.journeyId) : null
       rideStore.setState({
@@ -350,6 +357,7 @@ export class RideRunner {
       })
       void this.loadRecoveries()
     } finally {
+      gameRideOver()
       this.session = null
       this.journey = null
       this.mission = null
@@ -360,12 +368,14 @@ export class RideRunner {
 
   /** Throws the ride away (the user confirmed). */
   async discard(): Promise<void> {
+    gameRideThrown()
     const session = this.session
     if (!session) return
     await session.finish()
     this.detach()
     dropMoments()
     await bridge().invoke('journal.remove', { rideId: session.rideId })
+    gameRideOver()
     this.session = null
     this.journey = null
     this.mission = null

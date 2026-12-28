@@ -88,10 +88,32 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The public app is this one with the game taken out, and it must still build and pass. Only where the game is.
+  without-game:
+    name: App without the game
+    needs: changes
+    if: ${{ github.event.repository.private && (needs.changes.outputs.code == 'true' || github.event_name != 'pull_request') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: scripts/without-game.sh --really
+      - run: npm run check
+      - run: npm run build:web
+      - run: npm run build:claude
+
   # Always runs, docs too: a leaked secret can be in any file.
   licenses-secrets:
     name: Licenses · secrets
     runs-on: ubuntu-latest
+    # the secret scan lists the pull request's commits, which in a private repository needs saying
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -106,10 +128,13 @@ jobs:
         if: ${{ !github.event.repository.private }}
         run: |
           found=$(git ls-files | grep -E \
+            -e '^game/' \
             -e '^src/core/(battles|campaign|world)/' \
+            -e '^src/core/avatar/side' \
             -e '^src/renderer/src/(battles|features/battles|features/world-art)/' \
             -e '^src/renderer/src/features/pokehog/' \
             -e '^src/cloud/pet-bouts' \
+            -e '^scripts/roads/' \
             -e '^supabase/migrations/[0-9]+_(pet_|hog_ball|hoggeymon)' \
             | grep -vE '^src/renderer/src/features/pokehog/(PokeHogHome\.tsx|PokeHogPage\.tsx|HomeHoggeymon(\.test)?\.tsx|title-motion\.ts|[a-z-]+\.jpg)$' || true)
           if [ -n "$found" ]; then
@@ -128,7 +153,7 @@ jobs:
   # the macOS job runs the same specs on every pull request. Split in four.
   e2e-linux:
     name: E2E (Linux, xvfb)
-    if: github.event_name != 'pull_request'
+    if: ${{ !github.event.repository.private && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -162,7 +187,8 @@ jobs:
   mac:
     name: E2E + DMG (macOS)
     needs: changes
-    if: needs.changes.outputs.code == 'true' || github.event_name != 'pull_request'
+    # Never in the private Hoggeymon repository: Mac minutes are billed there, and it publishes nothing. Ray's Mac runs these.
+    if: ${{ !github.event.repository.private && (needs.changes.outputs.code == 'true' || github.event_name != 'pull_request') }}
     runs-on: macos-latest
     permissions:
       contents: write
@@ -208,7 +234,10 @@ jobs:
           # notes from docs/releases/<tag>.md when the release has them
           NOTES="docs/releases/${GITHUB_REF_NAME}.md"
           if [ -f "$NOTES" ]; then set -- --notes-file "$NOTES"; else set -- --notes "Ad-hoc signed, un-notarized build for Apple Silicon Macs. The README's Install section has the one-time Gatekeeper step."; fi
-          gh release create "${GITHUB_REF_NAME}" release/*/*.dmg \
+          # Once releases have Hoggeymon, this build isn't one: only Ray's Mac makes those, and adds its DMG (dist:signed).
+          DMG=release/*/*.dmg
+          if node scripts/fetch-game.mjs --ships; then DMG=; fi
+          gh release create "${GITHUB_REF_NAME}" $DMG \
             --title "CrankHog ${GITHUB_REF_NAME}" \
             "$@" \
             --verify-tag $PRE

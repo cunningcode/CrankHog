@@ -82,6 +82,7 @@ import { wardrobeStore } from '../../wardrobe/store'
 import { rideRise } from './ride-relief'
 import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 import { watchHostStore } from '../../community/watch-host'
+import type { RiderBox } from './companion'
 import type { SkySpot } from '../../hogbucks/sky-spot'
 import { hogbucksStore } from '../../hogbucks/store'
 import { noteSeen } from '@core/pixel-road/moments'
@@ -255,9 +256,11 @@ export function usePixelLoop(
     spot?: SkySpot | null
     /** Where each friend riding beside you is on screen, every frame (none when nobody is), for their tags. */
     onFriendHeads?: (heads: readonly FriendHead[]) => void
+    /** Where the rider is on screen every frame, for something riding along beside them (companion.tsx). */
+    onRiderBox?: (box: RiderBox | null) => void
   },
 ): void {
-  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot, onFriendHeads } = o
+  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot, onFriendHeads, onRiderBox } = o
   useEffect(() => {
     const el = canvas.current
     if (!el || !layout) return
@@ -272,7 +275,10 @@ export function usePixelLoop(
     // for ride moments: the frame on the canvas, held still while one is taken, and drawn again with no road packs
     const { source, forget } = roadSource(el, raster, view.caches)
     // a ride moment being taken: friends' names and watts come off the page with them (moment-frames.ts)
-    source.onHold = () => onFriendHeads?.([])
+    source.onHold = () => {
+      onFriendHeads?.([])
+      onRiderBox?.(null)
+    }
     // the road packs' part of the scene, one object filled in again each frame
     const scenePacks: ScenePacks = {}
     const eased: WeatherNow = { ...CLEAR }
@@ -490,6 +496,13 @@ export function usePixelLoop(
         )
       }
 
+      // where the rider is, in CSS px, for whatever rides along beside them (the rider is drawn last)
+      if (onRiderBox) {
+        const s = layout.cssPerArt
+        const box = cast.at(-1)?.kind === 'rider' ? shown.cast.at(-1) : undefined
+        onRiderBox(box ? { left: layout.offsetX + box.x * s, top: box.y * s, w: box.w * s, h: box.h * s } : null)
+      }
+
       // where the coach's head is on screen, in CSS px, for their speech bubble to ride over
       const coach = cast.find((c) => c.kind === 'coach')
       if (onCoachHead && coach) {
@@ -540,7 +553,7 @@ export function usePixelLoop(
       overlay?.hide()
       forget()
     }
-  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot, onFriendHeads])
+  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot, onFriendHeads, onRiderBox])
 
   // the view closing lets its drawn sprites and skies go
   useEffect(() => releasePixelCaches, [])

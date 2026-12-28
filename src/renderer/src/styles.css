@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Hoggeymon's own folder is outside the page's, so its classes are looked for by name (nothing there in the public app) */
+@source "../../../game";
 
 /* CrankHog brand tokens ("Velodrome"). The full guidelines, with the reasons
    behind every value, are in docs/BRAND.md; change a colour there and here

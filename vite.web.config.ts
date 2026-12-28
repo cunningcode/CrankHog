@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { gameDir } from './scripts/game-dir'
 import pkg from './package.json' with { type: 'json' }
 
 /**
@@ -55,6 +56,7 @@ export default defineConfig({
       '@shared': resolve(__dirname, 'src/shared'),
       '@renderer': resolve(__dirname, 'src/renderer/src'),
       '@cloud': resolve(__dirname, 'src/cloud'),
+      '@game': gameDir(__dirname),
     },
   },
   define: { __CRANKHOG_WEB__: 'true', __CRANKHOG_VERSION__: JSON.stringify(pkg.version), __CRANKHOG_CLOUD__: JSON.stringify(cloud) },

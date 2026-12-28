@@ -16,6 +16,7 @@
 // An item shows only once it's `ready` in this build (drawn in 2D and 3D and
 // working), so the stack can land a shelf at a time; 2.x.0 ships with all of
 // them ready (a test lists what isn't).
+import { GAME_SHOP } from '@game/core'
 
 export type Shelf = 'bikes' | 'kit' | 'riders' | 'cloud' | 'road' | 'coach' | 'profile' | 'pets' | 'dares' | 'silly'
 export type ShopKind = 'wear' | 'keep' | 'use' | 'timed' | 'burn'
@@ -167,6 +168,8 @@ export const SHOP: readonly ShopItem[] = [
   S('silly', 'billboard', 'Billboard on a friend’s road', 500, 'timed', 'Your words on their Pixel Road for a week. Word filter, reportable, removable.', { days: 7, ready: true }),
   S('silly', 'hill', 'Name a hill', 3_000, 'keep', 'Name a climb on a journey, for you and your friends.', { ready: true }),
   S('silly', 'toilet', 'Golden toilet trophy', 30_000, 'keep', 'Sits in your profile’s trophy case. It means nothing.', { ready: true }),
+  // Hoggeymon's own, where the build has it
+  ...GAME_SHOP,
 ]
 
 export const shopItem = (id: string): ShopItem | undefined => SHOP.find((i) => i.id === id)

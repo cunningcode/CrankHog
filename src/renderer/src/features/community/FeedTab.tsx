@@ -24,6 +24,7 @@ import { ReactionIcon } from './reaction-icons'
 import { ReportCommentButton, SafetyMenu } from './safety'
 import { Empty, FriendCoachAvatar, PowerSpark, RiderFace } from './shared'
 import { GoldName } from '../hogbucks/Flair'
+import { GameFeedCard } from '@game/ui'
 
 const unknown = (userId: string): Rider => ({ userId, name: 'A friend', photo: null, ftpW: null, weightKg: null })
 
@@ -361,6 +362,7 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
           </button>
         </Empty>
       )}
+      <GameFeedCard me={me} nameOf={(id) => names.get(id)?.name ?? 'A friend'} />
       {feed.activities.length === 0 && friendCount > 0 && <Empty title="No rides yet">Rides from the last five weeks show up here, yours and your friends'.</Empty>}
       {[...feed.activities.filter((a) => a.id === focus), ...feed.activities.filter((a) => a.id !== focus)].map((a) => (
         <ActivityCard

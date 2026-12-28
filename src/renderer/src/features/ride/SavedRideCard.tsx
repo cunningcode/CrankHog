@@ -12,6 +12,7 @@ import { RideLevelsLine } from '../progression/RideLevels'
 import { useUpload } from '../history/use-upload'
 import { WardrobeUnlocksLine } from '../wardrobe/WardrobeUnlocksLine'
 import { HogbucksLine } from '../hogbucks/HogbucksLine'
+import { GameRideLine } from '@game/ui'
 import { WhoWatched } from '../watch/WhoWatched'
 import { SendMomentToCrew } from '../community/crew/SendMomentToCrew'
 import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
@@ -76,6 +77,7 @@ export function SavedRideCard() {
       {!s.simulated && <RideLevelsLine rideId={s.id} />}
       {!s.simulated && <WardrobeUnlocksLine rideId={s.id} />}
       {!s.simulated && <HogbucksLine rideId={s.id} />}
+      {!s.simulated && <GameRideLine rideId={s.id} />}
       <WhoWatched rideId={s.id} />
       {saved.journey && <SavedJourneyLine j={saved.journey} />}
       {uploadSkipText(saved.stravaSkip) && (

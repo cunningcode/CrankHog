@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CATALOG, computeUnlocks, itemById, unlockLabel } from '../wardrobe'
 import { buyProblem, owns, readPrices, SHELVES, SHOP, shopItem, shopItemForWardrobe, shopShows } from './shop'
@@ -9,11 +9,15 @@ const migration = readFileSync(new URL('../../../supabase/migrations/20261223010
 // prices changed by later migrations, in order: `update public.hogbucks_prices set price = N where item in (…)`
 const MIGRATIONS = new URL('../../../supabase/migrations/', import.meta.url)
 const repriced = new Map<string, number>()
-const LATER = readdirSync(MIGRATIONS).filter((n) => n > '20261223010000_hogbucks_shop.sql' && n.endsWith('.sql')).sort()
+// Hoggeymon's own, where its folder is here
+const GAME_MIGRATIONS = new URL('../../../game/supabase/migrations/', import.meta.url)
+const LATER = [MIGRATIONS, GAME_MIGRATIONS].filter((dir) => existsSync(dir))
+  .flatMap((dir) => readdirSync(dir).map((n) => ({ n, url: new URL(n, dir) })))
+  .filter(({ n }) => n > '20261223010000_hogbucks_shop.sql' && n.endsWith('.sql')).sort((a, b) => (a.n < b.n ? -1 : 1)).map((f) => f.url)
 // items added to the shop by later migrations: their `insert into public.hogbucks_prices` rows, in the first one's shape
-const added = LATER.flatMap((f) => [...readFileSync(new URL(f, MIGRATIONS), 'utf8').matchAll(/insert into public\.hogbucks_prices[^;]*;/g)].map((m) => m[0])).join('\n')
+const added = LATER.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/insert into public\.hogbucks_prices[^;]*;/g)].map((m) => m[0])).join('\n')
 for (const f of LATER) {
-  for (const m of readFileSync(new URL(f, MIGRATIONS), 'utf8').matchAll(/update public\.hogbucks_prices set price = (\d+) where item in \(([^)]*)\)/g)) {
+  for (const m of readFileSync(f, 'utf8').matchAll(/update public\.hogbucks_prices set price = (\d+) where item in \(([^)]*)\)/g)) {
     for (const id of m[2]!.matchAll(/'([a-z0-9-]+)'/g)) repriced.set(id[1]!, Number(m[1]))
   }
 }

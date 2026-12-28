@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+import { gameDir } from './scripts/game-dir'
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
@@ -10,6 +11,7 @@ export default defineConfig({
       '@shared': r('./src/shared'),
       '@renderer': r('./src/renderer/src'),
       '@cloud': r('./src/cloud'),
+      '@game': gameDir(r('.')),
     },
   },
   define: { __CRANKHOG_WEB__: 'false', __CRANKHOG_VERSION__: JSON.stringify('0.0.0-test') },
@@ -20,7 +22,7 @@ export default defineConfig({
         test: {
           name: 'core',
           environment: 'node',
-          include: ['src/core/**/*.test.ts', 'src/shared/**/*.test.ts', 'tests/sim/**/*.test.ts', 'tests/unit/**/*.test.ts'],
+          include: ['src/core/**/*.test.ts', 'src/shared/**/*.test.ts', 'game/src/core/**/*.test.ts', 'tests/sim/**/*.test.ts', 'tests/unit/**/*.test.ts'],
         },
       },
       {
@@ -28,7 +30,7 @@ export default defineConfig({
         test: {
           name: 'main',
           environment: 'node',
-          include: ['src/main/**/*.test.ts', 'src/cloud/**/*.test.ts', 'supabase/functions/**/*.test.ts'],
+          include: ['src/main/**/*.test.ts', 'src/cloud/**/*.test.ts', 'game/src/cloud/**/*.test.ts', 'src/game-absent/**/*.test.ts', 'supabase/functions/**/*.test.ts'],
         },
       },
       {
@@ -38,7 +40,7 @@ export default defineConfig({
           environment: 'happy-dom',
           // a frame (Strava's route card) is never fetched: no test reaches the network
           environmentOptions: { happyDOM: { settings: { disableIframePageLoading: true } } },
-          include: ['src/renderer/**/*.test.{ts,tsx}'],
+          include: ['src/renderer/**/*.test.{ts,tsx}', 'game/src/renderer/**/*.test.{ts,tsx}'],
         },
       },
     ],

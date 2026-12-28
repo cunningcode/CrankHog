@@ -74,6 +74,11 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
   // The ride engine and Bluetooth live in the renderer: if it dies, bring it
   // straight back so the journal can be recovered and devices reconnect.
   // At most three reloads a minute, so a crash loop can't spin forever.
+  // the battle arena's own lines (a drawing that failed, a stage made again, graphics that came back) go to the app's
+  // log too, so a black fight picture can be traced; they name the arena and the Hoggeymon kinds, nothing personal
+  win.webContents.on('console-message', (event) => {
+    if (event.message.startsWith('battle arena:')) console.error(`[crankhog] ${event.message.slice(0, 500)}`)
+  })
   const reloads: number[] = []
   win.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit' || win.isDestroyed()) return

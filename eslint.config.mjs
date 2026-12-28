@@ -13,6 +13,7 @@ const reactRefresh = reactRefreshModule.default ?? reactRefreshModule
 //   src/main      Electron main process (Node)
 //   src/renderer  React UI (browser), talks to main only via window.crankhog
 //   src/cloud     the Supabase client, shared by main (Mac) and the page (web, iPhone)
+//   game/src      Hoggeymon, in its own private repository's checkouts only: core, cloud and renderer again, same rules
 const NODE_BUILTINS = [
   'node:*', 'fs', 'fs/*', 'path', 'os', 'child_process', 'crypto', 'http', 'https', 'net',
   'url', 'util', 'stream', 'events', 'worker_threads', 'zlib', 'dgram', 'dns', 'tls',
@@ -36,7 +37,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['src/core/**/*.ts', 'src/shared/**/*.ts'],
+    files: ['src/core/**/*.ts', 'src/shared/**/*.ts', 'game/src/core/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': ['error', {
@@ -52,7 +53,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['src/renderer/**/*.{ts,tsx}'],
+    files: ['src/renderer/**/*.{ts,tsx}', 'game/*.{ts,tsx}', 'game/src/renderer/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser, __CRANKHOG_WEB__: 'readonly' } },
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },
     rules: {
@@ -66,8 +67,34 @@ export default defineConfig(
       }],
     },
   },
+  // Pet battles and the walking world under them stand on their own: the campaign is built on them, never the other way
+  // round, so either can ship without it. Each repeats its folder's own rule above, which it would otherwise replace.
   {
-    files: ['src/cloud/**/*.ts'],
+    files: ['game/src/core/battles/**/*.ts', 'game/src/core/world/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['electron', 'electron/*', 'react', 'react-dom', 'react/*', 'dexie', '@renderer/*', '@main/*', ...NODE_BUILTINS], message: 'src/core and src/shared must stay pure TypeScript: no DOM, Node, Electron, React or Dexie.' },
+          { group: ['**/campaign', '**/campaign/**'], message: 'Pet battles never import the campaign, which is built on them.' },
+        ],
+      }],
+    },
+  },
+  {
+    files: ['game/src/renderer/battles/**/*.{ts,tsx}', 'game/src/renderer/features/battles/**/*.{ts,tsx}', 'game/src/renderer/features/world-art/**/*.{ts,js}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['electron', 'electron/*', '@main/*', ...NODE_BUILTINS], message: 'The renderer must not import Node or Electron. Call main through window.crankhog.' },
+          { group: ['**/campaign', '**/campaign/**', '**/pokehog/**'], message: 'Pet battles never import the campaign, which is built on them.' },
+        ],
+      }],
+    },
+  },
+  {
+    files: ['src/cloud/**/*.ts', 'game/src/cloud/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': ['error', {
@@ -96,7 +123,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['tests/**/*.ts', 'scripts/**/*.{ts,mjs}', '*.config.{ts,mts,mjs}', '**/*.test.{ts,tsx}'],
+    files: ['tests/**/*.ts', 'scripts/**/*.{ts,mjs}', 'game/scripts/**/*.mjs', '*.config.{ts,mts,mjs}', '**/*.test.{ts,tsx}'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 )

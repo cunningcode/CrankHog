@@ -1,5 +1,5 @@
 // Keeps the usage stats up with CrankHog: anything new must say what the stats count of it (core/usage/coverage.ts).
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { COUNTED_SETTINGS, FEATURES, UNCOUNTED_SETTINGS } from '@core/usage/coverage'
@@ -9,6 +9,8 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 
 const ROOT = process.cwd()
 const PAGE = join(ROOT, 'src/renderer/src')
+/** The app's own page, and Hoggeymon's where its folder is here. */
+const PAGES = [PAGE, join(ROOT, 'game/src/renderer')].filter((p) => existsSync(p))
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 const dirs = (path: string) => readdirSync(path, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
 
@@ -20,14 +22,14 @@ function leaves(o: object, at = ''): string[] {
   })
 }
 
-const source = readdirSync(PAGE, { recursive: true, encoding: 'utf8' })
+const source = PAGES.flatMap((page) => readdirSync(page, { recursive: true, encoding: 'utf8' })
   .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
-  .map((f) => readFileSync(join(PAGE, f), 'utf8'))
+  .map((f) => readFileSync(join(page, f), 'utf8')))
   .join('\n')
 
 describe('the usage stats keep up with the app', () => {
   it('say what they count of every feature folder (core/usage/coverage.ts FEATURES)', () => {
-    expect(Object.keys(FEATURES).sort()).toEqual(dirs(join(PAGE, 'features')).sort())
+    expect(Object.keys(FEATURES).sort()).toEqual([...new Set(PAGES.flatMap((p) => dirs(join(p, 'features'))))].sort())
   })
 
   it('say of every setting whether they count what riders pick (COUNTED_SETTINGS or UNCOUNTED_SETTINGS)', () => {

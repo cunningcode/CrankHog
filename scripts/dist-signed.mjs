@@ -15,6 +15,9 @@
 // - CrankHog's cloud project, in the keychain as service `crankhog-supabase`
 //   (see scripts/cloud-config.mjs). Without it the release builds anyway, with
 //   no Account tab and no sync, and says so.
+// - once game-version.json says Hoggeymon ships, a GitHub sign-in that can read
+//   its private repository: the release fetches the pinned version, and stops
+//   without it. Until then a release never has the game, whatever's in game/.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -22,6 +25,7 @@ import { basename } from 'node:path'
 import { withFileHash } from './feed-hash.mjs'
 import { bundleCarries, KEYCHAIN_SERVICE, resolveGoogleApp } from './google-app.mjs'
 import { CLOUD_KEYCHAIN_SERVICE, resolveCloudConfig } from './cloud-config.mjs'
+import { fetchGame, filesUnder, gameProblem, pinnedGame } from './game-release.mjs'
 
 const profile = process.env.CRANKHOG_NOTARY_PROFILE ?? 'crankhog'
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -85,10 +89,23 @@ console.log(`Signing as "Developer ID Application: ${identity}", notarizing with
 console.log(`Google app from the ${google.source}: client …${clientId.replace('.apps.googleusercontent.com', '').slice(-6)}.`)
 console.log(cloud.ok ? `Cloud project from the ${cloud.source}: ${cloud.config.url}.\n` : `No cloud project (${cloud.error}) This release has no Account tab and no sync. See docs/CLOUD.md.\n`)
 
-run('npm', ['run', 'build'], { CRANKHOG_GOOGLE_CLIENT_ID: clientId, CRANKHOG_GOOGLE_CLIENT_SECRET: clientSecret, ...cloudEnv })
+let game
+try {
+  game = pinnedGame(process.cwd())
+  if (game.ships) fetchGame(process.cwd(), game.commit)
+} catch (e) {
+  fail(e instanceof Error ? e.message : String(e))
+}
+console.log(game.ships ? `With Hoggeymon ${game.commit.slice(0, 8)}.\n` : 'Without Hoggeymon (game-version.json).\n')
+// the pinned game was written against some version of the app: make sure it's still one it fits
+if (game.ships) run('npm', ['run', 'typecheck'])
+
+run('npm', ['run', 'build'], { CRANKHOG_GAME: game.ships ? 'on' : 'off', CRANKHOG_GOOGLE_CLIENT_ID: clientId, CRANKHOG_GOOGLE_CLIENT_SECRET: clientSecret, ...cloudEnv })
 if (!bundleCarries(readFileSync('out/main/index.js', 'utf8'), clientId)) {
   fail('The build doesn\'t carry the Google app. Check the __CRANKHOG_GOOGLE_APP__ define in electron.vite.config.ts.')
 }
+const wrong = gameProblem(filesUnder('out', ['web', 'ios-web']), game.ships)
+if (wrong) fail(wrong)
 run(
   'npx',
   [

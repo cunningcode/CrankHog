@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hashValue } from '@core/cloud/hash'
 import { recordId, type CloudRecord, type RecordPush } from '@core/cloud/records'
 import { recordsToStreams } from '@core/ride/streams'
@@ -8,6 +8,8 @@ import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatc
 import { recordSettings, RIDER_SETTINGS_VERSION } from '@shared/settings-sync'
 import { CrankHogDb } from '../db/db'
 import { DataSync, forgetGarminHere, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
+
+vi.mock('@game/merges', () => ({ GAME_MERGES: { 'test.union': (a: unknown, b: unknown) => [...new Set([...(a as string[]), ...(b as string[])])] } }))
 
 /** The server's rules in memory (*_sync_server_clock.sql): one counter, an older change never overwrites a newer one unless it was made on it, and none is later than now. */
 class FakeCloud implements DataCloud {
@@ -179,6 +181,38 @@ describe('cloud data sync between two devices', () => {
     await mac.sync.pass()
     expect((await mac.db.plans.get('p1'))?.name).toBe('Base (phone)')
     expect((await phone.db.plans.get('p1'))?.name).toBe('Base (phone)')
+  })
+
+  it('puts two devices’ changes to one of the game’s records together, so neither loses its own', async () => {
+    const both = async (d: Device) => ((await d.db.kv.get('test.union'))!.value as string[]).slice().sort()
+    await mac.db.kv.put({ key: 'test.union', value: ['start'] })
+    await mac.sync.pass()
+    await phone.sync.pass()
+    await mac.db.kv.put({ key: 'test.union', value: ['start', 'mac'] })
+    await phone.db.kv.put({ key: 'test.union', value: ['start', 'phone'] })
+    await mac.sync.pass()
+    await phone.sync.pass()
+    await mac.sync.pass()
+    expect(await both(phone)).toEqual(['mac', 'phone', 'start'])
+    expect(await both(mac)).toEqual(['mac', 'phone', 'start'])
+  })
+
+  // a build without Hoggeymon (src/game-absent) on one of the rider's devices must never harm what the game saved on another
+  it('carries a game’s save it knows nothing about as it is, and never sends it back changed', async () => {
+    const save = { pets: [{ uid: 'a', from: 'a newer build', deep: { n: [1, null, 'x'] } }], unknown: true }
+    await mac.db.kv.put({ key: 'battles.pen', value: save })
+    await mac.sync.pass()
+    await phone.sync.pass()
+    expect((await phone.db.kv.get('battles.pen'))?.value).toEqual(save)
+    await phone.db.kv.put({ key: 'something.else', value: 1 })
+    await phone.sync.pass()
+    const next = { ...save, pets: [...save.pets, { uid: 'b' }] }
+    await mac.db.kv.put({ key: 'battles.pen', value: next })
+    await mac.sync.pass()
+    await phone.sync.pass()
+    await mac.sync.pass()
+    expect((await mac.db.kv.get('battles.pen'))?.value).toEqual(next)
+    expect((await phone.db.kv.get('battles.pen'))?.value).toEqual(next)
   })
 
   // Garmin's agreement: no build from before Garmin may hand Garmin data to its coach or to Claude, so Garmin's rows go

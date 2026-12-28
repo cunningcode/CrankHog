@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
+import { GAME_HERE } from '@game/core'
 import { isNative } from '../../platform/native'
 import battle from './battle.jpg'
 
@@ -16,7 +17,7 @@ export function HomeHoggeymon() {
       data-testid="home-hoggeymon"
     >
       <span className="flex flex-col justify-center px-5 py-4 sm:px-6">
-        <span className="eyebrow text-board/70">Coming soon</span>
+        <span className="eyebrow text-board/70">{GAME_HERE ? 'Play' : 'Coming soon'}</span>
         <span className="mt-1 font-display text-3xl font-bold uppercase tracking-[0.12em]">Hoggeymon</span>
         <span className="mt-1 max-w-md text-sm text-board/80">Find your team, then battle your friends' teams. Your legs are the power.</span>
         <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold">

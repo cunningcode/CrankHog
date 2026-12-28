@@ -13,6 +13,8 @@ import { hogbucks } from '@core/hogbucks/ranks'
 import { bookShown } from '../../community/crew-race'
 import { hogbucksCloud } from '../../hogbucks/client'
 import { refreshBets, useBets } from '../../hogbucks/bets'
+import { useGameWaiting } from '@game/state'
+import { GameWaitingLines } from '@game/ui'
 import { dateKey } from '@core/workout/schedule'
 import { community } from '../../community/client'
 import { namesOf } from '../../community/riders'
@@ -84,7 +86,12 @@ function GiftLine({ g, from }: { g: Gift; from: { userId: string; name: string; 
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void decline()}>
               No thanks
             </Button>
-            <button type="button" onClick={() => openReport({ kind: 'gift', id: g.id, rider: { userId: from.userId, name: from.name } }, () => void refreshCommunity())} className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" aria-label="Report this workout">
+            <button
+              type="button"
+              onClick={() => openReport({ kind: 'gift', id: g.id, rider: { userId: from.userId, name: from.name } }, () => void refreshCommunity())}
+              className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1"
+              aria-label="Report this workout"
+            >
               <Flag className="size-3.5" />
             </button>
           </div>
@@ -107,6 +114,7 @@ export function WaitingForYou() {
   // a friend's Hogbucks challenge, where bets are (never the iPhone)
   const myBets = useBets((s) => s.mine)
   const hogAsks = bookShown() && me ? waitingOnMe(myBets?.bets ?? [], me) : []
+  const game = useGameWaiting(me)
   const duels = state.duels.filter((d) => d.status === 'pending' && d.opponent === me && d.endsAt > now)
   const gifts = state.gifts.filter((g) => g.status === 'pending' && g.to === me)
   const crews = state.crews.filter((c) => c.myStatus === 'invited')
@@ -114,7 +122,8 @@ export function WaitingForYou() {
   const asks = state.bookieAsks
   const listAsks = state.listAsks
   const requests = state.friends.filter((f) => f.direction === 'incoming')
-  if (requests.length + duels.length + hogAsks.length + gifts.length + crews.length + challenges.length + asks.length + listAsks.length === 0) return null
+  if (requests.length + duels.length + hogAsks.length + game + gifts.length + crews.length + challenges.length + asks.length + listAsks.length === 0)
+    return null
   const who = (id: string) => names.get(id) ?? { userId: id, name: 'A friend', photo: null, ftpW: null, weightKg: null }
   const answer = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -140,7 +149,13 @@ export function WaitingForYou() {
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerFriend(f.userId, true))}>
               <UserPlus className="size-3.5" /> Accept
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerFriend(f.userId, false))} aria-label={`Decline ${f.name}’s request`}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void answer(() => community.answerFriend(f.userId, false))}
+              aria-label={`Decline ${f.name}’s request`}
+            >
               <X className="size-3.5" />
             </Button>
             {/* a stranger's name and photo are first seen here: report or block them as on the Friends tab */}
@@ -151,12 +166,19 @@ export function WaitingForYou() {
           <li key={d.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="duel-invite">
             <Swords className="size-4 shrink-0 text-ink-faint" />
             <span className="min-w-0 flex-1 basis-48">
-              <span className="font-semibold">{who(d.challenger).name}</span> challenged you to a duel this week: most {METRIC_LABEL[d.metric].toLowerCase()} by Monday. The loser owes a coffee.
+              <span className="font-semibold">{who(d.challenger).name}</span> challenged you to a duel this week: most {METRIC_LABEL[d.metric].toLowerCase()} by
+              Monday. The loser owes a coffee.
             </span>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerDuel(d.id, true))}>
               <Check className="size-3.5" /> Take it on
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerDuel(d.id, false))} aria-label="Turn the duel down">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void answer(() => community.answerDuel(d.id, false))}
+              aria-label="Turn the duel down"
+            >
               <X className="size-3.5" />
             </Button>
           </li>
@@ -165,17 +187,30 @@ export function WaitingForYou() {
           <li key={b.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="hogbucks-challenge">
             <Swords className="size-4 shrink-0 text-ink-faint" />
             <span className="min-w-0 flex-1 basis-48">
-              <span className="font-semibold">{b.riders.find((r) => r.userId === b.owner)?.name ?? 'A friend'}</span> challenged you to a head to head: {METRIC_WORDS[b.metric].challenge.toLowerCase()}
+              <span className="font-semibold">{b.riders.find((r) => r.userId === b.owner)?.name ?? 'A friend'}</span> challenged you to a head to head:{' '}
+              {METRIC_WORDS[b.metric].challenge.toLowerCase()}
               {b.metric === 'ftp20' && b.target ? ` (${Math.round(b.target)} W)` : ''}, {hogbucks(b.stake)} each, to the end of the week.
             </span>
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => hogbucksCloud.answerChallenge(b.id, true).then(() => refreshBets()))}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              onClick={() => void answer(() => hogbucksCloud.answerChallenge(b.id, true).then(() => refreshBets()))}
+            >
               <Check className="size-3.5" /> Take it
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => hogbucksCloud.answerChallenge(b.id, false).then(() => refreshBets()))} aria-label="Turn the challenge down">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void answer(() => hogbucksCloud.answerChallenge(b.id, false).then(() => refreshBets()))}
+              aria-label="Turn the challenge down"
+            >
               <X className="size-3.5" />
             </Button>
           </li>
         ))}
+        <GameWaitingLines me={me} nameOf={(id) => who(id).name} />
         {gifts.map((g) => (
           <GiftLine key={g.id} g={g} from={who(g.from)} />
         ))}
@@ -202,12 +237,19 @@ export function WaitingForYou() {
           <li key={a.raceId} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="bookie-ask">
             <HandCoins className="size-4 shrink-0 text-ink-faint" />
             <span className="min-w-0 flex-1 basis-48">
-              <span className="font-semibold">{a.crewName}</span> wants you to run the book on <span className="font-semibold">{a.raceName}</span>: every bet placed with the book is against you. Play money, settled between you.
+              <span className="font-semibold">{a.crewName}</span> wants you to run the book on <span className="font-semibold">{a.raceName}</span>: every bet
+              placed with the book is against you. Play money, settled between you.
             </span>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerBookie(a.raceId, true))}>
               <Check className="size-3.5" /> Run the book
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerBookie(a.raceId, false))} aria-label="Turn it down">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void answer(() => community.answerBookie(a.raceId, false))}
+              aria-label="Turn it down"
+            >
               <X className="size-3.5" />
             </Button>
           </li>
@@ -216,7 +258,8 @@ export function WaitingForYou() {
           <li key={a.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="race-list-ask">
             <ListPlus className="size-4 shrink-0 text-ink-faint" />
             <span className="min-w-0 flex-1 basis-48">
-              <span className="font-semibold">{a.authorName}</span> asked to add “{a.body}” to the {a.list === 'week' ? 'race week list' : 'packing list'} for <span className="font-semibold">{a.raceName}</span> ({a.crewName}).
+              <span className="font-semibold">{a.authorName}</span> asked to add “{a.body}” to the {a.list === 'week' ? 'race week list' : 'packing list'} for{' '}
+              <span className="font-semibold">{a.raceName}</span> ({a.crewName}).
             </span>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerRaceListItem(a.id, true))}>
               <Check className="size-3.5" /> Add it

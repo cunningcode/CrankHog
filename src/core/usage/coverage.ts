@@ -6,12 +6,14 @@
 //   - 'database': a view in the stats schema reads it from a table that already keeps it;
 //   - a reason it isn't counted.
 // Counting something new also means a line in docs/CLOUD.md ("Usage stats") and on the site's privacy page.
+import { GAME_FEATURES } from '@game/core'
 import type { UsageName } from './usage-events'
 
 export type Counted = readonly UsageName[] | 'screens' | 'database' | { readonly not: string }
 
 /** Every folder in src/renderer/src/features. */
 export const FEATURES: Readonly<Record<string, Counted>> = {
+  ...GAME_FEATURES,
   account: ['app.open'],
   admin: { not: 'the page that reads the stats' },
   ai: ['coach.chat', 'coach.health'],

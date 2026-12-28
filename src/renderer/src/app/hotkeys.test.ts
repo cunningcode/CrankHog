@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { dialogOpen, isShortcut } from './hotkeys'
+import { dialogOpen, dialogOpenBesides, isShortcut } from './hotkeys'
 
 /** Presses `key` on `target` (in the page), and says whether a one-key shortcut would take it. */
 function press(target: Element, init: KeyboardEventInit = {}): boolean {
@@ -51,5 +51,16 @@ describe('dialogOpen', () => {
     document.body.replaceChildren()
     add('<div role="alertdialog"></div>')
     expect(dialogOpen()).toBe(true)
+  })
+})
+
+describe('dialogOpenBesides', () => {
+  afterEach(() => document.body.replaceChildren())
+  it('leaves out the dialog its own keys live in, and sees any other', () => {
+    document.body.innerHTML = '<div role="dialog" aria-label="On the bike with Sam"><div data-pick-keys></div></div>'
+    expect(dialogOpen()).toBe(true)
+    expect(dialogOpenBesides('[data-pick-keys]')).toBe(false)
+    document.body.insertAdjacentHTML('beforeend', '<div role="alertdialog"></div>')
+    expect(dialogOpenBesides('[data-pick-keys]')).toBe(true)
   })
 })

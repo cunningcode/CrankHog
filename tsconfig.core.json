@@ -7,6 +7,6 @@
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["src/core/**/*.ts", "src/core/host.d.ts", "src/shared/**/*.ts"],
-  "exclude": ["src/core/**/*.test.ts", "src/shared/**/*.test.ts"]
+  "include": ["src/core/**/*.ts", "src/core/host.d.ts", "src/shared/**/*.ts", "game/src/core/**/*.ts"],
+  "exclude": ["game/src/core/**/*.test.ts", "src/core/**/*.test.ts", "src/shared/**/*.test.ts"]
 }

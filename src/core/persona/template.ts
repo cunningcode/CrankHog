@@ -52,7 +52,9 @@ export function buildFacts(ctx: CoachContext): Facts {
   const power = num('power')
   const target = num('targetW')
   if (power !== undefined && target !== undefined && target > 0) {
-    derive('pct', (power / target) * 100)
+    // off the step's cadence, the watts alone aren't on target: never praised as on it, never called short either
+    const raw = (power / target) * 100
+    derive('pct', f.cadenceOff && raw >= 95 ? Math.min(raw, 97) : raw)
     derive('deficitW', target - power)
     derive('surplusW', power - target)
   }

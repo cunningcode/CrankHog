@@ -3,6 +3,7 @@
 // power, heart rate, speed, distance or where it went, never words anyone wrote, never a name. The database adds
 // watch-alongs itself (watch.join, watch.left, watch.cheer: names no app may send). Ray reads them through the stats
 // schema's views (docs/CLOUD.md, "Usage stats").
+import { GAME_EVENTS } from '@game/core'
 
 /** What the apps send. A new event goes here first, with the props it may carry. */
 export const USAGE_EVENTS = {
@@ -47,6 +48,8 @@ export const USAGE_EVENTS = {
   'load.warning': ['kinds'],
   /** The rider pressed Got it on them: the same kinds. */
   'load.seen': ['kinds'],
+  // Hoggeymon's, where the build has it
+  ...GAME_EVENTS,
   /** The rider started the phone remote. */
   'remote.start': [],
   /** The rider opened the mini-HUD. */

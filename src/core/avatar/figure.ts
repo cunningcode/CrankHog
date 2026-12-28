@@ -60,6 +60,8 @@ function halfWidth(o: number, female: boolean): number {
 const ARMS: Record<ArmPose, { e: Vec; h: Vec }> = {
   down: { e: [1, 10], h: [2, 19] },
   rest: { e: [3, 9], h: [8, 16] },
+  // swung forward mid-stride, seen face on: the hand up a little and out
+  walk: { e: [2, 9], h: [4, 16] },
   hip: { e: [6, 8], h: [0, 15] },
   wave1: { e: [6, -4], h: [9, -12] },
   wave2: { e: [6, -4], h: [4, -13] },
@@ -101,7 +103,7 @@ const BAYER = [
 ]
 
 /** The jersey's colour at (x across from the middle, o up from the feet); `arm` for a sleeve, `back` from behind. */
-function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: string, back = false): Pixel {
+export function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: string, back = false): Pixel {
   const dressed = costumeAt(j, x, o, arm, skin, back)
   if (dressed !== null) return dressed
   const base = hex(j.base)
@@ -149,7 +151,7 @@ function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: stri
 }
 
 /** Where the pants stop and the skin, socks and shoes take over, up the leg (o from the ground). */
-function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
+export function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
   const base = hex(p.base)
   const socks = hex(p.socks)
   if (o <= 3) return p.pattern === 'greaves' ? skin : p.shoes ? hex(p.shoes) : SHOE
@@ -553,7 +555,7 @@ export function figurePhoto(look: Look, pose: Pose, g: number, opts: FigureOptio
 }
 
 /** The secret rider's pixel head (pixel-road/clav-head.ts), its chin on the neck; from behind, its hair. The photo's fallback. */
-function clavHead(body: Art, hx: number, hy: number, back: boolean): void {
+export function clavHead(body: Art, hx: number, hy: number, back: boolean): void {
   const { rows, pal, chin } = CLAV_AVATAR
   const top = clavHeadBox(hx, hy).y
   const hair = hex(CLAV_HAIR)

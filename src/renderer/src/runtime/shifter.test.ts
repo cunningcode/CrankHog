@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { NEUTRAL_GEAR } from '@core/control/gears'
 import { TrainerController } from '@core/control/trainer-controller'
 import { gearStore } from '../stores/gear'
-import { handlePress, onShift, resetGear, shift } from './shifter'
+import { captureShifter, handlePress, onShift, resetGear, shift } from './shifter'
 
 const press = (direction: 'up' | 'down' | null) => ({ button: direction === 'down' ? ('minus' as const) : ('plus' as const), direction, t: 0 })
 
@@ -83,5 +83,19 @@ describe('shifter presses', () => {
     off()
     expect(heard).toEqual(['down'])
     expect(gearStore.getState().gear).toBe(NEUTRAL_GEAR)
+  })
+
+  it('go to a screen picking with them, from a Click and the phone remote alike, and leave the gear alone', () => {
+    const controller = controllerIn('sim')
+    const got: string[] = []
+    const letGo = captureShifter((d) => got.push(d))
+    handlePress({ controller }, press('up'))
+    handlePress({ controller }, press(null))
+    shift({ controller }, 'down')
+    letGo()
+    expect(got).toEqual(['up', 'down'])
+    expect(gearStore.getState().gear).toBe(NEUTRAL_GEAR)
+    shift({ controller }, 'up')
+    expect(gearStore.getState().gear).toBe(NEUTRAL_GEAR + 1)
   })
 })

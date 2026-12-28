@@ -285,6 +285,15 @@ describe('segment verdicts', () => {
     expect(of(said, 'segment_end_success')[0]?.data.pct).toBe(100)
   })
 
+  it('gives no verdict on the watts when a rep was ridden off its cadence, as the training card wouldn’t count it', () => {
+    const script = REPS()
+    const band = (plan: PlanTick): PlanTick => (plan.segmentKind === 'on' ? { ...plan, cadence: { low: 80, high: 95 } } : plan)
+    // rep 1 at 110 rpm (off), rep 2 at 90 (on): only rep 2 gets its verdict
+    const said = ride(detector(script), script, { toS: 480, rider: (t, plan) => ({ power: 300, cadence: t < 180 ? 110 : 90, plan: band(plan) }) })
+    expect(of(said, 'segment_end_success').map((s) => s.data.rep)).toEqual([2])
+    expect(of(said, 'segment_end_failed')).toEqual([])
+  })
+
   it('gives no verdict on easy segments', () => {
     const script = new Script([
       { kind: 'steady', s: 120, w: 180 },

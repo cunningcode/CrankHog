@@ -6,6 +6,6 @@
     "jsx": "react-jsx",
     "types": ["vite/client", "web-bluetooth"]
   },
-  "include": ["src/renderer/**/*.ts", "src/renderer/**/*.tsx", "src/renderer/src/env.d.ts", "src/cloud/**/*.ts"],
-  "exclude": ["src/core/host.d.ts", "src/cloud/**/*.test.ts"]
+  "include": ["src/renderer/**/*.ts", "src/renderer/**/*.tsx", "src/renderer/src/env.d.ts", "src/cloud/**/*.ts", "src/game-absent/**/*.ts", "src/game-absent/**/*.tsx", "game/**/*.ts", "game/**/*.tsx"],
+  "exclude": ["src/core/host.d.ts", "src/cloud/**/*.test.ts", "game/src/cloud/**/*.test.ts"]
 }

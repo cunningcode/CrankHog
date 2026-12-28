@@ -11,6 +11,7 @@ import { useRideMoments } from '../../moments/useRideMoments'
 import { HoarfrostDialog } from '../missions/HoarfrostDialog'
 import { HoarfrostScreen } from '../missions/HoarfrostScreen'
 import { useHoarfrostChord } from '../../missions/use-chord'
+import { GameRideBar } from '@game/ui'
 import { chooseRide, isRideChoice, useRideChoice, type RideChoice } from './setup'
 
 /**
@@ -47,6 +48,7 @@ export function RidePage() {
       {workout ? <WorkoutRideView /> : route ? <RouteRideView /> : active || choice === 'free' ? <FreeRidePage /> : <RideLauncher choice={choice} />}
       {mission === 'hoarfrost' && <HoarfrostScreen />}
       <HoarfrostDialog />
+      <GameRideBar />
     </>
   )
 }

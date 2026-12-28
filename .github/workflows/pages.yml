@@ -27,7 +27,7 @@ concurrency:
 jobs:
   build:
     name: Build web app
-    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
+    if: ${{ !github.event.repository.private && (github.event_name == 'workflow_dispatch' || github.event.repository.has_pages) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -36,6 +36,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Hoggeymon at the version pinned in game-version.json, once that says it ships; nothing before then.
+      - name: Hoggeymon
+        run: node scripts/fetch-game.mjs --if-ships
+        env:
+          # a read-only deploy key for its private repository
+          CRANKHOG_GAME_KEY: ${{ secrets.CRANKHOG_GAME_KEY }}
       - run: npm run build:web
         env:
           CRANKHOG_WEB_BASE: /CrankHog/

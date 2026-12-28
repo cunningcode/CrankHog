@@ -17,6 +17,7 @@ import { createStore, useStore } from 'zustand'
 import { cardLook, type AvatarCard } from '@core/avatar/card'
 import { petRides } from '@core/wardrobe'
 import type { BoarResult, DareResult } from '@cloud/hogbucks'
+import { gameCheered } from '@game/runtime'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type DareRoom, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { dareDef, isLineItem, momentOfItem } from '@core/hogbucks/dares'
 import { ChaseTrack, isChaseItem, trendGap, type BoarTag } from '@core/hogbucks/boars'
@@ -624,6 +625,7 @@ export async function sendCheer(text: string): Promise<void> {
   const problem = cheerProblem(text)
   if (problem) throw new Error(problem)
   await paced(() => watchOp({ op: 'cheer', body: text.trim(), emote: null }))
+  gameCheered()
 }
 
 /** Sends an emote; throws with why it didn't go. */

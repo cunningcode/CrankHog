@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Flag, X } from 'lucide-react'
+import { gameItemPicture } from '@game/ui'
 import { owns, type ShopItem } from '@core/hogbucks/shop'
 import { BOARD_WORDS_MAX, fortuneFor, HILL_NAME_MAX, sillyTextProblem, STAR_NAME_MAX, statueSpots, tidy, type MyBoard, type Showcase } from '@core/hogbucks/silly'
 import { drawBoardPreview, drawHillPreview, drawStarPreview, drawStatuePreview, drawToilet, drawWell, TOSS_MS } from '@core/hogbucks/silly-art'
@@ -122,6 +123,8 @@ export function SillyArt({ item, big = false }: { item: ShopItem; big?: boolean 
   const myStar = road.stars.find((s) => s.mine)?.name
   const myHill = road.hills.find((h) => h.mine)?.name
   const size = big ? 'w-80 max-w-full' : 'h-20 w-auto'
+  const own = gameItemPicture(item.id)
+  if (own) return <PixelArt paint={own.paint} className={big ? 'w-72 max-w-full' : 'h-20 w-auto'} label={big ? own.label : undefined} />
   if (item.shelf === 'pets') return <PetArt item={item} big={big} />
   switch (item.id) {
     case 'well':

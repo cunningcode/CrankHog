@@ -24,12 +24,15 @@ import { useNavItems } from './use-nav'
 const TABS = new Set(['/', '/workouts', '/coach'])
 const [left, right] = [NAV.filter((n) => TABS.has(n.to)).slice(0, 2), NAV.filter((n) => TABS.has(n.to)).slice(2)]
 
-export function MobileTopBar() {
+/** In the game's town, a small phone held sideways gives its whole screen to the picture, as a bigger one does (`game-page.ts`). */
+const IN_TOWN = '[@media(max-height:500px)_and_(orientation:landscape)]:hidden'
+
+export function MobileTopBar({ town = false }: { town?: boolean }) {
   const piggy = useShowsBalance()
   return (
     // sticky (it never moves: the page under it scrolls) in a Home Screen app, so iOS colours the
     // status bar with the bar's own panel colour rather than blurring the top of the page
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-panel px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden [@media(display-mode:standalone)]:sticky [@media(display-mode:standalone)]:top-0">
+    <header className={cn('flex shrink-0 items-center justify-between gap-3 border-b border-line bg-panel px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden [@media(display-mode:standalone)]:sticky [@media(display-mode:standalone)]:top-0', town && IN_TOWN)}>
       {/* signed in, the piggy bank takes the wordmark's corner (Home is a tab away): the three don't fit across a small phone */}
       {piggy ? (
         <BalanceChip compact />
@@ -66,7 +69,7 @@ function MobileRideTab() {
   )
 }
 
-export function MobileTabBar() {
+export function MobileTabBar({ town = false }: { town?: boolean }) {
   const [more, setMore] = useState(false)
   const [fund, setFund] = useState(false)
   const path = useRouterState({ select: (s) => s.location.pathname })
@@ -85,7 +88,7 @@ export function MobileTabBar() {
   return (
     <>
       {/* out of the way while the keyboard is up (keyboard.ts) */}
-      <nav aria-label="Tabs" className="[html[data-keyboard]_&]:hidden flex shrink-0 items-start border-t border-line bg-panel px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav aria-label="Tabs" className={cn('[html[data-keyboard]_&]:hidden flex shrink-0 items-start border-t border-line bg-panel px-1 pb-[env(safe-area-inset-bottom)] md:hidden', town && IN_TOWN)}>
         {left.map(tab)}
         <MobileRideTab />
         {right.map(tab)}

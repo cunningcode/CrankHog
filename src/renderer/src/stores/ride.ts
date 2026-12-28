@@ -24,6 +24,10 @@ export interface Toast {
   title: string
   body?: string
   at: number
+  /** A way to what it's about (a bout taken: Open), going to this path with this search. */
+  action?: { label: string; to: string; search?: Record<string, string> }
+  /** Held up this long rather than the usual few seconds (a bout taken: as long as its first turn can be made). */
+  holdMs?: number
   /** A friend's wave: who, to wave back, and their avatar (core/avatar/card.ts) to wave on the toast. */
   wave?: {
     from: string

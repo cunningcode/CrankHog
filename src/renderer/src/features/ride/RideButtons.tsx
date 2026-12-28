@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Flag, Pause, Play, Square, Trash2, Volume2, VolumeX } from 'lucide-react'
+import { useGameFinishNote } from '@game/state'
 import { useCoachTalk } from '../../coach/talk'
 import { getRuntime } from '../../runtime/composition'
 import { useRide } from '../../stores/ride'
@@ -15,7 +16,9 @@ import { formatDuration } from '../../ui/format'
  * view (`overlay`), where they sit on the picture and drop their words on a
  * narrow window.
  */
-export function RideButtons({ overlay = false }: { overlay?: boolean }) {
+/** `overlay`: the full-window view's copies. `compact`: icons only on a narrow window (a live bout's footer), the words kept for screen readers. */
+/** `compact` 'tight': the narrow look whatever the window's width (a live bout's short side column). */
+export function RideButtons({ overlay = false, compact = false }: { overlay?: boolean; compact?: boolean | 'tight' }) {
   const active = useRide((s) => s.active)
   const state = useRide((s) => s.snapshot?.state ?? 'idle')
   const moving = useRide((s) => s.snapshot?.movingS ?? 0)
@@ -23,14 +26,15 @@ export function RideButtons({ overlay = false }: { overlay?: boolean }) {
   const coachOn = useSettings((s) => s.coach.enabled)
   const muted = useCoachTalk((s) => s.muted)
   const [confirm, setConfirm] = useState(false)
+  const game = useGameFinishNote()
   if (!active) return null
   const rt = getRuntime()
   const waiting = state === 'waiting'
   // the overlay's copies get their own test ids: the recording bar is still on the page underneath
   const id = (name: string) => (overlay ? `expanded-${name}` : name)
-  const fit = overlay ? 'shadow-lg max-md:w-8 max-md:px-0' : undefined
+  const fit = overlay ? 'shadow-lg max-md:w-8 max-md:px-0' : compact === 'tight' ? 'w-8 px-0' : compact ? 'max-md:w-8 max-md:px-0' : undefined
   const look = cn(fit, overlay && 'bg-panel/85 backdrop-blur-sm')
-  const words = (text: string): ReactNode => (overlay ? <span className="max-md:sr-only">{text}</span> : text)
+  const words = (text: string): ReactNode => (overlay || compact ? <span className={compact === 'tight' ? 'sr-only' : 'max-md:sr-only'}>{text}</span> : text)
   const pauseWord = waiting ? 'Start now' : state === 'paused' ? 'Resume' : 'Pause'
 
   return (
@@ -64,8 +68,8 @@ export function RideButtons({ overlay = false }: { overlay?: boolean }) {
         // over the full-window view, which sits at z-50 itself
         className={overlay ? 'z-[60]' : undefined}
         overlayClassName={overlay ? 'z-[60]' : undefined}
-        title="Finish this ride?"
-        description={`${formatDuration(moving)} recorded. It will be saved locally and as a FIT file.`}
+        title={game?.title ?? 'Finish this ride?'}
+        description={`${formatDuration(moving)} recorded. It will be saved locally and as a FIT file.${game ? ` ${game.note}` : ''}`}
         footer={
           <>
             <Button

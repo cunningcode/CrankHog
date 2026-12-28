@@ -24,6 +24,7 @@
 // Caught is a fail the moment the gap closes; escaped is a pass at the end.
 // The heartbeat plays while it's close, and the chase's sounds and lines keep
 // quiet whenever the coach must be heard (`quiet`).
+import { gameOnTheBike } from '@game/state'
 import type { DareRoom } from '@core/community/watch'
 import { SHIFT_DOWN, boarLabel, chaseCheer, chaseTrend, type ChaseTrend, chaseOverlay, chaseRoast, chaseWarnWords, chaseWords, ChaseJudge, ChaseTrack, isChaseItem, legAt, legEndS, OVERLAY_SPARE_MS, STAMPEDE_ID, type BoarTag, type ChaseItem, type ChaseState } from '@core/hogbucks/boars'
 import { scaledErgTarget, type OverlayShape, type TrainerController } from '@core/control/trainer-controller'
@@ -413,7 +414,8 @@ export class DareHost {
     const guard = snap?.guard ?? 'none'
     // the ERG the controller holds (a manual ERG too), before any dare: over 120 % of FTP is a hard step's shield
     const ergW = snap && snap.desired.mode === 'erg' && controller ? scaledErgTarget(snap.desired.watts, controller.currentSettings) : null
-    const maxEffort = plan?.segmentKind === 'maxeffort' || !!plan?.effort
+    // Hoggeymon played on the bike sets the trainer itself: shields are up for all of it, as for a hard interval
+    const maxEffort = gameOnTheBike() || plan?.segmentKind === 'maxeffort' || !!plan?.effort
     const control = controlOf({
       trainer: live.trainer.connected,
       mode: desired,

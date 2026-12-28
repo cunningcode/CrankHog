@@ -189,6 +189,9 @@ interface SegState {
   halfwaySpoken: boolean
   lastMinuteSpoken: boolean
   overEarlySpoken: boolean
+  /** Seconds the step's cadence range could be judged, and how many of them were outside it. */
+  rpmS?: number
+  rpmOffS?: number
 }
 
 type StopReason = PauseReason | 'zero'
@@ -600,6 +603,9 @@ export class TriggerDetector {
     if (isMicro(s) && s.rep !== s.reps) return
     const avg = cur.power.value()
     if (avg === null || cur.power.seconds < Math.min(5, s.durationS / 2)) return
+    // ridden off the step's cadence for more than a third of it, the watts alone don't make it a rep done: no verdict on
+    // the watts, so the coach never calls it on target while the training card says it wasn't (players' test)
+    if (cur.rpmS && (cur.rpmOffS ?? 0) > cur.rpmS / 3) return
     const target = cur.target.value()
     // decided on the numbers that are sent, so the line can never contradict them
     const pct = round1(target !== null && target > 0 ? (avg / target) * 100 : null)
@@ -622,6 +628,11 @@ export class TriggerDetector {
     if (t.targetW !== null && elapsed < R.ergSettleS) return
     if (t.power !== null) cur.power.add(t.power, dtS)
     if (t.targetW !== null) cur.target.add(t.targetW, dtS)
+    const c = t.plan.cadence
+    if (c && t.cadence3s !== null) {
+      cur.rpmS = (cur.rpmS ?? 0) + dtS
+      if ((c.high !== undefined && t.cadence3s > c.high) || (c.low !== undefined && t.cadence3s < c.low)) cur.rpmOffS = (cur.rpmOffS ?? 0) + dtS
+    }
   }
 
   /** Countdowns, halfway, last minute and FTP-test minute marks. */
@@ -916,7 +927,21 @@ export class TriggerDetector {
 
   private segData(): CoachData {
     const s = this.seg?.seg
-    return s ? { segmentKind: s.kind, hard: s.hard, rep: s.rep, reps: s.reps } : {}
+    const off = this.cadenceOff()
+    return s ? { segmentKind: s.kind, hard: s.hard, rep: s.rep, reps: s.reps, ...(off ? { cadenceOff: off } : {}) } : {}
+  }
+
+  /**
+   * Whether the rider is outside the step's cadence range just now, so a line about the watts never calls a rep on
+   * target while the step says to spin slower or faster (players' test, Hoggeymon training).
+   */
+  private cadenceOff(): 'high' | 'low' | undefined {
+    const c = this.last?.plan.cadence
+    const rpm = this.last?.cadence3s
+    if (!c || rpm === null || rpm === undefined) return undefined
+    if (c.high !== undefined && rpm > c.high) return 'high'
+    if (c.low !== undefined && rpm < c.low) return 'low'
+    return undefined
   }
 
   /** A journey passed a town, border, summit, halfway or its finish. */

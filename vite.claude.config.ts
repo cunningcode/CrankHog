@@ -6,6 +6,7 @@
 // globals, and gives Date and Intl in the rider's own time zone.
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
+import { gameDir } from './scripts/game-dir'
 import pkg from './package.json' with { type: 'json' }
 
 /** The globals a call gets from its host instead of the server's own. */
@@ -36,6 +37,7 @@ export default defineConfig({
       '@shared': resolve(__dirname, 'src/shared'),
       '@renderer': resolve(__dirname, 'src/renderer/src'),
       '@cloud': resolve(__dirname, 'src/cloud'),
+      '@game': gameDir(__dirname),
     },
   },
   define: { __CRANKHOG_WEB__: 'true', __CRANKHOG_VERSION__: JSON.stringify(pkg.version), __CRANKHOG_CLOUD__: 'null', 'process.env.NODE_ENV': '"production"' },

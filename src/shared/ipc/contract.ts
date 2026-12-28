@@ -747,6 +747,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksBoarWire') }),
   z.object({ op: z.literal('hogbucksBoarCounts'), userId: Uuid }),
   z.object({ op: z.literal('hogbucksBoarsMine'), since: z.number().finite() }),
+  // Hoggeymon's own calls, which it checks itself (`@game/cloud`); a build without the game refuses them
+  z.object({ op: z.literal('game'), call: z.looseObject({ op: z.string().max(40) }) }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

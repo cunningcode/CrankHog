@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Bike, Check, Cloud, Flame, Megaphone, PawPrint, Shirt, Sparkles, Sunset, Umbrella, UserRound, Zap, type LucideIcon } from 'lucide-react'
 import { buyProblem, owns, type Shelf, type ShopItem } from '@core/hogbucks/shop'
+import { useGameItemLock } from '@game/state'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { itemById, resolveLook } from '@core/wardrobe'
 import { buyItem, burnHogbucks, tapKey } from '../../hogbucks/shop'
@@ -85,7 +86,8 @@ export function ItemCard({ item, onOpen, locker = false, on = false }: { item: S
   const owed = useHogbucks((s) => s.me?.owed ?? 0)
   const now = useNow(60_000)
   const mine = owns(owned, item.id, now)
-  const problem = buyProblem(item, price, balance, owned, now, owed)
+  const lock = useGameItemLock(item.id)
+  const problem = lock ? 'Not open yet' : buyProblem(item, price, balance, owned, now, owed)
   const o = owned.find((x) => x.item === item.id)
   if (locker)
     return (
@@ -118,7 +120,7 @@ export function ItemCard({ item, onOpen, locker = false, on = false }: { item: S
     <button
       type="button"
       onClick={onOpen}
-      className={cn('flex flex-col rounded-2xl border border-line bg-panel p-3 text-left transition hover:border-line-strong', !item.ready && 'opacity-50')}
+      className={cn('flex flex-col rounded-2xl border border-line bg-panel p-3 text-left transition hover:border-line-strong', (!item.ready || lock) && 'opacity-50')}
       data-testid={`shop-item-${item.id}`}
     >
       <div className="grid h-24 place-items-center overflow-hidden rounded-xl bg-panel-2">
@@ -163,7 +165,8 @@ function BuyDialog({ item, onClose, inLocker }: { item: ShopItem; onClose: () =>
   const [key, setKey] = useState(tapKey)
   const o = owned.find((x) => x.item === item.id)
   const mine = owns(owned, item.id, now)
-  const problem = item.ready ? buyProblem(item, price, balance, owned, now, owed) : 'Not drawn yet.'
+  const lock = useGameItemLock(item.id)
+  const problem = !item.ready ? 'Not drawn yet.' : lock ? `Not open in Hoggeymon yet. ${lock}` : buyProblem(item, price, balance, owned, now, owed)
   const go = async (fn: () => Promise<void>, done: string) => {
     setBusy(true)
     setSaid(null)

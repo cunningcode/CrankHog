@@ -100,6 +100,8 @@ export interface ArmTarget {
  */
 export const ARM_POSES: Record<Exclude<ArmPose, 'rest'>, ArmTarget> = {
   down: { hand: [0.055, -0.47, 0.05], elbow: [0.35, 0, -1], fingers: [0.0, -1, 0.15] },
+  // swung forward mid-stride
+  walk: { hand: [0.06, -0.43, 0.17], elbow: [0.35, 0, -1], fingers: [0.0, -1, 0.3] },
   hip: { hand: [0.03, -0.42, 0.06], elbow: [1, -0.1, -0.6], fingers: [-0.4, -0.3, 0.6] },
   wave1: { hand: [0.21, 0.17, 0.1], elbow: [1, -0.8, 0.1], fingers: [0.3, 1, 0.1] },
   wave2: { hand: [0.08, 0.2, 0.12], elbow: [1, -0.8, 0.1], fingers: [-0.25, 1, 0.1] },

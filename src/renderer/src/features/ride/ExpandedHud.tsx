@@ -14,6 +14,7 @@ import { useWidget } from '../../hud/useHud'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
 import { courseTickOf, useRide } from '../../stores/ride'
+import { useRpmOff } from './rpm-off'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
@@ -76,9 +77,12 @@ function PowerPod({ centre, athlete }: { centre: string; athlete: AthleteSnapsho
   const effort = useRide((s) => ergOffEffort(s.plan) !== null)
   const range = useRide((s) => (shownTargetW(s.plan) === null ? null : (s.plan?.targetRangeW ?? null)))
   const d = target && p3 !== null ? (p3 - target) / target : null
-  const tone = d === null ? null : Math.abs(d) <= 0.05 ? 'good' : d < 0 ? 'warn' : 'over'
+  const rpmOff = useRpmOff()
+  // the watts on target off the step's cadence aren't on target (the training card's rule)
+  const tone = d === null ? null : Math.abs(d) <= 0.05 ? (rpmOff ? 'warn' : 'good') : d < 0 ? 'warn' : 'over'
   const toneVar = tone === 'good' ? 'var(--color-good)' : tone === 'warn' ? 'var(--color-warn)' : tone === 'over' ? 'var(--color-ink-dim)' : 'var(--color-power)'
-  const words = tone === 'good' ? 'On target' : tone === 'warn' ? 'Under' : tone === 'over' ? 'Over' : effort ? 'Your pace' : 'Free ride'
+  const words =
+    tone === 'good' ? 'On target' : tone === 'warn' ? (d !== null && Math.abs(d) <= 0.05 && rpmOff ? (rpmOff === 'high' ? 'Spin slower' : 'Spin faster') : 'Under') : tone === 'over' ? 'Over' : effort ? 'Your pace' : 'Free ride'
   const at = d === null ? null : Math.max(0, Math.min(1, 0.5 + d))
   return (
     <div className="relative flex min-w-36 flex-col items-center px-4 pb-1.5 pt-1.5" data-testid="expanded-power">

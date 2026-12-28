@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
 import { castTopCss, pixelFillLayout } from '@core/pixel-road'
@@ -54,7 +54,20 @@ const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default:
 // and 3D mark what can't go in a moment (data-snap-private, TileMap), and then
 // the picture is left out (moments/compose.ts).
 
-export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView; views: PanelView[]; onView: (v: PanelView) => void; onClose: () => void }) {
+export function ExpandedRide({
+  view,
+  views,
+  onView,
+  onClose,
+  aside,
+}: {
+  view: PanelView
+  views: PanelView[]
+  onView: (v: PanelView) => void
+  onClose: () => void
+  /** Something of the caller's under the road ahead, sliding up with it (the Hoggeymon training card). */
+  aside?: ReactNode
+}) {
   const course = useRide((s) => s.journeyCourse)
   const tick = useRide(courseTickOf)
   const workout = useRide((s) => s.workout !== null)
@@ -206,6 +219,15 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
                 data-clear
               >
                 <RoadAhead />
+              </div>
+            )}
+            {aside && (
+              <div
+                className="pointer-events-none transition-transform duration-500 ease-out motion-reduce:transition-none"
+                style={idle ? { transform: `translateY(-${controlsH + 8}px)` } : undefined}
+                data-testid="expanded-aside"
+              >
+                {aside}
               </div>
             )}
           </div>

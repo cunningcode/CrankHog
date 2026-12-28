@@ -120,5 +120,11 @@ export function useRecap(rideId: string): WatchRecap | null {
   return recapFor(rideId)
 }
 
+/** Everyone who has watched the rider's rides, by id, across the recaps this device keeps. */
+export function watchersEver(): Set<string> {
+  const live = recapStore.getState().live
+  return new Set([...readAll(), ...(live ? [live] : [])].flatMap((r) => r.watchers.map((w) => w.id)))
+}
+
 /** What the rider got in tips (the water bottle and tips), Hogbucks. */
 export const tipsIn = (r: WatchRecap): number => r.sends.reduce((a, s) => a + (trayItem(s.item)?.toRider ? s.amount : 0), 0)
