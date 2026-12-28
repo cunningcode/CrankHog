@@ -6,7 +6,8 @@ import type { Map as MapLibre } from 'maplibre-gl'
 // building outlines (OpenStreetMap, through OpenMapTiles): walls with a window
 // every bay and a floor every 3 m, and a roof. Houses (small, roughly
 // rectangular, not too tall) get a pitched roof of tile or slate along their
-// long side; anything bigger gets a flat one. MapLibre's own extrusions are
+// long side, and so do the big blocks of a mountain village, a shallower one;
+// anything else gets a flat one with a parapet round it. MapLibre's own extrusions are
 // plain blocks, so up close these take their place.
 
 const FLOOR_M = 3
@@ -21,6 +22,15 @@ const ROOF_OVERHANG_M = 0.35
  * the whole rectangle, so an L-shaped house would have a corner of roof over nothing; those get flat ones.
  */
 const PITCHED_FILL = 0.9
+/** Up here, m, big blocks have shallow pitched roofs too, for the snow (a ski village's hotels and flats)... */
+const MOUNTAIN_M = 900
+/** ...unless they're wider or taller than this, m. */
+const MOUNTAIN_WIDE_M = 30
+const MOUNTAIN_TALL_M = 27
+const MOUNTAIN_OVERHANG_M = 0.9
+/** The wall round a flat roof's edge, and the least roof, m2, with a stair head standing on it. */
+const PARAPET_M = 0.55
+const STAIR_HEAD_AREA_M2 = 150
 /** A spot in every facade texture that's plain plaster, clear of the window (8 px in from its top left of 128). */
 const PLASTER_UV: [number, number, number, number, number, number] = [0.06, 0.94, 0.06, 0.94, 0.06, 0.94]
 /**
@@ -622,7 +632,9 @@ export function buildTown(
     const flats = parts.map((part) => part.local[0]!.map((p): [number, number] => [p.x, p.z]))
     const area = flats.reduce((sum, f) => sum + areaOf(f), 0)
     const rect = minRect(flats.flat())
-    const house = rect && parts.every((part) => part.rings.length === 1) && area < 420 && area / (4 * rect.hl * rect.hw) > PITCHED_FILL && fp.height <= 18 && rect.hw > 1.5
+    const plain = rect && parts.every((part) => part.rings.length === 1) && area / (4 * rect.hl * rect.hw) > PITCHED_FILL && rect.hw > 1.5
+    const house = plain && area < 420 && fp.height <= 18
+    const lodge = plain && !house && low >= MOUNTAIN_M && 2 * rect.hw <= MOUNTAIN_WIDE_M && fp.height <= MOUNTAIN_TALL_M
     // big and tall: offices and flats in modern bands; houses: shutters or sash windows; the rest: old-town pairs or sash
     const r = hash(fp.seed + 11)
     const facade: Facade = fp.height > 20 || area > 1500 ? (r < 0.6 ? 'ribbon' : 'framed') : house ? (r < 0.5 ? 'shutters' : 'framed') : r < 0.5 ? 'tall' : 'framed'
@@ -645,33 +657,37 @@ export function buildTown(
         }
       }
 
-    if (house && rect) {
+    /** A strip of plain colour from a to b, `deep` down. */
+    const strip = (a: THREE.Vector3, b: THREE.Vector3, deep: THREE.Vector3, colour: THREE.Color) => {
+      const c = a.clone().add(deep)
+      const d = b.clone().add(deep)
+      roofs.tri(a, b, d, PLAIN_ROOF_UV, colour)
+      roofs.tri(a, d, c, PLAIN_ROOF_UV, colour)
+    }
+    /** An upright box from its four top corners, going `deep` down. */
+    const box = (c: readonly THREE.Vector3[], deep: THREE.Vector3, colour: THREE.Color) => {
+      for (let i = 0; i < 4; i++) strip(c[i]!, c[(i + 1) % 4]!, deep, colour)
+      roofs.tri(c[0]!, c[1]!, c[2]!, PLAIN_ROOF_UV, colour)
+      roofs.tri(c[0]!, c[2]!, c[3]!, PLAIN_ROOF_UV, colour)
+    }
+    if ((house || lodge) && rect) {
       // a pitched roof along the long side, the gable ends walled up to the ridge
       const r = hash(fp.seed + 3)
-      const pitch = (28 + r * 14) * (Math.PI / 180)
+      const pitch = (lodge ? 14 + r * 6 : 28 + r * 14) * (Math.PI / 180)
+      const overhang = lodge ? MOUNTAIN_OVERHANG_M : ROOF_OVERHANG_M
       const ridge = y1 + Math.tan(pitch) * rect.hw
       const at = (along: number, across: number, y: number) => v(rect.c[0] + rect.u[0] * along + rect.v[0] * across, y, rect.c[1] + rect.u[1] * along + rect.v[1] * across)
-      const L = rect.hl + ROOF_OVERHANG_M
-      const W = rect.hw + ROOF_OVERHANG_M
-      const drop = Math.tan(pitch) * ROOF_OVERHANG_M
+      const L = rect.hl + overhang
+      const W = rect.hw + overhang
+      const drop = Math.tan(pitch) * overhang
       const roof = new THREE.Color(pick(TILE_ROOFS, hash(fp.seed + 5))).multiplyScalar(0.92 + hash(fp.seed + 6) * 0.16)
       const wood = new THREE.Color(pick(TIMBER, hash(fp.seed + 8)))
       const timber = hash(fp.seed + 7) < 0.45
       const trim = timber ? wood.clone().multiplyScalar(0.8) : TRIM
-      /** A strip of plain colour from a to b, `deep` down. */
-      const strip = (a: THREE.Vector3, b: THREE.Vector3, deep: THREE.Vector3, colour: THREE.Color) => {
-        const c = a.clone().add(deep)
-        const d = b.clone().add(deep)
-        roofs.tri(a, b, d, PLAIN_ROOF_UV, colour)
-        roofs.tri(a, d, c, PLAIN_ROOF_UV, colour)
-      }
       /** An upright box standing in the roof's own axes: its middle, its half sizes, and from where to where. */
       const upright = (along: number, across: number, halfL: number, halfW: number, from: number, to: number, colour: THREE.Color) => {
         const c = [at(along - halfL, across - halfW, to), at(along + halfL, across - halfW, to), at(along + halfL, across + halfW, to), at(along - halfL, across + halfW, to)]
-        const deep = v(0, from - to, 0)
-        for (let i = 0; i < 4; i++) strip(c[i]!, c[(i + 1) % 4]!, deep, colour)
-        roofs.tri(c[0]!, c[1]!, c[2]!, PLAIN_ROOF_UV, colour)
-        roofs.tri(c[0]!, c[2]!, c[3]!, PLAIN_ROOF_UV, colour)
+        box(c, v(0, from - to, 0), colour)
       }
       // a chimney near one end of the ridge, with a lip round its top
       if (hash(fp.seed + 9) < 0.8 && fp.minHeight === 0) {
@@ -714,7 +730,14 @@ export function buildTown(
     } else {
       // a flat roof, a touch above the walls (a piece at a time: they meet edge to edge)
       const roof = new THREE.Color(pick(FLAT_ROOFS, hash(fp.seed + 5)))
-      for (const { local } of parts) {
+      const rim = wall.clone().multiplyScalar(0.86)
+      const up = v(0, PARAPET_M, 0)
+      for (const { local, rings, cut } of parts) {
+        for (const [r, ring] of local.entries())
+          for (let i = 0; i < ring.length - 1; i++) {
+            if (cut && alongCut(rings[r]![i]!, rings[r]![i + 1]!, cut)) continue
+            strip(v(ring[i]!.x, y1, ring[i]!.z), v(ring[i + 1]!.x, y1, ring[i + 1]!.z), up, rim)
+          }
         const contour = local[0]!.slice(0, -1).map((p) => new THREE.Vector2(p.x, p.z))
         const holes = local.slice(1).map((h) => h.slice(0, -1).map((p) => new THREE.Vector2(p.x, p.z)))
         const all = [...contour, ...holes.flat()]
@@ -724,6 +747,14 @@ export function buildTown(
           const c = all[k!]!
           roofs.tri(v(a.x, y1 + 0.05, a.y), v(b.x, y1 + 0.05, b.y), v(c.x, y1 + 0.05, c.y), PLAIN_ROOF_UV, roof)
         }
+      }
+      // a stair head on a big one, where all of it stands on the roof
+      if (rect && area > STAIR_HEAD_AREA_M2) {
+        const along = (hash(fp.seed + 15) - 0.5) * rect.hl
+        const at = (a: number, b: number) => v(rect.c[0] + rect.u[0] * a + rect.v[0] * b, y1 + 2.4, rect.c[1] + rect.u[1] * a + rect.v[1] * b)
+        const c = [at(along - 2, -1.4), at(along + 2, -1.4), at(along + 2, 1.4), at(along - 2, 1.4)]
+        const on = (p: THREE.Vector3) => flats.some((f) => insideRing(p.x, p.z, f)) && !parts.some((part) => part.local.slice(1).some((h) => insideRing(p.x, p.z, h.map((q) => [q.x, q.z]))))
+        if (c.every(on)) box(c, v(0, -2.4, 0), rim)
       }
     }
   }

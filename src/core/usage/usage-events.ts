@@ -52,6 +52,8 @@ export const USAGE_EVENTS = {
   ...GAME_EVENTS,
   /** The rider started the phone remote. */
   'remote.start': [],
+  /** The rider shifted from the phone remote, once a ride. */
+  'remote.shift': [],
   /** The rider opened the mini-HUD. */
   'minihud.open': [],
   /** The rider picked where their heart-rate zones come from: the source (`garmin`, `whoop`…), never a heart rate. */

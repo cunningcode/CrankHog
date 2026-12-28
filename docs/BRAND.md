@@ -562,6 +562,7 @@ smack board's bubbles) is ordinary theme tokens.
   - Only public-domain or openly licensed photos, approved file by file.
   - Cut to the head, never distorted.
   - Credited in `src/renderer/src/coach/toon/heads/ATTRIBUTION.md`.
+  - **Operation Hoarfrost** (`features/missions/`): the hidden mission's photoreal, AI-generated footage, over the whole window while it's ridden and nowhere else. The words and the ride's numbers over it wear the app's tokens. Under Reduce Motion it shows as stills. Not in the iPhone app.
   - **The Hoggeymon title screen** (`features/pokehog/`): Ray's own generated art for the Hogfather's Debt campaign, kept on its night page, with a live layer drawn over it in the art's own colours (`title-motion.ts`) and Sir Loin's line under it glowing in sprinter red, the art's red. Not in the iPhone app.
 
 ## Accessibility checklist

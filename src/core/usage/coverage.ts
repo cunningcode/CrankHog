@@ -36,7 +36,7 @@ export const FEATURES: Readonly<Record<string, Counted>> = {
   pokehog: 'screens',
   profiles: { not: 'who else rides on a device is theirs' },
   progression: 'screens',
-  ride: ['ride.start', 'ride.end', 'ride.friends', 'ride.shield'],
+  ride: ['ride.start', 'ride.end', 'ride.friends', 'ride.shield', 'remote.shift'],
   routes: ['ride.start'],
   sessions: 'screens',
   settings: ['connect', 'whoop.connect', 'zones.source', 'remote.start', 'minihud.open'],

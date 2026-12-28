@@ -19,9 +19,16 @@ export type FuelingReminder = { kind: 'drink'; ml: number } | { kind: 'eat'; gra
 
 export const FIRST_EAT_S = 30 * 60
 
-/** Carbs each time: the rider's own number, else their hourly target shared out, to the nearest 5 g. */
+/** The hourly target that goes with an amount each time: kept beside it, as versions from before the amounts only read that. */
+export const carbsPerHour = (eatEveryMin: number, eatG: number): number => Math.min(150, Math.round((eatG * 60) / eatEveryMin))
+
+/**
+ * Carbs each time: the rider's own number, else their hourly target shared out, to the nearest 5 g. A target that no
+ * longer goes with their number was changed since, on a device with an older version, so the target is followed.
+ */
 export function eatGrams(p: Pick<FuelingPrefsLike, 'carbsPerHourG' | 'eatEveryMin' | 'eatG'>): number {
-  return p.eatG ?? Math.round((p.carbsPerHourG * p.eatEveryMin) / 60 / 5) * 5
+  if (p.eatG !== null && carbsPerHour(p.eatEveryMin, p.eatG) === p.carbsPerHourG) return p.eatG
+  return Math.round((p.carbsPerHourG * p.eatEveryMin) / 60 / 5) * 5
 }
 
 export class FuelingTimer {

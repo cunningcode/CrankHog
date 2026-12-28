@@ -4,7 +4,7 @@ import { coachAvatar } from '@core/avatar/coaches'
 import { dressCoachAvatar } from '@core/avatar/coach-outfits'
 import { instructionsProblem, isCustomCoachId, previewLine, type CustomCoach } from '@core/coach'
 import { ML_PER_FLOZ } from '@core/metrics/fuel'
-import { drinkAmount, eatGrams } from '@core/ride/fueling'
+import { drinkAmount, carbsPerHour, eatGrams } from '@core/ride/fueling'
 import { PROFESSIONAL, type CoachLine, type CoachTrigger } from '@core/persona'
 import type { BeepPrefs, CoachPrefs, FuelingPrefs } from '@shared/settings'
 import { kokoroVoice } from '@core/voice/kokoro-voices'
@@ -91,7 +91,7 @@ export function CoachSection() {
   const imperial = useSettings((s) => s.units) === 'imperial'
   const grams = eatGrams(fuel)
   // the hourly target goes along, as versions from before these two only read that
-  const setFood = (eatEveryMin: number, eatG: number) => setFuel({ eatEveryMin, eatG, carbsPerHourG: Math.min(150, Math.round((eatG * 60) / eatEveryMin)) })
+  const setFood = (eatEveryMin: number, eatG: number) => setFuel({ eatEveryMin, eatG, carbsPerHourG: carbsPerHour(eatEveryMin, eatG) })
   const beeps = useSettings((s) => s.beeps)
   const setBeeps = (patch: Partial<BeepPrefs>) => void patchSettings({ beeps: { ...beeps, ...patch } })
 

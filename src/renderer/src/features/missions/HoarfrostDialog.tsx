@@ -4,6 +4,7 @@ import { isNative } from '../../platform/native'
 import { closeHoarfrost, downloadFootage, startHoarfrost, useHoarfrost } from '../../missions/hoarfrost'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
+import { useReducedMotion } from '../../ui/use-reduced-motion'
 
 const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`
 
@@ -11,6 +12,7 @@ const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`
 export function HoarfrostDialog() {
   const asked = useHoarfrost((s) => s.asked)
   const footage = useHoarfrost((s) => s.footage)
+  const still = useReducedMotion()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const ready = footage?.state === 'ready'
@@ -50,6 +52,7 @@ export function HoarfrostDialog() {
       <div className="space-y-3 text-sm text-ink-dim" data-testid="hoarfrost-briefing">
         <p>Climb the north face of Tusk Ridge at 80 to 95 % of your FTP, and hold on through the gusts. Slip into the boar fuel depot under 60 %, or they hear you. Then outrun them on the sled: three sprints, all out, and a jump.</p>
         <p>It rides as a workout, saved with a lap for each scene. Finish it on a real ride and the Hoarfrost kit is yours.</p>
+        {still && <p data-testid="hoarfrost-still">Reduce Motion is on, so the footage shows as still pictures, without its sound.</p>}
         {!ready && <p>The footage downloads once ({mb(footageBytes(isNative()))}) and stays on this device for next time.</p>}
         {error && (
           <p className="text-bad" role="alert">

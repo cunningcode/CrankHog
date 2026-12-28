@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { PRIORITY } from '@core/persona'
-import { CLIMB_FTP, GUST_FTP, MISSION_S, overlayAt, REWARD_ITEMS, REWARD_TITLE, STEALTH_QUIET_FTP, type DirectorView } from '@core/missions/hoarfrost'
+import { CLIMB_FTP, clipS, GUST_FTP, MISSION_S, overlayAt, REWARD_ITEMS, REWARD_TITLE, STEALTH_QUIET_FTP, type DirectorView } from '@core/missions/hoarfrost'
 import { useCoachTalk } from '../../coach/talk'
 import { clipUrl, hoarfrostClipEnded, useHoarfrost } from '../../missions/hoarfrost'
 import { getRuntime } from '../../runtime/composition'
@@ -10,12 +10,14 @@ import { useRide } from '../../stores/ride'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { formatDuration } from '../../ui/format'
+import { useReducedMotion } from '../../ui/use-reduced-motion'
 
 // Operation Hoarfrost's screen: the footage over the whole window, two video
 // players taking turns so a clip starts on the last one's final frame (both are
 // the same key frame), the words over it, and a strip of the live ride along
-// the bottom. Photoreal video is the mission's own exception to the brand
-// (BRAND.md keeps the Pixel Road 16-bit); everything else wears the app's tokens.
+// the bottom. Under Reduce Motion each clip is a still of its first frame, a key
+// frame of the scene, up for as long as the clip would have played. Photoreal video is the mission's own exception to the brand
+// (BRAND.md, Imagery); everything else wears the app's tokens.
 
 /** How loud the footage's own sound plays under Snowcap and the coach. */
 const FOOTAGE_VOLUME = 0.6
@@ -26,11 +28,12 @@ export function HoarfrostScreen() {
   const view = useHoarfrost((s) => s.view)
   const t = useHoarfrost((s) => s.t)
   const saving = useRide((s) => s.saving)
+  const still = useReducedMotion()
   if (!view) return null
   // over the toasts too: one over End mission would hide the way out
   return (
     <div className="fixed inset-0 z-[60] overflow-hidden bg-night text-board" data-testid="hoarfrost-screen">
-      <Player view={view} />
+      {still ? <Stills view={view} /> : <Player view={view} />}
       <Words view={view} t={t} />
       <SafetyLine />
       <RideStrip t={t} finished={view.finished} saving={saving} />
@@ -95,6 +98,32 @@ function Player({ view }: { view: DirectorView }) {
       <video ref={b} playsInline preload="auto" onEnded={() => ended(1)} onError={() => ended(1)} className={shown(1)} />
     </>
   )
+}
+
+const STILL_TICK_MS = 100
+
+/** The footage held still: each clip's first frame, and the clip's end said when it would have come at the rider's pace. */
+function Stills({ view }: { view: DirectorView }) {
+  const url = clipUrl(view.clip)
+  const rate = useRef(view.rate)
+  useEffect(() => {
+    rate.current = view.rate
+  }, [view.rate])
+  useEffect(() => {
+    let played = 0
+    let last = performance.now()
+    const id = setInterval(() => {
+      const now = performance.now()
+      played += ((now - last) / 1000) * rate.current
+      last = now
+      if (played < clipS(view.clip)) return
+      clearInterval(id)
+      hoarfrostClipEnded(view.seq)
+    }, STILL_TICK_MS)
+    return () => clearInterval(id)
+  }, [view.seq, view.clip])
+  // a moment in: a browser may paint nothing for a video that's never been played or sought
+  return url && <video key={url} src={`${url}#t=0.01`} muted playsInline preload="auto" className="absolute inset-0 size-full object-cover" data-testid="hoarfrost-still-frame" />
 }
 
 function Words({ view, t }: { view: DirectorView; t: number }) {

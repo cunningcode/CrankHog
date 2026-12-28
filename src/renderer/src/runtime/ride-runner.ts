@@ -35,6 +35,7 @@ import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
 import { dismissFuelAlarm, pushToast, rideStore, showFuelAlarm } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
+import { track } from '../usage/track'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
 import { gameRideFinished, gameRideOver, gameRideStarted, gameRideThrown } from '@game/runtime'
@@ -94,6 +95,8 @@ export class RideRunner {
   private readonly sessionListeners = new Set<(session: RideSession) => void>()
   /** The mission this ride is, if any. */
   private mission: MissionRide | null = null
+  /** The phone remote has shifted this ride (counted once). */
+  private remoteShifted = false
   /** The flat course this ride goes round (a Flat ride with Map on Strava on), for Hoggeymon. */
   private flatCourse: string | null = null
 
@@ -168,6 +171,7 @@ export class RideRunner {
     this.session = session
     this.journey = journey
     this.mission = opts.mission ?? null
+    this.remoteShifted = false
     this.flatCourse = !journey && !(plan instanceof RoutePlan) && roadPrefs.gps ? (flatCourseForBuild(roadPrefs.flatCourse, isNative())?.id ?? null) : null
     gameRideStarted()
     // before the store takes the new ride's id, so Sir Loin's race is read as it stood. Only extras:
@@ -256,7 +260,13 @@ export class RideRunner {
       return
     }
     // the phone remote's Shift: the same path as a Zwift Click's press, ride or not (it does nothing with no ride)
-    if (cmd.type === 'shift') return shift(this.deps, cmd.direction)
+    if (cmd.type === 'shift') {
+      if (this.session && !this.remoteShifted) {
+        this.remoteShifted = true
+        track('remote.shift')
+      }
+      return shift(this.deps, cmd.direction)
+    }
     // a mission runs on the workout's clock: skipping ahead would reach the ridge (and its kit) without the riding, and
     // going back or stretching a step would leave the footage out of step with it
     if (this.mission && MISSION_LOCKED.has(cmd.type)) return

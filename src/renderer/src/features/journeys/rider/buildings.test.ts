@@ -211,6 +211,49 @@ describe('buildTown in a town the map measured from its roofs', () => {
   })
 })
 
+describe('buildTown over a big block', () => {
+  /** 40 m by 16 m, its south-west corner at (0, 0). */
+  const slab = [
+    [0, 0],
+    [40, 0],
+    [40, 16],
+    [0, 16],
+    [0, 0],
+  ].map(([x = 0, y = 0]) => [x / M_PER_DEG, y / M_PER_DEG])
+  const block = (ring: number[][], height = 15): Footprint => ({ parts: [{ rings: [ring] }], height, minHeight: 0, seed: 8 })
+  const pitched = (g: THREE.BufferGeometry) => {
+    const uv = g.getAttribute('uv')
+    let n = 0
+    for (let i = 0; i < uv.count; i += 3) if (uv.getX(i) !== uv.getX(i + 1) || uv.getY(i) !== uv.getY(i + 1)) n++
+    return n > 0
+  }
+
+  it('gives one in a mountain village a shallow pitched roof', () => {
+    const { roofs } = buildTown([block(slab)], toLocal, () => 1800)
+    expect(pitched(roofs)).toBe(true)
+    const ridge = Math.max(...heights(roofs))
+    expect(ridge).toBeGreaterThan(1815 + 1.5)
+    expect(ridge).toBeLessThan(1815 + 4)
+  })
+
+  it('keeps it flat lower down, for a tower, and where the outline is no rectangle', () => {
+    const l = [...slab.slice(0, 2), [40 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 16 / M_PER_DEG], ...slab.slice(3)]
+    expect(pitched(buildTown([block(slab)], toLocal, () => 200).roofs)).toBe(false)
+    expect(pitched(buildTown([block(slab, 45)], toLocal, () => 1800).roofs)).toBe(false)
+    expect(pitched(buildTown([block(l)], toLocal, () => 1800).roofs)).toBe(false)
+  })
+
+  it('puts a parapet round a flat roof and a stair head on it, inside its edges', () => {
+    const { roofs } = buildTown([block(slab)], toLocal, () => 0)
+    const ys = heights(roofs).map((y) => Math.round(y * 100) / 100)
+    expect(ys).toContain(15.55)
+    expect(Math.max(...ys)).toBeCloseTo(17.4, 1)
+    roofs.computeBoundingBox()
+    expect(roofs.boundingBox!.max.x).toBeCloseTo(40, 1)
+    expect(roofs.boundingBox!.min.z).toBeCloseTo(-16, 1)
+  })
+})
+
 describe('a house whose long side comes second in its outline', () => {
   it('has its roof over its walls', () => {
     // 8 m by 14 m, at an angle, its short wall first

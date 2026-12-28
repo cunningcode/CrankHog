@@ -782,8 +782,8 @@ describe('fueling and hydration', () => {
   })
 
   it('eats as often as the rider says, and not at all at 0 g', () => {
-    expect(times(ride(detector(long(), { fueling: { ...fueling, eatEveryMin: 10, eatG: 25 } }), long(), { toS: 1900 }), 'fueling_reminder')).toEqual([600, 1200, 1800])
-    expect(of(ride(detector(long(), { fueling: { ...fueling, eatG: 0 } }), long(), { toS: 3000 }), 'fueling_reminder')).toEqual([])
+    expect(times(ride(detector(long(), { fueling: { ...fueling, eatEveryMin: 10, eatG: 25, carbsPerHourG: 150 } }), long(), { toS: 1900 }), 'fueling_reminder')).toEqual([600, 1200, 1800])
+    expect(of(ride(detector(long(), { fueling: { ...fueling, eatG: 0, carbsPerHourG: 0 } }), long(), { toS: 3000 }), 'fueling_reminder')).toEqual([])
   })
 
   it('applies new prefs mid-ride', () => {

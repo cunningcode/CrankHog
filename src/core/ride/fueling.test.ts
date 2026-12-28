@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eatGrams, FLASH_PERIOD_MS, FuelAlarmQueue, FuelingTimer, fuelingWords } from './fueling'
+import { carbsPerHour, eatGrams, FLASH_PERIOD_MS, FuelAlarmQueue, FuelingTimer, fuelingWords } from './fueling'
 
 const prefs = { enabled: true, carbsPerHourG: 60, eatEveryMin: 20, eatG: null, drinkEveryMin: 15, drinkMl: 0 }
 
@@ -21,17 +21,26 @@ describe('FuelingTimer', () => {
   })
 
   it("takes the rider's own times and amounts, the first food never before minute 30", () => {
-    const own = { ...prefs, eatEveryMin: 10, eatG: 35, drinkEveryMin: 60, drinkMl: 200 }
+    const own = { ...prefs, eatEveryMin: 10, eatG: 35, carbsPerHourG: carbsPerHour(10, 35), drinkEveryMin: 60, drinkMl: 200 }
     expect(ride(new FuelingTimer(own), 3000)).toEqual(['1800:eat35', '2400:eat35', '3000:eat35'])
-    expect(ride(new FuelingTimer({ ...own, eatEveryMin: 45 }), 5400)).toEqual(['2700:eat35', '3600:drink', '5400:eat35'])
-    expect(ride(new FuelingTimer({ ...own, eatG: 0 }), 3600)).toEqual(['3600:drink'])
+    expect(ride(new FuelingTimer({ ...own, eatEveryMin: 45, carbsPerHourG: carbsPerHour(45, 35) }), 5400)).toEqual(['2700:eat35', '3600:drink', '5400:eat35'])
+    expect(ride(new FuelingTimer({ ...own, eatG: 0, carbsPerHourG: 0 }), 3600)).toEqual(['3600:drink'])
     expect(new FuelingTimer({ ...own, drinkEveryMin: 5 }).due(300)).toEqual([{ kind: 'drink', ml: 200 }])
   })
 
   it('keeps an hourly target from before amounts could be picked', () => {
     expect(eatGrams({ ...prefs, carbsPerHourG: 90 })).toBe(30)
     expect(eatGrams({ ...prefs, carbsPerHourG: 90, eatEveryMin: 30 })).toBe(45)
-    expect(eatGrams({ ...prefs, carbsPerHourG: 90, eatG: 20 })).toBe(20)
+    expect(eatGrams({ ...prefs, carbsPerHourG: carbsPerHour(20, 25), eatG: 25 })).toBe(25)
+    // past what the target can say, the rider's number still stands
+    expect(eatGrams({ ...prefs, eatEveryMin: 5, carbsPerHourG: carbsPerHour(5, 100), eatG: 100 })).toBe(100)
+  })
+
+  it('follows an hourly target changed since by an older version, which knows no amounts', () => {
+    const own = { ...prefs, eatG: 25, carbsPerHourG: carbsPerHour(20, 25) }
+    expect(eatGrams({ ...own, carbsPerHourG: 90 })).toBe(30)
+    expect(eatGrams({ ...own, carbsPerHourG: 0 })).toBe(0)
+    expect(eatGrams({ ...own, eatG: 0, carbsPerHourG: 60 })).toBe(20)
   })
 
   it('takes new times mid-ride without bringing back ones gone by', () => {
