@@ -158,8 +158,8 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:grid-rows-[auto_1fr] sm:gap-3">
           {/* the title, the interval and the banner placed, not left to flow: grid items left to flow are moved off any
               cell another holds, so a banner over them would push them aside (or itself into a column of its own) */}
-          <div className="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-2" data-band="title">
-            <TitleChip />
+          <div className={cn('col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-2 data-[under=banner]:invisible', WINDOW_BUTTONS)} data-band="title">
+            <TitleChip compact={compact} />
           </div>
           <div className="col-span-2 col-start-1 row-start-2 flex justify-center data-[under=banner]:invisible sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band="interval">
             {workout && prefs.interval && <IntervalCard compact={compact} />}
@@ -213,7 +213,10 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
             // under the title and the interval, or over them (data-slot="top", set by useSky: on a phone held upright, over
             // the interval only, never the controls), stacked over their glass, and under the bubble's front (FRONT_Z)
             <div
-              className="group/banner pointer-events-auto relative z-10 col-span-2 col-start-1 row-start-3 mx-auto w-full max-w-3xl data-[slot=top]:row-start-2 sm:col-span-2 sm:col-start-1 sm:row-start-2 sm:data-[slot=top]:row-start-1"
+              className={cn(
+                'group/banner pointer-events-auto relative z-10 col-span-2 col-start-1 row-start-3 mx-auto w-full max-w-3xl data-[slot=top]:row-start-2 sm:col-span-2 sm:col-start-1 sm:row-start-2 sm:data-[slot=top]:row-start-1',
+                WINDOW_BUTTONS_BANNER,
+              )}
               data-band="banner"
             >
               <CueBanner
@@ -251,6 +254,14 @@ const HOLD_LAST_S = 15
 const SAFE = 'pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))]'
 const SAFE_BAR = 'pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))]'
 
+/**
+ * The Mac window's close, minimize and full screen buttons sit over the page's top left corner (main-window.ts
+ * trafficLightPosition), so in the Mac app what goes there starts to the right of them. A browser and a phone have none.
+ */
+const WINDOW_BUTTONS = __CRANKHOG_WEB__ ? '' : 'pl-[4.5rem]'
+/** The banner too, where it goes over the title (useSky). */
+const WINDOW_BUTTONS_BANNER = __CRANKHOG_WEB__ ? '' : 'data-[slot=top]:pl-[4.5rem]'
+
 /** An element's height as it changes, px, through a ref that follows the element when it's replaced. */
 function useHeight(): [(el: HTMLElement | null) => void, number] {
   const [el, setEl] = useState<HTMLElement | null>(null)
@@ -275,8 +286,9 @@ const reach = (el: HTMLElement): number => (el.offsetHeight > 0 ? el.offsetTop +
  * - `floor`: how far down the controls and the banner reach, which the coach's bubble stays under;
  * - `snap`'s top: where a ride moment's picture of the road starts, under the road ahead too (`data-clear`);
  * - `roomy`: a bubble fits between the controls and the riders; if not, the coach says their lines in the banner;
- * - `compact`: no room for a one-line banner under the first rows at full size, so the banner is smaller and the
- *   interval card drops its last line (worked out from the card's full height, so going compact can't undo itself);
+ * - `compact`: no room for a one-line banner under the first rows at full size, so the banner and the ride's time are
+ *   smaller and the interval card drops its last line (worked out from their full heights, so going compact can't undo
+ *   itself);
  * - the banner's slot: under the first rows, or, where it would reach the riders there, over the title and the interval
  *   (on a phone held upright, over the interval only: the controls share the title's row).
  * Laid out in the commit the window first shows in (`showing`), before it's painted, and again when what's in the layer
@@ -290,8 +302,8 @@ function useSky(showing: boolean, road: boolean, shape: string) {
   // a ref the bubble reads each frame, which the friends' clouds also hear move
   const floor = useMemo(() => liveFloor(), [])
   const snap = useRef<HTMLDivElement>(null)
-  // the interval card's height at full size, as last seen so
-  const full = useRef({ compact: false, interval: 0 })
+  // the title's and the interval card's heights at full size, as last seen so
+  const full = useRef({ compact: false, title: 0, interval: 0 })
   useLayoutEffect(() => {
     const layer = layerRef.current
     const scene = sceneRef.current
@@ -311,27 +323,33 @@ function useSky(showing: boolean, road: boolean, shape: string) {
       const wide = window.innerWidth >= 640
       const interval = band('interval')
       if (interval && !full.current.compact && interval.offsetHeight > 0) full.current.interval = interval.offsetHeight
-      // where the sky under the first rows starts with the interval card this tall: wide, under the title and the
+      const title = band('title')
+      if (title && !full.current.compact) full.current.title = title.offsetHeight
+      // where the sky under the first rows starts with the title and the interval card this tall: wide, under the title and the
       // interval (gap-3); upright, under the interval, its own row under the title's and the controls' (gap-2)
-      const skyTop = (intervalH: number) => {
+      const skyTop = (titleH: number, intervalH: number) => {
         const card = interval ? interval.offsetTop + intervalH : 0
-        return wide ? Math.max(reachOf('title'), intervalH > 0 ? card : 0) + 12 : card + 8
+        return wide ? Math.max(title ? title.offsetTop + titleH : 0, intervalH > 0 ? card : 0) + 12 : card + 8
       }
       const shown = interval ? interval.offsetHeight : 0
-      const next = skyTop(shown > 0 ? full.current.interval : 0) + BANNER_LINE + 6 > riders
+      const next = skyTop(full.current.title, shown > 0 ? full.current.interval : 0) + BANNER_LINE + 6 > riders
       full.current.compact = next
       setCompact(next)
       setRoomy(Math.max(reachOf('title'), reachOf('interval'), reachOf('controls')) + 6 + BUBBLE_ROOM <= riders)
       const banner = band('banner')
       if (banner) {
-        const slot = skyTop(shown) + banner.offsetHeight + 6 <= riders ? 'sky' : 'top'
+        const slot = skyTop(title?.offsetHeight ?? 0, shown) + banner.offsetHeight + 6 <= riders ? 'sky' : 'top'
         if (banner.dataset.slot !== slot) banner.dataset.slot = slot
-        // over the first row, it takes the interval card's place while it shows, rather than leaving its foot peeking out
-        const hide = slot === 'top' && banner.offsetHeight > 0
-        if (interval && (interval.dataset.under === 'banner') !== hide) {
-          if (hide) interval.dataset.under = 'banner'
-          else delete interval.dataset.under
+        // over the first row, it takes the interval card's place while it shows, and the title's (upright, that has a row
+        // of its own with the controls), rather than leaving their feet peeking out
+        const over = slot === 'top' && banner.offsetHeight > 0
+        const cover = (el: HTMLElement | null, hide: boolean) => {
+          if (!el || (el.dataset.under === 'banner') === hide) return
+          if (hide) el.dataset.under = 'banner'
+          else delete el.dataset.under
         }
+        cover(interval, over)
+        cover(title, over && wide)
       }
       const under = Math.max(0, ...bands.map(reach))
       floor.set(under)
@@ -345,30 +363,36 @@ function useSky(showing: boolean, road: boolean, shape: string) {
   return { layer: layerRef, scene: sceneRef, floor, snap, roomy, compact }
 }
 
-function TitleChip() {
+/**
+ * What's being ridden, and under it how long the ride has gone on, as large as the interval's time left, with what's
+ * left of the workout beside it. `compact` is all on one line, the time smaller, for a picture with little sky (a phone
+ * held upright keeps the lines: it has no width for one).
+ */
+function TitleChip({ compact }: { compact: boolean }) {
   const name = useRide((s) => s.snapshot?.name ?? s.workout?.plan.name ?? s.journeyCourse?.name ?? '')
   const elapsed = useRide((s) => s.snapshot?.elapsedS ?? 0)
   const remaining = useRide((s) => s.plan?.remainingS ?? null)
   const active = useRide((s) => s.active)
   const state = useRide((s) => s.snapshot?.state ?? 'idle')
   return (
-    <div className={cn(glass, 'pointer-events-auto flex max-w-full items-center gap-1.5 px-3 py-1 text-xs')} data-testid="expanded-title">
-      {/* the recording bar's dot: recording, paused (and said so, as the buttons fade), or waiting for the first pedal stroke */}
-      {active && (
-        <span
-          className={cn('size-2 shrink-0 rounded-full', state === 'waiting' ? 'bg-ink-faint' : state === 'paused' ? 'bg-warn' : 'animate-pulse bg-bad')}
-          title={state === 'waiting' ? 'Start pedaling to begin' : state === 'paused' ? 'Paused' : 'Recording'}
-        />
-      )}
-      {active && state === 'paused' && <span className="shrink-0 font-semibold text-warn">Paused ·</span>}
-      <span className="truncate">
-        <span className="font-semibold">{name}</span>
-        <span className="tabular text-ink-dim">
-          {' '}
-          · {formatDuration(elapsed)}
-          {remaining !== null && ` · ${formatDuration(remaining)} to go`}
+    <div className={cn(glass, 'pointer-events-auto max-w-full px-2 pb-1.5 pt-1 sm:px-3', compact && 'sm:flex sm:items-center sm:gap-2 sm:pb-1')} data-testid="expanded-title">
+      <div className="flex min-w-0 items-center gap-1.5 text-xs">
+        {/* the recording bar's dot: recording, paused (and said so, as the buttons fade), or waiting for the first pedal stroke */}
+        {active && (
+          <span
+            className={cn('size-2 shrink-0 rounded-full', state === 'waiting' ? 'bg-ink-faint' : state === 'paused' ? 'bg-warn' : 'animate-pulse bg-bad')}
+            title={state === 'waiting' ? 'Start pedaling to begin' : state === 'paused' ? 'Paused' : 'Recording'}
+          />
+        )}
+        {active && state === 'paused' && <span className="shrink-0 font-semibold text-warn">Paused ·</span>}
+        <span className="truncate font-semibold">{name}</span>
+      </div>
+      <div className={cn('tabular flex flex-wrap items-baseline gap-x-2', compact && 'sm:shrink-0 sm:flex-nowrap')}>
+        <span className={cn('font-display font-bold leading-none', 'text-2xl', compact ? 'sm:text-xl sm:leading-none' : 'sm:text-3xl sm:leading-none')} title="Ride time" data-testid="expanded-elapsed">
+          {formatDuration(elapsed)}
         </span>
-      </span>
+        {remaining !== null && <span className="truncate text-[11px] text-ink-dim sm:text-xs">{formatDuration(remaining)} to go</span>}
+      </div>
     </div>
   )
 }

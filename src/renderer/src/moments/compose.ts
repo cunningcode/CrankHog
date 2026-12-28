@@ -19,7 +19,7 @@
 // can't be drawn again without them, so while they show anything of the kind
 // they mark themselves private and are left out (privateRects).
 import { scrubMask } from '@core/pixel-road/scrub'
-import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
+import { windowCovered } from './covered'
 import { holdRoadForMoment, roadCanvases, type RoadMomentFrames } from '../features/pixel-road/moment-frames'
 import { bridge } from '../platform/bridge'
 
@@ -214,7 +214,7 @@ export async function composeMoment(title: string, caption: string, o: { toonBan
   const selector = snapSelector(o.toonBanner)
   const rects = visibleSections(selector)
   if (rects.length === 0) return null
-  if (pulledPorkOnPage()) return null
+  if (windowCovered()) return null
   // the road holds still for the capture, and hands over its frame with and without the packs
   const roads = roadCanvases()
     .map((c) => holdRoadForMoment(c))
@@ -226,7 +226,7 @@ export async function composeMoment(title: string, caption: string, o: { toonBan
     for (const r of roads) r.release()
   }
   // and if it came up while the window was being taken, the picture is of it
-  if (!shot.image || shot.width === 0 || pulledPorkOnPage()) return null
+  if (!shot.image || shot.width === 0 || windowCovered()) return null
   // the page may have scrolled while the capture was taken: measure again, and give up if it moved
   const now = visibleSections(selector)
   if (now.length !== rects.length || now.some((n, i) => Math.abs(n.rect.top - rects[i]!.rect.top) > 2)) return null

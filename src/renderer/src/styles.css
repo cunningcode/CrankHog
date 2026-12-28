@@ -412,6 +412,13 @@
   to { transform: none; opacity: 1; }
 }
 
+/* The eat and drink alarm's wash over the window (features/fuel/FuelAlarm.tsx, which sets the pace: one pulse a second,
+   never more than three): eased in and out, never a hard cut. Not used under Reduce Motion. */
+@keyframes fuel-flash {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+
 /* The coach's reply while it's being written: a caret after the last word. */
 .chat-writing > :last-child::after {
   content: '';

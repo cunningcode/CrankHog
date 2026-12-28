@@ -181,6 +181,10 @@ Both are under the SIL Open Font License 1.1. They're bundled, so the app looks 
   - The avatars (yours, your friends', and the coaches drawn as avatars) breathe, blink and fidget like a Mii, and do a trick when asked.
 - **Reduce Motion stops all of it.** With macOS's Reduce Motion on, the caricatures and avatars stand still and nothing slides.
 
+- **One thing flashes: the eat and drink alarm** (`features/fuel/FuelAlarm.tsx`), and only for a rider who turns it on.
+  The window pulses in `warn` once a second, eased in and out. Never faster than three flashes a second, for
+  photosensitive epilepsy (WCAG 2.3.1), never red, and under Reduce Motion a still frame.
+
 ## Voice and writing
 
 The app talks like a good mechanic: specific, calm and brief. The coaches are the ones with personalities.

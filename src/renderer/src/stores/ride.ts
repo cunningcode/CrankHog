@@ -12,6 +12,7 @@ import type { WorkoutPlan } from '@core/ride/workout-plan'
 import type { FtpTestResult } from '@core/workout/ftp-tests'
 import type { FtpTestProtocol } from '@core/workout/model'
 import type { SaveResult, PendingRecovery } from '../db/rides-repo'
+import type { FuelingReminder } from '@core/ride/fueling'
 import type { LiveRide } from '@shared/live'
 
 /** How long a workout cue holds the cue banner, ms (CueBanner; a friend's dare waits for it). */
@@ -79,6 +80,8 @@ interface RideStoreState {
   planFinished: boolean
   ftpTest: FtpTestOutcome | null
   toasts: Toast[]
+  /** The flashing eat and drink alarm on screen (FuelAlarm.tsx), or null; `at` tells one from the next. */
+  fuelAlarm: { reminders: readonly FuelingReminder[]; at: number } | null
   /** The hidden mission this ride is (Operation Hoarfrost plays its footage over the ride screen), or null. */
   mission: 'hoarfrost' | null
 }
@@ -104,6 +107,7 @@ export const rideStore = createStore<RideStoreState>(() => ({
   planFinished: false,
   ftpTest: null,
   toasts: [],
+  fuelAlarm: null,
   mission: null,
 }))
 
@@ -123,6 +127,14 @@ export function pushToast(t: Omit<Toast, 'id' | 'at'>): void {
 }
 export function dismissToast(id: number): void {
   rideStore.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+}
+
+/** Flashes the window for these reminders, in place of any alarm still up. */
+export function showFuelAlarm(reminders: readonly FuelingReminder[]): void {
+  rideStore.setState({ fuelAlarm: { reminders, at: Date.now() } })
+}
+export function dismissFuelAlarm(): void {
+  if (rideStore.getState().fuelAlarm) rideStore.setState({ fuelAlarm: null })
 }
 
 const routeTicks = new WeakMap<PlanTick, JourneyTick>()

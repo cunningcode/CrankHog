@@ -56,13 +56,13 @@ const tellAll = () => act(() => observers.forEach((o) => o.tell()))
 
 /**
  * Where things sit, as the browser lays them out. Sizes measured in the web build in Chrome, on a workout across a
- * journey: inside the window's 12 px edge, the title (26 px), the interval (85, or COMPACT without its last line) and
+ * journey: inside the window's 12 px edge, the title and the ride's time (58 px, or 31 compact, on one line), the interval (85, or COMPACT without its last line) and
  * the controls (82) along the top, the road ahead under the controls (8 px down, 95 tall), and the cue banner (50, or
  * 74 on two lines) wherever the markup puts it. The picture is the window over the bar: 1100 × 484 in a 1100 × 700
  * window (@2) by default.
  */
 const EDGE = 12
-const SIZE = { title: 26, interval: 85, compact: 60, controls: 82, roadAhead: 95 }
+const SIZE = { title: 58, titleCompact: 31, interval: 85, compact: 60, controls: 82, roadAhead: 95 }
 /** The bar under the picture in that window. */
 const BAR_H = 216
 let scene = { w: 1100, h: 700 - BAR_H, dpr: 2 }
@@ -77,7 +77,7 @@ let cueH = 50
  */
 function bannerTop(el: HTMLElement): number {
   const on = (id: string) => document.querySelector(`[data-testid="${id}"]`) !== null
-  const own = Math.max(SIZE.title, intervalH())
+  const own = Math.max(titleH(), intervalH())
   const right = SIZE.controls + (on('road-ahead') ? 8 + SIZE.roadAhead : 0)
   const grid = el.parentElement!
   if (!grid.classList.contains('grid')) return EDGE + Math.max(own, right) + 8
@@ -99,7 +99,10 @@ function bannerTop(el: HTMLElement): number {
 const wide = () => window.innerWidth >= 640
 
 /** The interval's row: the first, across; upright, under the title's and the controls' (gap-2). */
-const intervalTop = () => (wide() ? EDGE : EDGE + Math.max(SIZE.title, SIZE.controls) + 8)
+const intervalTop = () => (wide() ? EDGE : EDGE + Math.max(titleH(), SIZE.controls) + 8)
+
+/** The title's height: two lines, or one when compact. */
+const titleH = () => (screen.getByTestId('expanded-elapsed').classList.contains('sm:text-3xl') ? SIZE.title : SIZE.titleCompact)
 
 /** The interval card's height: none without one, shorter without its last line. */
 function intervalH(): number {
@@ -113,7 +116,7 @@ function boxOf(el: HTMLElement): { top: number; h: number } {
   if (el.dataset.testid === 'road-ahead-slot') return { top: EDGE + SIZE.controls + 8, h: has('road-ahead') ? SIZE.roadAhead : 0 }
   switch (el.dataset.band) {
     case 'title':
-      return { top: EDGE, h: SIZE.title }
+      return { top: EDGE, h: titleH() }
     case 'interval':
       return { top: intervalTop(), h: intervalH() }
     case 'controls':
@@ -272,11 +275,16 @@ describe('the Pixel Road in the whole window', () => {
     expect(interval.dataset.under).toBe('banner')
     expect(interval.className).toContain('data-[under=banner]:invisible')
     expect(screen.getByTestId('expanded-title').parentElement!.className).toMatch(/\bcol-start-1 row-start-1\b/)
+    // and the title with it, whose foot would show under a one-line banner
+    const title = screen.getByTestId('expanded-title').parentElement!
+    expect(title.dataset.under).toBe('banner')
+    expect(title.className).toContain('data-[under=banner]:invisible')
     // and gives it back when it goes
     cueShows = false
     act(() => rideStore.setState({ plan: { journey: { progressM: 10, lengthM: 1000 } } as never }))
     tellAll()
     expect(interval.dataset.under).toBeUndefined()
+    expect(title.dataset.under).toBeUndefined()
   })
 
   it('on a phone held sideways on a journey alone, keeps the banner in the sky under the title, one line or two, clear of the riders', () => {
@@ -383,6 +391,8 @@ describe('the Pixel Road in the whole window', () => {
     expect(banner.className).toMatch(/\bcol-span-2 col-start-1\b/)
     expect(screen.getByTestId('interval').parentElement!.className).toMatch(/\bcol-span-2 col-start-1 row-start-2\b/)
     expect(boxOf(banner).top).toBe(EDGE + SIZE.controls + 8)
+    // the title is on the controls' row, so it stays
+    expect(screen.getByTestId('expanded-title').parentElement!.dataset.under).toBeUndefined()
     expect(bannerAndRiders().bottom).toBeLessThanOrEqual(bannerAndRiders().riders)
   })
 
@@ -491,6 +501,43 @@ describe('the Pixel Road in the whole window', () => {
     act(() => settingsStore.setState({ hud: SETTINGS.hud }))
     tellAll()
     expect(screen.getByTestId('expanded-snap').style.top).toBe('197px')
+  })
+})
+
+describe('the title and the ride’s time', () => {
+  it('start to the right of the Mac window’s buttons, as does a banner over them', () => {
+    open()
+    expect(screen.getByTestId('expanded-title').parentElement!.className).toContain('pl-[4.5rem]')
+    expect(document.querySelector('[data-band="banner"]')!.className).toContain('data-[slot=top]:pl-[4.5rem]')
+  })
+
+  it('shows how long the ride has gone on by itself, as large as the interval’s time left, with what’s left beside it', () => {
+    rideStore.setState({ snapshot: { state: 'riding', elapsedS: 3725, name: 'Threshold' } as never, plan: { journey: { progressM: 0, lengthM: 1000 }, remainingS: 600 } as never })
+    open()
+    const elapsed = screen.getByTestId('expanded-elapsed')
+    expect(elapsed.textContent).toBe('1:02:05')
+    expect(elapsed.className).toMatch(/\bsm:text-3xl\b/)
+    expect(screen.getByTestId('expanded-title').textContent).toBe('Threshold1:02:0510:00 to go')
+  })
+
+  it('settles where only its full height has no room (no interval card): smaller, and no flipping back', () => {
+    rideStore.setState({ workout: null })
+    // the shortest picture, by one px, whose sky takes the full title and a one-line banner
+    const h = (() => {
+      for (let y = 200; y < 700; y++) if (castTopCss(pixelFillLayout(844, y, 3)) >= EDGE + SIZE.title + 12 + 56) return y
+      throw new Error('no such picture')
+    })()
+    scene = { w: 844, h: h - 1, dpr: 3 }
+    vi.stubGlobal('devicePixelRatio', 3)
+    cueShows = true
+    open()
+    for (let i = 0; i < 4; i++) {
+      tellAll()
+      expect(screen.getByTestId('cue').dataset.compact).toBe('true')
+    }
+    scene = { w: 844, h, dpr: 3 }
+    tellAll()
+    expect(screen.getByTestId('cue').dataset.compact).toBeUndefined()
   })
 })
 

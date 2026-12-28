@@ -64,7 +64,7 @@ async function coachedRide(o: RideOpts) {
     workoutName: VO2.name,
     plannedDurationS: plan.timeline.durationS,
     segments: workoutSegments(plan),
-    fueling: { enabled: true, carbsPerHourG: 60, drinkEveryMin: 15 },
+    fueling: { enabled: true, carbsPerHourG: 60, eatEveryMin: 20, eatG: null, drinkEveryMin: 15 },
     bests: session.options.bests,
     persona: o.persona,
     spice: o.spice ?? 5,

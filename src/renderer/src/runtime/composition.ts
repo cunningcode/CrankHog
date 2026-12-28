@@ -136,9 +136,20 @@ export function initRuntime(info: AppInfo): Runtime {
       rides?.publish(frame)
     },
   })
-  rides = new RideRunner({ clock, hub, controller, engine, simulated, calibrating: () => calibrator.running, updateRequired: requiredUpdateNow })
+  let coachNow: CoachRuntime | null = null
+  rides = new RideRunner({
+    clock,
+    hub,
+    controller,
+    engine,
+    simulated,
+    calibrating: () => calibrator.running,
+    updateRequired: requiredUpdateNow,
+    safetyMoment: () => coachNow?.safetyMoment() ?? false,
+  })
   // The coach follows every ride. Automated test runs never make the Mac talk.
   const coach = createCoachRuntime({ rides, engine, clock, hub, controller }, { speak: !info.isTest })
+  coachNow = coach
   coach.start()
   // Countdown beeps follow every workout and FTP test, whatever the coach is doing.
   // Test runs stay silent and make no audio context.

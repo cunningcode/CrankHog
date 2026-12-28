@@ -18,6 +18,7 @@ import { UpdateReadyLink } from '../features/updates/UpdatesField'
 import { CommunityUpdateGate } from '../features/updates/UpdateGate'
 import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
 import { useGlobalHotkeys } from './hotkeys'
+import { FuelAlarm } from '../features/fuel/FuelAlarm'
 import { ToastHost } from './ToastHost'
 import { GearChip } from '../features/ride/GearChip'
 import { followKeyboard } from './keyboard'
@@ -108,6 +109,7 @@ export function AppShell() {
       </main>
       <MobileTabBar />
       <ChooserDialog />
+      <FuelAlarm />
       <ToastHost />
       <GearChip />
       <ReportBugDialog />

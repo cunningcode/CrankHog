@@ -275,8 +275,14 @@ export class CoachRuntime {
   quiet(now = this.deps.clock.now()): boolean {
     const ride = this.active
     if (!ride || ride.finished || ride.muted) return true
-    if (ride.coach.isSupportive(now)) return true
-    return now - this.safetyAt < SAFETY_QUIET_MS
+    return this.safetyMoment(now)
+  }
+
+  /** The distress window (`isSupportive`), or within 12 s of a safety line, muted or not: nothing goes over the screen then. */
+  safetyMoment(now = this.deps.clock.now()): boolean {
+    const ride = this.active
+    if (!ride || ride.finished) return false
+    return ride.coach.isSupportive(now) || now - this.safetyAt < SAFETY_QUIET_MS
   }
 
   /** Puts another coach on this ride (a watcher's coach swap), or with null the rider's own back: their voice and lines. */

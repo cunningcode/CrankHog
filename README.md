@@ -189,6 +189,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
   - Ride any workout in Level or Slope mode instead of ERG.
   - Text cues appear as the workout reaches them, and every interval becomes a lap.
   - Countdown beeps 3, 2 and 1 seconds before each interval ends, and a longer one as the next begins. They keep going when the coach is muted (**Settings → Coach**).
+- **Eat and drink reminders.** You set how often to eat and drink, and how much each time. Turn on **Flash the screen** (**Settings → Coach**) and the whole window pulses, in the full-window 3D view too, for 3 seconds, with nothing to press.
 - **Interval rescue.** When a hard interval is failing, it offers 5 % easier or a 30-second breather instead of letting you bail.
 - **FTP tests.**
   - **20-minute** (Allen & Coggan). During the effort ERG turns off: the trainer puts you on a 3 % climb (↑/↓ changes it) and a pacing band and projected FTP guide you.

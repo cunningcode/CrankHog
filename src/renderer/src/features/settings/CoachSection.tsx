@@ -3,6 +3,8 @@ import { Pencil, Volume2 } from 'lucide-react'
 import { coachAvatar } from '@core/avatar/coaches'
 import { dressCoachAvatar } from '@core/avatar/coach-outfits'
 import { instructionsProblem, isCustomCoachId, previewLine, type CustomCoach } from '@core/coach'
+import { ML_PER_FLOZ } from '@core/metrics/fuel'
+import { drinkAmount, eatGrams } from '@core/ride/fueling'
 import { PROFESSIONAL, type CoachLine, type CoachTrigger } from '@core/persona'
 import type { BeepPrefs, CoachPrefs, FuelingPrefs } from '@shared/settings'
 import { kokoroVoice } from '@core/voice/kokoro-voices'
@@ -16,6 +18,7 @@ import { CoachToon } from '../../coach/toon/CoachToon'
 import { toonFor } from '../../coach/toon/heads'
 import { getRuntime } from '../../runtime/composition'
 import { isNative } from '../../platform/native'
+import { showFuelAlarm } from '../../stores/ride'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Section, Select, Slider, Switch } from '../../ui/form'
@@ -85,6 +88,10 @@ export function CoachSection() {
   const fuel = useSettings((s) => s.fueling)
   const set = (patch: Partial<CoachPrefs>) => void patchSettings({ coach: { ...c, ...patch } })
   const setFuel = (patch: Partial<FuelingPrefs>) => void patchSettings({ fueling: { ...fuel, ...patch } })
+  const imperial = useSettings((s) => s.units) === 'imperial'
+  const grams = eatGrams(fuel)
+  // the hourly target goes along, as versions from before these two only read that
+  const setFood = (eatEveryMin: number, eatG: number) => setFuel({ eatEveryMin, eatG, carbsPerHourG: Math.min(150, Math.round((eatG * 60) / eatEveryMin)) })
   const beeps = useSettings((s) => s.beeps)
   const setBeeps = (patch: Partial<BeepPrefs>) => void patchSettings({ beeps: { ...beeps, ...patch } })
 
@@ -321,15 +328,40 @@ export function CoachSection() {
         </Field>
       </Section>
 
-      <Section title="Fuel and drink reminders" description="Said by your coach, in easy moments only: never in the middle of a hard effort or in the last five minutes.">
+      <Section title="Fuel and drink reminders" description="Shown on the ride screen when they’re due. Your coach says them too, in easy moments only: never in the middle of a hard effort or in the last five minutes.">
         <Field label="Reminders">
           <Switch checked={fuel.enabled} onChange={(v) => setFuel({ enabled: v })} label={fuel.enabled ? 'On' : 'Off'} />
         </Field>
-        <Field label="Carbs per hour" hint="For rides planned longer than an hour: one reminder per 20 g, every 15 to 40 minutes.">
-          <Slider ariaLabel="Carbs per hour" value={fuel.carbsPerHourG} min={0} max={120} step={5} format={(v) => (v === 0 ? 'off' : `${v} g/h`)} onChange={(v) => setFuel({ carbsPerHourG: v })} />
+        <Field label="Eat every" hint="The first comes at 30 minutes, or later if you eat less often than that. Your coach only mentions food on rides planned longer than an hour.">
+          <Slider ariaLabel="Eat every" value={fuel.eatEveryMin} min={5} max={60} step={5} format={(v) => `${v} min`} onChange={(v) => setFood(v, grams)} />
+        </Field>
+        <Field label="Carbs each time" hint={grams > 0 ? `${Math.round((grams * 60) / fuel.eatEveryMin)} g an hour.` : 'No reminders to eat.'}>
+          <Slider ariaLabel="Carbs each time" value={grams} min={0} max={100} step={5} format={(v) => (v === 0 ? 'off' : `${v} g`)} onChange={(v) => setFood(fuel.eatEveryMin, v)} />
         </Field>
         <Field label="Drink every">
           <Slider ariaLabel="Drink every" value={fuel.drinkEveryMin} min={5} max={60} step={5} format={(v) => `${v} min`} onChange={(v) => setFuel({ drinkEveryMin: v })} />
+        </Field>
+        <Field label="Drink each time" hint={fuel.drinkMl > 0 ? `${drinkAmount((fuel.drinkMl * 60) / fuel.drinkEveryMin, imperial)} an hour.` : 'The reminder says a few good sips.'}>
+          <Slider
+            ariaLabel="Drink each time"
+            value={imperial ? Math.round(fuel.drinkMl / ML_PER_FLOZ) : Math.round(fuel.drinkMl / 25) * 25}
+            min={0}
+            max={imperial ? 32 : 1000}
+            step={imperial ? 1 : 25}
+            format={(v) => (v === 0 ? 'sips' : `${v} ${imperial ? 'fl oz' : 'ml'}`)}
+            onChange={(v) => setFuel({ drinkMl: imperial ? Math.round(v * ML_PER_FLOZ) : v })}
+          />
+        </Field>
+        <Field
+          label="Flash the screen"
+          hint="The whole window pulses for 3 seconds when it’s time to eat or drink, hard interval or not, with nothing to press. It waits out an FTP test’s effort or a safety warning."
+        >
+          <div className="flex items-center gap-3">
+            <Switch checked={fuel.flash} disabled={!fuel.enabled} onChange={(v) => setFuel({ flash: v })} label={fuel.flash ? 'On' : 'Off'} />
+            <Button size="sm" onClick={() => showFuelAlarm([...(grams > 0 ? [{ kind: 'eat', grams } as const] : []), { kind: 'drink', ml: fuel.drinkMl }])} disabled={!fuel.enabled || !fuel.flash} data-testid="fuel-flash-test">
+              See it
+            </Button>
+          </div>
         </Field>
       </Section>
     </>

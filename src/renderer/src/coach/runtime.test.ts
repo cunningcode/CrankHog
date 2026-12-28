@@ -281,6 +281,20 @@ describe('a line of the app’s own (a roast a friend paid for, hogbucks/roasts.
     expect(h.shown.length).toBe(after)
   })
 
+  it('calls a safety moment from distress until the supportive window is over, coach on or off', () => {
+    for (const enabled of [true, false]) {
+      const h = harness({ coach: { enabled } })
+      expect(h.runtime.safetyMoment()).toBe(false)
+      h.startRide(EASY)
+      h.ride(70)
+      expect(h.runtime.safetyMoment()).toBe(false)
+      h.ride(20, 230)
+      expect(h.runtime.safetyMoment()).toBe(true)
+      h.ride(7 * 60, 120)
+      expect(h.runtime.safetyMoment()).toBe(false)
+    }
+  })
+
   it('never replaces a safety line, and never plays in the supportive window after distress', () => {
     const h = harness()
     h.startRide(EASY)

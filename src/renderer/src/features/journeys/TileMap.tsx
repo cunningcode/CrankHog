@@ -1305,7 +1305,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
           role="status"
           className={cn(
             'absolute flex max-w-xs items-start gap-2 rounded-xl border border-line/70 bg-panel/85 py-2 pl-3 pr-2 text-xs text-ink-dim shadow-lg backdrop-blur-sm',
-            fill ? 'left-3 top-28 sm:top-14' : 'left-3 top-3',
+            fill ? 'left-3 top-28 sm:top-[5.5rem]' : 'left-3 top-3',
           )}
           data-testid="photo-note"
         >

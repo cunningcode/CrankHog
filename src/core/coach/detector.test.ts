@@ -732,11 +732,11 @@ describe('the end of the ride', () => {
 
 describe('fueling and hydration', () => {
   const long = () => new Script([{ kind: 'steady', s: 5400, w: 180 }])
-  const fueling = { enabled: true, carbsPerHourG: 60, drinkEveryMin: 15 }
+  const fueling = { enabled: true, carbsPerHourG: 60, eatEveryMin: 20, eatG: null, drinkEveryMin: 15 }
 
   it('reminds to drink and eat on the schedule from the prefs', () => {
     const said = ride(detector(long(), { fueling }), long(), { toS: 3000 })
-    // 60 g/h in 20-g portions: every 20 minutes
+    // every 20 minutes
     expect(times(said, 'fueling_reminder')).toEqual([1200, 2400])
     // drinks every 15 minutes of riding since the last one
     expect(times(said, 'hydration_reminder')).toEqual([900, 1800, 2700])
@@ -770,6 +770,11 @@ describe('fueling and hydration', () => {
     const open = ride(detector(null, { fueling }), null, { toS: 2800 })
     expect(times(open, 'fueling_reminder')).toEqual([2700])
     expect(of(ride(detector(long(), { fueling: { ...fueling, enabled: false } }), long(), { toS: 3000 }), 'hydration_reminder')).toEqual([])
+  })
+
+  it('eats as often as the rider says, and not at all at 0 g', () => {
+    expect(times(ride(detector(long(), { fueling: { ...fueling, eatEveryMin: 10, eatG: 25 } }), long(), { toS: 1900 }), 'fueling_reminder')).toEqual([600, 1200, 1800])
+    expect(of(ride(detector(long(), { fueling: { ...fueling, eatG: 0 } }), long(), { toS: 3000 }), 'fueling_reminder')).toEqual([])
   })
 
   it('applies new prefs mid-ride', () => {
@@ -843,7 +848,7 @@ describe('every moment carries data that matches its trigger', () => {
         metrics: { wbalJ: 20_000 * (1 - ((t % 480) / 480) * 0.9), np: 230, tss: 50, kj: 600, if: 0.8 },
       }
     }
-    const det = detector(script, { lthr: 165, maxHr: 190, fueling: { enabled: true, carbsPerHourG: 60, drinkEveryMin: 15 } })
+    const det = detector(script, { lthr: 165, maxHr: 190, fueling: { enabled: true, carbsPerHourG: 60, eatEveryMin: 20, eatG: null, drinkEveryMin: 15 } })
     const said = ride(det, script, { toS: script.total + 2, rider, events: [[script.total + 1, { type: 'plan-finished' }]] })
     expect(new Set(said.map((s) => s.trigger)).size).toBeGreaterThan(12)
     for (const s of said) {

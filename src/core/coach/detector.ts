@@ -17,6 +17,7 @@
 // Distress (abnormal HR, or a sudden stop during a hard effort) is sent as
 // 'distress', which makes the engine switch to its supportive tone.
 import { COGGAN_POWER, FRIEL_HR_LTHR } from '../metrics/zones'
+import { eatGrams, type FuelingPrefsLike } from '../ride/fueling'
 import { rollsOn, type PlanTick } from '../ride/plan'
 import type { PauseReason, SessionEvent, SessionState } from '../ride/session'
 import type { RideKind } from '../ride/types'
@@ -93,10 +94,6 @@ export const DETECTOR_RULES = {
   freeRideCompleteMinS: 300,
   /** Finishing with no hard work left and less than this remaining counts as complete, not a bail. */
   bailMinRemainingS: 300,
-  /** Fueling: one portion of carbs per reminder, spaced to meet carbsPerHourG. */
-  fuelPortionG: 20,
-  fuelMinEveryMin: 15,
-  fuelMaxEveryMin: 40,
   /** Rides planned longer than this get fueling reminders; open-ended rides start them at fuelOpenEndedStartS. */
   fuelLongRideS: 3600,
   fuelOpenEndedStartS: 2700,
@@ -140,11 +137,7 @@ export interface DetectorTick {
   metrics: DetectorMetrics | null
 }
 
-export interface FuelingPlan {
-  enabled: boolean
-  carbsPerHourG: number
-  drinkEveryMin: number
-}
+export type FuelingPlan = Pick<FuelingPrefsLike, 'enabled' | 'carbsPerHourG' | 'eatEveryMin' | 'eatG' | 'drinkEveryMin'>
 
 export interface DetectorOptions {
   rideKind: RideKind
@@ -277,8 +270,8 @@ export class TriggerDetector {
   private fuelDueS(): number | null {
     const f = this.fueling
     const planned = this.opts.plannedDurationS ?? null
-    if (!f?.enabled || !(f.carbsPerHourG > 0) || (planned !== null && planned <= R.fuelLongRideS)) return null
-    const everyS = 60 * Math.min(R.fuelMaxEveryMin, Math.max(R.fuelMinEveryMin, (60 * R.fuelPortionG) / f.carbsPerHourG))
+    if (!f?.enabled || !(eatGrams(f) > 0) || (planned !== null && planned <= R.fuelLongRideS)) return null
+    const everyS = f.eatEveryMin * 60
     if (this.fuelLastS !== null) return this.fuelLastS + everyS
     // an open-ended ride only needs fuel once it turns out to be a long one
     return planned === null ? Math.max(everyS, R.fuelOpenEndedStartS) : everyS
