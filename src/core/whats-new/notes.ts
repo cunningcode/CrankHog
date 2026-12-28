@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.21.4',
+    title: 'Boar chases in ERG are fair again.',
+    points: [
+      'In ERG a boar chase raises the trainer to the boar’s watts, so if you keep pedalling you stay ahead, whatever gear you’re in.',
+      'If the trainer drops out during a dare, the dare is off and the stakes go back.',
+    ],
+  },
+  {
     version: '2.21.3',
     title: 'Garmin Connect import, right by the FIT file.',
     points: ['After a ride, the link to import it on Garmin Connect sits beside the FIT file button, where it’s easy to find.'],
