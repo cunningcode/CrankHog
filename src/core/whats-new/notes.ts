@@ -22,7 +22,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     title: 'Boar chases in ERG are fair again.',
     points: [
       'In ERG a boar chase raises the trainer to the boar’s watts, so if you keep pedalling you stay ahead, whatever gear you’re in.',
-      'If the trainer drops out during a dare, the dare is off and the stakes go back.',
+      'If the trainer drops out during a dare, the dare is called off and everyone’s Hogbucks go back.',
     ],
   },
   {
