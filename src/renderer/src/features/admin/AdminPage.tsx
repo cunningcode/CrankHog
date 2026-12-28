@@ -26,6 +26,7 @@ import {
   wornBySlot,
   type UsageReport,
 } from '@core/usage/report'
+import { GameAdminSection } from '@game/ui'
 import { FLAT_COURSES, NO_FLAT_COURSE, flatCourse } from '@core/journeys/flat-courses'
 import { SHELVES, shopItem } from '@core/hogbucks/shop'
 import { WATCH_SENDS } from '@core/hogbucks/watch-sends'
@@ -39,11 +40,12 @@ import { SECRET_COACHES } from '../../coach/available'
 import { CATALOGUE } from '../../journeys/catalogue'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
-import { Card, CardBody, CardHeader } from '../../ui/Card'
+import { Card, CardBody } from '../../ui/Card'
 import { MetricTile } from '../../ui/MetricTile'
 import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { Columns, Legend, RankBars, SplitBar } from './charts'
+import { LongBars, Panel, Section, Table, Tiles } from './parts'
 import { SERIES } from './series'
 
 async function call<T>(op: CommunityOp): Promise<T> {
@@ -198,74 +200,6 @@ function Notice({ children }: { children: ReactNode }) {
         {children}
       </CardBody>
     </Card>
-  )
-}
-
-function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
-  return (
-    <section className="mt-10">
-      <h2 className="font-display text-xl font-semibold">{title}</h2>
-      {subtitle && <p className="mt-0.5 text-sm text-ink-dim">{subtitle}</p>}
-      <div className="mt-4 space-y-4">{children}</div>
-    </section>
-  )
-}
-
-function Panel({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader title={title} subtitle={subtitle} actions={actions} />
-      <CardBody>{children}</CardBody>
-    </Card>
-  )
-}
-
-function Tiles({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">{children}</div>
-}
-
-function Table({ head, rows, empty = 'Nothing yet.' }: { head: readonly string[]; rows: readonly (readonly ReactNode[])[]; empty?: string }) {
-  if (rows.length === 0) return <p className="py-2 text-sm text-ink-faint">{empty}</p>
-  return (
-    <div className="-mx-1 overflow-x-auto">
-      <table className="w-full min-w-[32rem] text-sm">
-        <thead>
-          <tr className="border-b border-line text-left">
-            {head.map((h, i) => (
-              <th key={h} className={`eyebrow px-1 pb-2 font-normal text-ink-faint ${i > 0 ? 'text-right' : ''}`}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} className="border-b border-line/60 last:border-0 hover:bg-panel-2">
-              {r.map((c, j) => (
-                <td key={j} className={`px-1 py-1.5 ${j > 0 ? 'text-right font-display tabular-nums' : 'text-ink-dim'}`}>
-                  {c}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-/** Ranked bars, the first few with the rest a press away, so a long list is never quietly cut short. */
-function LongBars({ rows, first, unit, empty }: { rows: Parameters<typeof RankBars>[0]['rows']; first: number; unit?: string; empty?: string }) {
-  const [all, setAll] = useState(false)
-  return (
-    <>
-      <RankBars rows={all ? rows : rows.slice(0, first)} unit={unit} empty={empty} />
-      {rows.length > first && (
-        <Button size="sm" variant="ghost" className="mt-2" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `Show all ${fmt(rows.length)}`}
-        </Button>
-      )}
-    </>
   )
 }
 
@@ -491,6 +425,8 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
           </Panel>
         </div>
       </Section>
+
+      <GameAdminSection asked={r.at} />
     </Shell>
   )
 }

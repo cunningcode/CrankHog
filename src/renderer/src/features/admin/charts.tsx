@@ -23,7 +23,8 @@ export function Legend({ items }: { items: readonly { label: string; color: stri
 const niceMax = (v: number): number => {
   if (v <= 4) return 4
   const p = 10 ** Math.floor(Math.log10(v))
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p
+  // halves of these are whole numbers, as the middle tick counts riders or rides
+  for (const m of [1, 2, 3, 4, 6, 10]) if (m * p >= v) return m * p
   return 10 * p
 }
 
