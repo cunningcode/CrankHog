@@ -219,8 +219,9 @@ describe('the crew banner’s 2D / 3D switch', () => {
     three.nobodyBuilt = true
     view('3d')
     banner()
-    await waitFor(() => expect(layer3d()).toBeNull())
-    expect(three.made[0]!.dispose).toHaveBeenCalledTimes(1)
+    // (the 3D layer isn't there before the scene loads either, so wait for the scene it gave up on)
+    await waitFor(() => expect(three.made[0]?.dispose).toHaveBeenCalledTimes(1))
+    expect(layer3d()).toBeNull()
     expect(pixelCanvas().className).not.toContain('invisible')
     expect(flip().getAttribute('title')).toMatch(/couldn’t draw/)
   })

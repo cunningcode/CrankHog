@@ -18,6 +18,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.21.3',
+    title: 'Garmin Connect import, right by the FIT file.',
+    points: ['After a ride, the link to import it on Garmin Connect sits beside the FIT file button, where it’s easy to find.'],
+  },
+  {
     version: '2.21.2',
     title: 'Proper roofs in the mountains.',
     points: [
