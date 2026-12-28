@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.21.2',
+    title: 'Proper roofs in the mountains.',
+    points: [
+      'Big blocks high up, like a ski village’s hotels, get shallow pitched roofs in the 3D view, and flat roofs get a low wall round the edge.',
+      'A carb target changed on an older version is now what the eat reminders and the coach follow.',
+    ],
+  },
+  {
     version: '2.21.1',
     title: 'Off your cadence is no longer on target.',
     points: ['When a step has a cadence range and you ride outside it, the coach and the ride screen ask you to spin faster or slower instead of saying you’re on target.'],
