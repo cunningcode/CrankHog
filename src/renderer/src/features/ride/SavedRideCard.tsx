@@ -92,14 +92,15 @@ export function SavedRideCard() {
             <FolderOpen className="size-3.5" /> {__CRANKHOG_WEB__ ? 'FIT file' : 'Show FIT file'}
           </Button>
         )}
+        {/* beside the file it's for: Garmin takes no uploads from apps, so the rider imports the FIT file on Garmin Connect's page */}
+        {saved.fitPath && !s.simulated && (
+          <Button size="sm" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
+            <ExternalLink className="size-3.5" /> Garmin Connect import
+          </Button>
+        )}
         {!saved.uploads.includes('strava') && !s.simulated && (
           <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.strava.com/upload/select' })}>
             <ExternalLink className="size-3.5" /> Upload to Strava manually
-          </Button>
-        )}
-        {!s.simulated && (
-          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
-            <ExternalLink className="size-3.5" /> Garmin Connect import
           </Button>
         )}
         {saved.uploads.length > 0 && <span className="self-center text-xs text-ink-dim">Queued for {saved.uploads.join(' + ')} upload.</span>}
