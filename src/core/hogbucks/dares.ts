@@ -263,8 +263,6 @@ export interface FitContext {
   ftpTest: boolean
   /** The rider has a real FTP (false: the app's stand-in), for what's paced by it (ftpPaced). Left out: real. */
   ftp?: boolean
-  /** The trainer takes Slope commands (false: ERG only), for a chase in ERG, which hands it to Slope. Left out: it does. */
-  sim?: boolean
 }
 
 /**
@@ -274,8 +272,8 @@ export interface FitContext {
  */
 export const ftpPaced = (item: LineItem): boolean => isChaseItem(item) || item === 'dare-bolt' || item === 'dare-wall' || item === 'counter-storm'
 
-/** Whether a chase fits how the rider rides: any way with power and a real FTP, and in ERG only on a trainer that takes Slope. */
-export const chaseFits = (c: FitContext): boolean => c.control !== null && c.power && !c.ftpTest && c.ftp !== false && (c.control !== 'erg' || c.sim !== false)
+/** Whether a chase fits how the rider rides: any way with power and a real FTP. */
+export const chaseFits = (c: FitContext): boolean => c.control !== null && c.power && !c.ftpTest && c.ftp !== false
 
 /** Whether a dare fits how the rider rides now. */
 export function dareFits(d: DareDef, c: FitContext): boolean {
@@ -291,8 +289,7 @@ export function offerNow(c: FitContext): LineItem[] {
   const out: LineItem[] = DARES.filter((d) => d.ready && dareFits(d, c)).map((d) => d.id)
   if (c.control !== null && !c.ftpTest && TAILWIND.ready) out.push('gift-tailwind')
   if (c.control !== null && c.power && !c.ftpTest && c.ftp !== false && STORM.ready) out.push('counter-storm')
-  // the boars: a chase is judged by power alone, so any way of riding with a power reading fits (with a real FTP, and in
-  // ERG only on a trainer that takes Slope)
+  // the boars: a chase is judged by power alone, so any way of riding with a power reading fits (with a real FTP)
   if (chaseFits(c)) {
     for (const b of BOARS) if (b.ready) out.push(b.id)
     if (STAMPEDE.ready) out.push(STAMPEDE_ID)
@@ -336,8 +333,8 @@ const IDENTITY: OverlayShape = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFl
  */
 export function overlayOf(item: LineItem, control: RideControl, ftpW: number): OverlayShape | null {
   if (control === 'basic') return null
-  // a chase hands ERG to Slope for its first leg (the dare host lays each leg's itself)
-  if (isChaseItem(item)) return chaseOverlay(item, control, 0)
+  // a chase raises ERG to its boar's watts for its first leg (the dare host lays each leg's itself)
+  if (isChaseItem(item)) return chaseOverlay(item, control, ftpW, 0)
   switch (item) {
     case 'dare-bolt':
     case 'counter-storm':
@@ -703,7 +700,7 @@ export function dareProblem(item: LineItem, stake: number, a: DareAsk): string |
   // the rider's own shield keeps the tailwind off too: their app takes it out of the offer
   if (a.room.shield === 'manual' && (!gift || !a.room.offer.includes(item))) return `${a.name}’s shield is up, so nothing that changes their resistance.`
   if (!gift && a.room.shield) return SHIELD_WORDS[a.room.shield].replace('Shields up', `${a.name}’s shields are up`).replace(' your ', ' their ')
-  // a stand-in FTP, or an ERG-only trainer for a chase: said, rather than "doesn't fit"
+  // a stand-in FTP, or (from an app before 2.21.4) an ERG-only trainer for a chase: said, rather than "doesn't fit"
   if (a.room.ftp === false && ftpPaced(item)) return `${a.name} hasn’t set an FTP yet, so nothing paced by it.`
   if (a.room.sim === false && isChaseItem(item) && !a.room.offer.includes(item)) return `${a.name}’s trainer can’t take a chase in ERG.`
   if (!a.room.offer.includes(item)) return `That doesn’t fit how ${a.name} is riding right now.`

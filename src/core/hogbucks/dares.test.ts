@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { decide, DEFAULT_CONTROLLER_SETTINGS, initialControllerState, OVERLAY_RAMP_MS, overlaid, overlaidWatts, setDesired, setOverlay, TrainerController } from '../control/trainer-controller'
+import { decide, DEFAULT_CONTROLLER_SETTINGS, initialControllerState, overlaid, overlaidWatts, setDesired, setOverlay, TrainerController } from '../control/trainer-controller'
 import {
   boltThirds,
   deliberateWave,
@@ -84,16 +84,6 @@ describe('what a dare does to the trainer', () => {
     expect(overlayOf('dare-mosquito', 'erg', 250)).toBeNull()
     expect(overlayOf('dare-paparazzi', 'slope', 250)).toBeNull()
   })
-  it('can hand ERG to slope and back (a chase), with a soft start back into ERG', () => {
-    const o = { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim' as const, gradePct: 2 }, until: 1e12 }
-    // with no start stamped it asks level, never the chase's grade at once; stamped as the controller lays it (from
-    // level, first sent at 0), it reaches the chase's grade over OVERLAY_RAMP_MS
-    expect(overlaid({ mode: 'erg', watts: 200 }, o, 0)).toEqual({ mode: 'sim', gradePct: 0 })
-    expect(overlaid({ mode: 'erg', watts: 200 }, { ...o, fromGradePct: 0, handedAt: 0 }, OVERLAY_RAMP_MS / 2)).toEqual({ mode: 'sim', gradePct: 1 })
-    expect(overlaid({ mode: 'erg', watts: 200 }, { ...o, fromGradePct: 0, handedAt: 0 }, OVERLAY_RAMP_MS)).toEqual({ mode: 'sim', gradePct: 2 })
-    const on = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 200 }), o)
-    expect(setOverlay({ ...on, wantsSoftStart: false }, null).wantsSoftStart).toBe(true)
-  })
   it('ends an overlay by itself once its time is up, even if nobody takes it off', () => {
     const tick = (s: ReturnType<typeof initialControllerState>, now: number) => decide(s, { now, cadence: 90, power: 200, hr: 140, paused: false }, { settings: DEFAULT_CONTROLLER_SETTINGS }).state
     let s = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 280 }), { ...overlayOf('dare-bolt', 'erg', 250)!, until: 10_000 })
@@ -107,13 +97,6 @@ describe('what a dare does to the trainer', () => {
     s = tick(s, 10_000)
     expect(s.overlay).toBeNull()
     expect(s.effective).toEqual({ kind: 'erg', watts: 280 })
-    // a chase's hand-over of ERG ending by itself soft-starts back into ERG
-    let c = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 280 }), { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim', gradePct: 3 }, until: 5_000 })
-    c = tick({ ...c, wantsSoftStart: false }, 4_000)
-    expect(c.effective).toMatchObject({ kind: 'sim' })
-    c = tick(c, 5_000)
-    expect(c.overlay).toBeNull()
-    expect(c.guard).toBe('soft-start')
   })
   it('stamps the end from the controller’s own clock, and drops the overlay when the ride goes idle', () => {
     const t = new TrainerController()
@@ -202,7 +185,7 @@ describe('the ride-safety review', () => {
     expect(d.snapshot.overlay).toBeNull()
   })
   it('lets go for a pause before any overlay, and keeps HR-ERG under its own most', () => {
-    const chase = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 200 }), { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim', gradePct: 4 }, until: 60_000 })
+    const chase = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 200 }), { ...overlayOf('boar-razor', 'erg', 250)!, until: 60_000 })
     expect(tick(chase, 1_000, true).effective).toEqual({ kind: 'resistance', pct: DEFAULT_CONTROLLER_SETTINGS.pausedResistancePct })
     let hr = setOverlay(setDesired(initialControllerState(), { mode: 'hr', targetBpm: 150 }), { ...overlayOf('dare-bolt', 'erg', 600)!, until: 60_000 })
     hr = tick({ ...hr, wantsSoftStart: false }, 1_000)

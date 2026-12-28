@@ -194,7 +194,7 @@ export const DareRoomSchema = z.object({
   herd: Int(0, 1000).optional(),
   /** False: the rider has no real FTP, so nothing paced by it (core/hogbucks/dares.ts ftpPaced) is offered. */
   ftp: z.boolean().optional(),
-  /** False: the rider's trainer takes ERG only, so no chase in ERG (which hands it to Slope). */
+  /** False: from an app before 2.21.4 whose trainer takes ERG only, so no chase in ERG (which handed it to Slope then). */
   sim: z.boolean().optional(),
   /** The rider's Dares (core/hogbucks/tray.ts DareMode), so the tray can say why: gifts and pranks only takes no dares. */
   mode: z.enum(['off', 'pranks', 'wave', 'anytime']).optional(),

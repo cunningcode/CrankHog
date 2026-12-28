@@ -117,7 +117,7 @@ export class LiveEngine {
     const hr = hub.value('hr', now)
 
     this.applyPowerMatch(now)
-    // (the speed, for where a dare's hand-off from ERG to Slope starts its grade)
+    // (the speed, for a virtual gear's air term)
     controller.tick({ now, cadence, power, hr, paused: this.paused, speedMps: hub.value('speed', now) })
     for (const fn of this.extraTick) fn(now)
 

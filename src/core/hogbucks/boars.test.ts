@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { TrainerController } from '../control/trainer-controller'
 import {
   BOAR_NAMES,
   boarLabel,
   BOARS,
   chaseEffortS,
-  chaseGrade,
   ChaseJudge,
   chaseMomentOf,
   chaseOverlay,
@@ -13,10 +13,13 @@ import {
   chaseWarnWords,
   chaseWireLine,
   COVER_SHARE,
+  ERG_GIVE,
   GAP_START_M,
   gapShare,
   legAt,
   legEndS,
+  OVERLAY_SPARE_MS,
+  paceWatts,
   paceShare,
   readBoarTag,
   readHerd,
@@ -28,10 +31,9 @@ import {
   trophyWords,
   chaseTrend,
   trendGap,
-  SHIFT_DOWN,
   type ChaseItem,
 } from './boars'
-import { dareProblem, forcedS, isLineItem, itemName, momentOfItem, offerNow, playMs, type DareAsk, type FitContext } from './dares'
+import { dareProblem, forcedS, isLineItem, itemName, momentOfItem, offerNow, PASS_SHARE, playMs, type DareAsk, type FitContext } from './dares'
 import { momentMs, PHASES, WARN_MS } from './moments'
 import { EARNED_TITLES, flairSlot, readFlair, titleText } from './flair'
 import { SHOP } from './shop'
@@ -109,13 +111,11 @@ describe('the boars on the tray', () => {
     expect(dareProblem('boar-wild', 100, ask({}))).toBeNull()
   })
 
-  it('never come in ERG on a trainer that only takes ERG (a chase hands it to Slope); Slope or no trainer is fine', () => {
-    const base: FitContext = { control: 'erg', power: true, cadence: true, rickshaw: false, ftpTest: false, sim: false }
-    expect(offerNow(base).some((i) => (ITEMS as readonly string[]).includes(i))).toBe(false)
-    // its ERG dares are still offered
-    expect(offerNow(base)).toContain('dare-bolt')
-    for (const c of ['slope', 'road', 'basic'] as const) expect(offerNow({ ...base, control: c })).toEqual(expect.arrayContaining([...ITEMS]))
-    const room = { open: true, shield: null, offer: offerNow(base), line: [], mode: 'anytime', staked: true, sim: false }
+  it('come in ERG on any trainer, and an older app’s ERG-only rider still gets its reason', () => {
+    const base: FitContext = { control: 'erg', power: true, cadence: true, rickshaw: false, ftpTest: false }
+    for (const c of ['erg', 'slope', 'road', 'basic'] as const) expect(offerNow({ ...base, control: c })).toEqual(expect.arrayContaining([...ITEMS]))
+    // an app before 2.21.4 keeps chases out of its offer and says why
+    const room = { open: true, shield: null, offer: ['dare-bolt'], line: [], mode: 'anytime', staked: true, sim: false }
     expect(dareProblem('boar-razor', 200, { ...SENDER, room })).toBe('Jack’s trainer can’t take a chase in ERG.')
   })
 })
@@ -136,11 +136,6 @@ describe('what the room hears of a chase', () => {
     for (let k = 1; k <= 4; k++) t.push(k * 1000, trendGap(t.last(), 'closing'))
     expect(t.last()).toBe(GAP_START_M - 6)
     expect(t.gapAt(4000)).toBe(GAP_START_M - 6)
-  })
-
-  it('in ERG, the warning says to shift down: the trainer goes to Slope', () => {
-    expect(SHIFT_DOWN).toMatch(/^Shift down/)
-    expect(SHIFT_DOWN).toContain('Slope')
   })
 })
 
@@ -214,17 +209,76 @@ describe('the chase', () => {
     expect(sib.gapM).toBeLessThan(GAP_START_M - 5)
   })
 
-  it('hands only ERG to Slope, at a grade that suits the leg, for that leg alone', () => {
-    expect(chaseOverlay('boar-wild', 'slope', 0)).toBeNull()
-    expect(chaseOverlay('boar-wild', 'road', 0)).toBeNull()
-    expect(chaseOverlay('boar-wild', 'basic', 0)).toBeNull()
-    const o = chaseOverlay('boar-wild', 'erg', 0)!
-    expect(o.ergAs).toEqual({ mode: 'sim', gradePct: chaseGrade(0.9) })
+  it('raises only ERG, to the watts the boar runs at, for that leg alone', () => {
+    for (const c of ['slope', 'road', 'basic'] as const) expect(chaseOverlay('boar-wild', c, 250, 0)).toBeNull()
+    const o = chaseOverlay('boar-wild', 'erg', 250, 0)!
+    expect(o).toMatchObject({ ergScale: 1, ergFloorW: 225 })
     expect(o).not.toHaveProperty('until')
-    expect(chaseOverlay('boar-father', 'erg', 0)!.ergAs).toEqual({ mode: 'sim', gradePct: chaseGrade(1.2) })
-    expect(chaseOverlay('boar-father', 'erg', 1)!.ergAs).toEqual({ mode: 'sim', gradePct: chaseGrade(0.9) })
-    expect(chaseGrade(0.75)).toBe(0)
-    expect(chaseGrade(2)).toBe(5)
+    expect(chaseOverlay('boar-father', 'erg', 250, 0)!.ergFloorW).toBe(300)
+    expect(chaseOverlay('boar-father', 'erg', 250, 1)!.ergFloorW).toBe(225)
+    // the trainer, the banner and the boar agree, a bigger sibling too
+    for (const id of ITEMS) for (const sib of [false, true]) expect(chaseOverlay(id, 'erg', 263, 0, sib)!.ergFloorW).toBe(paceWatts(id, 0, 263, sib))
+  })
+
+  /**
+   * A chase in ERG with the real controller and a trainer that takes a few seconds to bring its load up (and reads
+   * `reads` of it): the rider only keeps pedalling. Laid leg by leg, as the dare host does.
+   */
+  function ergChase(item: ChaseItem, ftpW: number, wasW: number, { reads = 1, sib = false, kg = 75 } = {}) {
+    const c = new TrainerController()
+    let held = wasW
+    const sent: number[] = []
+    c.bind({ send: async (cmd) => (sent.push(cmd.kind === 'erg' ? cmd.watts : -1), 'ok') })
+    c.setDesired({ mode: 'erg', watts: wasW })
+    let now = 0
+    const tick = () => {
+      now += 250
+      c.tick({ now, cadence: 88, power: held, hr: null, paused: false, speedMps: 8 })
+      const e = c.snapshot.effective
+      if (e.kind === 'erg') held += (e.watts * reads - held) * (1 - Math.exp(-0.25 / 3))
+      return e
+    }
+    for (let k = 0; k < 60; k++) tick()
+    const j = new ChaseJudge(item, ftpW, kg, sib, true)
+    const from = now
+    let leg = -1
+    const asked: number[] = []
+    while (now - from < j.effortS * 1000) {
+      const t = (now - from) / 1000
+      if (legAt(item, t) !== leg) {
+        leg = legAt(item, t)
+        c.setOverlay(chaseOverlay(item, 'erg', ftpW, leg, sib), (legEndS(item, leg) - t) * 1000 + OVERLAY_SPARE_MS)
+      }
+      const e = tick()
+      asked.push(e.kind === 'erg' ? e.watts : -1)
+      j.push((now - from) / 1000, held)
+    }
+    c.setOverlay(null)
+    const after = tick()
+    return { j, asked, after }
+  }
+
+  it('is escaped in ERG by a rider who just keeps pedalling: every boar, from an easy spin, on a slow trainer', () => {
+    for (const item of ITEMS)
+      for (const ftp of [150, 250, 380])
+        for (const sib of [false, true]) {
+          const { j, asked, after } = ergChase(item, ftp, Math.round(ftp * 0.45), { sib })
+          expect(asked[0], item).toBe(paceWatts(item, 0, ftp, sib))
+          expect(j.verdict(), `${item} at ${ftp} W`).toBe('pass')
+          // and straight back to what the ride was asking
+          expect(after).toEqual({ kind: 'erg', watts: Math.round(ftp * 0.45) })
+        }
+  })
+
+  it('gives ERG the 5 % every dare does, so pedals reading a little under the trainer still escape', () => {
+    expect(ERG_GIVE).toBe(PASS_SHARE)
+    for (const item of ITEMS) for (const ftp of [150, 380]) expect(ergChase(item, ftp, Math.round(ftp * 0.45), { reads: 0.92 }).j.verdict(), item).toBe('pass')
+    // soft-pedalling well under it is still caught
+    expect(ergChase('boar-wild', 250, 110, { reads: 0.6 }).j.verdict()).toBe('fail')
+  })
+
+  it('never lowers a step that already asks more than the boar', () => {
+    expect(ergChase('boar-piglet', 250, 240).asked.every((w) => w === 240)).toBe(true)
   })
 })
 

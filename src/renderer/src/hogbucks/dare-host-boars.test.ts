@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayShape } from '@core/control/trainer-controller'
 import type { Moment } from '@core/hogbucks/moments'
-import { GAP_START_M, OVERLAY_SPARE_MS, SHIFT_DOWN } from '@core/hogbucks/boars'
+import { GAP_START_M, OVERLAY_SPARE_MS } from '@core/hogbucks/boars'
 
 const h = vi.hoisted(() => ({
   overlays: [] as (OverlayShape | null)[],
@@ -22,8 +22,6 @@ const h = vi.hoisted(() => ({
   quiet: false,
   /** The rider's FTP is the app's stand-in (never set). */
   ftpDefault: false,
-  /** The trainer takes Slope commands. */
-  takesSim: true,
   sharesPower: true,
 }))
 vi.mock('../runtime/composition', () => ({
@@ -32,9 +30,6 @@ vi.mock('../runtime/composition', () => ({
     controller: {
       snapshot: { desired: { mode: h.desired, watts: h.watts }, guard: h.guard },
       currentSettings: { intensityPct: 100, ergOffsetW: 0 },
-      get takesSim() {
-        return h.takesSim
-      },
       setOverlay: (o: OverlayShape | null, ms = 0) => {
         h.overlays.push(o)
         h.forMs.push(ms)
@@ -130,7 +125,6 @@ beforeEach(() => {
   shown = []
   sounds = []
   h.ftpDefault = false
-  h.takesSim = true
   h.sharesPower = true
   h.forMs.length = h.overlays.length = h.gates.length = h.results.length = h.starts.length = 0
   h.desired = 'erg'
@@ -148,7 +142,7 @@ beforeEach(() => {
 })
 
 describe('a boar chase', () => {
-  it('warns with the boar’s name, hands ERG to Slope for its length, and escapes at the boar’s pace', async () => {
+  it('warns with the boar’s name, raises ERG to the boar’s watts for its length, and escapes at the boar’s pace', async () => {
     const d = host()
     d.tick(Date.now())
     d.heardDare(boar('bbbbbbbb-0000-4000-8000-000000000001'), Date.now())
@@ -156,12 +150,11 @@ describe('a boar chase', () => {
     const m = moments.find((x) => x.kind === 'wildboar')!
     expect(m.boar).toEqual({ size: 'wild', name: 'Gary' })
     expect(m.track).toBeDefined()
-    // in ERG, told to shift down: the trainer goes to Slope for it
-    expect(said[0]).toBe(`Gary the wild boar, from Dana, in 3… 2… 1. ${SHIFT_DOWN}`)
+    expect(said[0]).toBe('Gary the wild boar, from Dana, in 3… 2… 1.')
     expect(signals.some((s) => s.kind === 'dare' && s.phase === 'start' && (s as { boar?: unknown }).boar)).toBe(true)
     await ride(d, 3_000, 225)
-    // ERG handed to Slope (90 % of FTP: 1.5 %) for the minute, ending by itself just after
-    expect(h.overlays.at(-1)).toMatchObject({ ergAs: { mode: 'sim', gradePct: 1.5 } })
+    // ERG up to 90 % of FTP, what the banner says to hold, for the minute, ending by itself just after
+    expect(h.overlays.at(-1)).toMatchObject({ ergFloorW: 225 })
     expect(h.forMs.at(-1)).toBeGreaterThan(59_000)
     expect(h.forMs.at(-1)).toBeLessThanOrEqual(60_000 + OVERLAY_SPARE_MS)
     expect(view.live?.words).toMatch(/^Hold 225 W · Gary is 30 m back$/)
@@ -170,7 +163,9 @@ describe('a boar chase', () => {
     const gaps = signals.filter((s) => s.kind === 'chase')
     expect(gaps.length).toBeGreaterThanOrEqual(9)
     expect(gaps.length).toBeLessThanOrEqual(11)
-    expect(m.track!.gapAt(Date.now() + 1_000)).toBeCloseTo(GAP_START_M, 0)
+    // riding what ERG asks for holds the gap, and with the 5 % give it opens a little
+    expect(m.track!.gapAt(Date.now() + 1_000)).toBeGreaterThanOrEqual(GAP_START_M)
+    expect(m.track!.gapAt(Date.now() + 1_000)).toBeLessThan(GAP_START_M + 5)
     await ride(d, 51_000, 225)
     expect(h.overlays.at(-1)).toBeNull()
     const end = moments.find((x) => x.kind === 'escaped')!
@@ -200,10 +195,10 @@ describe('a boar chase', () => {
     const d = host()
     d.heardDare(boar('bbbbbbbb-0000-4000-8000-000000000003', { item: 'boar-father', boar: { size: 'hogfather', name: 'Sir Oinksalot' } }), Date.now())
     await ride(d, 3_300, 300)
-    expect(h.overlays.at(-1)).toMatchObject({ ergAs: { mode: 'sim', gradePct: 4.5 } })
+    expect(h.overlays.at(-1)).toMatchObject({ ergFloorW: 300 })
     expect(h.forMs.at(-1)).toBeLessThanOrEqual(30_000 + OVERLAY_SPARE_MS)
     await ride(d, 30_000, 300)
-    expect(h.overlays.at(-1)).toMatchObject({ ergAs: { mode: 'sim', gradePct: 1.5 } })
+    expect(h.overlays.at(-1)).toMatchObject({ ergFloorW: 225 })
     expect(h.forMs.at(-1)).toBeLessThanOrEqual(60_000 + OVERLAY_SPARE_MS)
     expect(h.forMs.at(-1)).toBeGreaterThan(58_000)
   })
@@ -280,26 +275,18 @@ describe('a boar chase', () => {
     expect(view.line).toHaveLength(0)
   })
 
-  it('never plays in ERG on a trainer that only takes ERG; on Slope it does', async () => {
-    h.takesSim = false
+  it('is called off with stakes back when the trainer drops out under it, even with power still coming in', async () => {
     const d = host()
-    d.tick(Date.now())
-    const room = signals.filter((s) => s.kind === 'dares').at(-1) as unknown as { dares: { sim?: boolean; offer: string[] } }
-    expect(room.dares.sim).toBe(false)
-    expect(room.dares.offer.some((i) => i.startsWith('boar-'))).toBe(false)
     d.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000b'), Date.now())
-    await ride(d, 3_000, 225)
+    await ride(d, 8_000, 225)
+    expect(h.overlays.at(-1)).toMatchObject({ ergFloorW: 225 })
+    liveStore.setState({ trainer: { ...liveStore.getState().trainer, connected: false } } as never)
+    // power pedals carry on at the easy watts the bike is left with
+    await ride(d, 500, 110)
     await vi.advanceTimersByTimeAsync(10)
-    expect(moments.some((x) => x.kind === 'wildboar')).toBe(false)
-    expect(h.overlays.filter((o) => o !== null)).toHaveLength(0)
+    expect(h.overlays.at(-1)).toBeNull()
     expect(h.results.at(-1)).toEqual(['bbbbbbbb-0000-4000-8000-00000000000b', 'boar:void'])
-    // on Slope the trainer's left alone, so the same trainer takes a chase (and no shift-down line)
-    h.desired = 'sim'
-    const e = host()
-    e.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000c'), Date.now())
-    await ride(e, 4_000, 225)
-    expect(moments.some((x) => x.kind === 'wildboar')).toBe(true)
-    expect(said.at(-1)).not.toContain(SHIFT_DOWN)
+    expect(moments.some((x) => x.kind === 'caught')).toBe(false)
   })
 
   it('is called off when the rider lowers their budget under it, never left blocking the line', async () => {

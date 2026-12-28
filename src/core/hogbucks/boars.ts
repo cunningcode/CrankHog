@@ -16,17 +16,19 @@
 // Gareth"), a little faster. The bacon decoy (the shop's Dares shelf) sends
 // the next boar off the road after a rasher instead: both stakes back.
 //
-// In ERG a chase briefly hands the trainer to Slope (dare-erg), so the rider
-// really has to push, then hands it back: one overlay in the one controller
-// (core/control/trainer-controller.ts), each leg's ending by itself, so a
-// chase can never hold the trainer past its time. Elsewhere nothing on the
-// trainer changes: the rider's own effort is the chase.
+// In ERG a chase raises the target to the boar's watts, so the trainer brings
+// the load up by itself and a rider who keeps pedalling keeps ahead: one
+// overlay in the one controller (core/control/trainer-controller.ts), each
+// leg's ending by itself, so a chase can never hold the trainer past its time.
+// It handed ERG to Slope at first, where the watts were left to the rider's
+// gear and cadence: riders in an easy ERG gear were caught however they rode.
+// Elsewhere nothing on the trainer changes: the rider's own effort is the chase.
 //
 // Pure: the boars, their paces, the gap (ChaseJudge on the rider's app,
 // ChaseTrack for what's drawn), names and words. Boars are brown or grey,
 // never pink: a boar is not Sir Loin.
 
-import type { Desired, OverlayShape } from '../control/trainer-controller'
+import type { OverlayShape } from '../control/trainer-controller'
 import { DEFAULT_BIKE, steadySpeedForPower } from '../physics/bike'
 import { WARN_MS } from './moments'
 
@@ -121,6 +123,11 @@ export const GAP_START_M = 30
 export const RED_SHARE = 0.3
 /** Under this share it lunges and snaps. */
 export const LUNGE_SHARE = 0.15
+/**
+ * In ERG the trainer holds the boar's watts, and power within 5 % of them counts as holding them (dares.ts PASS_SHARE,
+ * the same give every dare has in ERG): pedals that read a little under the trainer never lose a chase by themselves.
+ */
+export const ERG_GIVE = 0.95
 /** A bigger sibling runs this much faster than the boar it came for. */
 export const SIBLING_PACE = 1.05
 /** How far the Hogfather shakes the ground with each stride, art px (never under Reduce Motion). */
@@ -190,31 +197,22 @@ export function paceShare(item: ChaseItem, t: number, sibling = false): number {
 /** The watts the boar runs at now, W: what the banner shows to hold. */
 export const paceWatts = (item: ChaseItem, t: number, ftpW: number, sibling = false): number => Math.round(paceShare(item, t, sibling) * ftpW)
 
-/**
- * The grade ERG is handed to for a leg, %: steeper for a harder leg, so the watts it asks come at a sensible gear
- * (0 % at 75 % of FTP, up 1 % for each 10 % more, 5 % at most).
- */
-export function chaseGrade(share: number): number {
-  return Math.max(0, Math.min(5, Math.round((share - 0.75) * 100) / 10))
-}
-
 /** The no-op overlay a chase's starts from. */
 const IDENTITY: OverlayShape = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFloor: -Infinity, levelScale: 1, levelAdd: 0 }
 /** An overlay holds this long past its leg's end at most, ms: the dare host takes it off first, the controller after. */
 export const OVERLAY_SPARE_MS = 1_500
 
 /**
- * What a chase does to the trainer on a leg (dare-erg): in ERG (and HR-ERG) it hands the trainer to Slope at the leg's
- * grade, so the rider has to push; nothing anywhere else (Slope, a journey's Road, Level and a trainer CrankHog can't
+ * What a chase does to the trainer on a leg (dare-erg): in ERG the target goes up to the boar's watts (never down: a
+ * step already over them keeps its own), and back to the ride's own as the leg ends; nothing anywhere else (Slope, a journey's Road, Level and a trainer CrankHog can't
  * control are the rider's own effort already). The dare host lays it for the leg alone (`legEndS`, plus
  * OVERLAY_SPARE_MS), so the controller ends it by itself at the leg's end whatever happens: the Hogfather's two legs
  * are two overlays.
  */
-export function chaseOverlay(item: ChaseItem, control: 'erg' | 'slope' | 'road' | 'basic', leg: number, sibling = false): OverlayShape | null {
+export function chaseOverlay(item: ChaseItem, control: 'erg' | 'slope' | 'road' | 'basic', ftpW: number, leg: number, sibling = false): OverlayShape | null {
   if (control !== 'erg') return null
-  const share = chaseLegs(item)[leg]!.share * (sibling ? SIBLING_PACE : 1)
-  const ergAs: Exclude<Desired, { mode: 'idle' | 'erg' | 'hr' }> = { mode: 'sim', gradePct: chaseGrade(share) }
-  return { ...IDENTITY, ergAs }
+  // the same watts the boar runs at and the banner says to hold
+  return { ...IDENTITY, ergFloorW: Math.round(chaseLegs(item)[leg]!.share * (sibling ? SIBLING_PACE : 1) * ftpW) }
 }
 
 export interface ChaseState {
@@ -253,6 +251,8 @@ export class ChaseJudge {
     readonly ftpW: number,
     riderKg: number | null,
     readonly sibling = false,
+    /** ERG holds the watts for the rider (ERG_GIVE). */
+    readonly erg = false,
   ) {
     this.bike = { ...DEFAULT_BIKE, riderKg: riderKg && riderKg > 30 && riderKg < 250 ? riderKg : DEFAULT_BIKE.riderKg }
   }
@@ -273,7 +273,7 @@ export class ChaseJudge {
     // while the stop rule decides
     if (power <= 0 && (cadence === null || cadence <= 0)) return
     this.covered.add(Math.floor(t))
-    const vRider = steadySpeedForPower(Math.max(0, power), 0, this.bike)
+    const vRider = steadySpeedForPower(Math.max(0, power) / (this.erg ? ERG_GIVE : 1), 0, this.bike)
     const vBoar = steadySpeedForPower(paceShare(this.item, t, this.sibling) * this.ftpW, 0, this.bike)
     this.gap = Math.min(GAP_START_M * 3, this.gap + (vRider - vBoar) * dt)
     if (this.gap <= 0) {
@@ -465,9 +465,6 @@ export function chaseWarnWords(item: ChaseItem, tag: BoarTag | null, from: strin
   const who = tag ? (tag.of ? `${tag.of}’s ${tag.rel ?? 'brother'} ${tag.name}` : boarLabel(tag)) : `A ${SIZE_WORDS[chaseSize(item)]}`
   return `${double ? 'Double dare: ' : ''}${who}, from ${from}, in 3… 2… 1.`
 }
-
-/** Said with a chase's warning when it hands ERG to Slope: the gear the rider's in now is the one Slope will ask them to turn. */
-export const SHIFT_DOWN = 'Shift down: the trainer goes to Slope for the chase.'
 
 /**
  * How a chase is going, for watchers when the rider doesn't share their power (the gap against the boar's pace would

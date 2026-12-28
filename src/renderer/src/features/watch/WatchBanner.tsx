@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Eye, Hand, Heart, PawPrint, Shield, X, Zap } from 'lucide-react'
-import { boarLabel, isChaseItem, SHIFT_DOWN } from '@core/hogbucks/boars'
+import { boarLabel, isChaseItem } from '@core/hogbucks/boars'
 import { daresOpen, itemName, SHIELD_WORDS, shieldWayOut } from '@core/hogbucks/dares'
 import { watchingWords } from '@core/hogbucks/arrivals'
 import { endDareNow, noteShown, toggleShields, useWatchHost, waveNow } from '../../community/watch-host'
@@ -103,7 +103,7 @@ function DareBanner({ view, solid, compact }: { view: DareView; solid: boolean; 
     live.phase === 'offer'
       ? `${who} double dares you: ${itemName(live.entry.item).toLowerCase()}. Wave to take it`
       : live.phase === 'warn'
-        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} from ${who} in ${left}. ${chase && live.control === 'erg' ? `${SHIFT_DOWN} ` : ''}${shieldWayOut(touch)}`
+        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} from ${who} in ${left}. ${shieldWayOut(touch)}`
         : live.entry.item === 'counter-storm' && live.bolt === null
           ? 'Thunderstorm: the next bolt is coming'
           : live.words

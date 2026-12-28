@@ -19,14 +19,14 @@
 // A boar chase (core/hogbucks/boars.ts) is one more kind on the same line,
 // under every guard the dares have: the hedge rustles through the warning,
 // then the gap is judged from power (ChaseJudge) and fed to the moment's
-// track (and the room, once a second) for the drawers; in ERG each leg hands
-// the trainer to Slope with an overlay that ends by itself at the leg's end.
+// track (and the room, once a second) for the drawers; in ERG each leg raises
+// the target to the boar's watts with an overlay that ends by itself at the leg's end.
 // Caught is a fail the moment the gap closes; escaped is a pass at the end.
 // The heartbeat plays while it's close, and the chase's sounds and lines keep
 // quiet whenever the coach must be heard (`quiet`).
 import { gameOnTheBike } from '@game/state'
 import type { DareRoom } from '@core/community/watch'
-import { SHIFT_DOWN, boarLabel, chaseCheer, chaseTrend, type ChaseTrend, chaseOverlay, chaseRoast, chaseWarnWords, chaseWords, ChaseJudge, ChaseTrack, isChaseItem, legAt, legEndS, OVERLAY_SPARE_MS, STAMPEDE_ID, type BoarTag, type ChaseItem, type ChaseState } from '@core/hogbucks/boars'
+import { boarLabel, chaseCheer, chaseTrend, type ChaseTrend, chaseOverlay, chaseRoast, chaseWarnWords, chaseWords, ChaseJudge, ChaseTrack, isChaseItem, legAt, legEndS, OVERLAY_SPARE_MS, STAMPEDE_ID, type BoarTag, type ChaseItem, type ChaseState } from '@core/hogbucks/boars'
 import { scaledErgTarget, type OverlayShape, type TrainerController } from '@core/control/trainer-controller'
 import type { RideSession } from '@core/ride/session'
 import {
@@ -225,9 +225,8 @@ export class DareHost {
   private beatAt = 0
   private toldGapAt = 0
   private toldGap = 30
-  /** A real FTP, and a trainer that takes Slope, as of the last tick (the room hears both, for the tray's words). */
+  /** A real FTP, as of the last tick (the room hears it, for the tray's words). */
   private ftpOk = true
-  private simOk = true
 
   constructor(private readonly deps: DareHostDeps) {}
 
@@ -423,10 +422,9 @@ export class DareHost {
       power: power !== null || live.power3s !== null,
       cadence: cadence !== null,
     })
-    // a real FTP (never the app's stand-in) for what's paced by it, and a trainer that takes Slope for a chase in ERG
+    // a real FTP (never the app's stand-in) for what's paced by it
     this.ftpOk = athlete.ftpDefault !== true
-    this.simOk = controller?.takesSim !== false
-    const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest, ftp: this.ftpOk, sim: this.simOk }
+    const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest, ftp: this.ftpOk }
     const shielded = shieldStore.getState().on
     const reason = shieldNow({
       ftpTest,
@@ -473,6 +471,8 @@ export class DareHost {
       // offer too), is a safety call: the queue off and shields up a while, so nothing comes back up to that load
       else if (spiral || (l.phase === 'effort' && !gift && (!riding || stopped))) this.safety(now)
       else if (l.phase !== 'offer' && (!riding || stopped)) this.finish('void', now, 'You stopped, so the dare is off. Stakes back.')
+      // the trainer dropped out from under it: the load it asked for isn't there to ride, so it's nobody's loss
+      else if (l.phase !== 'offer' && l.control !== 'basic' && !controlled) this.finish('void', now, gift ? 'The trainer dropped out, so the tailwind is off.' : 'The trainer dropped out, so the dare is off. Stakes back.')
       else if (l.phase !== 'offer' && stepLeftMs !== null && stepLeftMs + 250 < l.endAt - now) this.finish('void', now, 'The step ends before the dare would, so it’s off. Stakes back.')
       else if (l.phase !== 'offer' && !gift && stopsRunning(reason)) this.finish('void', now, 'Shields came up, so the dare is off. Stakes back.')
       // shields raised in a dare's warning are the way out that isn't a fail (the warning says so): off, stakes back. Once
@@ -583,8 +583,7 @@ export class DareHost {
     else if (chasing) {
       // the boar's own sound from the hedge (a piglet squeals, the Hogfather has his theme), and the coach's countdown
       if (!this.deps.quiet?.()) this.deps.sound(e.item === 'boar-piglet' ? 'squeal' : e.item === 'boar-father' ? 'theme' : 'snort')
-      // handing ERG to Slope: the gear they're in now is the one they'll push, so shift down first
-      this.say(`${chaseWarnWords(e.item as ChaseItem, e.boar ?? null, name, e.double)}${l.control === 'erg' && this.simOk ? ` ${SHIFT_DOWN}` : ''}`)
+      this.say(chaseWarnWords(e.item as ChaseItem, e.boar ?? null, name, e.double))
     } else this.deps.speak(warnWords(e.item, name, e.double))
     if (e.item === 'gift-tailwind') this.startEffort(l, now)
     // the database won't have it (it expired, the network, its row still busy when asked again): it can't count, so it
@@ -644,7 +643,7 @@ export class DareHost {
     this.ok = { shown: true, raw: true, since: now }
     const def = dareDef(l.entry.item)
     if (isChaseItem(l.entry.item)) {
-      this.chase = new ChaseJudge(l.entry.item, this.ftp(), this.weight(), !!l.entry.boar?.of)
+      this.chase = new ChaseJudge(l.entry.item, this.ftp(), this.weight(), !!l.entry.boar?.of, l.control === 'erg')
       this.leg = -1
       this.beatAt = 0
       this.toldGapAt = 0
@@ -916,9 +915,9 @@ export class DareHost {
   }
 
   /**
-   * A chase's leg on the trainer: in ERG it's handed to Slope for the leg alone, the overlay ending by itself at the
-   * leg's end (and OVERLAY_SPARE_MS), so the Hogfather's two legs are two overlays and none outlives the chase. The
-   * controller ramps the grade in and eases back out (OVERLAY_RAMP_MS).
+   * A chase's leg on the trainer: in ERG the target goes up to the boar's watts for the leg alone, the overlay ending
+   * by itself at the leg's end (and OVERLAY_SPARE_MS), so the Hogfather's two legs are two overlays and none outlives
+   * the chase.
    */
   private layLeg(l: LiveDare, now: number): void {
     if (!isChaseItem(l.entry.item) || l.showOnly) return
@@ -927,7 +926,7 @@ export class DareHost {
     if (leg === this.leg) return
     this.leg = leg
     const endsAt = l.effortAt + legEndS(l.entry.item, leg) * 1000
-    const shape = chaseOverlay(l.entry.item, l.control, leg, !!l.entry.boar?.of)
+    const shape = chaseOverlay(l.entry.item, l.control, this.ftp(), leg, !!l.entry.boar?.of)
     if (shape) this.overlay(shape, Math.max(0, endsAt - now) + OVERLAY_SPARE_MS)
     else this.overlay(null)
   }
@@ -1018,7 +1017,6 @@ export class DareHost {
       staked: hogbucksStore.getState().me?.rode !== false,
       // said only when it stops something, so an older tray never sees a field it doesn't know for nothing
       ...(this.ftpOk ? {} : { ftp: false }),
-      ...(this.simOk ? {} : { sim: false }),
     }
     const key = JSON.stringify(room)
     if (key !== this.roomKey) {
