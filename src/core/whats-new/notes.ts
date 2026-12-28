@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.21.0',
+    title: 'Time to eat or drink, said with the whole window.',
+    points: [
+      'Turn on Flash the screen under Settings, Coach, and the window pulses for three seconds when a reminder is due.',
+      'Set how often to eat and drink, and how much each time.',
+      'In the full-window ride, the ride time is large and the title clears the window buttons.',
+    ],
+  },
+  {
     version: '2.20.2',
     title: 'The 3D view gets back on its feet.',
     points: ['If the 3D view loses its picture on a busy Mac, it rebuilds itself, or switches to the Pixel Road and says so.'],
