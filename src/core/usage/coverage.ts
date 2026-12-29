@@ -145,6 +145,7 @@ export const UNCOUNTED_SETTINGS: readonly string[] = [
   'remote.tiles',
   'remote.controls',
   'remote.coachLine',
+  'tabBar',
   'climb.have',
   'climb.follow',
   'fan.mode',
