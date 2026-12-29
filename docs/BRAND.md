@@ -443,9 +443,12 @@ amounts are ordinary ink (good and bad only for gains and losses in the
 piggy bank's list), and never a UI state.
 
 - **Ranks are coins too.** Each rank's badge is a 16 × 16 pixel coin in the
-  trophy case's metals (`core/hogbucks/rank-art.ts`): bronze, silver, gold,
-  then gold with tusks and a crown. The boar struck into it is the metal's own
-  shade, never pink: Sir Loin is still the only pink thing.
+  trophy case's metals (`core/hogbucks/rank-art.ts`): two ranks each in bronze,
+  silver and gold, the first a dark boar on a bright coin and the second a
+  bright boar on a dark one, then gold on brick red with tusks and gold on night
+  blue with a crown. Each has to be told from the rest at 18 px, beside a name.
+  The boar is the metal's own shade, never pink: Sir Loin is still the only pink
+  thing.
 - **Boards and the year in review in pixels.** The just-for-fun boards wear
   16 × 16 badges (a boar, a bolt, the burn pile's fire, a gift) and the year
   in review a gold piggy bank with a coin going in (`core/hogbucks/board-art.ts`),
