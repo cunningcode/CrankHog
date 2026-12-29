@@ -7,7 +7,7 @@ const askCrewmate = vi.fn<(id: string) => Promise<AddFriendResult>>()
 const crewmates = vi.fn<() => Promise<Crewmate[]>>()
 const refreshCommunity = vi.fn(async () => undefined)
 let state: { profile: { userId: string } | null; friends: FriendRow[]; crews: { id: string; name: string; myStatus: 'member' | 'invited' }[] }
-vi.mock('../../community/client', () => ({ community: { askCrewmate: (id: string) => askCrewmate(id), crewmates: () => crewmates() } }))
+vi.mock('../../community/client', () => ({ community: { askCrewmate: (id: string) => askCrewmate(id), crewmates: () => crewmates(), riderAvatar: async () => null } }))
 vi.mock('../../community/runtime', () => ({
   refreshCommunity: () => refreshCommunity(),
   // nobody's on CrankHog: the faces' presence dots read friends_now's stamps

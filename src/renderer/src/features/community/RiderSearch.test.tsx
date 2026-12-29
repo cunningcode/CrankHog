@@ -11,7 +11,7 @@ vi.mock('../../community/client', () => ({ community: { searchRiders: (q: string
 vi.mock('../../community/runtime', () => ({
   refreshCommunity: () => refreshCommunity(),
   // nobody's on CrankHog: a friend's face reads friends_now's stamps
-  useCommunity: <T,>(pick: (s: { now: [] }) => T) => pick({ now: [] }),
+  useCommunity: <T,>(pick: (s: { now: []; friends: []; profile: null }) => T) => pick({ now: [], friends: [], profile: null }),
 }))
 vi.mock('../../stores/settings', () => ({ useSettings: <T,>(pick: (s: { community: { findable: boolean } }) => T) => pick({ community: { findable } }) }))
 vi.mock('@tanstack/react-router', () => ({

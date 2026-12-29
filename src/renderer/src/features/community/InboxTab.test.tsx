@@ -11,7 +11,7 @@ const answerFriend = vi.fn(async (_id: string, _ok: boolean) => undefined)
 let lastLook = NOW - 2 * H
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
-vi.mock('../../community/client', () => ({ community: { answerFriend: (id: string, ok: boolean) => answerFriend(id, ok) } }))
+vi.mock('../../community/client', () => ({ community: { answerFriend: (id: string, ok: boolean) => answerFriend(id, ok), riderAvatar: async () => null } }))
 vi.mock('../../community/inbox', () => ({ inboxSeenAt: () => lastLook, inboxEvents: (s: { recent: InboxEvent[] }) => s.recent }))
 let book = true
 vi.mock('../../community/crew-race', () => ({ bookShown: () => book }))

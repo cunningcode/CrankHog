@@ -1,13 +1,18 @@
+import { useMemo } from 'react'
 import type { Rider } from '@core/community/boards'
 import { presenceWords } from '@core/community/presence'
 import { PersonaAvatar } from '../../coach/PersonaAvatar'
 import { friendCoach } from '../../community/friend-coach'
+import { useFriendCard } from '../../community/friend-weeks'
 import { useFreshPresence } from '../../community/fresh-presence'
 import { useCommunity } from '../../community/runtime'
 import { usePresence } from '../../community/use-presence'
 import { useFlair } from '../../hogbucks/flair'
 import { cn } from '../../ui/cn'
+import { friendLook } from '../../wardrobe/friend-look'
+import { useWardrobe } from '../../wardrobe/store'
 import { FrameRing } from '../hogbucks/Flair'
+import { avatarHeadUrl } from '../home/avatar-head'
 import { PresenceDot } from './Presence'
 
 /** "Ray Fitzgerald" → "RF". */
@@ -26,7 +31,8 @@ type FaceSize = 'sm' | 'md' | 'lg'
 const DOT: Record<FaceSize, string> = { sm: 'size-2.5', md: 'size-3', lg: 'right-0.5 top-0.5 size-4' }
 
 /**
- * A rider's face: their photo, or their initials. Given their `userId`, a
+ * A rider's face: their photo, else their avatar's (yours, or a friend's: nobody else's is given out), else their
+ * initials. Given their `userId`, a
  * friend's face carries their dot wherever it is, green riding and blue on
  * CrankHog (friends_now has nobody else, so anyone else's face is just a
  * face). `presence={false}` leaves it off, for a page that shows it its own way.
@@ -34,6 +40,7 @@ const DOT: Record<FaceSize, string> = { sm: 'size-2.5', md: 'size-3', lg: 'right
 export function RiderFace({ rider, size = 'md', presence = true }: { rider: Pick<Rider, 'name' | 'photo'> & { userId?: string }; size?: FaceSize; presence?: boolean }) {
   // a frame from the shop, round the face wherever friends see it (core/hogbucks/flair.ts)
   const frame = useFlair(rider.userId).frame
+  const avatar = useAvatarHead(rider.photo ? undefined : rider.userId)
   const disc = (
     <span data-rot-skip
       className={cn(
@@ -42,7 +49,7 @@ export function RiderFace({ rider, size = 'md', presence = true }: { rider: Pick
       )}
       aria-hidden
     >
-      {rider.photo ? <img src={rider.photo} alt="" className="size-full object-cover" /> : initials(rider.name)}
+      {rider.photo ? <img src={rider.photo} alt="" className="size-full object-cover" /> : avatar ? <AvatarFace url={avatar} /> : initials(rider.name)}
     </span>
   )
   const face = frame ? (
@@ -60,6 +67,21 @@ export function RiderFace({ rider, size = 'md', presence = true }: { rider: Pick
   ) : (
     face
   )
+}
+
+/** The avatar's head and shoulders on the sky, as on Home's track. */
+function AvatarFace({ url }: { url: string }) {
+  return <img src={url} alt="" className="size-full bg-azure object-cover [image-rendering:pixelated]" data-testid="avatar-face" />
+}
+
+/** The picture of a rider's avatar for their face: your own as you're dressed now, or a friend's from their card; null for anyone else. */
+function useAvatarHead(userId: string | undefined): string | null {
+  const mine = useCommunity((s) => !!userId && s.profile?.userId === userId)
+  const friend = useCommunity((s) => !!userId && s.friends.some((f) => f.userId === userId && f.direction === 'friend'))
+  const card = useFriendCard(friend ? userId! : null)
+  const own = useWardrobe((s) => (mine ? s.look : null))
+  const look = useMemo(() => own ?? (card ? friendLook(card) : null), [own, card])
+  return useMemo(() => (look ? avatarHeadUrl(look) : null), [look])
 }
 
 /** A face with its dot, named on hover and for screen readers; while a friend's face is up, their stamps are read every minute. */

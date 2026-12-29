@@ -63,6 +63,40 @@ export function useWeekHogbucks(now: number): Map<string, number> | null {
 
 // a friend's avatar card changes rarely: read once a session each, and shared by every Home visit
 const cards = new Map<string, Promise<AvatarCard | null>>()
+// the ones that are in, so a face shown again has its picture from the first frame
+const cardsIn = new Map<string, AvatarCard>()
+
+function readCard(id: string): Promise<AvatarCard | null> {
+  const known = cards.get(id)
+  if (known) return known
+  const p = community
+    .riderAvatar(id)
+    .then((card) => {
+      if (card) cardsIn.set(id, card)
+      return card
+    })
+    .catch(() => {
+      cards.delete(id)
+      return null
+    })
+  cards.set(id, p)
+  return p
+}
+
+/** One friend's avatar card, or null until it's in, without one, or for no `id` (nothing is asked). */
+export function useFriendCard(id: string | null): AvatarCard | null {
+  const [got, setGot] = useState<{ id: string; card: AvatarCard | null } | null>(null)
+  useEffect(() => {
+    if (!id) return
+    let live = true
+    void readCard(id).then((card) => live && setGot({ id, card }))
+    return () => {
+      live = false
+    }
+  }, [id])
+  if (!id) return null
+  return got?.id === id ? got.card : (cardsIn.get(id) ?? null)
+}
 
 /** Friends' avatar cards by user id, as they come in; a friend without one (or not read yet) isn't in the map. */
 export function useFriendCards(ids: readonly string[]): Map<string, AvatarCard> {
@@ -71,15 +105,7 @@ export function useFriendCards(ids: readonly string[]): Map<string, AvatarCard> 
   useEffect(() => {
     let live = true
     for (const id of key ? key.split(',') : []) {
-      let p = cards.get(id)
-      if (!p) {
-        p = community.riderAvatar(id).catch(() => {
-          cards.delete(id)
-          return null
-        })
-        cards.set(id, p)
-      }
-      void p.then((card) => {
+      void readCard(id).then((card) => {
         if (live && card) setGot((m) => (m.get(id) === card ? m : new Map(m).set(id, card)))
       })
     }

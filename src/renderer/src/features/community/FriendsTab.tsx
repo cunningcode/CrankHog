@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Check, ChevronRight, Copy, Inbox, UserCircle, UserPlus, X } from 'lucide-react'
 import { formatFriendCode } from '@core/community/boards'
+import type { Rank } from '@core/hogbucks/ranks'
 import type { AddFriendResult, FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
 import { refreshCommunity, useCommunity, useWaitingCount } from '../../community/runtime'
@@ -18,7 +19,9 @@ import { CrewmatesSection } from './CrewmateFriends'
 import { RiderSearch } from './RiderSearch'
 import { PresenceDot, PresenceWords } from './Presence'
 import { usePresence } from '../../community/use-presence'
+import { useHogRanks } from '../../hogbucks/social'
 import { GoldName, RiderTitle } from '../hogbucks/Flair'
+import { RankBadge } from '../hogbucks/HogCoin'
 
 const SAID: Record<AddFriendResult, string> = {
   requested: 'Request sent. They’ll see it in their Community Inbox.',
@@ -32,7 +35,7 @@ const SAID: Record<AddFriendResult, string> = {
   banned: 'Your Community account was closed for breaking the Community terms.',
 }
 
-function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }) {
+function FriendLine({ f, rank, children }: { f: FriendRow; rank?: Rank; children: React.ReactNode }) {
   const live = useCommunity((s) => s.now.find((n) => n.userId === f.userId))
   const friend = f.direction === 'friend'
   // riding, on CrankHog, or when they last were (friends only: friends_now has nobody else)
@@ -48,6 +51,13 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold">
           <GoldName userId={friend ? f.userId : null}>{f.name}</GoldName>
+          {friend && rank && (
+            <span className="ml-2 inline-flex items-center gap-1 align-bottom text-xs font-normal text-ink-dim" title="Hogbucks rank, by everything they’ve earned" data-testid="friend-rank">
+              <RankBadge rank={rank.id} size={18} />
+              {/* on a phone the badge says it, and the row keeps its room */}
+              <span className="max-sm:sr-only">{rank.name}</span>
+            </span>
+          )}
           <PresenceWords p={friend ? p : null} className="ml-2 text-xs font-normal" />
         </div>
         {friend && <RiderTitle userId={f.userId} className="truncate" />}
@@ -120,6 +130,12 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   const incoming = friends.filter((f) => f.direction === 'incoming')
   const outgoing = friends.filter((f) => f.direction === 'outgoing')
   const mates = friends.filter((f) => f.direction === 'friend')
+  const ranks = useHogRanks(
+    mates
+      .map((f) => f.userId)
+      .sort()
+      .join(','),
+  )
 
   return (
     <div className="space-y-6">
@@ -206,7 +222,7 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
         ) : (
           <ul className="divide-y divide-line">
             {mates.map((f) => (
-              <FriendLine key={f.userId} f={f}>
+              <FriendLine key={f.userId} f={f} rank={ranks.get(f.userId)}>
                 {removing === f.userId ? (
                   <>
                     <Button size="sm" variant="danger" disabled={busy} onClick={() => void act(() => community.removeFriend(f.userId)).then(() => setRemoving(null))}>

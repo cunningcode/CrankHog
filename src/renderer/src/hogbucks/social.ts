@@ -3,6 +3,7 @@
 // year in review, and the boars beside a profile's meter. The database works it
 // all out; a friend's only while they show their meter, never a balance.
 import { useEffect, useState } from 'react'
+import { rankFor, type Rank } from '@core/hogbucks/ranks'
 import type { HogBoardPeriod, HogBoards, HogSocialCard, HogYear } from '@core/hogbucks/social'
 import { call } from './client'
 
@@ -12,6 +13,29 @@ export const hogbucksSocial = {
   year: (userId: string, year: number) => call<HogYear | null>({ op: 'hogbucksYear', userId, year }),
   card: (userId: string) => call<HogSocialCard | null>({ op: 'hogbucksSocialCard', userId }),
 }
+
+/**
+ * The Hogbucks rank of the rider and each friend who shows their meter, by user id, from the lifetime board; empty until
+ * it's in, or signed out. Read once a visit, and again when who's a friend changes (`friends`, their ids as one string).
+ */
+export function useHogRanks(friends: string): ReadonlyMap<string, Rank> {
+  const [ranks, setRanks] = useState<ReadonlyMap<string, Rank>>(NO_RANKS)
+  useEffect(() => {
+    if (!friends) return
+    let live = true
+    hogbucksSocial
+      .boards('all')
+      .then((b) => live && setRanks(new Map(b.riders.map((r) => [r.userId, rankFor(r.meter)]))))
+      // a database without the boards, or offline: the list does without
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [friends])
+  return friends ? ranks : NO_RANKS
+}
+
+const NO_RANKS: ReadonlyMap<string, Rank> = new Map()
 
 /** A year of a rider's Hogbucks, or null while it loads, they don't show it, or there's none (signed out, no cloud). */
 export function useHogYear(userId: string | null | undefined, year: number): HogYear | null {
