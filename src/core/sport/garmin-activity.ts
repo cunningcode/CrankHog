@@ -94,7 +94,7 @@ export interface GarminSummary {
   start: number
   /** Seconds from start to finish, as Garmin gives it. */
   durationS: number
-  /** Moving seconds, from the details (null until they come). */
+  /** Moving seconds, from the details (null until they come, and where the server leaves them out: `garminSeconds`). */
   movingS: number | null
   distanceM: number | null
   avgHr: number | null
@@ -118,6 +118,23 @@ export interface GarminSummary {
   garminLoad?: number | null
   /** Everything else (GarminExtras); missing on rows from before. */
   extras?: GarminExtras
+}
+
+/**
+ * Garmin types done on the spot. Garmin's moving time only grows while the device covers ground, so for these it says
+ * next to nothing (0 for a strength session, 2 minutes for 46 of pickleball): how long they were is the timer's time.
+ * The server leaves the same ones out of `garmin_activities` (migration *_garmin_moving_time.sql; a test holds the two
+ * the same).
+ */
+export const ON_THE_SPOT = /(STRENGTH|HIIT|CARDIO|FITNESS_EQUIPMENT|ELLIPTICAL|STAIR|YOGA|PILATES|BREATHWORK|MEDITATION|SQUASH|TENNIS|PADEL|PADDELBALL|PICKLEBALL|BADMINTON|RACQUETBALL|RACKET|CLIMBING|BOULDERING|BOXING|MARTIAL_ARTS|JUMP_ROPE|DANCE)/
+
+/**
+ * How long a Garmin activity counts for: its moving time where that means something, else the timer's time. A moving
+ * time of 0 is an activity with nothing to tell movement by (a trainer or spin bike with no speed sensor), not one
+ * with no time in it: missing is not zero.
+ */
+export function garminSeconds(g: Pick<GarminSummary, 'type' | 'movingS' | 'durationS'>): number {
+  return g.movingS !== null && g.movingS > 0 && !ON_THE_SPOT.test(g.type) ? g.movingS : g.durationS
 }
 
 /** The id a Garmin activity is stored under. */
@@ -211,11 +228,11 @@ const plainType = (type: string) => {
  * heart rate over the threshold's, each second's share capped as the per-second load caps it. From the average heart
  * rate alone until the details come. Null without heart rate or a threshold: missing is not zero.
  */
-export function garminHrLoad(g: Pick<GarminSummary, 'avgHr' | 'hrSq' | 'movingS' | 'durationS'>, lthr: number | null): number | null {
+export function garminHrLoad(g: Pick<GarminSummary, 'type' | 'avgHr' | 'hrSq' | 'movingS' | 'durationS'>, lthr: number | null): number | null {
   if (lthr === null || !(lthr > 0)) return null
   const sq = g.hrSq ?? (g.avgHr && g.avgHr > 0 ? g.avgHr * g.avgHr : null)
   if (sq === null || !(sq > 0)) return null
-  const seconds = g.movingS ?? g.durationS
+  const seconds = garminSeconds(g)
   if (!(seconds > 0)) return null
   const share = Math.min(sq / (lthr * lthr), 1.5 * 1.5)
   return Math.round((seconds / 3600) * share * 100 * 10) / 10
@@ -338,7 +355,7 @@ const round = (v: number | null) => (v !== null && Number.isFinite(v) && v > 0 ?
 /** The row a Garmin activity is stored as, before anything is handed on from a twin. */
 export function garminRow(g: GarminSummary, lthr: number | null): GarminRow {
   const { sport, group, indoor } = garminSport(g.type)
-  const movingS = Math.round(g.movingS ?? g.durationS)
+  const movingS = Math.round(garminSeconds(g))
   return {
     id: garminRowId(g.activityId),
     startedAt: g.start * 1000,

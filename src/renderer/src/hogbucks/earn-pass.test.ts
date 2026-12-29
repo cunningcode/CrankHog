@@ -157,6 +157,17 @@ describe('the earn pass', () => {
     expect(earn.mock.calls.map((c) => (c as unknown[]).slice(0, 4))).toEqual([['db:garminActivities', 'garmin-78', [0, 900, 0, 0, 900], 'hr']])
   })
 
+  it('doesn’t ask for a workout with no time in it yet, and pays it once its time is in', async () => {
+    rides = []
+    activities = [{ ...run('garmin-79', 1), source: 'garmin', movingS: 0, garmin: { hrHist: { lo: 130, s: [900] } } }]
+    synced = [inCloud('db:garminActivities', 'garmin-79')]
+    await runEarnPass()
+    expect(earn).not.toHaveBeenCalled()
+    activities = [{ ...activities[0]!, movingS: 900 }]
+    await runEarnPass()
+    expect(earn).toHaveBeenCalledTimes(1)
+  })
+
   it('remembers what was paid on this device, so the next pass asks nothing', async () => {
     rides = [ride('r1', 2)]
     activities = []

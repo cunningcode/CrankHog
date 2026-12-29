@@ -291,7 +291,7 @@ function ActivityLaps({ a, group, streams, fit }: { a: OtherActivity; group: Spo
     if (fit && fit.laps.length > 0)
       return fit.laps.map((l) => ({ time: l.timerS ?? l.elapsedS ?? 0, dist: l.distM, spd: l.avgSpd ?? (l.distM && (l.movingS ?? l.timerS) ? l.distM / (l.movingS ?? l.timerS)! : null), hr: l.avgHr, w: l.avgW, cad: l.avgCad === null ? null : group === 'run' ? l.avgCad * 2 : l.avgCad, up: l.upM, kind: l.kind }))
     // never from a route a friend shares without its charts: its points are numbered, not timed
-    if (streams && hasCharts(streams)) return lapsFromStreams(streams).map((l) => ({ time: l.movingS ?? l.elapsedS, dist: l.distM, spd: l.avgSpd, hr: l.avgHr, w: l.avgW, cad: l.avgCad === null ? null : l.avgCad * (group === 'run' ? k : 1), up: l.upM, kind: null }))
+    if (streams && hasCharts(streams)) return lapsFromStreams(streams).map((l) => ({ time: l.movingS || l.elapsedS, dist: l.distM, spd: l.avgSpd, hr: l.avgHr, w: l.avgW, cad: l.avgCad === null ? null : l.avgCad * (group === 'run' ? k : 1), up: l.upM, kind: null }))
     return []
   }, [fit, streams, group, k])
   if (rows.length === 0) return null

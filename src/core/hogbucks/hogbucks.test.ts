@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cadenceLocked, earnedOfRide, earnedOfSummary, LOCK_S, powerZoneOf, readIcuZones } from './earn'
 import { hogState, hungryBite, hungryPlan } from './hungry'
-import { activityKind, EMPTY_MEMORY, existingRefs, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
+import { activityKind, EMPTY_MEMORY, existingRefs, MEMORY_VERSION, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
 import { hogbucks, nextRank, rankedUp, rankFor } from './ranks'
 import { payFor, payMilli, readRates, wholeSeconds } from './rates'
 import { ageMaxHr, flooredForPay, hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, mergeGarminRecords, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, zoneBottoms, type HrZones } from './zones'
@@ -305,6 +305,11 @@ describe('what to pay', () => {
     expect(m.done).toEqual([ref])
     expect(m.later).toEqual({})
     expect(readMemory({ done: [1, 'x'], twins: { a: 2 }, later: { b: 'soon' } })).toEqual({ done: ['x'], twins: {}, later: {}, ftp: [] })
+  })
+  it('asks once more for Garmin activities an older memory settled, some of them as empty', () => {
+    const done = ['workout:db:rides:r1', 'workout:db:garminActivities:garmin-9']
+    expect(readMemory({ done }).done).toEqual(['workout:db:rides:r1'])
+    expect(readMemory({ done, v: MEMORY_VERSION }).done).toEqual(done)
   })
   it('reads a workout back out of its refs', () => {
     expect(refWorkout('workout:db:rides:abc')).toEqual({ kind: 'db:rides', key: 'abc' })

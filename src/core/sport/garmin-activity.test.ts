@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { garminCredit, garminDataLine, garminHrLoad, garminSport, planGarminSync, readGarminSummary, sweepGarminRows, type GarminSummary, type StoredForGarmin } from './garmin-activity'
+import { ON_THE_SPOT, garminCredit, garminDataLine, garminHrLoad, garminSport, planGarminSync, readGarminSummary, sweepGarminRows, type GarminSummary, type StoredForGarmin } from './garmin-activity'
 import { planIntervalsSync, type IcuActivity, type StoredActivityRef } from './intervals-activity'
 
 const t = (h: number, m = 0) => Date.UTC(2026, 11, 12, h, m)
@@ -54,19 +55,44 @@ describe('garminSport', () => {
   })
 })
 
+describe('how long an activity counts for', () => {
+  // Ray, December 2026: Garmin's strength sessions added 0 minutes to the calendar's week
+  it('gives a strength session its time when Garmin says it moved for 0 s, and its load with it', () => {
+    const row = plan([g('1', t(7), { type: 'STRENGTH_TRAINING', durationS: 3600, movingS: 0, distanceM: null, avgHr: 165 })]).put[0]!
+    expect(row).toMatchObject({ group: 'other', movingS: 3600, hrLoad: 100 })
+  })
+  it('gives an indoor ride with no speed sensor its time', () => {
+    expect(plan([g('1', t(7), { type: 'INDOOR_CYCLING', durationS: 1258, movingS: 0 })]).put[0]!.movingS).toBe(1258)
+  })
+  it('counts the timer for what’s done on the spot, and moving time everywhere else', () => {
+    expect(plan([g('1', t(7), { type: 'PICKLEBALL', durationS: 2770, movingS: 135 })]).put[0]!.movingS).toBe(2770)
+    expect(plan([g('1', t(7), { type: 'HIKING', durationS: 7533, movingS: 5000 })]).put[0]!.movingS).toBe(5000)
+    expect(plan([g('1', t(7))]).put[0]!.movingS).toBe(2400)
+  })
+  it('puts right a row stored with 0 once Garmin’s comes again', () => {
+    const fetched = [g('1', t(7), { type: 'STRENGTH_TRAINING', movingS: null })]
+    const stored = { ...plan(fetched).put[0]!, source: 'garmin' as const, movingS: 0 }
+    expect(plan(fetched, [stored]).put[0]).toMatchObject({ id: 'garmin-1', movingS: 2500 })
+  })
+  it('names the same types as the server', () => {
+    const sql = readFileSync('supabase/migrations/20270102000000_garmin_moving_time.sql', 'utf8')
+    expect(sql).toContain(`!~ '${ON_THE_SPOT.source}'`)
+  })
+})
+
 describe('garminHrLoad', () => {
   it('scores moving hours at the heart rate over threshold, squared, as hrTSS does', () => {
     // an hour at threshold is 100
-    expect(garminHrLoad({ avgHr: 165, hrSq: null, movingS: 3600, durationS: 3700 }, 165)).toBe(100)
+    expect(garminHrLoad({ type: 'RUNNING', avgHr: 165, hrSq: null, movingS: 3600, durationS: 3700 }, 165)).toBe(100)
     // the details' mean square counts over the average once it's there
-    expect(garminHrLoad({ avgHr: 150, hrSq: 165 * 165, movingS: 1800, durationS: 1800 }, 165)).toBe(50)
+    expect(garminHrLoad({ type: 'RUNNING', avgHr: 150, hrSq: 165 * 165, movingS: 1800, durationS: 1800 }, 165)).toBe(50)
     // capped like a second at 1.5 × threshold
-    expect(garminHrLoad({ avgHr: 400, hrSq: null, movingS: 3600, durationS: 3600 }, 165)).toBe(225)
+    expect(garminHrLoad({ type: 'RUNNING', avgHr: 400, hrSq: null, movingS: 3600, durationS: 3600 }, 165)).toBe(225)
   })
 
   it('is missing, not zero, without heart rate or a threshold', () => {
-    expect(garminHrLoad({ avgHr: null, hrSq: null, movingS: 3600, durationS: 3600 }, 165)).toBeNull()
-    expect(garminHrLoad({ avgHr: 150, hrSq: null, movingS: 3600, durationS: 3600 }, null)).toBeNull()
+    expect(garminHrLoad({ type: 'RUNNING', avgHr: null, hrSq: null, movingS: 3600, durationS: 3600 }, 165)).toBeNull()
+    expect(garminHrLoad({ type: 'RUNNING', avgHr: 150, hrSq: null, movingS: 3600, durationS: 3600 }, null)).toBeNull()
   })
 })
 

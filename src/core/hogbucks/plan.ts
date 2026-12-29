@@ -64,15 +64,23 @@ export interface PassMemory {
 
 export const EMPTY_MEMORY: PassMemory = { done: [], twins: {}, later: {}, ftp: [] }
 
+/**
+ * Kept with the memory (`v`). Until 2, Garmin activities whose moving time came as 0 (every strength session, spin bikes
+ * with no speed sensor) were refused as empty for good; they have their time now, so what an older memory says of
+ * Garmin's activities is forgotten once and they're asked again (the database never pays one twice).
+ */
+export const MEMORY_VERSION = 2
+
 /** Reads remembered pass state back, dropping anything malformed. */
 export function readMemory(v: unknown): PassMemory {
   if (!v || typeof v !== 'object') return { ...EMPTY_MEMORY }
-  const o = v as Partial<PassMemory>
+  const o = v as Partial<PassMemory> & { v?: unknown }
+  const older = typeof o.v !== 'number' || o.v < MEMORY_VERSION
   const strs = (a: unknown) => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string').slice(-5000) : [])
   const rec = <T>(r: unknown, ok: (x: unknown) => x is T): Record<string, T> =>
     r && typeof r === 'object' ? Object.fromEntries(Object.entries(r as Record<string, unknown>).filter((e): e is [string, T] => ok(e[1]))) : {}
   return {
-    done: strs(o.done),
+    done: strs(o.done).filter((ref) => !older || refWorkout(ref)?.kind !== 'db:garminActivities'),
     twins: rec(o.twins, (x): x is string => typeof x === 'string'),
     later: rec(o.later, (x): x is number => typeof x === 'number' && Number.isFinite(x)),
     ftp: strs(o.ftp),

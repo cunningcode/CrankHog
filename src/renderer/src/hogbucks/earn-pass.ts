@@ -10,7 +10,7 @@
 // on this device and profile: each device asks for itself.
 import { earnedOfHrHist, earnedOfRide, earnedOfSummary, readIcuZones, type Earned } from '@core/hogbucks/earn'
 import { readHrHist } from '@core/sport/garmin-detail'
-import { existingRefs, pruneMemory, readMemory, remember, workoutRef, workoutsToPay, type PassMemory, type WorkoutKind } from '@core/hogbucks/plan'
+import { MEMORY_VERSION, existingRefs, pruneMemory, readMemory, remember, workoutRef, workoutsToPay, type PassMemory, type WorkoutKind } from '@core/hogbucks/plan'
 import { garminCredit } from '@core/sport/garmin-activity'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { ZONE_SHORT } from '@core/hogbucks/rates'
@@ -42,7 +42,7 @@ function loadMemory(): PassMemory {
 
 function saveMemory(m: PassMemory): void {
   try {
-    localStorage.setItem(MEMORY_KEY, JSON.stringify(m))
+    localStorage.setItem(MEMORY_KEY, JSON.stringify({ ...m, v: MEMORY_VERSION }))
   } catch {
     // a full or blocked localStorage only means asking again next time
   }
@@ -158,7 +158,8 @@ async function pass(fresh: boolean): Promise<void> {
   for (const c of toPay) {
     const ref = workoutRef(c.kind, c.key)
     const found = await earnedFor(c.kind, c.key, pay)
-    if (!found) continue
+    // no time in any zone: nothing to pay, and asking would settle it at 0 for good if its time is still to come
+    if (!found || !found.earned.zoneS.some((s) => s > 0)) continue
     const r = await hogbucksCloud.earn(c.kind, c.key, found.earned.zoneS, found.earned.basis, found.max).catch(() => null)
     memory = remember(memory, ref, r, now)
     if (!r || r.reason) continue
