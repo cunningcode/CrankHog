@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useNow } from '../../ui/useNow'
-import { MessageCircle, ThumbsUp, Trash2 } from 'lucide-react'
+import { SportIcon } from '../calendar/SportIcon'
 import { activityWkg, type FeedActivity } from '@core/community/activity'
 import { GARMIN_KIND } from '@core/community/garmin-share'
-import { REACTION_KINDS, REACTION_LABEL, type ReactionKind } from '@core/community/social'
+import { type ReactionKind } from '@core/community/social'
 import { timeAgo, type Rider } from '@core/community/boards'
-import { hasBlockedWords } from '@core/community/filter'
 import { formatElevation, formatLongDistance, distanceUnit } from '@core/units'
-import { COMMENT_REFUSED, type Comment, type Feed, type Kudos, type Reaction } from '@cloud/community'
+import type { Feed, SocialOn } from '@cloud/community'
 import { RideSnapshot } from '../pixel-road/RideSnapshot'
 import { community } from '../../community/client'
 import { friendCoach } from '../../community/friend-coach'
@@ -17,82 +16,26 @@ import { useCommunity } from '../../community/runtime'
 import { withRide } from '../../community/with-ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Input } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { cn } from '../../ui/cn'
-import { ReactionIcon } from './reaction-icons'
-import { ReportCommentButton, SafetyMenu } from './safety'
-import { Empty, FriendCoachAvatar, PowerSpark, RiderFace } from './shared'
+import { SafetyMenu } from './safety'
+import { SocialBar, unknown, type Social } from './SocialBar'
+import { SportCard } from './SportCard'
+import { Empty, FeedStat, FriendCoachAvatar, PowerSpark, RiderFace } from './shared'
 import { GoldName } from '../hogbucks/Flair'
 import { GameFeedCard } from '@game/ui'
-
-const unknown = (userId: string): Rider => ({ userId, name: 'A friend', photo: null, ftpW: null, weightKg: null })
-
-/** Reactions beside kudos: one of each per rider, on anyone's ride but your own. */
-function Reactions({ reactions, me, mine, names, onReact }: { reactions: Reaction[]; me: string | null; mine: boolean; names: Map<string, Rider>; onReact: (kind: ReactionKind, on: boolean) => void }) {
-  return (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Reactions">
-      {REACTION_KINDS.map((k) => {
-        const these = reactions.filter((r) => r.kind === k)
-        const gave = these.some((r) => r.userId === me)
-        if (mine && these.length === 0) return null
-        const who = these.map((r) => (r.userId === me ? 'you' : (names.get(r.userId)?.name ?? 'a friend'))).join(', ')
-        return (
-          <button
-            key={k}
-            type="button"
-            disabled={mine}
-            onClick={() => onReact(k, !gave)}
-            aria-pressed={gave}
-            aria-label={`${REACTION_LABEL[k]}${these.length ? `, from ${who}` : ''}`}
-            title={these.length ? `${REACTION_LABEL[k]}: ${who}` : REACTION_LABEL[k]}
-            className={cn('flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs text-ink-dim hover:bg-panel-2 disabled:hover:bg-transparent', gave && 'bg-panel-3 text-ink')}
-            data-testid={`react-${k}`}
-          >
-            <ReactionIcon kind={k} className={cn('size-3.5', gave && k !== 'hog' && 'text-accent')} />
-            {these.length > 0 && <span className="tabular-nums">{these.length}</span>}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="eyebrow">{label}</div>
-      <div className="font-display text-lg font-bold tabular-nums">{value}</div>
-    </div>
-  )
-}
 
 function ActivityCard({
   a,
   names,
   me,
-  kudos,
-  comments,
-  reactions,
-  onKudos,
-  onReact,
-  onComment,
-  onDeleteComment,
-  onHide,
+  social,
   pinned = false,
 }: {
   a: FeedActivity
   names: Map<string, Rider>
   me: string | null
-  kudos: Kudos[]
-  comments: Comment[]
-  reactions: Reaction[]
-  onKudos: (on: boolean) => void
-  onReact: (kind: ReactionKind, on: boolean) => void
-  onComment: (body: string) => Promise<void>
-  onDeleteComment: (id: string) => void
-  /** After a report or a block: take the ride, a comment, or everything of a rider's off the feed. */
-  onHide: (what: { activityId?: string; commentId?: string; userId?: string }) => void
+  social: Social
   /** Opened from the Inbox: first, marked, its comments open. */
   pinned?: boolean
 }) {
@@ -100,29 +43,8 @@ function ActivityCard({
   const now = useNow()
   const rider = names.get(a.userId) ?? unknown(a.userId)
   const mine = a.userId === me
-  const gave = kudos.some((k) => k.userId === me)
-  const [open, setOpen] = useState(pinned || comments.length > 0)
-  const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [said, setSaid] = useState<string | null>(null)
   const wkg = activityWkg(a)
-  const send = async () => {
-    if (!draft.trim()) return
-    if (hasBlockedWords(draft)) {
-      setSaid(COMMENT_REFUSED)
-      return
-    }
-    setBusy(true)
-    setSaid(null)
-    try {
-      await onComment(draft.trim())
-      setDraft('')
-    } catch (e) {
-      setSaid(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { onHide } = social
   const riderRef = { userId: a.userId, name: rider.name }
   return (
     <article className={cn('rounded-2xl border bg-panel p-4 md:p-5', pinned ? 'border-accent' : 'border-line')} data-testid="feed-card" data-pinned={pinned || undefined}>
@@ -135,7 +57,10 @@ function ActivityCard({
           <Link to="/community/rider/$userId" params={{ userId: a.userId }} className="block truncate text-sm font-semibold hover:text-accent" data-testid="feed-rider">
             {mine ? 'You' : <GoldName userId={a.userId}>{rider.name}</GoldName>}
           </Link>
-          <div className="text-xs text-ink-faint">{timeAgo(a.startedAt, now)}</div>
+          <div className="flex items-center gap-1.5 text-xs text-ink-faint">
+            <SportIcon sport="ride" className="size-3.5" aria-hidden />
+            {timeAgo(a.startedAt, now)}
+          </div>
         </div>
         {!mine && (
           <SafetyMenu
@@ -170,11 +95,11 @@ function ActivityCard({
         )}
       </h3>
       <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5">
-        <Stat label="Time" value={formatDurationShort(a.movingS)} />
-        <Stat label="Distance" value={`${formatLongDistance(a.distanceM, units)} ${distanceUnit(units)}`} />
-        <Stat label="Avg power" value={a.avgPower ? `${Math.round(a.avgPower)} W` : '—'} />
-        <Stat label="W/kg" value={wkg ? wkg.toFixed(2) : '—'} />
-        <Stat label={a.tss !== null ? 'TSS' : 'Climb'} value={a.tss !== null ? String(Math.round(a.tss)) : a.climbM ? formatElevation(a.climbM, units) : '—'} />
+        <FeedStat label="Time" value={formatDurationShort(a.movingS)} />
+        <FeedStat label="Distance" value={`${formatLongDistance(a.distanceM, units)} ${distanceUnit(units)}`} />
+        <FeedStat label="Avg power" value={a.avgPower ? `${Math.round(a.avgPower)} W` : '—'} />
+        <FeedStat label="W/kg" value={wkg ? wkg.toFixed(2) : '—'} />
+        <FeedStat label={a.tss !== null ? 'TSS' : 'Climb'} value={a.tss !== null ? String(Math.round(a.tss)) : a.climbM ? formatElevation(a.climbM, units) : '—'} />
       </div>
       {a.powerTrace && a.powerTrace.length > 1 && <PowerSpark trace={a.powerTrace} className="mt-3" />}
       <RideSnapshot rideId={a.rideId} distanceM={a.distanceM} movingS={a.movingS} endedAt={a.startedAt + a.movingS * 1000} hog={a.extras?.hog?.lead === 'you'} className="mt-3" height={64} />
@@ -199,86 +124,32 @@ function ActivityCard({
           </div>
         </div>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-line pt-2">
-        <Button size="sm" variant="ghost" disabled={mine} onClick={() => onKudos(!gave)} className={cn(gave && 'text-accent')} aria-pressed={gave} data-testid="kudos">
-          <ThumbsUp className={cn('size-3.5', gave && 'fill-current')} /> {kudos.length > 0 ? `${kudos.length} kudos` : 'Kudos'}
-        </Button>
-        <Reactions reactions={reactions} me={me} mine={mine} names={names} onReact={onReact} />
-        <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)}>
-          <MessageCircle className="size-3.5" /> {comments.length > 0 ? comments.length : 'Comment'}
-        </Button>
-        {kudos.length > 0 && (
-          <span className="ml-auto truncate text-xs text-ink-faint" title={kudos.map((k) => (k.userId === me ? 'You' : (names.get(k.userId)?.name ?? 'A friend'))).join(', ')}>
-            from {kudos.map((k) => (k.userId === me ? 'you' : (names.get(k.userId)?.name ?? 'a friend'))).join(', ')}
-          </span>
-        )}
-      </div>
-      {open && (
-        <div className="mt-2 space-y-2">
-          {comments.map((c) => (
-            <div key={c.id} className="flex items-start gap-2 text-sm" data-testid="comment">
-              <RiderFace rider={names.get(c.userId) ?? unknown(c.userId)} size="sm" />
-              <div className="min-w-0 flex-1 rounded-xl bg-panel-2 px-3 py-2">
-                <span className="font-semibold">{c.userId === me ? 'You' : (names.get(c.userId)?.name ?? 'A friend')}</span> {c.body}
-              </div>
-              {c.userId !== me && (
-                <ReportCommentButton
-                  commentId={c.id}
-                  rider={{ userId: c.userId, name: names.get(c.userId)?.name ?? 'A friend' }}
-                  onDone={(blocked) => onHide(blocked ? { userId: c.userId } : { commentId: c.id })}
-                />
-              )}
-              {(c.userId === me || mine) && (
-                <button type="button" onClick={() => onDeleteComment(c.id)} className="p-1 text-ink-faint hover:text-bad" aria-label="Delete comment">
-                  <Trash2 className="size-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-          <div className="flex gap-2">
-            <Input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value.slice(0, 500))}
-              onKeyDown={(e) => e.key === 'Enter' && void send()}
-              placeholder={mine ? 'Add a note' : `Say something to ${rider.name}`}
-              aria-label="Comment"
-            />
-            <Button size="md" disabled={busy || !draft.trim()} onClick={() => void send()}>
-              Post
-            </Button>
-          </div>
-          {said && (
-            <p className="text-xs text-bad" role="alert" data-testid="comment-refused">
-              {said}
-            </p>
-          )}
-        </div>
-      )}
+      <SocialBar of={a.userId} name={rider.name} names={names} me={me} startOpen={pinned} {...social} />
     </article>
   )
 }
 
-/** Friends' rides and your own, newest first, with kudos and comments; `focus` (a ride from the Inbox) first, marked. */
+/**
+ * Friends' training and your own, every sport, newest first: rides, and the runs, swims and the rest
+ * from Garmin Connect or logged by the rider, each with kudos and comments; `focus` (one from the Inbox) first, marked.
+ */
 export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; focus?: string | undefined }) {
   const state = useCommunity((s) => s)
   const names = namesOf(state)
   const me = state.profile?.userId ?? null
   const friendCount = state.friends.filter((f) => f.direction === 'friend').length
-  const anyFriendRide = (feed: Feed | null) => !!feed?.activities.some((a) => a.userId !== me)
+  const anyFriendCard = (feed: Feed) => [...feed.activities, ...feed.sports].some((a) => a.userId !== me)
   const [feed, setFeed] = useState<Feed | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [more, setMore] = useState(true)
 
   // the ride from the Inbox may be older than the first page: it's read on its own (one gone since leaves the feed as it is)
   const fetchFeed = async () => {
     const [f, one] = await Promise.all([community.feed(30), focus ? community.feedRide(focus).catch(() => null) : Promise.resolve(null)])
-    return { f: withRide(f, one), full: f.activities.length === 30 }
+    return withRide(f, one)
   }
   const load = async () => {
     try {
-      const { f, full } = await fetchFeed()
-      setFeed(f)
-      setMore(full)
+      setFeed(await fetchFeed())
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -287,11 +158,7 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
   useEffect(() => {
     let live = true
     fetchFeed()
-      .then(({ f, full }) => {
-        if (!live) return
-        setFeed(f)
-        setMore(full)
-      })
+      .then((f) => live && setFeed(f))
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
     return () => {
       live = false
@@ -300,37 +167,36 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
   }, [focus])
 
   const loadMore = async () => {
-    if (!feed || feed.activities.length === 0) return
-    // on from the oldest of the pages, not the ride from the Inbox, which may have been put after them
-    const paged = feed.activities.filter((a) => a.id !== focus)
-    const next = await community.feed(30, (paged.at(-1) ?? feed.activities.at(-1)!).startedAt)
-    setMore(next.activities.length === 30)
+    if (!feed || feed.before === null) return
+    const next = await community.feed(30, feed.before)
     // that ride comes round again in its place: it's already here, with its kudos and comments
-    const had = new Set(feed.activities.map((a) => a.id))
+    const had = new Set([...feed.activities, ...feed.sports].map((a) => a.id))
     const fresh = <T extends { activityId: string }>(xs: T[]) => xs.filter((x) => !had.has(x.activityId))
     setFeed({
       activities: [...feed.activities, ...next.activities.filter((a) => !had.has(a.id))],
+      sports: [...feed.sports, ...next.sports.filter((a) => !had.has(a.id))],
+      before: next.before,
       kudos: [...feed.kudos, ...fresh(next.kudos)],
       comments: [...feed.comments, ...fresh(next.comments)],
       reactions: [...feed.reactions, ...fresh(next.reactions)],
     })
   }
 
-  const kudos = async (a: FeedActivity, on: boolean) => {
+  const kudos = async (id: string, of: SocialOn, on: boolean) => {
     if (!feed || !me) return
-    setFeed({ ...feed, kudos: on ? [...feed.kudos, { activityId: a.id, userId: me }] : feed.kudos.filter((k) => !(k.activityId === a.id && k.userId === me)) })
-    await community.kudos(a.id, on).catch(() => void load())
+    setFeed({ ...feed, kudos: on ? [...feed.kudos, { activityId: id, userId: me }] : feed.kudos.filter((k) => !(k.activityId === id && k.userId === me)) })
+    await community.kudos(id, on, of).catch(() => void load())
   }
-  const react = async (a: FeedActivity, kind: ReactionKind, on: boolean) => {
+  const react = async (id: string, of: SocialOn, kind: ReactionKind, on: boolean) => {
     if (!feed || !me) return
     setFeed({
       ...feed,
-      reactions: on ? [...feed.reactions, { activityId: a.id, userId: me, kind }] : feed.reactions.filter((r) => !(r.activityId === a.id && r.userId === me && r.kind === kind)),
+      reactions: on ? [...feed.reactions, { activityId: id, userId: me, kind }] : feed.reactions.filter((r) => !(r.activityId === id && r.userId === me && r.kind === kind)),
     })
-    await community.react(a.id, kind, on).catch(() => void load())
+    await community.react(id, kind, on, of).catch(() => void load())
   }
-  const comment = async (a: FeedActivity, body: string) => {
-    const c = await community.comment(a.id, body)
+  const comment = async (id: string, of: SocialOn, body: string) => {
+    const c = await community.comment(id, body, of)
     setFeed((f) => (f ? { ...f, comments: [...f.comments, c] } : f))
   }
   const deleteComment = async (id: string) => {
@@ -342,7 +208,9 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
     setFeed((f) =>
       f
         ? {
+            ...f,
             activities: f.activities.filter((x) => x.id !== activityId && x.userId !== userId),
+            sports: f.sports.filter((x) => x.userId !== userId),
             kudos: f.kudos.filter((k) => k.userId !== userId),
             comments: f.comments.filter((c) => c.id !== commentId && c.userId !== userId),
             reactions: f.reactions.filter((r) => r.userId !== userId),
@@ -350,41 +218,47 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
         : f,
     )
 
+  /** A card's kudos, comments and reactions, and what giving them does. */
+  const socialOf = (f: Feed, id: string, of: SocialOn): Social => ({
+    kudos: f.kudos.filter((k) => k.activityId === id),
+    comments: f.comments.filter((c) => c.activityId === id),
+    reactions: f.reactions.filter((r) => r.activityId === id),
+    onKudos: (on) => void kudos(id, of, on),
+    onReact: (kind, on) => void react(id, of, kind, on),
+    onComment: (body) => comment(id, of, body),
+    onDeleteComment: (c) => void deleteComment(c),
+    onHide: hide,
+  })
+
   if (error) return <Empty title="Couldn't load the feed">{error}</Empty>
   if (!feed) return <div className="py-10 text-center text-sm text-ink-dim">Loading the feed…</div>
+  // every sport in one list, the ride from the Inbox first
+  const cards = [...feed.activities.map((ride) => ({ startedAt: ride.startedAt, ride, sport: null })), ...feed.sports.map((sport) => ({ startedAt: sport.startedAt, ride: null, sport }))].sort(
+    (a, b) => Number(!!focus && (b.ride ?? b.sport).id === focus) - Number(!!focus && (a.ride ?? a.sport).id === focus) || b.startedAt - a.startedAt,
+  )
   return (
     <div className="space-y-4">
-      {state.loaded && friendCount === 0 && !anyFriendRide(feed) && (
-        <Empty title="Ride with friends">
-          Add friends to see their rides here, give kudos and leave comments.{' '}
+      {state.loaded && friendCount === 0 && !anyFriendCard(feed) && (
+        <Empty title="Train with friends">
+          Add friends to see their rides, runs and swims here, give kudos and leave comments.{' '}
           <button type="button" className="text-accent underline underline-offset-2" onClick={onFindFriends}>
             Add a friend
           </button>
         </Empty>
       )}
       <GameFeedCard me={me} nameOf={(id) => names.get(id)?.name ?? 'A friend'} />
-      {feed.activities.length === 0 && friendCount > 0 && <Empty title="No rides yet">Rides from the last five weeks show up here, yours and your friends'.</Empty>}
-      {[...feed.activities.filter((a) => a.id === focus), ...feed.activities.filter((a) => a.id !== focus)].map((a) => (
-        <ActivityCard
-          key={a.id}
-          pinned={a.id === focus}
-          a={a}
-          names={names}
-          me={me}
-          kudos={feed.kudos.filter((k) => k.activityId === a.id)}
-          comments={feed.comments.filter((c) => c.activityId === a.id)}
-          reactions={feed.reactions.filter((r) => r.activityId === a.id)}
-          onKudos={(on) => void kudos(a, on)}
-          onReact={(kind, on) => void react(a, kind, on)}
-          onComment={(body) => comment(a, body)}
-          onDeleteComment={(id) => void deleteComment(id)}
-          onHide={hide}
-        />
-      ))}
-      {more && feed.activities.length > 0 && (
+      {cards.length === 0 && friendCount > 0 && <Empty title="Nothing here yet">Rides, runs, swims and other sessions show up here: yours and your friends’.</Empty>}
+      {cards.map(({ ride: a, sport }) =>
+        sport ? (
+          <SportCard key={sport.id} pinned={sport.id === focus} s={sport} names={names} me={me} social={socialOf(feed, sport.id, 'sport')} />
+        ) : (
+          <ActivityCard key={a.id} pinned={a.id === focus} a={a} names={names} me={me} social={socialOf(feed, a.id, 'ride')} />
+        ),
+      )}
+      {feed.before !== null && (
         <div className="text-center">
           <Button size="sm" variant="ghost" onClick={() => void loadMore()}>
-            Older rides
+            Older activities
           </Button>
         </div>
       )}

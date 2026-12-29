@@ -7,7 +7,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity, GARMIN_RIDE_PREFIX } from '@core/community/activity'
 import { GARMIN_KIND, type SportShare, type SportSharePush } from '@core/community/garmin-share'
-import { pageAsk, pageOf, readsRides, readsSports, rideLine, sportLine, type ActivitiesPage, type ActivityFilter, type TotalsKind } from '@core/community/rider-activities'
+import { OWN_PREFIX } from '@core/community/session-share'
+import { pageAsk, pageOf, readsRides, readsSports, rideLine, sportLine, sportTitle, type ActivitiesPage, type ActivityFilter, type TotalsKind } from '@core/community/rider-activities'
 import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
@@ -264,18 +265,27 @@ export interface Comment {
 
 export interface Feed {
   activities: FeedActivity[]
+  /** Runs, swims and other sessions friends share from Garmin Connect or logged themselves. Kudos, comments and reactions carry their id as `activityId`, as a ride's do. */
+  sports: SportShare[]
+  /** Ask for the next page with this; null when that was everything. */
+  before: number | null
   kudos: Kudos[]
   comments: Comment[]
   reactions: Reaction[]
 }
 
-/** Something a friend did on one of this rider's own rides, for the Inbox. */
+/** What kudos, a reaction or a comment is on: a ride (activities) or a run, swim or other session (sport_shares). */
+export type SocialOn = 'ride' | 'sport'
+
+/** Something a friend did on one of this rider's own rides or sessions, for the Inbox. */
 export interface OnMyRide {
   kind: 'kudos' | 'comment' | 'reaction'
   /** The comment's id; kudos and reactions have none of their own. */
   id: string | null
   activityId: string
   rideName: string
+  /** Set when it's on a session of another sport, whose id and title those are. */
+  sport?: 'run' | 'swim' | 'other'
   userId: string
   at: number
   body?: string
@@ -772,7 +782,7 @@ export class CommunityApi {
     const paths = [...rides.map((r) => r.streams_path), ...sports.map((r) => r.path)].filter((p) => p.startsWith(`${uid}/community/${GARMIN_RIDE_PREFIX}`))
     for (let i = 0; i < paths.length; i += 1000) await this.check(this.client.storage.from('crankhog').remove(paths.slice(i, i + 1000)))
     await this.check(this.client.from('activities').delete().eq('user_id', uid).in('kind', [SYNCED_RIDE_KIND, GARMIN_KIND]).like('ride_id', `${GARMIN_RIDE_PREFIX}%`))
-    await sportSharesOr(this.check, this.client.from('sport_shares').delete().eq('user_id', uid), null)
+    await sportSharesOr(this.check, this.client.from('sport_shares').delete().eq('user_id', uid).like('share_id', `${GARMIN_RIDE_PREFIX}%`), null)
   }
 
   /**
@@ -808,6 +818,12 @@ export class CommunityApi {
       written.push(...((done as { share_id: string }[] | null) ?? []).map((r) => r.share_id))
     }
     return written
+  }
+
+  /** Takes down every session the rider logged themselves, whichever device put it up (core/community/session-share.ts). */
+  async unpublishSessions(): Promise<void> {
+    const uid = await this.userId()
+    await sportSharesOr(this.check, this.client.from('sport_shares').delete().eq('user_id', uid).like('share_id', `${OWN_PREFIX}%`), null)
   }
 
   async unpublishSports(shareIds: readonly string[]): Promise<void> {
@@ -877,9 +893,10 @@ export class CommunityApi {
 
   /** This rider's and their friends' Garmin runs, swims and the rest started in [from, to), newest first (one rider's with `userId`). */
   async sportShares(from: number, to: number, userId?: string): Promise<SportShare[]> {
-    let q = this.client.from('sport_shares').select(SPORT_COLUMNS).gte('started_at', iso(from)).lt('started_at', iso(to)).order('started_at', { ascending: false }).limit(500)
+    let q = this.client.from('sport_shares').select(SPORT_COLUMNS).gte('started_at', iso(from)).lt('started_at', iso(to)).order('started_at', { ascending: false }).limit(1000)
     if (userId) q = q.eq('user_id', userId)
-    return ((await this.check(q)) as SportRow[]).map(fromSport)
+    // a database from before sport_shares has none
+    return ((await sportSharesOr(this.check, q, [])) as SportRow[]).map(fromSport)
   }
 
   /**
@@ -939,24 +956,34 @@ export class CommunityApi {
       // a database from before sport_shares has none
       sports = ((await sportSharesOr(this.check, q.order('started_at', { ascending: false }).limit(ask), [])) as SportRow[]).map(fromSport)
     }
-    // kudos and comments on the rides that can have them (totals have no card to give them on)
+    // kudos and comments on what can have them (totals have no card to give them on)
     const social = new Map<string, { kudos: number; comments: number }>()
+    const add = (id: string, k: 'kudos' | 'comments') => {
+      const c = social.get(id) ?? { kudos: 0, comments: 0 }
+      c[k] += 1
+      social.set(id, c)
+    }
+    if (sports.length > 0) {
+      const ids = sports.map((x) => x.id)
+      // a database from before other sports could have any has none
+      const [kudos, comments] = await Promise.all([
+        this.check(this.client.from('sport_kudos').select('sport_id').eq('kind', 'kudos').in('sport_id', ids)).catch(() => []),
+        this.check(this.client.from('comments').select('sport_id').in('sport_id', ids)).catch(() => []),
+      ])
+      for (const k of kudos as { sport_id: string }[]) add(k.sport_id, 'kudos')
+      for (const c of comments as { sport_id: string }[]) add(c.sport_id, 'comments')
+    }
     const carded = rides.filter((r) => !TOTALS_ONLY_KINDS.includes(r.kind)).map((r) => r.id)
     if (carded.length > 0) {
       const [kudos, comments] = await Promise.all([
         this.check(this.client.from('kudos').select('activity_id').in('activity_id', carded)),
         this.check(this.client.from('comments').select('activity_id').in('activity_id', carded)),
       ])
-      const add = (id: string, k: 'kudos' | 'comments') => {
-        const c = social.get(id) ?? { kudos: 0, comments: 0 }
-        c[k] += 1
-        social.set(id, c)
-      }
       for (const k of kudos as { activity_id: string }[]) add(k.activity_id, 'kudos')
       for (const c of comments as { activity_id: string }[]) add(c.activity_id, 'comments')
     }
     const mine = userId === uid
-    return pageOf([...rides.map((r) => rideLine(r, mine, social.get(r.id))), ...sports.map(sportLine)], limit)
+    return pageOf([...rides.map((r) => rideLine(r, mine, social.get(r.id))), ...sports.map((x) => sportLine(x, social.get(x.id)))], limit)
   }
 
   /** One ride with its page, the rider's own or a friend's; null when it isn't there or isn't yours to see. */
@@ -978,44 +1005,88 @@ export class CommunityApi {
 
   /** The newest rides (before `before`, for more), with their kudos and comments. Rides synced from intervals.icu only count, so they aren't in it. */
   async feed(limit = 30, before?: number): Promise<Feed> {
-    let q = this.client.from('activities').select(ACTIVITY_COLUMNS).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`).order('started_at', { ascending: false }).limit(limit)
-    if (before !== undefined) q = q.lt('started_at', new Date(before).toISOString())
-    return this.withSocial(((await this.check(q)) as ActivityRow[]).map(fromActivity))
-  }
-
-  /** One ride as the feed has it, with its kudos and comments (the Inbox opens a ride older than the feed's first page). */
-  async feedRide(activityId: string): Promise<Feed> {
-    const q = this.client.from('activities').select(ACTIVITY_COLUMNS).eq('id', activityId).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`)
-    return this.withSocial(((await this.check(q)) as ActivityRow[]).map(fromActivity))
-  }
-
-  private async withSocial(activities: FeedActivity[]): Promise<Feed> {
-    const ids = activities.map((a) => a.id)
-    if (ids.length === 0) return { activities, kudos: [], comments: [], reactions: [] }
-    const [kudos, comments, reactions] = await Promise.all([
-      this.check(this.client.from('kudos').select('activity_id,user_id').in('activity_id', ids)),
-      this.check(this.client.from('comments').select('id,activity_id,user_id,body,created_at').in('activity_id', ids).order('created_at', { ascending: true })),
-      // an older database without reactions still gives a feed
-      this.check(this.client.from('reactions').select('activity_id,user_id,kind').in('activity_id', ids)).catch(() => []),
+    const ask = pageAsk(limit)
+    let r = this.client.from('activities').select(ACTIVITY_COLUMNS).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`)
+    let s = this.client.from('sport_shares').select(SPORT_COLUMNS)
+    if (before !== undefined) {
+      r = r.lt('started_at', iso(before))
+      s = s.lt('started_at', iso(before))
+    }
+    const [rides, sports] = await Promise.all([
+      this.check(r.order('started_at', { ascending: false }).limit(ask)) as Promise<ActivityRow[]>,
+      // a database from before sport_shares has none
+      sportSharesOr(this.check, s.order('started_at', { ascending: false }).limit(ask), []) as Promise<SportRow[]>,
     ])
+    // one page of both, newest first, stopping where both are sure to be whole
+    const page = pageOf(
+      [
+        ...rides.map(fromActivity).map((ride) => ({ key: `ride:${ride.id}`, startedAt: ride.startedAt, ride, sport: null })),
+        ...sports.map(fromSport).map((sport) => ({ key: `sport:${sport.id}`, startedAt: sport.startedAt, ride: null, sport })),
+      ],
+      limit,
+    )
+    return { ...(await this.withSocial(page.items.flatMap((x) => x.ride ?? []), page.items.flatMap((x) => x.sport ?? []))), before: page.before }
+  }
+
+  /** One ride or session as the feed has it, with its kudos and comments (the Inbox opens one older than the feed's first page). */
+  async feedRide(id: string): Promise<Feed> {
+    const [rides, sports] = await Promise.all([
+      this.check(this.client.from('activities').select(ACTIVITY_COLUMNS).eq('id', id).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`)) as Promise<ActivityRow[]>,
+      sportSharesOr(this.check, this.client.from('sport_shares').select(SPORT_COLUMNS).eq('id', id), []) as Promise<SportRow[]>,
+    ])
+    return this.withSocial(rides.map(fromActivity), sports.map(fromSport))
+  }
+
+  private async withSocial(activities: FeedActivity[], sports: SportShare[]): Promise<Feed> {
+    const ids = activities.map((a) => a.id)
+    const sportIds = sports.map((s) => s.id)
+    const none = Promise.resolve([])
+    const [kudos, comments, reactions, sportKudos, sportComments] = await Promise.all([
+      ids.length === 0 ? none : this.check(this.client.from('kudos').select('activity_id,user_id').in('activity_id', ids)),
+      ids.length === 0 ? none : this.check(this.client.from('comments').select('id,activity_id,user_id,body,created_at').in('activity_id', ids).order('created_at', { ascending: true })),
+      // an older database without reactions still gives a feed
+      ids.length === 0 ? none : this.check(this.client.from('reactions').select('activity_id,user_id,kind').in('activity_id', ids)).catch(() => []),
+      // and one from before other sports could have any (*_every_sport_social.sql) gives their cards without
+      sportIds.length === 0 ? none : this.check(this.client.from('sport_kudos').select('sport_id,user_id,kind').in('sport_id', sportIds)).catch(() => []),
+      sportIds.length === 0 ? none : this.check(this.client.from('comments').select('id,sport_id,user_id,body,created_at').in('sport_id', sportIds).order('created_at', { ascending: true })).catch(() => []),
+    ])
+    type Said = { id: string; user_id: string; body: string; created_at: string }
+    const said = (c: Said, on: string): Comment => ({ id: c.id, activityId: on, userId: c.user_id, body: cleanText(c.body), at: Date.parse(c.created_at) })
+    const given = sportKudos as { sport_id: string; user_id: string; kind: 'kudos' | ReactionKind }[]
     return {
-      reactions: (reactions as { activity_id: string; user_id: string; kind: ReactionKind }[]).map((r) => ({ activityId: r.activity_id, userId: r.user_id, kind: r.kind })),
       activities,
-      kudos: (kudos as { activity_id: string; user_id: string }[]).map((k) => ({ activityId: k.activity_id, userId: k.user_id })),
-      comments: (comments as { id: string; activity_id: string; user_id: string; body: string; created_at: string }[]).map((c) => ({ id: c.id, activityId: c.activity_id, userId: c.user_id, body: cleanText(c.body), at: Date.parse(c.created_at) })),
+      sports,
+      before: null,
+      kudos: [
+        ...(kudos as { activity_id: string; user_id: string }[]).map((k) => ({ activityId: k.activity_id, userId: k.user_id })),
+        ...given.filter((k) => k.kind === 'kudos').map((k) => ({ activityId: k.sport_id, userId: k.user_id })),
+      ],
+      comments: [...(comments as (Said & { activity_id: string })[]).map((c) => said(c, c.activity_id)), ...(sportComments as (Said & { sport_id: string })[]).map((c) => said(c, c.sport_id))],
+      reactions: [
+        ...(reactions as { activity_id: string; user_id: string; kind: ReactionKind }[]).map((r) => ({ activityId: r.activity_id, userId: r.user_id, kind: r.kind })),
+        ...given.flatMap((k) => (k.kind === 'kudos' ? [] : [{ activityId: k.sport_id, userId: k.user_id, kind: k.kind }])),
+      ],
     }
   }
 
-  async kudos(activityId: string, on: boolean): Promise<void> {
+  /** Kudos or a reaction on a run, swim or other session: one table, a row for each kind. */
+  private async sportKudos(sportId: string, kind: 'kudos' | ReactionKind, on: boolean): Promise<void> {
+    const uid = await this.userId()
+    if (on) await this.check(this.client.from('sport_kudos').upsert({ sport_id: sportId, user_id: uid, kind }, { onConflict: 'sport_id,user_id,kind', ignoreDuplicates: true }))
+    else await this.check(this.client.from('sport_kudos').delete().eq('sport_id', sportId).eq('user_id', uid).eq('kind', kind))
+  }
+
+  async kudos(activityId: string, on: boolean, of: SocialOn = 'ride'): Promise<void> {
+    if (of === 'sport') return this.sportKudos(activityId, 'kudos', on)
     const uid = await this.userId()
     if (on) await this.check(this.client.from('kudos').upsert({ activity_id: activityId, user_id: uid }, { onConflict: 'activity_id,user_id', ignoreDuplicates: true }))
     else await this.check(this.client.from('kudos').delete().eq('activity_id', activityId).eq('user_id', uid))
   }
 
-  async comment(activityId: string, body: string): Promise<Comment> {
+  async comment(activityId: string, body: string, of: SocialOn = 'ride'): Promise<Comment> {
     if (hasBlockedWords(body)) throw new Error(COMMENT_REFUSED)
     const uid = await this.userId()
-    const rows = await this.check(this.client.from('comments').insert({ activity_id: activityId, user_id: uid, body }).select('id,created_at'))
+    const rows = await this.check(this.client.from('comments').insert({ ...(of === 'sport' ? { sport_id: activityId } : { activity_id: activityId }), user_id: uid, body }).select('id,created_at'))
     const r = (rows as { id: string; created_at: string }[])[0]!
     return { id: r.id, activityId, userId: uid, body, at: Date.parse(r.created_at) }
   }
@@ -1025,20 +1096,19 @@ export class CommunityApi {
   }
 
   /**
-   * Kudos, comments and reactions friends gave this rider's own rides since `since`, newest first, and friend requests
+   * Kudos, comments and reactions friends gave this rider's own rides and sessions since `since`, newest first, and friend requests
    * of theirs accepted since then. Row-level security already keeps out anyone kept apart and anything held back.
    */
   async inboxActivity(since: number): Promise<InboxActivity> {
     const uid = await this.userId()
     const from = iso(since)
-    // the ride it's on, for its owner and name: !inner keeps only rows on this rider's own rides
-    const ride = 'activities!inner(user_id,name)'
-    const on = <T>(table: string, columns: string) =>
+    // the ride (or session) it's on, for its owner and name: !inner keeps only rows on this rider's own
+    const on = <T>(table: string, columns: string, what: 'activities' | 'sport_shares' = 'activities') =>
       this.check(
         this.client
           .from(table)
-          .select(`${columns},${ride}`)
-          .eq('activities.user_id', uid)
+          .select(`${columns},${what}!inner(user_id,name${what === 'sport_shares' ? ',sport' : ''})`)
+          .eq(`${what}.user_id`, uid)
           .neq('user_id', uid)
           .gte('created_at', from)
           .order('created_at', { ascending: false })
@@ -1046,11 +1116,19 @@ export class CommunityApi {
       ) as Promise<T[]>
     type RideOf = { activities: { name: string } | { name: string }[] | null }
     const rideName = (r: RideOf) => cleanText((Array.isArray(r.activities) ? r.activities[0]?.name : r.activities?.name) ?? '')
-    const [kudos, comments, reactions, accepted] = await Promise.all([
+    type SportOf = { sport_id: string; user_id: string; created_at: string; sport_shares: { name: string; sport: 'run' | 'swim' | 'other' } | { name: string; sport: 'run' | 'swim' | 'other' }[] | null }
+    const onSport = (r: SportOf) => {
+      const s = Array.isArray(r.sport_shares) ? r.sport_shares[0] : r.sport_shares
+      return { activityId: r.sport_id, rideName: s ? sportTitle(s.name).title : '', sport: s?.sport ?? ('other' as const), userId: r.user_id, at: Date.parse(r.created_at) }
+    }
+    const [kudos, comments, reactions, sportKudos, sportComments, accepted] = await Promise.all([
       on<RideOf & { activity_id: string; user_id: string; created_at: string }>('kudos', 'activity_id,user_id,created_at'),
       on<RideOf & { id: string; activity_id: string; user_id: string; body: string; created_at: string }>('comments', 'id,activity_id,user_id,body,created_at'),
       // an older database without reactions still gives the rest
       on<RideOf & { activity_id: string; user_id: string; kind: ReactionKind; created_at: string }>('reactions', 'activity_id,user_id,kind,created_at').catch(() => []),
+      // nor one from before other sports could have any
+      on<SportOf & { kind: 'kudos' | ReactionKind }>('sport_kudos', 'sport_id,user_id,kind,created_at', 'sport_shares').catch(() => []),
+      on<SportOf & { id: string; body: string }>('comments', 'id,sport_id,user_id,body,created_at', 'sport_shares').catch(() => []),
       this.check(this.client.from('friendships').select('addressee,accepted_at').eq('requester', uid).eq('status', 'accepted').gte('accepted_at', from)) as Promise<{ addressee: string; accepted_at: string }[]>,
     ])
     return {
@@ -1058,12 +1136,15 @@ export class CommunityApi {
         ...kudos.map((k): OnMyRide => ({ kind: 'kudos', id: null, activityId: k.activity_id, rideName: rideName(k), userId: k.user_id, at: Date.parse(k.created_at) })),
         ...comments.map((c): OnMyRide => ({ kind: 'comment', id: c.id, activityId: c.activity_id, rideName: rideName(c), userId: c.user_id, at: Date.parse(c.created_at), body: cleanText(c.body) })),
         ...reactions.map((r): OnMyRide => ({ kind: 'reaction', id: null, activityId: r.activity_id, rideName: rideName(r), userId: r.user_id, at: Date.parse(r.created_at), reaction: r.kind })),
+        ...sportKudos.map((k): OnMyRide => (k.kind === 'kudos' ? { kind: 'kudos', id: null, ...onSport(k) } : { kind: 'reaction', id: null, ...onSport(k), reaction: k.kind })),
+        ...sportComments.map((c): OnMyRide => ({ kind: 'comment', id: c.id, ...onSport(c), body: cleanText(c.body) })),
       ].sort((a, b) => b.at - a.at),
       accepted: (accepted ?? []).map((f) => ({ userId: f.addressee, at: Date.parse(f.accepted_at) })),
     }
   }
 
-  async react(activityId: string, kind: ReactionKind, on: boolean): Promise<void> {
+  async react(activityId: string, kind: ReactionKind, on: boolean, of: SocialOn = 'ride'): Promise<void> {
+    if (of === 'sport') return this.sportKudos(activityId, kind, on)
     const uid = await this.userId()
     if (on) await this.check(this.client.from('reactions').upsert({ activity_id: activityId, user_id: uid, kind }, { onConflict: 'activity_id,user_id,kind', ignoreDuplicates: true }))
     else await this.check(this.client.from('reactions').delete().eq('activity_id', activityId).eq('user_id', uid).eq('kind', kind))

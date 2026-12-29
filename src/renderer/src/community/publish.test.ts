@@ -58,6 +58,7 @@ function fakes() {
           }
         }
         for (const [id, x] of [...sports]) {
+          if (!id.startsWith('garmin-')) continue
           if (x.path) blobs.delete(x.path)
           sports.delete(id)
         }
@@ -67,6 +68,7 @@ function fakes() {
         written.forEach((r) => sports.set(r.shareId, r))
         return written.map((r) => r.shareId)
       }),
+      unpublishSessions: vi.fn(async () => void [...sports.keys()].forEach((id) => id.startsWith('own-') && sports.delete(id))),
       unpublishSports: vi.fn(async (ids: string[]) => void ids.forEach((id) => sports.delete(id))),
       // as the client does: the rider's Garmin rows still showing something, with what they were made under
       garminRows: vi.fn(async () => [
@@ -843,5 +845,54 @@ describe('Garmin activities for friends', () => {
     const f = fakes()
     await go(f)
     expect([f.published.size, f.sports.size]).toEqual([0, 0])
+  })
+})
+
+describe('sessions the rider logged themselves', () => {
+  const day = 86_400_000
+  const act = (id: string, over: Record<string, unknown> = {}) => ({ id, startedAt: now - day, sport: 'Workout', subSport: null, name: 'My rubbish leg day with Dave', label: 'My rubbish leg day with Dave', group: 'other', source: 'manual', movingS: 2700, distanceM: null, avgHr: 140, maxHr: 170, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, notes: 'knee sore', effort: 'hard', ...over })
+  const go = (f: ReturnType<typeof fakes>, on: boolean, at = now) => publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => profile, prefs: () => DEFAULT_SHARE, sessions: () => on, now: () => at })
+
+  it('stay here until they turn it on, then go up as their totals under a plain name', async () => {
+    const f = fakes()
+    await db().activities.bulkPut([act('gym1'), act('icu', { source: 'intervals' }), act('bike', { group: 'ride' }), act('old', { startedAt: now - 60 * day }), act('fit1', { source: 'fit', group: 'run', sport: 'Run', distanceM: 5000 })] as never)
+    await go(f, false)
+    expect([...f.sports.keys()]).toEqual([])
+    await go(f, true)
+    expect([...f.sports.keys()].sort()).toEqual(['own-fit1', 'own-gym1'])
+    expect(f.sports.get('own-gym1')).toEqual({ shareId: 'own-gym1', startedAt: now - day, name: 'Strength training', sport: 'other', movingS: 2700, distanceM: 0, climbM: null, path: null, shape: null })
+    expect(JSON.stringify([...f.sports.values()])).not.toMatch(/Dave|knee|hard|140/)
+    // nothing changed: nothing sent
+    f.client.publishSports.mockClear()
+    await go(f, true)
+    expect(f.client.publishSports).not.toHaveBeenCalled()
+  })
+
+  it('come down when deleted here, stay as they age, and all come down with the switch', async () => {
+    const f = fakes()
+    await db().activities.bulkPut([act('a'), act('b')] as never)
+    await go(f, true)
+    await db().activities.delete('a')
+    await go(f, true, now + 50 * day)
+    expect([...f.sports.keys()]).toEqual(['own-b'])
+    // one another device put up goes too
+    f.sports.set('own-elsewhere', f.sports.get('own-b')!)
+    await go(f, false)
+    expect(f.sports.size).toBe(0)
+    await db().activities.put(act('c') as never)
+    await go(f, true)
+    expect([...f.sports.keys()].sort()).toEqual(['own-b', 'own-c'])
+  })
+
+  it('hold nothing else back on a database that won’t take them, and go up once it does', async () => {
+    const f = fakes()
+    await db().rides.put(ride('r1') as never)
+    await db().activities.put(act('a') as never)
+    f.client.publishSports.mockRejectedValueOnce(new Error('23514: sport_shares_share_id_check'))
+    await go(f, true)
+    expect(f.published.has('r1')).toBe(true)
+    expect(f.sports.size).toBe(0)
+    await go(f, true)
+    expect(f.sports.has('own-a')).toBe(true)
   })
 })

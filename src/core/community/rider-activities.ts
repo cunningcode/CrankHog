@@ -58,7 +58,7 @@ export interface RiderActivity {
   /** Only its totals went up (synced from elsewhere, or older than the feed): no page, no power, no kudos. */
   totalsOnly: boolean
   page: ActivityPage | null
-  /** Kudos and comments on a ride; null where there's no card to give them on (totals, other sports). */
+  /** Kudos and comments on it; null where there's no card to give them on (totals). */
   kudos: number | null
   comments: number | null
 }
@@ -81,6 +81,11 @@ export function garminTitle(name: string): { title: string; credit: string } {
   const i = name.indexOf(' · Garmin')
   if (i > 0) return { title: name.slice(0, i), credit: garminCredit(name.slice(i + 3)) }
   return { title: name, credit: garminCredit(null) }
+}
+
+/** A run's, swim's or other session's title and credit: Garmin's as garminTitle has it, one the rider logged with none (its name says no Garmin). */
+export function sportTitle(name: string): { title: string; credit: string | null } {
+  return name.includes(' · Garmin') ? garminTitle(name) : { title: name, credit: null }
 }
 
 /** A ride's line. `mine`: the rider's own list, where their own rides open in History. */
@@ -118,9 +123,9 @@ export function rideLine(a: FeedActivity, mine: boolean, social?: { kudos: numbe
   }
 }
 
-/** A Garmin run, swim or other sport's line. */
-export function sportLine(s: SportShare): RiderActivity {
-  const named = garminTitle(s.name)
+/** A run's, swim's or other sport's line, from Garmin or logged by the rider. */
+export function sportLine(s: SportShare, social?: { kudos: number; comments: number }): RiderActivity {
+  const named = sportTitle(s.name)
   return {
     key: `sport:${s.id}`,
     userId: s.userId,
@@ -134,8 +139,8 @@ export function sportLine(s: SportShare): RiderActivity {
     avgPower: null,
     totalsOnly: false,
     page: s.hasPage ? { to: 'garmin', activityId: s.id, sport: true } : null,
-    kudos: null,
-    comments: null,
+    kudos: social?.kudos ?? 0,
+    comments: social?.comments ?? 0,
   }
 }
 
@@ -151,7 +156,7 @@ export const readsSports = (f: ActivityFilter): boolean => f !== 'ride'
  * activities the next page could miss or repeat are ones at the very millisecond this page stops at; when one left over
  * shares it, the page stops short of that millisecond and the next one starts with all of them.
  */
-export function pageOf(given: readonly RiderActivity[], limit: number): ActivitiesPage {
+export function pageOf<T extends { key: string; startedAt: number }>(given: readonly T[], limit: number): { items: T[]; before: number | null } {
   const all = [...given].sort((a, b) => b.startedAt - a.startedAt || a.key.localeCompare(b.key))
   const items = all.slice(0, limit)
   const left = all.slice(limit)

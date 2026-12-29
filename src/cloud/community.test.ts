@@ -152,6 +152,52 @@ describe('a rider’s activities, for their profile', () => {
     expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a2', 'a1']]])
   })
 
+  it('the feed has every sport in one list, a page at a time, with kudos asked only for rides', async () => {
+    const both = {
+      activities: { data: [row('a3', '2026-12-10T08:00:00Z'), row('a2', '2026-12-09T08:00:00Z'), row('a1', '2026-12-01T08:00:00Z')], error: null },
+      sport_shares: { data: [{ ...run, started_at: '2026-12-09T20:00:00Z' }, { ...run, id: 's0', started_at: '2026-12-02T07:00:00Z' }], error: null },
+    }
+    const { api, calls } = recording(both)
+    const page = await api.feed(3)
+    expect(page.activities.map((a) => a.id)).toEqual(['a3', 'a2'])
+    expect(page.sports.map((s) => s.id)).toEqual(['s1'])
+    // the next page starts where this one stopped, so the run on the 2nd is on it
+    expect(page.before).toBe(Date.parse('2026-12-09T08:00:00Z'))
+    expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a3', 'a2']]])
+    expect(calls.sport_shares).toContainEqual(['limit', [4]])
+    expect((await recording(both).api.feed(30)).before).toBeNull()
+  })
+
+  it('gives runs and gym sessions their kudos, reactions and comments, in tables of their own', async () => {
+    const { api, calls } = recording({
+      activities: { data: [], error: null },
+      sport_shares: { data: [run], error: null },
+      sport_kudos: { data: [{ sport_id: 's1', user_id: 'jax', kind: 'kudos' }, { sport_id: 's1', user_id: 'jax', kind: 'fire' }], error: null },
+      comments: { data: [{ id: 'c1', sport_id: 's1', user_id: 'jax', body: 'Nice', created_at: '2026-12-10T09:00:00Z' }], error: null },
+    })
+    const feed = await api.feed(30)
+    expect(feed.kudos).toEqual([{ activityId: 's1', userId: 'jax' }])
+    expect(feed.reactions).toEqual([{ activityId: 's1', userId: 'jax', kind: 'fire' }])
+    expect(feed.comments).toMatchObject([{ id: 'c1', activityId: 's1', body: 'Nice' }])
+    expect(calls.kudos).toBeUndefined()
+    await api.kudos('s1', true, 'sport')
+    expect(calls.sport_kudos).toContainEqual(['upsert', [{ sport_id: 's1', user_id: 'me', kind: 'kudos' }, { onConflict: 'sport_id,user_id,kind', ignoreDuplicates: true }]])
+    await api.react('s1', 'hog', false, 'sport')
+    expect(calls.sport_kudos).toContainEqual(['eq', ['kind', 'hog']])
+    expect(calls.kudos).toBeUndefined()
+  })
+
+  it('still gives the feed on a database from before other sports could have any', async () => {
+    const missing = { data: null, error: { code: '42P01', message: 'no such table' } }
+    const { api } = recording({ activities: { data: [], error: null }, sport_shares: { data: [run], error: null }, sport_kudos: missing, comments: { data: null, error: { code: '42703', message: 'no such column' } } })
+    expect(await api.feed(30)).toMatchObject({ sports: [{ id: 's1' }], kudos: [], comments: [], reactions: [] })
+  })
+
+  it('the feed is the rides alone on a database from before sport_shares', async () => {
+    const { api } = recording({ activities: { data: [row('a2', '2026-12-09T08:00:00Z')], error: null }, sport_shares: { data: null, error: { code: '42P01', message: 'no such table' } } })
+    expect(await api.feed(30)).toMatchObject({ activities: [{ id: 'a2' }], sports: [], before: null })
+  })
+
   it('leaves out only the totals the rider keeps off their list', async () => {
     const all = recording({})
     await all.api.riderActivities(friend, 'ride', 30)
