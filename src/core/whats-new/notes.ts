@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.21.5',
+    title: 'Strength sessions from Garmin Connect count their minutes.',
+    points: [
+      'Strength, yoga, racket sports and other sessions done on the spot now count by their timer, on the calendar and for Hogbucks.',
+      'A friend with no photo shows their avatar’s face, and the Friends page shows each friend’s Hogbucks rank.',
+    ],
+  },
+  {
     version: '2.21.4',
     title: 'Boar chases in ERG are fair again.',
     points: [
