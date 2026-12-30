@@ -52,18 +52,20 @@ export class FlatRoadLayer implements PlanLayer {
     if (input.power === null || !Number.isFinite(input.power)) {
       // the wheel's own speed moves the rider round the course
       const wheel = input.speed
-      if (dt > 0 && wheel !== null && wheel !== undefined && Number.isFinite(wheel) && wheel > 0) this.distM += wheel * Math.min(dt, 2)
-      return this.placed(base)
+      const rolls = wheel !== null && wheel !== undefined && Number.isFinite(wheel) && wheel > 0 ? wheel : 0
+      if (dt > 0) this.distM += rolls * Math.min(dt, 2)
+      return this.placed(base, rolls)
     }
     // 0 W rolls to a stop, as on the road; a long gap (a stall) shouldn't fling the rider forward
     if (dt > 0) {
       this.speedMps = stepSpeed(this.speedMps, Math.max(0, input.power), 0, Math.min(dt, 2), this.bike)
       this.distM += this.speedMps * Math.min(dt, 2)
     }
-    return this.placed({ ...base, speed: this.speedMps })
+    return this.placed({ ...base, speed: this.speedMps }, this.speedMps)
   }
 
-  private placed(tick: PlanTick): PlanTick {
+  private placed(tick: PlanTick, speedMps: number): PlanTick {
+    if (this.distM > 0) tick = { ...tick, flatRoad: { distM: this.distM, speedMps } }
     if (!this.course) return tick
     const here = flatCourseAt(this.course, this.distM)
     return { ...tick, lat: here.lat, lon: here.lon }

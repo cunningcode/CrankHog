@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export interface LaunchOptions {
+  /** This spec looks at the 3D view, so it needs WebGL even where there's no graphics card. */
+  webgl?: boolean
   sim?: boolean
   warp?: number
   env?: Record<string, string>
@@ -37,7 +39,7 @@ function seedUnits(userData: string, units: 'metric' | 'imperial' | null): void 
   if (existsSync(file)) return
   const imperial = units === 'imperial'
   mkdirSync(userData, { recursive: true })
-  // journeys draw their road offline, so no spec waits on (or depends on) the map tile servers
+  // journeys draw their road offline (3D over made-up country), so no spec waits on (or depends on) the map tile servers
   const seed = { version: 1, units, speedUnit: imperial ? 'mph' : 'kmh', weightUnit: imperial ? 'lb' : 'kg', journeys: { realMap: 'off' } }
   writeFileSync(file, JSON.stringify(seed, null, 2), 'utf8')
 }
@@ -51,6 +53,8 @@ export async function launchApp(opts: LaunchOptions = {}): Promise<Launched> {
   // "main": out/main/index.js) exactly like the packaged app does.
   const args = [join(__dirname, '../..')]
   if (process.platform === 'linux') args.unshift('--no-sandbox')
+  // a Linux machine with no graphics card has no WebGL unless it's drawn in software
+  if (opts.webgl && process.platform === 'linux') args.unshift('--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist')
 
   const app = await electron.launch({
     args,

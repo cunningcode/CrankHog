@@ -3,6 +3,7 @@ import type { Emote } from '@core/avatar/animate'
 import type { FtpUpdateDecision } from '@core/ride/ftp-update'
 import type { JourneyCourse } from '@core/journeys/course'
 import { routeViewTick } from '@core/journeys/route-view'
+import { flatViewTick, madeUpRouteTick } from '@core/journeys/view-course'
 import type { JourneyTick } from '@core/journeys/types'
 import { isRouteTick } from '@core/ride/route-plan'
 import type { PlanTick, RescueOffer } from '@core/ride/plan'
@@ -73,6 +74,12 @@ interface RideStoreState {
    * (routeViewCourse). Where the rider is on it: `courseTickOf`.
    */
   journeyCourse: JourneyCourse | null
+  /**
+   * On a ride with no road on any map (a Flat ride, a demo route, a shared track), the road the 3D view draws for it
+   * (view-course.ts); null when `journeyCourse` has one. Only the 3D view reads it, through `viewCourseOf`: to the rest of
+   * the app such a ride has no course.
+   */
+  viewCourse: JourneyCourse | null
   /** What kind of ride is recording, and the flat course (its id) a ride with no road goes round, or null. */
   kind: RideKind | null
   flatCourse: string | null
@@ -103,6 +110,7 @@ export const rideStore = createStore<RideStoreState>(() => ({
   plan: null,
   workout: null,
   journeyCourse: null,
+  viewCourse: null,
   kind: null,
   flatCourse: null,
   actual: null,
@@ -157,6 +165,25 @@ export function courseTickOf(s: Pick<RideStoreState, 'plan' | 'journeyCourse'>):
   if (!tick) {
     tick = routeViewTick(journeyCourse, plan.route)
     routeTicks.set(plan, tick)
+  }
+  return tick
+}
+
+const viewTicks = new WeakMap<PlanTick, JourneyTick>()
+
+/** The road the 3D view draws: the ride's own course, else the one made for it. */
+export const viewCourseOf = (s: Pick<RideStoreState, 'journeyCourse' | 'viewCourse'>): JourneyCourse | null => s.journeyCourse ?? s.viewCourse
+
+/** Where the rider is on `viewCourseOf`, for the 3D view (the same object for the same plan tick, as `courseTickOf`). */
+export function viewTickOf(s: Pick<RideStoreState, 'plan' | 'journeyCourse' | 'viewCourse'>): JourneyTick | null {
+  const { plan, journeyCourse, viewCourse } = s
+  if (journeyCourse) return courseTickOf(s)
+  if (!plan || !viewCourse) return null
+  let tick = viewTicks.get(plan)
+  if (!tick) {
+    // a flat road's tick says nothing until the ride has moved
+    tick = isRouteTick(plan) ? madeUpRouteTick(viewCourse, plan.route) : flatViewTick(viewCourse, plan.flatRoad?.distM ?? 0, plan.flatRoad?.speedMps ?? 0)
+    viewTicks.set(plan, tick)
   }
   return tick
 }

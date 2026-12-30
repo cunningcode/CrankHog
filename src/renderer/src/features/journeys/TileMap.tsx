@@ -35,6 +35,7 @@ import { keepCreditsFolded } from './credits'
 import { DrawWatch, mayRemake } from './draw-watch'
 import { currentPace, frameDue } from './frame-pace'
 import { addPhotoLayers, regionalPhotosCover } from './photos'
+import { addMadeGround, MADE_STYLE, madeTerrainTiles } from './made-ground'
 import { dropCustomLayers, removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
@@ -248,31 +249,34 @@ const HIDDEN_UP_CLOSE = new Set(['transportation', 'transportation_name', 'poi',
 /** Fades a layer out (or in) between zoom 16 and 17: the overview's lines give way to the road itself up close. */
 const upClose = (near: number, far: number) => ['interpolate', ['linear'], ['zoom'], 16, far, 17, near] as unknown as number
 
-function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, points: readonly RoutePoint[], course: JourneyCourse): void {
+function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, points: readonly RoutePoint[], course: JourneyCourse, offline: boolean): void {
   map.addSource('ch-dem', {
     type: 'raster-dem',
-    tiles: [TERRAIN_TILES],
+    tiles: [offline ? madeTerrainTiles(course) : TERRAIN_TILES],
     encoding: 'terrarium',
     tileSize: 256,
     maxzoom: TERRAIN_MAX_ZOOM,
-    attribution: TERRAIN_ATTRIBUTION,
+    ...(offline ? {} : { attribution: TERRAIN_ATTRIBUTION }),
   })
   // the 3D surface reads its own copy, as MapLibre recommends alongside hill shading: pressed into the journey's
   // profile along its road, so the slopes drawn are the ones the grade readout goes by (terrain.ts)
   map.addSource('ch-dem-3d', {
     type: 'raster-dem',
     tiles: [
-      carvedTerrainTiles(
-        `${course.id}:${Math.round(course.lengthM)}`,
-        course.route.profile.map((pt) => ({ lon: pt.lon, lat: pt.lat, ele: pt.ele, bridge: bridgeAt(course.bridges, pt.distM) !== null })),
-      ),
+      offline
+        ? madeTerrainTiles(course)
+        : carvedTerrainTiles(
+            `${course.id}:${Math.round(course.lengthM)}`,
+            course.route.profile.map((pt) => ({ lon: pt.lon, lat: pt.lat, ele: pt.ele, bridge: bridgeAt(course.bridges, pt.distM) !== null })),
+          ),
     ],
     encoding: 'terrarium',
     tileSize: 256,
     maxzoom: TERRAIN_MAX_ZOOM,
   })
   const firstLabel = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
-  if (p.tilt) {
+  if (offline) addMadeGround(map, course)
+  else if (p.tilt) {
     // the aerial photos go over the style's flat fields, woods and water, and under its buildings
     const buildings = map.getStyle().layers.find((l) => (l as { 'source-layer'?: string })['source-layer'] === 'building')?.id
     // only the services near this journey: each one MapLibre keeps costs it work every frame, near or not
@@ -485,6 +489,8 @@ export interface TileMapProps {
   zoom: MapZoom
   /** The 3D view: terrain, tilted, and on today's stretch the rider seen from behind. */
   tilt: boolean
+  /** Country made up on the device from the road alone, in 3D, with nothing downloaded (made-ground.ts), in place of the real map. */
+  offline?: boolean
   height: number
   /** Fill the parent instead (the expanded ride view): `height` is ignored. */
   fill?: boolean
@@ -524,7 +530,7 @@ interface Sample {
   speed: number
 }
 
-export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
+export function TileMap({ course, tick, zoom, tilt, offline = false, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
   const box = useRef<HTMLDivElement>(null)
   const ownPet = useWardrobe((w) => w.look.pet)
   // the coach's name tag, moved over their head every frame
@@ -618,10 +624,10 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     try {
       map = new MapLibre({
         container: el,
-        style: p.style,
+        style: offline ? MADE_STYLE : p.style,
         interactive: false,
         // 3D credits a long list of photo sources: folded behind the (i) so it doesn't sit over the picture
-        attributionControl: { compact: tilt },
+        attributionControl: offline ? false : { compact: tilt },
         center: [tick.lon, tick.lat],
         zoom: 12,
         maxPitch: 85,
@@ -675,7 +681,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       clearTimeout(timer)
       try {
         readyFor.current = map
-        addLayers(map, p, lat0, points, course)
+        addLayers(map, p, lat0, points, course, offline)
         if (tilt && map.getLayer('building-3d')) {
           // the style's buildings are one pale grey at 80 %: solid, in a mix of plaster, stone and brick, glassier when tall
           map.setPaintProperty('building-3d', 'fill-extrusion-color', BUILDINGS)
@@ -718,7 +724,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     }
     // the dot's first position only places the camera; later ones are the effects' business
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, tilt, made])
+  }, [theme, tilt, offline, made])
 
   // the sky and photos as the road packs have them, once the map's style is in (and again when it's made anew)
   useEffect(() => {
@@ -789,7 +795,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     }, 2_000)
     return () => clearInterval(timer)
   }, [chase])
-  const showPhotoNote = chase && coarsePhotos && !noteClosed
+  const showPhotoNote = chase && !offline && coarsePhotos && !noteClosed
 
   // milestones in view, named as on the offline map: only borders, summits and the finish when the whole journey is crowded
   const [fromM, toM] = mapWindow(zoom, pos, course.lengthM)
@@ -848,11 +854,19 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
 
   // where the rider is between ticks: the last two, a tick behind, so they glide rather than jump
   const samples = useRef<Sample[]>([])
+  /** Laps the course position has gone back by since the last frame, m (`course.loopM`). */
+  const lapShift = useRef(0)
   useEffect(() => {
     const s = samples.current
     // a jump (a route ride's loop going round to its start for the next lap): from there, not gliding back over the road
     const prev = s[s.length - 1]
-    if (prev && Math.abs(tick.positionM - prev.m) > JUMP_M) s.length = 0
+    const jumped = prev ? tick.positionM - prev.m : 0
+    if (course.loopM && Math.abs(Math.abs(jumped) - course.loopM) < Math.min(JUMP_M, course.loopM / 2)) {
+      // laps laid end to end: a lap back along the course is the same place, so the glide goes on from there
+      const lap = Math.sign(jumped) * course.loopM
+      for (const p of s) p.m += lap
+      lapShift.current += lap
+    } else if (Math.abs(jumped) > JUMP_M) s.length = 0
     s.push({
       t: performance.now(),
       m: tick.positionM,
@@ -860,7 +874,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       speed: tick.speedMps,
     })
     if (s.length > 6) s.shift()
-  }, [tick.positionM, tick.reversed, tick.speedMps])
+  }, [tick.positionM, tick.reversed, tick.speedMps, course.loopM])
 
   // the chase view given up on if it stops drawing, or never starts (draw-watch.ts)
   useEffect(() => {
@@ -1053,6 +1067,8 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       const sampled = sample(now)
       const { dir } = sampled
       const speed = damp(rider.speed, sampled.speed, 0.6, dt)
+      if (shown.m !== null) shown.m += lapShift.current
+      lapShift.current = 0
       // carried on at the road speed every frame, and eased toward where the ticks put them: the ticks
       // come a little unevenly, and following them straight made the rider stop and start
       shown.m = shown.m === null || Math.abs(sampled.m - shown.m) > SNAP_M ? sampled.m : shown.m + dir * speed * dt

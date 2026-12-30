@@ -4,7 +4,8 @@
 // the route ride: the RoutePlan alone has the trainer, the distance and the
 // speed, and nothing here moves a second dot, records a journey or saves any
 // progress. Demo routes (and the shared tracks, built the same way) are shapes
-// at an arbitrary spot, with nowhere to be on a map: they keep the Pixel Road.
+// at an arbitrary spot, with nowhere to be on a map: 3D draws them over made-up
+// country (view-course.ts), and they have no Map.
 import type { RouteProgress } from '../ride/route-plan'
 import type { Route } from '../routes/model'
 import { courseFromRoute, type JourneyCourse } from './course'

@@ -56,18 +56,18 @@ async function skyChangesOver(page: Page, ms: number): Promise<number> {
   return changes
 }
 
-test('a free ride opens on the Pixel Road: the world scrolls, the boxes float, the coach talks in a bubble, and Reduce Motion holds the scene still', async () => {
+test('a free ride on the Pixel Road: the world scrolls, the boxes float, the coach talks in a bubble, and Reduce Motion holds the scene still', async () => {
   const { page } = ctx
   await mainWindow('show')
   await openFreeRide(page)
-  // a ride nobody chose for is dropped somewhere, and shows the map: this one stays on the Pixel Road
+  // a Flat ride: the Pixel Road's own made-up country
   await page.getByTestId('where-to-select').selectOption('none')
   await page.getByTestId('start-ride').click()
 
-  // with no map, the Pixel Road is the only view: no tabs, and no old flat ride-along anywhere
+  // every ride opens on 3D: the Pixel Road is behind its tab, and there's no old flat ride-along anywhere
+  await page.getByRole('radiogroup', { name: 'Ride view' }).getByRole('radio', { name: 'Pixel road' }).click()
   const road = page.getByTestId('pixel-road-panel')
   await expect(road).toBeVisible()
-  await expect(page.getByRole('radiogroup', { name: 'Ride view' })).toHaveCount(0)
   await expect(page.getByTestId('ride-along')).toHaveCount(0)
   const canvas = page.getByTestId('pixel-road')
   await expect(canvas).toBeVisible()

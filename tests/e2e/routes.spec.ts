@@ -52,9 +52,9 @@ test('rides a demo route in Reactive mode: speed and grade follow the road, then
   await page.getByTestId('route-card').filter({ hasText: 'CrankHog Six Percent' }).click()
   await page.getByTestId('ride-route-reactive').click()
   await expect(page.getByTestId('route-view')).toBeVisible()
-  // a demo route is a shape at an arbitrary spot: the Pixel Road alone, no map views to switch to
+  // a demo route is a shape at an arbitrary spot: 3D over made-up country and the Pixel Road, and no Map
   await expect(page.getByTestId('route-progress')).toBeVisible()
-  await expect(page.getByRole('radiogroup', { name: 'Ride view' })).toHaveCount(0)
+  await expect(page.getByRole('radiogroup', { name: 'Ride view' }).getByRole('radio')).toHaveText(['3D', 'Pixel road'])
 
   const number = async (id: string) => Number((await page.getByTestId(id).textContent())!.replace('−', '-'))
   // It starts on the flat, and the simulated rider gets up to speed...

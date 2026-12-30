@@ -5,7 +5,7 @@ import { castTopCss, pixelFillLayout } from '@core/pixel-road'
 import { ergOffEffort } from '@core/ride/plan'
 import { isShortcut } from '../../app/hotkeys'
 import { pulledPorkOnPage } from '../../brand/hog/pulled-pork-on-page'
-import { courseTickOf, usePaused, useRide } from '../../stores/ride'
+import { usePaused, useRide, viewCourseOf, viewTickOf } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
@@ -17,6 +17,7 @@ import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
 import { LiveChip } from '../hogbucks/LiveChip'
 import { Cockpit, glass, IntervalCard, IntervalChip, RoadAhead } from './ExpandedHud'
+import { useGround } from '../journeys/use-ground'
 import { VIEW_LABELS, type PanelView } from './ride-views'
 import { PixelRoadFill } from '../pixel-road/PixelRoad'
 import { BubbleFloor, liveFloor } from '../pixel-road/use-bubble-place'
@@ -69,8 +70,9 @@ export function ExpandedRide({
   /** Something of the caller's under the road ahead, sliding up with it (the Hoggeymon training card). */
   aside?: ReactNode
 }) {
-  const course = useRide((s) => s.journeyCourse)
-  const tick = useRide(courseTickOf)
+  const course = useRide(viewCourseOf)
+  const tick = useRide(viewTickOf)
+  const { ground, fail } = useGround(course, view === '3d' ? '3d' : 'map')
   const workout = useRide((s) => s.workout !== null)
   const prefs = useSettings((s) => s.hud.cockpit)
   const idle = useIdle(3_000)
@@ -108,6 +110,10 @@ export function ExpandedRide({
   }, [onClose])
 
   if (!road && (!course || !tick)) return null
+  // the real map can't be had: 3D goes on over made-up country, anything else goes back to the ride screen
+  const onFail = () => {
+    if (fail() === 'none') onClose()
+  }
   const cockpit = (
     <div className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col gap-1.5" data-snap={road || undefined}>
       {!road && <CueBanner solid />}
@@ -136,7 +142,7 @@ export function ExpandedRide({
           <>
             <FailsQuietly onFail={onClose}>
               <Suspense fallback={<div className="size-full bg-panel-2" />}>
-                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} spot={spot} />
+                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} offline={ground !== 'real'} height={0} fill labels={!idle} onFail={onFail} spot={spot} />
               </Suspense>
             </FailsQuietly>
             {/* a ride moment's picture of the map or 3D: everything below the controls and the banner, the cockpit included */}

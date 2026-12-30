@@ -1,3 +1,4 @@
+import type { MadeLand } from '@core/journeys/made-land'
 import type { FilterSpecification, GeoJSONFeature, Map as MapLibre } from 'maplibre-gl'
 
 /** West, south, east, north, degrees. */
@@ -17,6 +18,14 @@ export const tileBox = (z: number, x: number, y: number): Box => {
   return [lon(x), lat(y + 1), lon(x + 1), lat(y)]
 }
 
+/** The country made up for a map that downloads nothing (made-ground.ts), in place of the base map's. */
+const madeLands = new WeakMap<MapLibre, MadeLand>()
+export const setMadeLand = (map: MapLibre, land: MadeLand): void => void madeLands.set(map, land)
+
+/** Made-up country as the base map would say it: its land cover, and no water, buildings or other roads. */
+const madeFeatures = (land: MadeLand, sourceLayer: string, box: Box): GeoJSONFeature[] =>
+  sourceLayer === 'landcover' ? land.cover(box).map((p) => ({ properties: { class: p.cover }, geometry: { type: 'Polygon', coordinates: [p.ring] } }) as unknown as GeoJSONFeature) : []
+
 /**
  * The base map's features in one of its layers around a box, or null while its tiles are still on
  * the way. Reading a feature's shape is the slow part (every loaded tile's land cover took ~50 ms), so
@@ -25,6 +34,8 @@ export const tileBox = (z: number, x: number, y: number): Box => {
  * feature is kept, which is only slower.
  */
 export function featuresNear(map: MapLibre, sourceLayer: string, box: Box, filter?: FilterSpecification): GeoJSONFeature[] | null {
+  const made = madeLands.get(map)
+  if (made) return madeFeatures(made, sourceLayer, box)
   if (!map.getSource('openmaptiles')) return null
   const found = map.querySourceFeatures('openmaptiles', { sourceLayer, ...(filter ? { filter } : {}) })
   if (found.length === 0 && !map.isSourceLoaded('openmaptiles')) return null

@@ -123,6 +123,7 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await showWindow()
   await page.getByTestId('where-to-select').selectOption('none')
   await page.getByTestId('start-ride').click()
+  await page.getByRole('radiogroup', { name: 'Ride view' }).getByRole('radio', { name: 'Pixel road' }).click()
   await expect(page.getByTestId('pixel-road')).toBeVisible()
   await expect.poll(() => pixelsOf(page, [168, 33, 43]), { timeout: 10_000 }).toBeGreaterThan(20)
 })

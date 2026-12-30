@@ -4,7 +4,8 @@ import { resetGear, shift } from './shifter'
 import { maskLanguage } from '@core/persona'
 import { MIN_RIDE_S } from '@core/ride/finalize'
 import { FlatRoadLayer } from '@core/ride/flat-road'
-import { flatCourseForBuild } from '@core/journeys/flat-courses'
+import { DEFAULT_FLAT_COURSE, flatCourse, flatCourseForBuild } from '@core/journeys/flat-courses'
+import { flatViewCourse, madeUpRouteCourse } from '@core/journeys/view-course'
 import { isNative } from '../platform/native'
 import { decideFtpUpdate, FTP_SOURCE } from '@core/ride/ftp-update'
 import { FuelAlarmQueue, FuelingTimer, fuelingWords } from '@core/ride/fueling'
@@ -184,7 +185,16 @@ export class RideRunner {
       this.extras = null
     }
     // the map and 3D views show the journey, or a route ride's own road (positions from the route ride itself)
-    rideStore.setState({ journeyCourse: journey?.course ?? (opts.plan instanceof RoutePlan ? routeViewCourse(opts.plan.route) : null) })
+    const journeyCourse = journey?.course ?? (opts.plan instanceof RoutePlan ? routeViewCourse(opts.plan.route) : null)
+    // and a ride with neither still has a road in 3D: its demo route's, or its flat course's (view-course.ts)
+    const viewCourse = journeyCourse
+      ? null
+      : opts.plan instanceof RoutePlan
+        ? madeUpRouteCourse(opts.plan.route)
+        : flat
+          ? flatViewCourse(flat)
+          : flatViewCourse(flatCourse(DEFAULT_FLAT_COURSE)!, 'Flat road')
+    rideStore.setState({ journeyCourse, viewCourse })
     const workout = opts.plan instanceof WorkoutPlan ? opts.plan : null
     this.actualSeen = 0
     this.actualRev = -1
@@ -500,7 +510,7 @@ async function recordTestOnRide(rideId: string): Promise<void> {
   })
 }
 
-const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, fuelAlarm: null, planFinished: false, journeyCourse: null, kind: null, flatCourse: null, mission: null } as const
+const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, fuelAlarm: null, planFinished: false, journeyCourse: null, viewCourse: null, kind: null, flatCourse: null, mission: null } as const
 
 async function saveTestFtp(session: RideSession, plan: WorkoutPlan, ftpW: number, basisW: number): Promise<number> {
   return recordFtp({

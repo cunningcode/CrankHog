@@ -67,6 +67,13 @@ export interface JourneyCourse {
   bridges: Bridge[]
   /** An imported route that's a public course (a crew race's, Route.public): the real map may show it (`realMapAllowed`). */
   public?: boolean
+  /**
+   * Only to look at in 3D, on country made up for it (view-course.ts): a Flat ride's lap or a demo route. It's nowhere
+   * on a map, so no view may ask the real one about it.
+   */
+  madeUp?: boolean
+  /** Laps laid end to end: the road repeats every this many metres, and the rider goes back by one as a lap ends. */
+  loopM?: number
 }
 
 // Shipped elevation is sparse (every 50 or 250 m), and on a road cut into a

@@ -30,6 +30,7 @@ test('a free ride dropped at the Eiffel Tower goes somewhere, and the FIT file h
 
   const map = page.getByTestId('journey-map')
   await expect(map).toBeVisible()
+  await page.getByRole('radiogroup', { name: 'Ride view' }).getByRole('radio', { name: 'Map' }).click()
   await expect(page.getByTestId('journey-name')).toHaveText('Eiffel Tower to Rambouillet')
   await expect(page.getByTestId('journey-dot')).toBeVisible()
   const km = async () => Number((await page.getByTestId('journey-progress').textContent())!.match(/[\d.]+/)![0])
@@ -37,16 +38,16 @@ test('a free ride dropped at the Eiffel Tower goes somewhere, and the FIT file h
   await expect(page.getByTestId('journey-next')).toContainText(/in [\d.]+ km/)
   await map.getByRole('radio', { name: 'Journey' }).click()
 
-  // one panel, two views: the coach's road behind its tab, and back to the map (3D needs the real map, off here)
+  // one panel, three views: the coach's road behind its tab, and back to the map (3D is there with the real map off too)
   const views = () => page.getByRole('radiogroup', { name: 'Ride view' })
-  await expect(views().getByRole('radio')).toHaveText(['Map', 'Pixel road'])
+  await expect(views().getByRole('radio')).toHaveText(['3D', 'Map', 'Pixel road'])
   await views().getByRole('radio', { name: 'Pixel road' }).click()
   await expect(page.getByTestId('pixel-road')).toBeVisible()
   await expect(map).toBeHidden()
   await views().getByRole('radio', { name: 'Map' }).click()
   await expect(map).toBeVisible()
   await expect(page.getByTestId('pixel-road')).toBeHidden()
-  // the whole window is the real map: with it off, neither the button nor F opens it (nothing is downloaded)
+  // the drawn map has no full window: with the real map off, neither the button nor F opens it from there
   await expect(page.getByTestId('ride-expand')).toHaveCount(0)
   await page.locator('body').press('f')
   await page.waitForTimeout(300)

@@ -21,15 +21,15 @@ const keepExpanded = (lastExpanded: boolean) => {
 }
 
 /**
- * The ride screen's panel: the Pixel Road, and on a journey the map, flat or
- * in 3D, one at a time behind tabs. The choice is kept for
+ * The ride screen's panel: the 3D view and the Pixel Road on every ride, and
+ * on a real road the map, one at a time behind tabs. The choice is kept for
  * the next ride. Each can be blown up to the whole window (F, or the expand
- * button): the map and 3D where the real map is allowed, the Pixel Road during
+ * button): 3D always, the map where the real map is allowed, the Pixel Road during
  * a ride while it's open. A ride starts that way if the last one ended that
  * way, unless the rider would rather always start on the ride screen.
  */
 export function RideViews() {
-  const { views, shown } = usePanelView()
+  const { views, shown, tiles } = usePanelView()
   const rideId = useRide((s) => s.rideId)
   const startIn = useSettings((s) => s.hud.cockpit.startIn)
   const lastExpanded = useSettings((s) => s.hud.cockpit.lastExpanded)
@@ -38,8 +38,8 @@ export function RideViews() {
   const roadReady = roadOpen && riding
   // the rider's own open or close this ride; until then, what the last ride ended in
   const [choice, setChoice] = useState<{ rideId: string | null; expanded: boolean } | null>(null)
-  // the map's whole window is the real map: with it off, the panel stays as it is
-  const expandable = canExpand(shown, views, roadReady)
+  // the flat map's whole window is the real map: with it off, the panel stays as it is
+  const expandable = canExpand(shown, views, { roadReady, tiles })
   const expanded = expandable && (choice && choice.rideId === rideId ? choice.expanded : startIn === 'last' && lastExpanded)
   const setExpanded = useCallback(
     (open: boolean) => {
@@ -73,7 +73,7 @@ export function RideViews() {
       {/* the coach keeps their place on the road while the map or 3D has the panel (the Pixel Road keeps it itself) */}
       {shown !== 'road' && <RideAlongClock />}
       {expanded ? (
-        <ExpandedRide view={shown} views={expandableViews(views, roadReady)} onView={choose} onClose={close} />
+        <ExpandedRide view={shown} views={expandableViews(views, { roadReady, tiles })} onView={choose} onClose={close} />
       ) : (
         shown !== 'road' && <JourneyMap view={shown} switcher={switcher} onExpand={expand} />
       )}

@@ -110,6 +110,11 @@ export interface PlanTick {
    * switch); mode 'road' puts it back. Only means anything on a journey the ride really rides.
    */
   leftRoad?: boolean
+  /**
+   * A ride with no road of its own (flat-road.ts): how far along its flat road it is, m, and how fast, m/s. Only for the
+   * 3D view, which draws that road (journeys/view-course.ts): never recorded or shown as a number.
+   */
+  flatRoad?: { distM: number; speedMps: number }
   /** Journeys: where on the virtual road the rider is. */
   journey?: JourneyTick | null
   /** Journeys: set on the one tick that passes a milestone. */

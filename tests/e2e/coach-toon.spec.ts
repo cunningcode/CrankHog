@@ -69,9 +69,9 @@ test('ride: Bibi says his lines with his talking head over the Pixel Road, and s
   const { page } = ctx
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openFreeRide(page)
-  // a ride nobody chose for is dropped somewhere, and shows the map: this one stays on the Pixel Road
   await page.getByTestId('where-to-select').selectOption('none')
   await page.getByTestId('start-ride').click()
+  await page.getByRole('radiogroup', { name: 'Ride view' }).getByRole('radio', { name: 'Pixel road' }).click()
   const road = page.getByTestId('pixel-road-panel')
   await expect(road.getByTestId('pixel-road')).toBeVisible()
   // the ride-start line comes within a couple of seconds, in the banner with his caricature: a coach with a

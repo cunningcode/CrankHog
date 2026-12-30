@@ -7,12 +7,12 @@ import type { JourneyTick } from '@core/journeys/types'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { distanceUnit, formatElevation, formatLongDistance, formatSpan, scaleSteps } from '@core/units'
 import { useLive } from '../../stores/live'
-import { courseTickOf, useRide } from '../../stores/ride'
+import { useRide, viewCourseOf, viewTickOf } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { useIdle } from '../../ui/use-idle'
 import { ExpandButton } from '../ride/ExpandButton'
-import { realMapAllowed } from '../ride/ride-views'
+import { useGround } from './use-ground'
 import { FailsQuietly } from '../../ui/FailsQuietly'
 import { MapHostSky, WatchDoor } from '../watch/HostSky'
 import { LiveChip } from '../hogbucks/LiveChip'
@@ -24,13 +24,11 @@ const TileMap = lazy(() => import('./TileMap').then((m) => ({ default: m.TileMap
 // coming up. "Today" follows the dot; "Journey" shows the whole road. On a
 // real map (TileMap: streets, hill shading, and a 3D view) when Settings →
 // Journeys allows it for this course; otherwise, or when the map can't be
-// had, the road drawn as a line (RoadSketch: no tiles, nothing fetched).
+// had, 3D over country made up on the device, and the flat map as the road
+// drawn as a line (RoadSketch), nothing fetched for either (use-ground.ts).
 
 const H = 190
 const TILE_H = 240
-/** After the real map fails to start (offline), the sketch is used straight away for this long. */
-const RETRY_AFTER_MS = 5 * 60_000
-let tilesFailedAt = 0
 
 /** The element's width in CSS pixels, so the map draws at its real size (text stays text-sized). */
 function useWidth<T extends HTMLElement>(fallback: number): [React.RefObject<T | null>, number] {
@@ -48,8 +46,8 @@ function useWidth<T extends HTMLElement>(fallback: number): [React.RefObject<T |
 
 /** The journey map, in the flat or 3D view; `switcher` is the ride panel's view tabs, shown in place of the title. */
 export function JourneyMap({ view = 'map', switcher = null, onExpand }: { view?: 'map' | '3d'; switcher?: ReactNode; onExpand?: () => void }) {
-  const course = useRide((s) => s.journeyCourse)
-  const tick = useRide(courseTickOf)
+  const course = useRide(viewCourseOf)
+  const tick = useRide(viewTickOf)
   if (!course || !tick) return null
   return <JourneyMapCard course={course} tick={tick} view={view} switcher={switcher} onExpand={onExpand} />
 }
@@ -61,18 +59,14 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
   const grade = shownGrade(tick, useLive((f) => f.trainer.rawGradePct)).gradePct
   // the 3D view's name tags show while the mouse moves, as the full-window view's controls do
   const idle = useIdle(3_000)
-  const realMap = useSettings((s) => s.journeys.realMap)
-  const [failed, setFailed] = useState(() => Date.now() - tilesFailedAt < RETRY_AFTER_MS)
-  const allowed = realMapAllowed(realMap, course.id, course.public)
+  const { ground, allowed, fail } = useGround(course, view)
+  // a Flat ride's road goes round and round, with no end to measure to and nothing coming up
+  const flat = course.madeUp === true && tick.terrain === 'flat'
   // a route ride shows its route here, not a journey: named so, and measured over all its laps (tick.lengthM)
   const route = tick.routeRide === true
   const dist = (m: number) => `${formatLongDistance(m, units)} ${distanceUnit(units)}`
   // where the 3D view draws the rider, for what friends watching throw from their clouds to land on
   const spot = useMemo(() => createSkySpot(), [])
-  const fail = () => {
-    tilesFailedAt = Date.now()
-    setFailed(true)
-  }
 
   return (
     <section className="rounded-2xl border border-line bg-panel px-4 pb-3 pt-2" aria-label={route ? 'Route map' : 'Journey map'} data-testid="journey-map" data-snap>
@@ -83,7 +77,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
             {course.name}
           </span>
           <span className="tabular text-sm text-ink-dim" data-testid="journey-progress">
-            {course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(tick.progressM)} of ${dist(tick.lengthM)}`}
+            {flat || course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(course.madeUp ? Math.min(tick.rideM, tick.lengthM) : tick.progressM)} of ${dist(tick.lengthM)}`}
           </span>
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
@@ -102,10 +96,10 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
         </div>
       </div>
       <div className="relative mt-1 w-full">
-        {allowed && !failed ? (
+        {ground !== 'none' ? (
           <FailsQuietly onFail={fail}>
             <Suspense fallback={<div className="w-full rounded-xl bg-panel-2" style={{ height: TILE_H }} />}>
-              <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} height={TILE_H} labels={!idle} onFail={fail} spot={spot} />
+              <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} offline={ground === 'made'} height={TILE_H} labels={!idle} onFail={fail} spot={spot} />
             </Suspense>
           </FailsQuietly>
         ) : (
@@ -119,16 +113,16 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 text-xs text-ink-dim">
         <span className="flex items-center gap-1.5" data-testid="journey-next">
           <MapPin className="size-3.5 text-accent" aria-hidden />
-          {tick.next ? `${tick.next.name} in ${dist(tick.next.inM)}` : tick.finished ? `Arrived at ${course.end}. Riding on.` : `Heading back toward ${course.start}`}
+          {tick.next ? `${tick.next.name} in ${dist(tick.next.inM)}` : flat ? 'Flat all the way' : tick.finished ? `Arrived at ${course.end}. Riding on.` : `Heading back toward ${course.start}`}
         </span>
-        {allowed && failed && (
+        {allowed && ground !== 'real' && (
           <span className="text-ink-faint" data-testid="journey-map-offline">
-            Map offline, so just the road for now
+            {ground === 'made' ? 'Map offline, so the country is made up for now' : 'Map offline, so just the road for now'}
           </span>
         )}
         <span className="tabular">
           {grade !== null && grade !== 0 && `${grade > 0 ? '+' : ''}${grade.toFixed(1)} % · `}
-          {formatElevation(tick.ele, units)}
+          {!flat && formatElevation(tick.ele, units)}
         </span>
       </div>
     </section>
@@ -226,9 +220,11 @@ function RoadSketch({ course, tick, zoom }: { course: JourneyCourse; tick: Journ
               {scaleBar.label}
             </text>
           </g>
-          <text x={W - 8} y={H - 8} textAnchor="end" fontSize={9} fill="var(--color-ink-faint)" stroke="var(--color-panel-2)" strokeWidth={3} paintOrder="stroke">
-            © OpenStreetMap contributors
-          </text>
+          {!course.madeUp && (
+            <text x={W - 8} y={H - 8} textAnchor="end" fontSize={9} fill="var(--color-ink-faint)" stroke="var(--color-panel-2)" strokeWidth={3} paintOrder="stroke">
+              © OpenStreetMap contributors
+            </text>
+          )}
         </g>
       </svg>
     </div>
