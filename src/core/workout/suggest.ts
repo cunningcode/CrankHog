@@ -18,6 +18,8 @@ export interface SuggestInput {
   hoursSinceLastRide: number | null
   /** Last night's recovery (health/readiness.ts); null or left out when nothing was measured. */
   recovery?: ReadinessLevel | null
+  /** Training load already done today, every sport. */
+  loadToday?: number
 }
 
 export interface Suggestion {
@@ -27,6 +29,9 @@ export interface Suggestion {
 
 export const RETEST_AFTER_DAYS = 42
 
+/** Today's training is done from this load on (about an hour easy): whatever the sport, no hard ride goes on top of it. */
+export const TRAINED_LOAD = 50
+
 export function suggestNextWorkout(i: SuggestInput): Suggestion {
   const day = dayCall(i)
   if (day.call === 'easy') {
@@ -35,6 +40,8 @@ export function suggestNextWorkout(i: SuggestInput): Suggestion {
     if (day.why === 'last-ride') return { workoutId: 'builtin:recovery-spin-30', reason: `Your last ride felt close to all-out. Spin easy today and let it land.${later}` }
     return { workoutId: 'builtin:recovery-spin-30', reason: `You're carrying a lot of fatigue (form ${Math.round(i.tsb ?? 0)}). Easy spinning today, hard work later.${later}` }
   }
+  // a long run this morning is no reason for sweet spot this afternoon
+  if ((i.loadToday ?? 0) >= TRAINED_LOAD) return { workoutId: 'builtin:recovery-spin-30', reason: `You've trained today. An easy spin if you want more, or call it done.${i.hasFtp ? '' : ' The FTP test can wait.'}` }
   if (!i.hasFtp && day.call === 'steady') return { workoutId: 'builtin:endurance-60', reason: `${day.why === 'recovery' ? 'Recovery was down this morning' : 'A solid week already'}, so the FTP test can wait: keep it steady today.` }
   if (!i.hasFtp) return { workoutId: 'builtin:ramp-test', reason: 'Find your FTP first: every workout is sized to it, and the ramp test takes about 20 minutes.' }
   const tsb = i.tsb ?? 0
