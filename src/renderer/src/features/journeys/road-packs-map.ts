@@ -69,6 +69,8 @@ export function applyPacksToMap(map: MapLibre, p: RoadPacks | null): void {
     map.setPaintProperty(l.id, 'raster-brightness-max', hi)
     map.setPaintProperty(l.id, 'raster-contrast', contrast)
   }
+  // a town's gardens aren't green under snow, and there are no streets on the moon
+  for (const l of ['ch-town-garden', 'ch-town-kerb', 'ch-town-street']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', look === 'moon' || (look === 'snow' && l === 'ch-town-garden') ? 'none' : 'visible')
   // no town on the moon: the style's own buildings go with the layer's
   if (map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', look === 'moon' ? 'none' : 'visible')
 }

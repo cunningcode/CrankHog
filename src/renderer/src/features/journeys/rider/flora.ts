@@ -115,14 +115,14 @@ class Growth {
     return this.pos.length / 3
   }
 
-  limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sides = 6): void {
+  limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sides = 6, bark: readonly [number, number, number] = BROWN): void {
     const d = b.clone().sub(a)
     const g = new THREE.CylinderGeometry(r1, r0, d.length(), sides, 1, true)
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()))
     g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
     const uv = g.getAttribute('uv')
     for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, BARK_V)
-    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(uv.count * 3).fill(0.85), 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Float32Array.from({ length: uv.count * 3 }, (_, i) => bark[i % 3]!), 3))
     this.limbs.push(g)
   }
 
@@ -142,17 +142,31 @@ class Growth {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
 
 /** A broadleaf a unit tall, its crown `wide` times as broad as an oak's. */
-export function broadleaf(seed: number, wide = 1): THREE.BufferGeometry {
+export function broadleaf(seed: number, wide = 1, bark: readonly [number, number, number] = BROWN): THREE.BufferGeometry {
   const r = randoms(seed)
   const g = new Growth()
   const middle = new THREE.Vector3(0, 0.62, 0)
-  const clumps = [{ at: middle.clone(), r: 0.23 }]
+  const clumps: Clump[] = [{ at: middle.clone(), r: 0.23 }]
   for (let k = 0; k < 11; k++) {
     const a = k * 2.4 + r()
     const y = -0.2 + (k / 10) * 0.46
     const d = Math.sqrt(Math.max(0.02, 1 - (y / 0.34) ** 2)) * 0.22 * wide
     clumps.push({ at: new THREE.Vector3(Math.cos(a) * d, 0.62 + y, Math.sin(a) * d), r: 0.115 + r() * 0.055 })
   }
+  foliage(g, r, clumps, middle, 0.36 * wide, 0.08)
+  g.limb(new THREE.Vector3(0, -0.06, 0), new THREE.Vector3(0.01, 0.42, 0), 0.034, 0.019, 7, bark)
+  for (const cl of clumps.slice(1)) g.limb(new THREE.Vector3(0.005, 0.28 + r() * 0.14, 0), cl.at, 0.013, 0.004, 4, bark)
+  return g.done()
+}
+
+/** A ball of leaves in a crown. */
+interface Clump {
+  at: THREE.Vector3
+  r: number
+}
+
+/** Leaves on `clumps`, dark toward the crown's `middle` and bright `reach` from it; each card about `size` half across. */
+function foliage(g: Growth, r: () => number, clumps: readonly Clump[], middle: THREE.Vector3, reach: number, size: number, thick = 620): void {
   const n = new THREE.Vector3()
   const t = new THREE.Vector3()
   const b = new THREE.Vector3()
@@ -160,7 +174,7 @@ export function broadleaf(seed: number, wide = 1): THREE.BufferGeometry {
   const q = new THREE.Vector3()
   const out = new THREE.Vector3()
   for (const cl of clumps) {
-    const cards = Math.round(620 * cl.r * cl.r) + 9
+    const cards = Math.round(thick * cl.r * cl.r) + 9
     for (let k = 0; k < cards; k++) {
       const y = 1 - (2 * (k + 0.5)) / cards
       const a = k * 2.39996
@@ -176,7 +190,7 @@ export function broadleaf(seed: number, wide = 1): THREE.BufferGeometry {
         .cross(face)
         .normalize()
       b.crossVectors(face, t)
-      const s = 0.08 + r() * 0.035
+      const s = size + r() * size * 0.44
       const o = g.count
       for (const [u, v] of [
         [-1, -1],
@@ -189,14 +203,91 @@ export function broadleaf(seed: number, wide = 1): THREE.BufferGeometry {
           .addScaledVector(b, v * s)
         // lit by the crown's shape and its clump's, whichever way the card faces
         out.copy(q).sub(cl.at).normalize().multiplyScalar(0.55).add(face.copy(q).sub(middle).normalize().multiplyScalar(0.6)).normalize()
-        const far = Math.min(1, q.distanceTo(middle) / (0.36 * wide))
+        const far = Math.min(1, q.distanceTo(middle) / reach)
         g.point(q, out, u * 0.5 + 0.5, v * 0.5 + 0.5, (0.45 + 0.6 * far * far) * (0.76 + 0.36 * clamp01((q.y - 0.3) / 0.6)))
       }
       g.index.push(o, o + 1, o + 2, o, o + 2, o + 3)
     }
   }
-  g.limb(new THREE.Vector3(0, -0.06, 0), new THREE.Vector3(0.01, 0.42, 0), 0.034, 0.019, 7)
-  for (const cl of clumps.slice(1)) g.limb(new THREE.Vector3(0.005, 0.28 + r() * 0.14, 0), cl.at, 0.013, 0.004, 4)
+}
+
+const BROWN = [0.85, 0.85, 0.85] as const
+/** A birch's white, a pine's orange and a palm's grey, over the strip of brown their bark is cut from. */
+const WHITE_BARK = [3.9, 6.2, 9] as const
+const RED_BARK = [1.9, 1.6, 1.5] as const
+const GREY_BARK = [1.7, 2.1, 2.6] as const
+
+/** A birch a unit tall: slim and light, on a white trunk. */
+export const birch = (seed: number): THREE.BufferGeometry => broadleaf(seed, 0.6, WHITE_BARK)
+
+/** A pine a unit tall: a long bare trunk and a broad, flat crown in a few layers. */
+export function pine(seed: number): THREE.BufferGeometry {
+  const r = randoms(seed)
+  const g = new Growth()
+  const middle = new THREE.Vector3(0.02, 0.76, 0)
+  const clumps: Clump[] = [{ at: new THREE.Vector3(0.03, 0.88, 0), r: 0.13 }]
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.4 + r() * 0.8
+    const d = 0.13 + r() * 0.13
+    clumps.push({ at: new THREE.Vector3(Math.cos(a) * d, 0.64 + (k / 9) * 0.22 + r() * 0.04, Math.sin(a) * d), r: 0.09 + r() * 0.04 })
+  }
+  foliage(g, r, clumps, middle, 0.36, 0.06, 1_250)
+  const elbow = new THREE.Vector3(0.025, 0.45, 0.01)
+  g.limb(new THREE.Vector3(0, -0.06, 0), elbow, 0.026, 0.019, 7, BROWN)
+  g.limb(elbow, clumps[0]!.at, 0.019, 0.007, 6, RED_BARK)
+  for (const cl of clumps.slice(1)) g.limb(new THREE.Vector3(0.025, cl.at.y - 0.1, 0.005), cl.at, 0.009, 0.003, 4, RED_BARK)
+  return g.done()
+}
+
+/** An Italian cypress a unit tall: a dark, narrow flame. */
+export function cypress(seed: number): THREE.BufferGeometry {
+  const r = randoms(seed)
+  const g = new Growth()
+  const clumps: Clump[] = []
+  for (let k = 0; k < 15; k++) {
+    const t = k / 14
+    const w = 0.085 * Math.sin(Math.min(1, 0.32 + t * 1.5) * Math.PI * 0.5) * Math.sqrt(1.02 - t)
+    clumps.push({ at: new THREE.Vector3((r() - 0.5) * 0.02, 0.1 + t * 0.83, (r() - 0.5) * 0.02), r: 0.02 + w })
+  }
+  foliage(g, r, clumps, new THREE.Vector3(0, 0.5, 0), 0.4, 0.036, 2_600)
+  g.limb(new THREE.Vector3(0, -0.06, 0), new THREE.Vector3(0, 0.4, 0), 0.016, 0.01, 6)
+  return g.done()
+}
+
+/** A palm a unit tall: a bare, curving trunk and arching fronds. */
+export function palm(seed: number): THREE.BufferGeometry {
+  const r = randoms(seed)
+  const g = new Growth()
+  const crown = new THREE.Vector3(0.07, 0.78, 0.02)
+  const p = new THREE.Vector3()
+  const n = new THREE.Vector3()
+  const FRONDS = 17
+  const STEPS = 5
+  for (let k = 0; k < FRONDS; k++) {
+    const a = k * 2.39996 + r() * 0.3
+    const ca = Math.cos(a)
+    const sa = Math.sin(a)
+    // the young ones stand up, the old ones hang
+    const rise = 1.15 - (k / FRONDS) * 1.35
+    const l = 0.32 + r() * 0.05
+    const o = g.count
+    for (let v = 0; v <= STEPS; v++)
+      for (let u = -1; u <= 1; u++) {
+        const f = v / STEPS
+        const w = 0.075 * (0.55 + Math.sin(f * 2.6) * 0.6)
+        const along = l * f * Math.cos(Math.max(0, rise) * 0.7) * (1 - 0.12 * f)
+        p.set(ca * along - sa * u * w, l * (rise * f - (0.62 + rise * 0.35) * f * f) - Math.abs(u) * w * 0.55, sa * along + ca * u * w).add(crown)
+        n.set(ca * 0.4 - sa * u * 0.5, 0.8, sa * 0.4 + ca * u * 0.5).normalize()
+        g.point(p, n, u * 0.5 + 0.5, f * 0.97 + 0.015, (0.75 + 0.75 * f) * (0.7 + 0.45 * (1 - k / FRONDS)))
+      }
+    for (let v = 0; v < STEPS; v++)
+      for (let u = 0; u < 2; u++) {
+        const q = o + v * 3 + u
+        g.index.push(q, q + 1, q + 3, q + 1, q + 4, q + 3)
+      }
+  }
+  const at = (t: number) => new THREE.Vector3(crown.x * t * t, -0.05 + (crown.y + 0.05) * t, crown.z * t)
+  for (let k = 0; k < 4; k++) g.limb(at(k / 4), at((k + 1) / 4), 0.021 - k * 0.0022, 0.0188 - k * 0.0022, 7, GREY_BARK)
   return g.done()
 }
 

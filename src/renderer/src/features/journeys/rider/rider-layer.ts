@@ -6,7 +6,7 @@ import { bridgeAt, type Bridge } from '@core/journeys/course'
 import { headingAt, pointAt } from '@core/journeys/map'
 import type { Look } from '@core/wardrobe'
 import { buildBridge, suspended, towersFrom, type BridgeRoad, type BuiltBridge, type Tower } from './bridges'
-import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, type Footprint } from './buildings'
+import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, unfinished, type Footprint } from './buildings'
 import { disposeTree } from './dispose'
 import { RoadClearance } from './clearance'
 import { featuresNear } from './features'
@@ -17,6 +17,10 @@ import { ShadowCatcher, shadowIn, ShadowPace, shadows, SUN_AT, SunShadow } from 
 import { Meadow } from './meadow'
 import { plant, type Land, type Site } from './planting'
 import { RoadsideThings } from './roadside'
+import { RoadSurface, SURFACE_HALF_M } from './road-surface'
+import { clearOfRoad, streetKind, townGround, type Street, type TownGround } from './streets'
+import { builtUp, gardens, verges, yards } from './town-ground'
+import { countryAt, type Country } from './country'
 import { Trees, treesNearM } from './trees'
 import { currentPace } from '../frame-pace'
 import { naturalHeight } from '../terrain'
@@ -76,6 +80,8 @@ export interface RiderLayerRoad {
   gradeAt?: (m: number) => number
   /** Where the road tops out, m along it (for the road packs' bands). */
   summits?: readonly number[]
+  /** Paints a town's streets and gardens on the map's ground, whenever there are more of them. */
+  drawTown?: (ground: TownGround) => void
 }
 
 /** The rider's own road packs (the shop's Your road), each frame; null (a friend's ride being watched) draws none. */
@@ -150,6 +156,10 @@ const TOWN_CHECK_MS = 1_000
 const HEIGHT_SAMPLES = 48
 /** How far the ground may have moved under them before they're set down again, m. */
 const HEIGHT_DRIFT_M = 0.5
+/** How soon after the town was built it can be built again for the few more buildings a tile brought, ms. */
+const TOWN_AGAIN_MS = 4_000
+/** Buildings are known again by where their corners are, to this many degrees (about 9 m): one whose other half came in with the next tile isn't new. */
+const SEEN_DEG = 0.00008
 const REBASE_M = 600
 const TREES_EVERY_M = 250
 /** Planted again for land that has just come in this often at most, ms: at the start of a ride the tiles stream in for a while, each splitting the woods into more pieces. */
@@ -164,13 +174,34 @@ const ID = 'ch-riders'
 const MAX_SHADOW_PX = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 1024 : 2048
 
 /** OpenMapTiles land cover classes, as the ground detail draws them (anything else gets a fine grain). */
-const COVER: Record<string, Cover> = { grass: 'grass', farmland: 'grass', wetland: 'grass', rock: 'rock', sand: 'rock', wood: 'wood' }
+const COVER: Record<string, Cover> = { grass: 'grass', farmland: 'grass', wetland: 'grass', rock: 'rock', sand: 'rock', wood: 'wood', ice: 'bare' }
+/** Its land use classes where nothing grows wild, and those kept as grass. The rest (housing, schools) is left to the buildings. */
+const USE: Record<string, Cover> = { industrial: 'bare', commercial: 'bare', retail: 'bare', railway: 'bare', bus_station: 'bare', garages: 'bare', quarry: 'rock', pitch: 'grass', cemetery: 'grass', playground: 'grass' }
 
 /** A piece of the land cover: what it is, its outline (and holes), and the box around it for a quick first check. */
 interface LandPiece {
-  land: Land
+  land: Land | 'bare'
+  /** A farmer's field. */
+  farm: boolean
   bbox: [number, number, number, number]
   rings: number[][][]
+}
+
+/** What's drawn over the photo along a town's pavements where it isn't green. */
+const VERGE_COLOR: Partial<Record<Country, string>> = { desert: '#a58e66', mediterranean: '#8a8650' }
+/** And in front of a block of flats, a hall or a shop: paved. */
+const FORECOURT_COLOR = '#a19b8d'
+
+/** What grows at a spot: the last piece of land over it wins, as they're painted; null in a building's yard. */
+function landAt(land: readonly LandPiece[], yards: readonly [number, number][][]): (lon: number, lat: number) => Land | null {
+  const over = (lon: number, lat: number, w: { bbox: readonly number[]; rings: number[][][] }) =>
+    lon >= w.bbox[0]! && lon <= w.bbox[2]! && lat >= w.bbox[1]! && lat <= w.bbox[3]! && inside(lon, lat, w.rings)
+  const yard = yards.map((ring) => ({ bbox: bboxOf(ring), rings: [ring] }))
+  return (lon, lat) => {
+    for (let i = land.length - 1; i >= 0; i--) if (over(lon, lat, land[i]!)) return land[i]!.land === 'bare' ? null : (land[i]!.land as Land)
+    // the map says nothing here: open country, unless it's a building's yard
+    return yard.some((w) => over(lon, lat, w)) ? null : 'rough'
+  }
 }
 
 function bboxOf(ring: number[][]): [number, number, number, number] {
@@ -233,6 +264,12 @@ export function riderLayer(
   packsNow: RiderLayerPacks = () => null,
   sillyNow: RiderLayerSilly = () => null,
 ) {
+  /** A spot `off` m to the right of the road (left if negative) at `m` along it. */
+  const besideRoad = (m: number, off: number): LonLat => {
+    const [lon, lat] = pointAt(points, m)
+    const h = (headingAt(points, m - 5, 10) * Math.PI) / 180
+    return [lon + (Math.cos(h) * off) / (M_PER_DEG * Math.cos((lat * Math.PI) / 180)), lat - (Math.sin(h) * off) / M_PER_DEG]
+  }
   let map: MapLibre | null = null
   let renderer: THREE.WebGLRenderer | null = null
   const scene = new THREE.Scene()
@@ -308,6 +345,21 @@ export function riderLayer(
   let treesAgainAt = Infinity
   // how many buildings the town was last built from, and when to see whether newly arrived map tiles hold more
   let townCount = 0
+  /** How many of them went up short of a piece. */
+  let townUnfinished = 0
+  let townAt = 0
+  // what the town makes of the ground: how built-up each side of the road is, where other streets are, and what of
+  // them and of the gardens goes in the ground's own detail
+  let townSide: (m: number, side: 1 | -1) => number = () => 0
+  let otherStreets: (x: number, z: number) => boolean = () => false
+  let otherFrom: { lon: number; lat: number; ele: number } | null = null
+  let streetsNow: Street[] = []
+  let gardensNow: [number, number][][] = []
+  let yardsNow: [number, number][][] = []
+  /** The land cover found the last time the trees were planted, for what grows along a town's pavements. */
+  let landNow: LandPiece[] | null = null
+  // when each building was first seen, by its corners: it fades in from then
+  const seen = new Map<string, number>()
   let landCount = 0
   let landAgainAt = 0
   let townCheckAt = Infinity
@@ -405,9 +457,10 @@ export function riderLayer(
     cover: (box) => {
       const found = map && featuresNear(map, 'landcover', box)
       if (!found) return null
-      const out: CoverPolygon[] = []
-      for (const f of found) {
-        const cover = COVER[String(f.properties.class)]
+      const out: CoverPolygon[] = [...gardensNow.map((ring): CoverPolygon => ({ cover: 'grass', rings: [ring] })), ...yardsNow.map((ring): CoverPolygon => ({ cover: 'bare', rings: [ring] }))]
+      const uses = (map && featuresNear(map, 'landuse', box)) ?? []
+      for (const [i, f] of [...uses, ...found].entries()) {
+        const cover = (i < uses.length ? USE : COVER)[String(f.properties.class)]
         if (!cover) continue
         const g = f.geometry
         const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
@@ -435,9 +488,45 @@ export function riderLayer(
         } else piece.push(pointAt(points, m))
       }
       if (piece.length > 1) out.push(piece)
+      // through a town its pavements too, so no grass grows on them; and the town's other streets
+      for (const side of [-1, 1] as const) {
+        let paved: LonLat[] = []
+        for (let m = Math.max(0, frame.atM - 300); m <= Math.min(last, frame.atM + 1000); m += 6) {
+          if (townSide(m, side) >= 0.5) paved.push(besideRoad(m, side * (SURFACE_HALF_M - 2.7)))
+          else {
+            if (paved.length > 1) out.push(paved)
+            paved = []
+          }
+        }
+        if (paved.length > 1) out.push(paved)
+      }
+      for (const s of streetsNow) if (s.paved) out.push(s.line)
       return out
     },
   }
+  // the road itself near the rider (road-surface.ts), between the lifted shade and the ground's detail
+  const surface = new RoadSurface({
+    at: (m, off) => {
+      const [lon, lat] = besideRoad(m, off)
+      return { lon, lat, ele: groundSource.height(lon, lat) }
+    },
+    lengthM: points[points.length - 1]?.distM ?? 0,
+    bridged: (m) => !!bridgeAt(journey.bridges, m),
+    stripeAt: journey.stripeAt,
+    side: (m, side) => {
+      const town = townSide(m, side)
+      if (town < 0.5 || !anchor) return { town, joins: false }
+      // one that comes in here runs on outward; one alongside doesn't break the pavement
+      // in the scene as it was when they were noted
+      const o = otherFrom ?? anchor
+      const street = (off: number) => {
+        const [lon, lat] = besideRoad(m, side * off)
+        return otherStreets((lon - o.lon) * M_PER_DEG * Math.cos((o.lat * Math.PI) / 180), -(lat - o.lat) * M_PER_DEG)
+      }
+      return { town, joins: street(7.5) && street(15) }
+    },
+  })
+  groundScene.add(surface.mesh)
   // the water over the map's seas, lakes and rivers (see ground.ts): at the water's own level, which where the road
   // crosses is under the embankment it was pressed into the ground on (terrain.ts), not up it
   const waterSource: GroundSource = {
@@ -631,15 +720,19 @@ export function riderLayer(
     const found = map && featuresNear(map, 'landcover', box)
     if (!found) return null
     const out: LandPiece[] = []
-    const add = (f: GeoJSONFeature, land: Land) => {
+    const add = (f: GeoJSONFeature, land: LandPiece['land']) => {
       const g = f.geometry
       const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
       for (const rings of polys) {
         const b = bboxOf(rings[0] ?? [])
-        if (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]) out.push({ land, bbox: b, rings })
+        if (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]) out.push({ land, farm: f.properties.class === 'farmland', bbox: b, rings })
       }
     }
-    for (const land of ['grass', 'rock', 'wood'] as const) for (const f of found) if (COVER[String(f.properties.class)] === land) add(f, land)
+    const uses = (map && featuresNear(map, 'landuse', box)) ?? []
+    for (const land of ['bare', 'grass', 'rock', 'wood'] as const) {
+      for (const f of uses) if (USE[String(f.properties.class)] === land) add(f, land)
+      for (const f of found) if (COVER[String(f.properties.class)] === land) add(f, land)
+    }
     for (const f of (map && featuresNear(map, 'water', box)) ?? []) add(f, 'water')
     return out
   }
@@ -703,6 +796,7 @@ export function riderLayer(
       return
     }
     landCount = land.length
+    landNow = land
     landAgainAt = performance.now() + LAND_AGAIN_MS
     // the buildings first: trees are kept a crown's width clear of them, and the town is built from the same outlines
     const footprints = footprintsIn(map, townBox(f))
@@ -712,15 +806,13 @@ export function riderLayer(
     const sea = nearSeaLevel(f)
     const a = anchor!
     const spot = new THREE.Vector3()
+    const farms = land.filter((w) => w.farm)
     const site: Site = {
       atM: f.atM,
       dir: f.dir,
       lengthM: points[points.length - 1]?.distM ?? 0,
       beside: (along, off) => {
-        const [lon0, lat0] = pointAt(points, along)
-        const h = (headingAt(points, along - 5, 10) * Math.PI) / 180
-        const lon = lon0 + (Math.cos(h) * off) / (M_PER_DEG * Math.cos((lat0 * Math.PI) / 180))
-        const lat = lat0 - (Math.sin(h) * off) / M_PER_DEG
+        const [lon, lat] = besideRoad(along, off)
         local(lon, lat, 0, spot)
         return { lon, lat, x: spot.x, z: spot.z }
       },
@@ -733,18 +825,15 @@ export function riderLayer(
         return e - a.ele
       },
       above: (y) => y + a.ele,
-      land: (lon, lat) => {
-        // the last over it wins, as they're painted
-        for (let i = land.length - 1; i >= 0; i--) {
-          const w = land[i]!
-          if (lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) return w.land
-        }
-        return null
-      },
+      land: landAt(land, yards(footprints ?? [])),
+      country: countryAt,
+      farmed: (lon, lat) => farms.some((w) => lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)),
+      wooded: land.some((w) => w.land === 'wood'),
       built: (lon, lat, how) => (how === 'by' ? by : among)(lon, lat),
       offRoad: (x, z) => road.distance(x, z),
       otherRoad: otherRoadsIn(box, road),
       bridged: (along) => !!bridgeAt(journey.bridges, along),
+      town: builtUp(footprints ?? [], besideRoad),
     }
     const up = plant(site)
     trees.lay(up.trees)
@@ -775,7 +864,7 @@ export function riderLayer(
 
   /** Where the town goes: a few hundred metres either side of the road, from a little behind to a good way ahead. */
   const townBox = (f: RiderLayerFrame): [number, number, number, number] => {
-    const ends = [pointAt(points, f.atM - f.dir * 200), pointAt(points, f.atM + f.dir * 300), pointAt(points, f.atM + f.dir * 700)]
+    const ends = [pointAt(points, f.atM - f.dir * 200), pointAt(points, f.atM + f.dir * 300), pointAt(points, f.atM + f.dir * 600), pointAt(points, f.atM + f.dir * 1000)]
     const pad = 0.003
     return [Math.min(...ends.map((e) => e[0])) - pad, Math.min(...ends.map((e) => e[1])) - pad, Math.max(...ends.map((e) => e[0])) + pad, Math.max(...ends.map((e) => e[1])) + pad]
   }
@@ -792,7 +881,14 @@ export function riderLayer(
     if (performance.now() < landAgainAt) townCheckAt = landAgainAt
     else if ((landIn(landBox(f))?.length ?? 0) > landCount) return growTrees(f)
     const found = footprintsIn(map, townBox(f))
-    if (found && found.length > townCount * 1.1 + 5) growTown(f, roadNear(f), found)
+    // a piece that comes in for a house already up doesn't add to the count: the house stood half built until the next stretch
+    if (found && (found.length > townCount * 1.02 || unfinished(found) < townUnfinished)) {
+      // many more at once, or a few after a wait: a house or two shouldn't stand missing until the next stretch, nor each have
+      // the whole town built again
+      const wait = found.length > townCount * 1.3 + 5 ? 0 : townAt + TOWN_AGAIN_MS - performance.now()
+      if (wait > 0) townCheckAt = performance.now() + wait
+      else growTown(f, roadNear(f), found)
+    }
     // or a suspension bridge near the rider whose towers haven't been seen yet: built again, in case they've come in
     else if (journey.bridges.some((b) => isHung(b) && b.toM > f.atM - BRIDGES_BEHIND_M && b.fromM < f.atM + BRIDGES_AHEAD_M && !towersSeen.get(b)?.length)) growBridges(f)
   }
@@ -943,6 +1039,59 @@ export function riderLayer(
     bridgesFrom = { ...anchor! }
   }
 
+  /** When a building was first seen, on the town's clock, s; under Reduce Motion it's there at once. */
+  const firstSeen = (fp: Footprint): number => {
+    const now = performance.now() / 1000
+    const keys = fp.parts.flatMap((p) => p.rings[0]!.map(([lon = 0, lat = 0]) => `${Math.round(lon / SEEN_DEG)},${Math.round(lat / SEEN_DEG)}`))
+    let born = now
+    for (const k of keys) born = Math.min(born, seen.get(k) ?? now)
+    for (const k of keys) seen.set(k, born)
+    return reducedMotion() ? -1e6 : born
+  }
+
+  /** The streets and gardens among these buildings: on the map's ground, in the ground's detail, and for the road's own pavements. */
+  const layStreets = (f: RiderLayerFrame, road: RoadClearance, footprints: readonly Footprint[]) => {
+    const box = townBox(f)
+    const near = (map && featuresNear(map, 'transportation', box)) ?? []
+    const p = new THREE.Vector3()
+    const kx = M_PER_DEG * Math.cos((f.rider.lat * Math.PI) / 180)
+    const off = (lon: number, lat: number) => {
+      local(lon, lat, 0, p)
+      return road.distance(p.x, p.z)
+    }
+    const metres = (a: readonly [number, number], b: readonly [number, number]) => Math.hypot((b[0] - a[0]) * kx, (b[1] - a[1]) * M_PER_DEG)
+    streetsNow = []
+    for (const s of near) {
+      const kind = streetKind(s.properties)
+      if (!kind) continue
+      const g = s.geometry
+      const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []
+      for (const line of lines) {
+        const [w, so, e, n] = bboxOf(line)
+        if (w > box[2] || e < box[0] || so > box[3] || n < box[1]) continue
+        for (const piece of clearOfRoad(line as [number, number][], off, metres)) streetsNow.push({ widthM: kind[0], paved: kind[1], line: piece })
+      }
+    }
+    gardensNow = gardens(footprints)
+    yardsNow = yards(footprints)
+    townSide = builtUp(footprints, besideRoad)
+    otherStreets = otherRoadsIn(box, road)
+    otherFrom = { ...anchor! }
+    const landHere = landNow && landAt(landNow, yardsNow)
+    const green = VERGE_COLOR[countryAt(f.rider.lon, f.rider.lat, f.rider.ele)] ?? '#6f8a45'
+    const verge = (lon: number, lat: number) => {
+      if (!landHere) return null
+      const l = landHere(lon, lat)
+      return l === null ? FORECOURT_COLOR : l === 'water' ? null : l === 'rock' ? FORECOURT_COLOR : green
+    }
+    const last = points[points.length - 1]?.distM ?? 0
+    const [behind, ahead] = [f.atM - f.dir * 300, f.atM + f.dir * 1000]
+    const strips = verges(Math.max(0, Math.min(behind, ahead)), Math.min(last, Math.max(behind, ahead)), townSide, besideRoad, verge, off)
+    journey.drawTown?.(townGround(streetsNow, gardensNow, strips))
+    for (const g of grounds) g.coverChanged()
+    surface.again()
+  }
+
   /** The buildings within a few hundred metres of the road from a little behind to a good way ahead. */
   const growTown = (f: RiderLayerFrame, road: RoadClearance, known?: Footprint[]) => {
     if (!map) return
@@ -953,6 +1102,9 @@ export function riderLayer(
       return
     }
     townCount = found.length
+    townUnfinished = unfinished(found)
+    townAt = performance.now()
+    layStreets(f, road, found)
     const m = map
     // a height of exactly 0 is what the map says before its terrain has loaded, unless the road really is at sea level
     const sea = nearSeaLevel(f)
@@ -966,6 +1118,7 @@ export function riderLayer(
         return e
       },
       (ring) => road.blocks(ring, ROAD_HALF_M + BUILDING_SET_BACK_M) || hungOver.some((c) => c.blocks(ring, TOWER_REACH_M)),
+      { bornAt: firstSeen, offRoad: (x, z) => road.distance(x, z) },
     )
     for (const w of townWalls) {
       w.mesh.geometry.dispose()
@@ -1010,6 +1163,7 @@ export function riderLayer(
       sun.shadow.dispose()
       clouds.dispose()
       for (const g of grounds) g.dispose()
+      surface.dispose()
       for (const b of bridgesBuilt) b.dispose()
       riderExtras?.dispose()
       riderExtras = null
@@ -1124,6 +1278,8 @@ export function riderLayer(
       const camAt = new THREE.Vector3(eye.x / eye.w, eye.y / eye.w, eye.z / eye.w)
       // the fog prank's banks turned to the camera
       moments.faceCamera(camAt)
+      surface.update(frame.atM, frame.dir, r.ele, now, local, at, camAt)
+      town.clock.value = now / 1000
       for (const g of grounds) {
         g.setEye(camAt)
         g.tick(now / 1000)
@@ -1248,7 +1404,7 @@ export function riderLayer(
       trees.update(camAt, wind, treesNearM(shadowPx), sky.color, sunAt)
       herds.update(wind)
       birds.update(at, r.heading, wind, dt)
-      meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3)
+      meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, countryAt(r.lon, r.lat, r.ele), camera.projectionMatrix)
       nature.updateMatrixWorld()
       const depth = depthRangeOf(map, renderer)
       trees.takePictures(renderer, depth)

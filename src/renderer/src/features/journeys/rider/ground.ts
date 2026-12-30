@@ -10,7 +10,8 @@ import { SUN_AT } from './light'
 // out with distance and at its edges. The textures are made here, in code: no image files.
 
 export type LonLat = [number, number]
-export type Cover = 'grass' | 'rock' | 'wood' | 'water'
+/** What the land is. `bare` is ground nothing grows on: ice, a yard, a car park. */
+export type Cover = 'grass' | 'rock' | 'wood' | 'water' | 'bare'
 export interface CoverPolygon {
   cover: Cover
   /** Outer ring first, then holes; lon/lat. */
@@ -77,6 +78,18 @@ const TARMAC_M = 5
 const VERGE_M = 6.2
 /** Heights read per frame while a new patch is being laid. */
 const BUILD_PER_FRAME = 2_500
+
+/** Rough ground turns from mostly grass to mostly stones between these heights, m. */
+const STONY_FROM_M = 2_200
+const STONY_FULL_M = 2_900
+/**
+ * How much of the ground the map says nothing about is grass, and how much is rock, by its height. Plenty of the country
+ * has no land cover on the map, and left as nothing at all it was a flat green sheet beside meadows full of grass.
+ */
+export function roughMix(eleM: number): { grass: number; rock: number } {
+  const t = Math.max(0, Math.min(1, (eleM - STONY_FROM_M) / (STONY_FULL_M - STONY_FROM_M)))
+  return { grass: 0.62 - 0.44 * t, rock: 0.24 + 0.4 * t }
+}
 
 const hash01 = (n: number) => {
   let x = n | 0
@@ -243,7 +256,8 @@ void main() {
   vec3 n = normalize(vNormal);
   vec3 bw = pow(abs(n), vec3(4.0));
   bw /= bw.x + bw.y + bw.z;
-  // what the land is: red grass, green rock, blue woods, white road, black anything else (towns, ice, water)
+  // what the land is: red grass, green rock, blue woods, white road, some of both red and green for rough ground the map
+  // says nothing about, black anything else (yards, ice, water)
   vec3 m = texture2D(mask, vMask).rgb;
   float road = min(m.r, min(m.g, m.b));
   float grass = m.r - road;
@@ -465,6 +479,11 @@ export class GroundDetail {
     return this.patch?.mask ?? null
   }
 
+  /** Has the land cover painted again soon: a town's streets and gardens have come in. */
+  coverChanged(): void {
+    if (this.patch) this.patch.repaintAt = Math.min(this.patch.repaintAt, performance.now())
+  }
+
   /** The clock, s: the water's ripples move with it. */
   tick(seconds: number): void {
     const t = this.material.uniforms.time
@@ -538,12 +557,12 @@ export class GroundDetail {
     this.refreshAt = 0
     this.refreshed = false
     yield
-    const { texture, drawn } = this.paint(lon0, lat0, toLon, toLat)
+    const { texture, drawn } = this.paint(lon0, lat0, ele0, toLon, toLat)
     return { lon0, lat0, ele0, lons, lats, geometry, mask: texture, toLon, toLat, repaintAt: performance.now() + REPAINT_MS, tries: 1, drawn }
   }
 
   /** The land cover as colours (see the shader), with the verge and the road on top. */
-  private paint(lon0: number, lat0: number, toLon: number, toLat: number): { texture: THREE.CanvasTexture; drawn: number } {
+  private paint(lon0: number, lat0: number, ele0: number, toLon: number, toLat: number): { texture: THREE.CanvasTexture; drawn: number } {
     const canvas = this.canvases[this.canvasTurn]!
     this.canvasTurn = 1 - this.canvasTurn
     const ctx = canvas.getContext('2d')!
@@ -583,7 +602,14 @@ export class GroundDetail {
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
       return { texture: t, drawn: found === null ? -1 : drawn }
     }
+    // under it all, once the map has had its say, rough ground: a stretch it has nothing for isn't left empty
+    if (found) {
+      const { grass, rock } = roughMix(ele0)
+      ctx.fillStyle = `rgb(${Math.round(grass * 255)}, ${Math.round(rock * 255)}, 0)`
+      ctx.fillRect(0, 0, MASK_PX, MASK_PX)
+    }
     for (const [kind, colour] of [
+      ['bare', '#000'],
       ['grass', '#f00'],
       ['rock', '#0f0'],
       ['wood', '#00f'],
@@ -650,7 +676,7 @@ export class GroundDetail {
 
   /** Paints the patch's land cover again, now more of its tiles have loaded. */
   private repaint(p: Patch): void {
-    const { texture, drawn } = this.paint(p.lon0, p.lat0, p.toLon, p.toLat)
+    const { texture, drawn } = this.paint(p.lon0, p.lat0, p.ele0, p.toLon, p.toLat)
     p.mask.dispose()
     p.mask = texture
     this.material.uniforms.mask!.value = texture

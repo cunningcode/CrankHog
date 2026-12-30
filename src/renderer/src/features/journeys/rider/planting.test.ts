@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { herdsAlong } from './animals'
 import { plant, type Land, type Site } from './planting'
+import { roughMix } from './ground'
 import { railAt, sharpBends } from './roadside'
 import { MAX_TREES, split, treesNearM } from './trees'
 import { sow, wrapInto, FIELD_M } from './meadow'
@@ -49,8 +50,18 @@ describe('plant', () => {
     for (const w of wall) expect(later.roadside.wall).toContainEqual(w)
   })
 
-  it('leaves towns, water, other roads and unmapped land alone', () => {
-    for (const s of [site('water'), site(null), site('wood', { built: () => true }), site('grass', { otherRoad: () => true })]) {
+  it("puts bushes on land the map says nothing about, and trees and walls only where there are woods about", () => {
+    const bare = plant(site('rough'))
+    expect(bare.trees.length).toBeGreaterThan(20)
+    for (const t of bare.trees) expect(t.heightM).toBeLessThan(4)
+    expect(bare.roadside.wall.length + bare.roadside.fence.length).toBe(0)
+    const near = plant(site('rough', { wooded: true }))
+    expect(near.trees.some((t) => t.heightM > 4)).toBe(true)
+    expect(near.roadside.wall.length + near.roadside.fence.length).toBeGreaterThan(0)
+  })
+
+  it('leaves towns, water, other roads and ground where nothing grows alone', () => {
+    for (const s of [site('water'), site(null), site('wood', { built: () => true }), site('grass', { otherRoad: () => true }), site('rough', { built: () => true }), site('rough', { otherRoad: () => true })]) {
       const p = plant(s)
       expect(p.trees).toHaveLength(0)
       expect(p.grazers).toHaveLength(0)
@@ -125,5 +136,12 @@ describe('the rest of the scenery', () => {
       expect(spot[i]).toBeGreaterThanOrEqual(0)
       expect(spot[i]).toBeLessThanOrEqual(FIELD_M)
     }
+    const wide = sow({ count: 400, size: 1, wide: true, colours: ['#ffffff'] }, 3).spot
+    expect(Math.max(...wide.filter((_, i) => i % 4 === 0))).toBeGreaterThan(FIELD_M * 2)
+  })
+
+  it('makes rough ground grassy low down and stony high up', () => {
+    expect(roughMix(800).grass).toBeGreaterThan(roughMix(800).rock)
+    expect(roughMix(2_800).rock).toBeGreaterThan(roughMix(2_800).grass)
   })
 })

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { branchPicture, broadleaf, leafPicture, spruce } from './flora'
+import { birch, branchPicture, broadleaf, cypress, leafPicture, palm, pine, spruce } from './flora'
 
 // The woods as they're drawn: near the camera the trees themselves (flora.ts), further off a picture of
 // each, one card a tree that turns to the camera and is lit as a round thing would be. The two dissolve
@@ -7,9 +7,15 @@ import { branchPicture, broadleaf, leafPicture, spruce } from './flora'
 // themselves, the first time the layer draws.
 
 /** Which tree, an index into the kinds below. */
-export type TreeKind = 0 | 1 | 2 | 3
+export type TreeKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 export const BROADLEAF: readonly TreeKind[] = [0, 1]
 export const SPRUCE: readonly TreeKind[] = [2, 3]
+export const PINE: TreeKind = 4
+export const CYPRESS: TreeKind = 5
+export const PALM: TreeKind = 6
+export const BIRCH: TreeKind = 7
+/** How many kinds there are, side by side in the far trees' picture. */
+const KINDS = 8
 
 export interface Tree {
   /** The foot of its trunk, scene metres. */
@@ -108,7 +114,7 @@ function pictureMaterial(map: THREE.Texture, shared: Shared): THREE.MeshLambertM
     Object.assign(s.uniforms, shared)
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec3 eye;\nattribute vec4 tree;\nattribute vec2 shot;\nvarying float vAway;\nvarying vec2 vRound;\nvarying vec3 vAcross;\nvarying vec3 vToward;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((shot.x + (uv.x - 0.5) * shot.y + 0.5) / 4.0, uv.y);')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((shot.x + (uv.x - 0.5) * shot.y + 0.5) / KINDS.0, uv.y);'.replace('KINDS', String(KINDS)))
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
@@ -154,7 +160,7 @@ function casterMaterial(sun: { value: THREE.Vector3 }): THREE.MeshDepthMaterial 
     s.uniforms.sun = sun
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec3 sun;\nattribute vec4 tree;\nattribute vec2 shot;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((shot.x + (uv.x - 0.5) * shot.y + 0.5) / 4.0, uv.y);')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((shot.x + (uv.x - 0.5) * shot.y + 0.5) / KINDS.0, uv.y);'.replace('KINDS', String(KINDS)))
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `vec2 flat2 = normalize(sun.xz + vec2(0.0001, 0.0));
@@ -220,6 +226,10 @@ export class Trees {
       [broadleaf(8, 0.78), leaves],
       [spruce(4), needles],
       [spruce(9, 0.8), needles],
+      [pine(6), needles],
+      [cypress(5), needles],
+      [palm(4), needles],
+      [birch(12), leaves],
     ].map(([g, m]) => {
       const mesh = new THREE.InstancedMesh(g as THREE.BufferGeometry, m as THREE.Material, MAX_NEAR)
       mesh.setColorAt(0, new THREE.Color())
@@ -227,7 +237,7 @@ export class Trees {
       mesh.frustumCulled = false
       return mesh
     })
-    this.shots = new THREE.WebGLRenderTarget(SHOT_W * 4, SHOT_H, { samples: 4, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
+    this.shots = new THREE.WebGLRenderTarget(SHOT_W * KINDS, SHOT_H, { samples: 4, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
     const card = cards(MAX_TREES)
     card.setAttribute('color', new THREE.InstancedBufferAttribute(new Float32Array(MAX_TREES * 3), 3))
     const pictured = pictureMaterial(this.shots.texture, this.shared)
@@ -267,7 +277,7 @@ export class Trees {
 
   private sort(x: number, z: number, nearM: number): void {
     const { near, far } = split(this.trees, x, z, nearM)
-    const counts = [0, 0, 0, 0]
+    const counts = new Array<number>(KINDS).fill(0)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const at = new THREE.Vector3()
@@ -305,10 +315,10 @@ export class Trees {
       const flat = new THREE.MeshBasicMaterial({ map: (n.material as THREE.MeshLambertMaterial).map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide })
       made.push(flat)
       const one = new THREE.Mesh(n.geometry, flat)
-      one.position.x = (k - 1.5) * SHOT_HALF_W * 2
+      one.position.x = (k - (KINDS - 1) / 2) * SHOT_HALF_W * 2
       scene.add(one)
     })
-    const wide = SHOT_HALF_W * 4
+    const wide = SHOT_HALF_W * KINDS
     const camera = new THREE.OrthographicCamera(-wide, wide, SHOT_TOP, 0, 0.1, 8)
     camera.position.z = 4
     camera.updateMatrixWorld()

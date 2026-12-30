@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { buildTown, clipRing, FACADES, joinPieces, nearBuildings, type Footprint, type Piece } from './buildings'
+import { buildTown, clipRing, FACADES, joinPieces, nearBuildings, unfinished, type Footprint, type Piece } from './buildings'
 import { tileBox } from './features'
 
 const M_PER_DEG = 111_319.49
@@ -86,6 +86,17 @@ describe('joinPieces', () => {
     expect(house!.parts.map((part) => part.cut)).toEqual([tileBox(20, 538512, 344635), tileBox(19, 269255, 172317)])
   })
 
+  it('joins a house over the edge of the map\'s own tiles, where its feature has another id each side', () => {
+    // zoom 14 is the finest the map has: the smaller ones are cut from it, and 538496 is the first column of one
+    const edge = tileBox(20, 538496, 344635)[0]
+    const at = (tx: number, id: number, height = 8): Piece => ({ id, tile: [20, tx, 344635], rings: [rect(edge - dx, edge + dx)], height, minHeight: 0 })
+    expect(joinPieces([at(538495, 1), at(538496, 2)])).toHaveLength(1)
+    // not two of different heights: a house and the taller one it's built against
+    expect(joinPieces([at(538495, 1), at(538496, 2, 14)])).toHaveLength(2)
+    // nor two that touch within one of its tiles, where an id says which is which
+    expect(joinPieces([piece([20, 538511, 344635], split - dx, split + dx), { ...piece([20, 538512, 344635], split - dx, split + dx), id: 43 }])).toHaveLength(2)
+  })
+
   it('keeps buildings apart that the map merged into one feature', () => {
     // two houses of the same height share the feature's id: one each side of the tile edge, not touching each other there
     const north = (pc: Piece): Piece => ({ ...pc, rings: pc.rings.map((r) => r.map(([x = 0, y = 0]) => [x, y + 4 * dy])) })
@@ -126,6 +137,69 @@ describe('joinPieces', () => {
       for (let i = 0; i < p.count; i += 3) if ([0, 1, 2].every((k) => Math.abs(p.getX(i + k)) < 0.01)) across++
     }
     expect(across).toBe(0)
+  })
+})
+
+describe('a building with a piece still to come', () => {
+  // an L over four tiles' corner, the piece in the south-east tile not in yet
+  const [x, y] = [538511, 344635]
+  const nw = tileBox(20, x, y)
+  const [e, s] = [nw[2], nw[1]]
+  const dx = 6 / (M_PER_DEG * Math.cos((s * Math.PI) / 180))
+  const dy = 6 / M_PER_DEG
+  const ring = [
+    [e - dx, s - dy],
+    [e + dx, s - dy],
+    [e + dx, s + dy],
+    [e - dx, s + dy],
+    [e - dx, s - dy],
+  ]
+  const piece = (tx: number, ty: number): Piece => ({ id: 7, tile: [20, tx, ty], rings: [ring], height: 8, minHeight: 0 })
+  const three = [piece(x, y), piece(x + 1, y), piece(x, y + 1)]
+  const toMetres = (lon: number, lat: number, ele: number) => new THREE.Vector3((lon - e) * M_PER_DEG * Math.cos((s * Math.PI) / 180), ele, -(lat - s) * M_PER_DEG)
+  /** Walls standing on a tile edge: how many triangles on each. */
+  const onEdges = (pieces: Piece[]) => {
+    const built = buildTown(joinPieces(pieces), toMetres, () => 0)
+    let n = 0
+    for (const f of FACADES) {
+      const p = built.walls[f].getAttribute('position')!
+      for (let i = 0; i < p.count; i += 3) for (const at of [(k: number) => p.getX(k), (k: number) => p.getZ(k)]) if ([0, 1, 2].every((k) => Math.abs(at(i + k)) < 0.01)) n++
+    }
+    return n
+  }
+
+  it('is walled where nothing carries on, and only there', () => {
+    expect(joinPieces(three)).toHaveLength(1)
+    expect(onEdges(three)).toBeGreaterThan(0)
+    expect(onEdges([...three, piece(x + 1, y + 1)])).toBe(0)
+    // and the layer knows to build it again when the piece comes in
+    expect(unfinished(joinPieces(three))).toBe(1)
+    expect(unfinished(joinPieces([...three, piece(x + 1, y + 1)]))).toBe(0)
+  })
+
+  it('has no roof reaching over the piece that is missing', () => {
+    const roofs = buildTown(joinPieces(three), toMetres, () => 0).roofs.getAttribute('position')!
+    let over = 0
+    for (let i = 0; i < roofs.count; i++) if (roofs.getX(i) > 1.2 && roofs.getZ(i) > 1.2) over++
+    expect(over).toBe(0)
+  })
+})
+
+describe('a tent of a roof over a thin wedge of a house', () => {
+  it('stands out past its sharp corners no further than eaves do', () => {
+    const wedge = [
+      [0, 0],
+      [33, 0],
+      [34, 7.5],
+      [0, 0],
+    ].map(([x = 0, y = 0]) => [x / M_PER_DEG, y / M_PER_DEG])
+    for (let seed = 0; seed < 6; seed++) {
+      const roofs = buildTown([{ parts: [{ rings: [wedge] }], height: 5, minHeight: 0, seed }], toLocal, () => 1200).roofs.getAttribute('position')!
+      let [east, west] = [-Infinity, Infinity]
+      for (let i = 0; i < roofs.count; i++) [east, west] = [Math.max(east, roofs.getX(i)), Math.min(west, roofs.getX(i))]
+      expect(east).toBeLessThan(34 + 1.4)
+      expect(west).toBeGreaterThan(-1.4)
+    }
   })
 })
 
@@ -211,6 +285,23 @@ describe('buildTown in a town the map measured from its roofs', () => {
   })
 })
 
+describe('how a building comes into view', () => {
+  it('fades each in from when it was first seen, and has the same look whatever tile it was read from', () => {
+    const at = (seed: number): Footprint => ({ parts: [{ rings: [square(10)] }], height: 7, minHeight: 0, seed })
+    const { roofs } = buildTown([at(1)], toLocal, () => 0, undefined, { bornAt: () => 12.5 })
+    expect(roofs.getAttribute('born').getX(0)).toBe(12.5)
+    const piece = (id: number): Piece => ({ id, tile: null, rings: [square(10)], height: 7, minHeight: 0 })
+    expect(joinPieces([piece(3)])[0]!.seed).toBe(joinPieces([piece(99)])[0]!.seed)
+  })
+
+  it('has a shop only in a wall facing the road', () => {
+    const block: Footprint = { parts: [{ rings: [square(15)] }], height: 9, minHeight: 0, seed: 1 }
+    const shops = (off: number) => Array.from({ length: 12 }, (_, i) => buildTown([{ ...block, seed: i }], toLocal, () => 0, undefined, { offRoad: () => off }).walls.shop.getAttribute('position').count).reduce((a, b) => a + b, 0)
+    expect(shops(8)).toBeGreaterThan(0)
+    expect(shops(40)).toBe(0)
+  })
+})
+
 describe('buildTown over a big block', () => {
   /** 40 m by 16 m, its south-west corner at (0, 0). */
   const slab = [
@@ -236,11 +327,22 @@ describe('buildTown over a big block', () => {
     expect(ridge).toBeLessThan(1815 + 4)
   })
 
-  it('keeps it flat lower down, for a tower, and where the outline is no rectangle', () => {
-    const l = [...slab.slice(0, 2), [40 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 16 / M_PER_DEG], ...slab.slice(3)]
+  it('keeps it flat lower down, for a tower, and where the walls slant', () => {
+    const slanting = [...slab.slice(0, 2), [28 / M_PER_DEG, 22 / M_PER_DEG], ...slab.slice(3)]
     expect(pitched(buildTown([block(slab)], toLocal, () => 200).roofs)).toBe(false)
     expect(pitched(buildTown([block(slab, 45)], toLocal, () => 1800).roofs)).toBe(false)
-    expect(pitched(buildTown([block(l)], toLocal, () => 1800).roofs)).toBe(false)
+    expect(pitched(buildTown([block(slanting)], toLocal, () => 1800).roofs)).toBe(false)
+  })
+
+  it('gives a house with a wing a gable over each, the narrower one lower', () => {
+    const l = [...slab.slice(0, 2), [40 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 16 / M_PER_DEG], ...slab.slice(3)]
+    const { roofs } = buildTown([block(l)], toLocal, () => 0)
+    expect(pitched(roofs)).toBe(true)
+    // a ridge over the long wing, 3 m from its edge, and one over the short one, 6 m from its own
+    const p = roofs.getAttribute('position')
+    const over = (x: number, z: number) => Math.max(...Array.from({ length: p.count }, (_, i) => (Math.abs(p.getX(i) - x) < 1.2 && Math.abs(p.getZ(i) - z) < 0.6 ? p.getY(i) : 0)))
+    expect(over(40, -3)).toBeGreaterThan(16)
+    expect(over(6, -16)).toBeGreaterThan(over(40, -3) + 0.8)
   })
 
   it('puts a parapet round a flat roof and a stair head on it, inside its edges', () => {

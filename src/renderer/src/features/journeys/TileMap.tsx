@@ -11,6 +11,7 @@ import { X } from 'lucide-react'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { bridgeAt, type JourneyCourse } from '@core/journeys/course'
 import { damp, dampAngle, damped, leanInto, turnTo, type Damped } from '@core/journeys/chase'
+import { roundBends } from '@core/journeys/bends'
 import { boundsOf, headingAt, lineBetween, mapWindow, pointAt, type LonLat, type MapZoom } from '@core/journeys/map'
 import type { JourneyTick } from '@core/journeys/types'
 import { sampleAt } from '@core/routes/lookup'
@@ -180,6 +181,10 @@ const line = (coords: LonLat[], properties: Record<string, number> = {}): Line =
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
+/** How far a rounded bend may cut inside its corner, m: what the shipped roads were thinned by (scripts/journeys/build.mjs). */
+const BEND_M = 6
+const BEND_GRAND_M = 12
+
 /** The road's points from `fromM` to `toM`, cut exactly at both ends. */
 function pointsWithin(points: readonly RoutePoint[], fromM: number, toM: number): RoutePoint[] {
   const cut = (m: number): RoutePoint => {
@@ -268,7 +273,11 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
         ? madeTerrainTiles(course)
         : carvedTerrainTiles(
             `${course.id}:${Math.round(course.lengthM)}`,
-            course.route.profile.map((pt) => ({ lon: pt.lon, lat: pt.lat, ele: pt.ele, bridge: bridgeAt(course.bridges, pt.distM) !== null })),
+            // along the road as it's drawn, its bends rounded
+            course.route.profile.map((pt) => {
+              const [lon, lat] = pointAt(points, pt.distM)
+              return { lon, lat, ele: pt.ele, bridge: bridgeAt(course.bridges, pt.distM) !== null }
+            }),
           ),
     ],
     encoding: 'terrarium',
@@ -309,6 +318,23 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
   const layout = { 'line-join': 'round', 'line-cap': 'round' } as const
   // up close in 3D, a bridge's road is on its deck (rider/bridges.ts), not draped over the water or the valley under it
   const offBridges = (near: number, far: number) => (p.tilt ? (['interpolate', ['linear'], ['zoom'], 16, far, 17, ['case', ['==', ['get', 'bridge'], 1], 0, near]] as unknown as number) : upClose(near, far))
+  // up close in 3D, a town's gardens and its other streets with their pavements (rider/streets.ts), under the journey's road
+  if (p.tilt) {
+    const at = (z: number, more: number) => ['*', ['+', ['get', 'w'], more], (2 ** z) / (M_PER_PX_Z0 * Math.cos((lat * Math.PI) / 180))]
+    const width = (more: number) => ['interpolate', ['exponential', 2], ['zoom'], 14, at(14, more), 24, at(24, more)] as unknown as number
+    map.addSource('ch-town', { type: 'geojson', data: EMPTY })
+    map.addLayer({ id: 'ch-town-garden', type: 'fill', source: 'ch-town', minzoom: 15, filter: ['==', ['get', 'kind'], 'garden'], paint: { 'fill-color': ['coalesce', ['get', 'color'], '#6f8a45'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 17, ['coalesce', ['get', 'share'], 0.5]], 'fill-antialias': false } })
+    map.addLayer({ id: 'ch-town-kerb', type: 'line', source: 'ch-town', minzoom: 15, filter: ['==', ['get', 'kind'], 'street'], layout, paint: { 'line-color': '#a8a398', 'line-opacity': upClose(1, 0), 'line-width': width(2.6) } })
+    map.addLayer({
+      id: 'ch-town-street',
+      type: 'line',
+      source: 'ch-town',
+      minzoom: 15,
+      filter: ['!=', ['get', 'kind'], 'garden'],
+      layout,
+      paint: { 'line-color': ['match', ['get', 'kind'], 'street', '#5a5c60', '#a89a7c'], 'line-opacity': upClose(1, 0), 'line-width': width(0) },
+    })
+  }
   map.addLayer({
     id: 'ch-road-casing',
     type: 'line',
@@ -338,7 +364,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     source: 'ch-road',
     layout,
     paint: {
-      'line-color': '#4a4d52',
+      'line-color': '#55575a',
       'line-opacity': offBridges(1, 0),
       'line-width': widthExpr([2, 4], ROAD_M - 0.6, lat),
     },
@@ -581,7 +607,8 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
   useEffect(() => {
     tickRef.current = tick
   }, [tick])
-  const points = course.route.points
+  // the road as it's drawn and ridden along here: its bends rounded, every distance along it as it was
+  const points = useMemo(() => roundBends(course.route.points, course.kind === 'grand' ? BEND_GRAND_M : BEND_M), [course])
   // the rider's own road packs (never on a friend's ride being watched): the map's sky and photos here, the rest in the
   // riders' layer
   const allPacks = useRoadPacks()
@@ -919,7 +946,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       points,
       built,
       headsOf(coachId),
-      { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits },
+      { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits, drawTown: (g) => map.getSource<GeoJSONSource>('ch-town')?.setData(g) },
       // the rider's own road packs each frame; none on a friend's ride being watched
       () => {
         if (watchedRef.current) return null

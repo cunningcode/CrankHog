@@ -1,33 +1,38 @@
 import * as THREE from 'three'
 import { featuresNear, tileBox, type Box } from './features'
 import type { Map as MapLibre } from 'maplibre-gl'
+import { insideParts, roofRects, tentOver, type Pt, type RoofPart, type RoofRect } from './roof-shapes'
+import { regionAt, STYLES } from './town-style'
 
 // The buildings near the rider in the 3D view, built from the base map's
 // building outlines (OpenStreetMap, through OpenMapTiles): walls with a window
-// every bay and a floor every 3 m, and a roof. Houses (small, roughly
-// rectangular, not too tall) get a pitched roof of tile or slate along their
-// long side, and so do the big blocks of a mountain village, a shallower one;
-// anything else gets a flat one with a parapet round it. MapLibre's own extrusions are
+// every bay and a floor every 3 m, a stone foot, and a roof. Houses get a
+// pitched roof, one gable for each of their wings (roof-shapes.ts), and so do
+// the blocks of a mountain village or a southern town; anything else gets a
+// flat one with a parapet round it. Colours, timber, balconies and pitch go by
+// where in the world it is (town-style.ts). MapLibre's own extrusions are
 // plain blocks, so up close these take their place.
 
 const FLOOR_M = 3
-const BAY_M = 3.2
 /** Walls go this far below the lowest corner, so a house on a slope doesn't float. */
 const SINK_M = 3
 /** At most this much of a slope under a building is made up by extra wall downhill, m; any more and the uphill side goes into the hill. */
 const MAX_STEP_M = 9
-const ROOF_OVERHANG_M = 0.35
-/**
- * How much of its tightest rectangle a house's outline must fill to get a pitched roof. The roof covers
- * the whole rectangle, so an L-shaped house would have a corner of roof over nothing; those get flat ones.
- */
-const PITCHED_FILL = 0.9
+/** A house: under this floor area, m2, and this tall, m. It has a pitched roof wherever it is. */
+const HOUSE_AREA_M2 = 420
+const HOUSE_TALL_M = 18
 /** Up here, m, big blocks have shallow pitched roofs too, for the snow (a ski village's hotels and flats)... */
 const MOUNTAIN_M = 900
-/** ...unless they're wider or taller than this, m. */
-const MOUNTAIN_WIDE_M = 30
-const MOUNTAIN_TALL_M = 27
-const MOUNTAIN_OVERHANG_M = 0.9
+/** ...and in a region whose blocks have them, unless a wing is wider or taller than this, m. */
+const BLOCK_WIDE_M = 30
+const BLOCK_TALL_M = 27
+const BLOCK_OVERHANG_M = 0.9
+/** How far up the walls their stone foot goes, m, and how far off the road a wall can be and still have a shop in it. */
+const PLINTH_M = 0.55
+const SHOP_OFF_M = 15
+/** A balcony's depth and its rail's height, m. */
+const BALCONY_M = 1.15
+const BALCONY_RAIL_M = 0.95
 /** The wall round a flat roof's edge, and the least roof, m2, with a stair head standing on it. */
 const PARAPET_M = 0.55
 const STAIR_HEAD_AREA_M2 = 150
@@ -63,6 +68,11 @@ export interface Part {
   rings: number[][][]
   /** The map tile it was cut to, when the building spans more than one: its walls along the tile's edges are inside the building. */
   cut?: Box
+  /**
+   * The lengths of those edges with no piece on the other side: its tile isn't in yet. They're walled like any other
+   * side, or a house stood open to the street under half a roof.
+   */
+  open?: Seam[]
 }
 
 /** A building: its outline, in pieces where map tiles cut it, and how tall. */
@@ -83,12 +93,12 @@ export interface Piece {
   minHeight: number
 }
 
-const WALLS = ['#f1ead9', '#e8dcc0', '#efe3cf', '#d9c7a4', '#f3efe6', '#e6d2b8', '#dcd6cc', '#cdbb98', '#e9d9c9', '#d8cfc2']
-const TILE_ROOFS = ['#a4543c', '#8e4a36', '#b0603f', '#4b5058', '#5a5f66', '#6a4d3b']
 const TIMBER = ['#7a5436', '#8c6442', '#64452e']
 const CHIMNEYS = ['#a8654c', '#c9bfae', '#8d8a84']
 const DOORS = ['#4f6b52', '#7a3f2e', '#3f5872', '#6b4a30', '#a08a5c']
 const TRIM = new THREE.Color('#e9e4d8')
+const LEAVES = new THREE.Color('#4d6b35')
+const GERANIUMS = new THREE.Color('#b8392b')
 /** How deep the board along a roof's edge is, m. */
 const ROOF_DEEP_M = 0.2
 const FLAT_ROOFS = ['#8b8a86', '#9a948a', '#7f7d78']
@@ -99,9 +109,9 @@ const hash = (n: number) => {
 }
 const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.length) % list.length]!
 
-/** How a building's windows look: framed sash windows, tall old-town pairs, a modern ribbon, or shuttered. */
-export type Facade = 'framed' | 'tall' | 'ribbon' | 'shutters'
-export const FACADES: readonly Facade[] = ['framed', 'tall', 'ribbon', 'shutters']
+/** How a building's windows look: framed sash windows, tall old-town pairs, a modern ribbon, or shuttered (green or brown); a chalet's timber floors; a shop front. */
+export type Facade = 'framed' | 'tall' | 'ribbon' | 'shutters' | 'brown' | 'timber' | 'shop'
+export const FACADES: readonly Facade[] = ['framed', 'tall', 'ribbon', 'shutters', 'brown', 'timber', 'shop']
 
 const facades = new Map<Facade, THREE.CanvasTexture>()
 /** One bay of one floor: plaster (white, so each building's colour tints it) and its window. */
@@ -155,12 +165,48 @@ function facadeTexture(kind: Facade): THREE.CanvasTexture {
     for (const x of [0, 42, 85]) g.fillRect(x, 34, 3, 54)
     g.fillStyle = '#d2d5d8'
     g.fillRect(0, 88, 128, 6)
+  } else if (kind === 'timber') {
+    // planks (the wall's own wood tints them), and a small window with pale boards round it
+    for (let y = 0; y < 128; y += 9) {
+      const shade = 205 + Math.round(hash(y + 61) * 45)
+      g.fillStyle = `rgb(${shade}, ${shade}, ${shade})`
+      g.fillRect(0, y, 128, 8)
+      g.fillStyle = 'rgba(0,0,0,0.42)'
+      g.fillRect(0, y + 7.5, 128, 1.5)
+    }
+    g.fillStyle = '#ffffff'
+    g.fillRect(38, 26, 52, 66)
+    pane(43, 31, 42, 56)
+    g.fillStyle = '#ffffff'
+    g.fillRect(62, 31, 4, 56)
+    g.fillRect(43, 56, 42, 3)
+  } else if (kind === 'shop') {
+    // a wide window with an awning's shade across its top, and a door beside it
+    g.fillStyle = '#5a5349'
+    g.fillRect(6, 22, 116, 106)
+    pane(10, 34, 74, 76)
+    pane(90, 34, 27, 88)
+    const warm = g.createLinearGradient(0, 34, 0, 110)
+    warm.addColorStop(0, 'rgba(255, 214, 150, 0.15)')
+    warm.addColorStop(1, 'rgba(255, 206, 140, 0.5)')
+    g.fillStyle = warm
+    g.fillRect(10, 34, 74, 76)
+    // what's in it, dim
+    for (let i = 0; i < 7; i++) {
+      g.fillStyle = `rgba(${90 + hash(i + 5) * 120}, ${80 + hash(i + 6) * 90}, ${60 + hash(i + 7) * 60}, 0.7)`
+      const h = 10 + hash(i + 8) * 26
+      g.fillRect(14 + i * 10, 108 - h, 7, h)
+    }
+    g.fillStyle = 'rgba(0,0,0,0.35)'
+    g.fillRect(6, 34, 116, 6)
+    g.fillStyle = '#d9d2c2'
+    g.fillRect(6, 20, 116, 13)
   } else {
     // shutters, open either side of the window
     g.fillStyle = frame
     g.fillRect(44, 28, 40, 66)
     pane(47, 31, 34, 60)
-    g.fillStyle = '#5f6f4c'
+    g.fillStyle = kind === 'brown' ? '#7b5638' : '#5f6f4c'
     g.fillRect(24, 28, 19, 66)
     g.fillRect(85, 28, 19, 66)
     g.fillStyle = 'rgba(0,0,0,0.25)'
@@ -217,15 +263,37 @@ function roofTexture(): THREE.CanvasTexture {
   return tiles
 }
 
+/** How long a building takes to come into view once the map has it, s. */
+const COMING_S = 1.2
+/** Makes a material's buildings fade in, dot by dot, from when each was first seen (`born`, on the same clock). */
+function comesIn(m: THREE.MeshStandardMaterial, clock: { value: number }): THREE.MeshStandardMaterial {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.townClock = clock
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float born;\nuniform float townClock;\nvarying float vHere;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHere = clamp((townClock - born) / ${COMING_S.toFixed(1)}, 0.0, 1.0);`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vHere;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (vHere < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= vHere) discard;`)
+  }
+  m.customProgramCacheKey = () => 'town-comes-in'
+  return m
+}
+
+/** The town's materials; `clock`, s, is what its buildings come into view by. */
 export function buildingMaterials() {
+  const clock = { value: 0 }
   const walls = {} as Record<Facade, THREE.MeshStandardMaterial>
-  for (const f of FACADES) walls[f] = new THREE.MeshStandardMaterial({ map: facadeTexture(f), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })
+  for (const f of FACADES) walls[f] = comesIn(new THREE.MeshStandardMaterial({ map: facadeTexture(f), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), clock)
   // roofs win a near tie with whatever they cross at a shallow angle (the map's ground, bumped up over towns in its
   // data; a neighbour's roof): from a distance the two are too close in depth to tell apart, and the roof flickered
   // (a constant nudge only: one scaled by the slope pushed roofs through the walls next to them at a glancing angle)
-  const roofs = new THREE.MeshStandardMaterial({ map: roofTexture(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 })
-  return { walls, roofs }
+  const roofs = comesIn(new THREE.MeshStandardMaterial({ map: roofTexture(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 }), clock)
+  return { walls, roofs, clock }
 }
+
+/** How many buildings are still short of a piece, its tile not in yet. */
+export const unfinished = (footprints: readonly Footprint[]): number => footprints.filter((fp) => fp.parts.some((p) => p.open)).length
 
 /** The building outlines in a box (west, south, east, north), each building once; null while the map's tiles are still on the way. */
 export function footprintsIn(map: MapLibre, box: Box): Footprint[] | null {
@@ -265,6 +333,15 @@ type Tile = [number, number, number]
 /** Whether tile a holds tile b (a coarser tile, b inside it). */
 const holds = (a: Tile, b: Tile) => a[0] < b[0] && b[1] >> (b[0] - a[0]) === a[1] && b[2] >> (b[0] - a[0]) === a[2]
 
+/** The finest tiles the map's data comes in: smaller ones are cut from these. */
+const DATA_ZOOM = 14
+const dataTile = ([z, x, y]: Tile) => (z <= DATA_ZOOM ? `${z}/${x}/${y}` : `${DATA_ZOOM}/${x >> (z - DATA_ZOOM)}/${y >> (z - DATA_ZOOM)}`)
+/** Whether two pieces can be of one outline: an id is only good within one of the map's own tiles, so over its edge the height has to say. */
+const oneFeature = (a: Piece, b: Piece) => {
+  if (a.tile && b.tile && dataTile(a.tile) !== dataTile(b.tile)) return a.height === b.height && a.minHeight === b.minHeight
+  return a.id === b.id
+}
+
 /** Where a cut piece meets its tile's edge: which edge line (x or y, and its value), and from where to where along it. */
 interface Seam {
   axis: 0 | 1
@@ -283,6 +360,10 @@ const seamsOf = (rings: readonly number[][][], [w, s, e, n]: Box): Seam[] => {
     }
   return out
 }
+/** How much of a seam other pieces must meet for it to be inside the building. */
+const CARRIED_ON = 0.9
+/** The share of a seam that other pieces meet along. */
+const carriedOn = (p: Seam, others: readonly Seam[]) => others.reduce((sum, q) => sum + (p.axis === q.axis && p.at === q.at ? Math.max(0, Math.min(p.to, q.to) - Math.max(p.from, q.from)) : 0), 0) / (p.to - p.from)
 const meet = (a: readonly Seam[], b: readonly Seam[]) => a.some((p) => b.some((q) => p.axis === q.axis && p.at === q.at && Math.min(p.to, q.to) > Math.max(p.from, q.from)))
 
 /**
@@ -354,7 +435,7 @@ export function joinPieces(pieces: readonly Piece[]): Footprint[] {
     for (const j of edged.slice(k + 1)) {
       const a = cuts[i]!
       const b = cuts[j]!
-      if (a.piece.id === b.piece.id && a.cut !== b.cut && meet(a.seams, b.seams)) parent[root(i)] = root(j)
+      if (oneFeature(a.piece, b.piece) && a.cut !== b.cut && meet(a.seams, b.seams)) parent[root(i)] = root(j)
     }
   const groups = new Map<number, Cut[]>()
   for (const [i, c] of cuts.entries()) {
@@ -367,12 +448,18 @@ export function joinPieces(pieces: readonly Piece[]): Footprint[] {
   const out: Footprint[] = []
   for (const group of groups.values()) {
     const joined = group.length > 1
-    // each building its own look, the same however the tiles cut it: from its feature and its south-west corner
+    // each building its own look, the same however the tiles cut it: from its south-west corner alone (its feature's id
+    // changes with the tile it's read from, and a house changed colour as the rider came nearer)
     const b = boundsOf(group.flatMap((c) => c.rings[0]!))
-    const seed = Math.abs(Math.round(b[0] * 1e5) * 7919 + Math.round(b[1] * 1e5) * 104729 + (Number(group[0]!.piece.id) || 0)) % 2_147_483_647
+    const seed = Math.abs(Math.round(b[0] * 1e5) * 7919 + Math.round(b[1] * 1e5) * 104729) % 2_147_483_647
     out.push({
       // a piece's walls along its tile's edge are inside the building only where another piece carries on
-      parts: group.map((c) => (joined && c.cut ? { rings: c.rings, cut: c.cut } : { rings: c.rings })),
+      parts: group.map((c): Part => {
+        if (!joined || !c.cut) return { rings: c.rings }
+        const others = group.filter((o) => o !== c).flatMap((o) => o.seams)
+        const open = c.seams.filter((q) => carriedOn(q, others) < CARRIED_ON)
+        return { rings: c.rings, cut: c.cut, ...(open.length > 0 ? { open } : {}) }
+      }),
       height: Math.max(...group.map((c) => c.piece.height)),
       minHeight: Math.min(...group.map((c) => c.piece.minHeight)),
       seed,
@@ -456,6 +543,15 @@ export function clipRing(ring: readonly number[][], [w, s, e, n]: Box): number[]
 /** Whether a wall from a to b runs along one edge of the tile a piece was cut to: inside the building, so not built. */
 const alongCut = (a: number[], b: number[], [w, s, e, n]: Box) => (a[0] === w && b[0] === w) || (a[0] === e && b[0] === e) || (a[1] === s && b[1] === s) || (a[1] === n && b[1] === n)
 
+/** How far a tent roof's corners may stand out past the walls', m. */
+const TENT_CORNER_M = 1.3
+
+/** Whether a wall of a piece is inside the building: along its tile's edge, where another piece carries on. */
+const insideBuilding = (part: Part, a: number[], b: number[]) =>
+  !!part.cut &&
+  alongCut(a, b, part.cut) &&
+  !part.open?.some((q) => a[q.axis] === q.at && b[q.axis] === q.at && Math.min(a[1 - q.axis]!, b[1 - q.axis]!) === q.from && Math.max(a[1 - q.axis]!, b[1 - q.axis]!) === q.to)
+
 const GRID_DEG = 0.0005
 const M_PER_DEG_LAT = 111_319.49
 
@@ -483,7 +579,7 @@ export function nearBuildings(footprints: readonly Footprint[], marginM: number)
 }
 
 /** The tightest rectangle around some points: its centre, long axis, and half-length and half-width. */
-function minRect(pts: [number, number][]) {
+export function minRect(pts: [number, number][]) {
   let best: { area: number; u: [number, number]; v: [number, number]; c: [number, number]; hl: number; hw: number } | null = null
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i]!
@@ -525,19 +621,31 @@ class Mesh {
   readonly pos: number[] = []
   readonly uv: number[] = []
   readonly col: number[] = []
+  readonly born: number[] = []
+  /** When the building being built was first seen. */
+  now = 0
   tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, uv: [number, number, number, number, number, number], color: THREE.Color): void {
     this.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
     this.uv.push(...uv)
     for (let i = 0; i < 3; i++) this.col.push(color.r, color.g, color.b)
+    this.born.push(this.now, this.now, this.now)
   }
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3))
+    g.setAttribute('born', new THREE.Float32BufferAttribute(this.born, 1))
     g.computeVertexNormals()
     return g
   }
+}
+
+export interface TownOptions {
+  /** When a building was first seen, on the materials' clock, s: it fades in from then (long ago when not given). */
+  bornAt?: (fp: Footprint) => number
+  /** How far a spot in the scene is from the journey's road, m: the walls facing it can have shops in them. */
+  offRoad?: (x: number, z: number) => number
 }
 
 /**
@@ -553,6 +661,7 @@ export function buildTown(
   ground: (lon: number, lat: number) => number | null,
   /** Whether an outline (in scene metres) is too close to the road, or across it: that building is left out. */
   inTheWay: (ring: readonly THREE.Vector3[]) => boolean = () => false,
+  { bornAt = () => -1e6, offRoad = () => Infinity }: TownOptions = {},
 ): { walls: Record<Facade, THREE.BufferGeometry>; roofs: THREE.BufferGeometry; missing: number } {
   const byFacade = Object.fromEntries(FACADES.map((f) => [f, new Mesh()])) as Record<Facade, Mesh>
   const roofs = new Mesh()
@@ -615,7 +724,15 @@ export function buildTown(
         high = low
       }
     }
-    const wall = new THREE.Color(pick(WALLS, hash(fp.seed)))
+    const [lon0 = 0, lat0 = 0] = outer[0]!
+    const style = STYLES[regionAt(lon0, lat0, low)]
+    // a shade of its own too, so two of one colour side by side still differ
+    const wall = new THREE.Color(pick(style.walls, hash(fp.seed))).multiplyScalar(0.93 + hash(fp.seed + 21) * 0.09)
+    const plinth = new THREE.Color(pick(style.plinths, hash(fp.seed + 22)))
+    const wood = new THREE.Color(pick(TIMBER, hash(fp.seed + 8)))
+    const born = bornAt(fp)
+    roofs.now = born
+    for (const f of FACADES) byFacade[f].now = born
     const uphill = Math.min(high, low + MAX_STEP_M)
     // a part that starts up in the air (over a passage, say) is counted from the same uphill ground as the top
     const base = fp.minHeight > 0 ? uphill + fp.minHeight : low
@@ -632,13 +749,36 @@ export function buildTown(
     const flats = parts.map((part) => part.local[0]!.map((p): [number, number] => [p.x, p.z]))
     const area = flats.reduce((sum, f) => sum + areaOf(f), 0)
     const rect = minRect(flats.flat())
-    const plain = rect && parts.every((part) => part.rings.length === 1) && area / (4 * rect.hl * rect.hw) > PITCHED_FILL && rect.hw > 1.5
-    const house = plain && area < 420 && fp.height <= 18
-    const lodge = plain && !house && low >= MOUNTAIN_M && 2 * rect.hw <= MOUNTAIN_WIDE_M && fp.height <= MOUNTAIN_TALL_M
+    const small = area < HOUSE_AREA_M2 && fp.height <= HOUSE_TALL_M
+    const block = !small && (style.blocksPitched || low >= MOUNTAIN_M) && fp.height <= BLOCK_TALL_M
+    const shape: RoofPart[] = parts.map((part) => ({
+      rings: part.local.map((ring) => ring.map((p): Pt => [p.x, p.z])),
+      ...(part.cut ? { cut: (r: number, i: number) => insideBuilding(part, part.rings[r]![i]!, part.rings[r]![i + 1]!) } : {}),
+    }))
+    // its wings, each to have a gable roof; or, for a house with slanting walls, one tent of a roof over it all
+    let wings: RoofRect[] | null = small || block ? roofRects(shape) : null
+    if (wings && 2 * Math.max(...wings.map((w) => w.hw)) > BLOCK_WIDE_M) wings = null
+    const tent = !wings && small && parts.length === 1 && parts[0]!.rings.length === 1 ? tentOver(shape[0]!.rings[0]!) : null
+    const pitched = !!wings || !!tent
     // big and tall: offices and flats in modern bands; houses: shutters or sash windows; the rest: old-town pairs or sash
     const r = hash(fp.seed + 11)
-    const facade: Facade = fp.height > 20 || area > 1500 ? (r < 0.6 ? 'ribbon' : 'framed') : house ? (r < 0.5 ? 'shutters' : 'framed') : r < 0.5 ? 'tall' : 'framed'
-    const walls = byFacade[facade]
+    const shutters: Facade = hash(fp.seed + 23) < style.brown ? 'brown' : 'shutters'
+    const facade: Facade = !pitched && (fp.height > 20 || area > 1500) ? (r < 0.6 ? 'ribbon' : 'framed') : small ? (r < 0.6 ? shutters : 'framed') : r < 0.4 ? 'tall' : r < 0.7 ? shutters : 'framed'
+    const chalet = pitched && storeys > 1 && hash(fp.seed + 24) < style.timber
+    // where the timber floors start: over the ground floor of a low house, over the second of a taller one
+    const yTimber = chalet ? yGround + ((y1 - yGround) * (storeys > 2 && hash(fp.seed + 25) < 0.6 ? storeys - 1 : 1)) / storeys : y1
+    const yFoot = fp.minHeight > 0 ? y0 : yGround + PLINTH_M
+    const yShop = yGround + (y1 - yGround) / storeys
+    const shops = fp.minHeight === 0 && area > 90 && storeys > 1 && hash(fp.seed + 26) < 0.42
+    const bayM = 2.7 + hash(fp.seed + 27) * 1.3
+    /** A length of wall between two heights, its windows lined up with the floors. */
+    const band = (a: THREE.Vector3, b: THREE.Vector3, from: number, to: number, kind: Facade, bays: number, colour: THREE.Color) => {
+      if (to - from < 0.01) return
+      const lo = vAt(from)
+      const hi = vAt(to)
+      byFacade[kind].tri(v(a.x, from, a.z), v(b.x, from, b.z), v(b.x, to, b.z), bays === 0 ? PLASTER_UV : [0, lo, bays, lo, bays, hi], colour)
+      byFacade[kind].tri(v(a.x, from, a.z), v(b.x, to, b.z), v(a.x, to, a.z), bays === 0 ? PLASTER_UV : [0, lo, bays, hi, 0, hi], colour)
+    }
 
     for (const part of parts)
       for (const [r, ring] of part.local.entries()) {
@@ -647,13 +787,15 @@ export function buildTown(
           const a = ring[i]!
           const b = ring[i + 1]!
           const len = Math.hypot(b.x - a.x, b.z - a.z)
-          if (len < 0.05 || (part.cut && alongCut(raw[i]!, raw[i + 1]!, part.cut))) continue
+          if (len < 0.05 || insideBuilding(part, raw[i]!, raw[i + 1]!)) continue
           // whole windows along each wall, spaced evenly (none cut at a corner); a scrap of wall too short for one is plain
-          const bays = Math.round(len / BAY_M)
-          const lo = vAt(y0)
-          const hi = vAt(y1)
-          walls.tri(v(a.x, y0, a.z), v(b.x, y0, b.z), v(b.x, y1, b.z), bays === 0 ? PLASTER_UV : [0, lo, bays, lo, bays, hi], wall)
-          walls.tri(v(a.x, y0, a.z), v(b.x, y1, b.z), v(a.x, y1, a.z), bays === 0 ? PLASTER_UV : [0, lo, bays, hi, 0, hi], wall)
+          const bays = Math.round(len / bayM)
+          band(a, b, y0, Math.min(yFoot, y1), facade, 0, plinth)
+          const shop = shops && len > 5 && offRoad((a.x + b.x) / 2, (a.z + b.z) / 2) < SHOP_OFF_M
+          const from = shop ? Math.min(yShop, yTimber) : yFoot
+          if (shop) band(a, b, yFoot, from, 'shop', Math.max(1, Math.round(len / 4.2)), wall)
+          band(a, b, from, yTimber, facade, bays, wall)
+          band(a, b, yTimber, y1, 'timber', bays, wood)
         }
       }
 
@@ -670,72 +812,118 @@ export function buildTown(
       roofs.tri(c[0]!, c[1]!, c[2]!, PLAIN_ROOF_UV, colour)
       roofs.tri(c[0]!, c[2]!, c[3]!, PLAIN_ROOF_UV, colour)
     }
-    if ((house || lodge) && rect) {
-      // a pitched roof along the long side, the gable ends walled up to the ridge
+    if (wings) {
+      const main = wings[0]!
       const r = hash(fp.seed + 3)
-      const pitch = (lodge ? 14 + r * 6 : 28 + r * 14) * (Math.PI / 180)
-      const overhang = lodge ? MOUNTAIN_OVERHANG_M : ROOF_OVERHANG_M
-      const ridge = y1 + Math.tan(pitch) * rect.hw
-      const at = (along: number, across: number, y: number) => v(rect.c[0] + rect.u[0] * along + rect.v[0] * across, y, rect.c[1] + rect.u[1] * along + rect.v[1] * across)
-      const L = rect.hl + overhang
-      const W = rect.hw + overhang
-      const drop = Math.tan(pitch) * overhang
-      const roof = new THREE.Color(pick(TILE_ROOFS, hash(fp.seed + 5))).multiplyScalar(0.92 + hash(fp.seed + 6) * 0.16)
-      const wood = new THREE.Color(pick(TIMBER, hash(fp.seed + 8)))
-      const timber = hash(fp.seed + 7) < 0.45
-      const trim = timber ? wood.clone().multiplyScalar(0.8) : TRIM
-      /** An upright box standing in the roof's own axes: its middle, its half sizes, and from where to where. */
+      const pitch = (small ? style.pitch[0] + r * style.pitch[1] : 14 + r * 6) * (Math.PI / 180)
+      const overhang = small ? style.overhangM : Math.min(BLOCK_OVERHANG_M, style.overhangM * 1.5)
+      const roof = new THREE.Color(pick(style.roofs, hash(fp.seed + 5))).multiplyScalar(0.92 + hash(fp.seed + 6) * 0.16)
+      const timberEnds = chalet || hash(fp.seed + 7) < style.timber
+      const trim = timberEnds ? wood.clone().multiplyScalar(0.8) : TRIM
+      const at = (w: RoofRect, along: number, across: number, y: number) => v(w.c[0] + w.u[0] * along + w.v[0] * across, y, w.c[1] + w.u[1] * along + w.v[1] * across)
+      /** An upright box standing in the main roof's own axes: its middle, its half sizes, and from where to where. */
       const upright = (along: number, across: number, halfL: number, halfW: number, from: number, to: number, colour: THREE.Color) => {
-        const c = [at(along - halfL, across - halfW, to), at(along + halfL, across - halfW, to), at(along + halfL, across + halfW, to), at(along - halfL, across + halfW, to)]
+        const c = [at(main, along - halfL, across - halfW, to), at(main, along + halfL, across - halfW, to), at(main, along + halfL, across + halfW, to), at(main, along - halfL, across + halfW, to)]
         box(c, v(0, from - to, 0), colour)
       }
-      // a chimney near one end of the ridge, with a lip round its top
-      if (hash(fp.seed + 9) < 0.8 && fp.minHeight === 0) {
-        const along = (hash(fp.seed + 10) < 0.5 ? -1 : 1) * rect.hl * 0.55
-        const brick = new THREE.Color(pick(CHIMNEYS, hash(fp.seed + 12)))
-        upright(along, rect.hw * 0.18, 0.32, 0.27, y1, ridge + 0.75, brick)
-        upright(along, rect.hw * 0.18, 0.4, 0.35, ridge + 0.75, ridge + 0.87, brick.clone().multiplyScalar(0.7))
+      /** Whether the air is clear on a side of the main wing, rather than another wing standing there. */
+      const open = (along: number, across: number) => {
+        const p = at(main, along, across, 0)
+        return !insideParts(p.x, p.z, shape)
       }
+      const ridge = y1 + Math.tan(pitch) * main.hw
+      // a chimney near one end of the ridge, with a lip round its top
+      if (small && hash(fp.seed + 9) < 0.8 && fp.minHeight === 0) {
+        const along = (hash(fp.seed + 10) < 0.5 ? -1 : 1) * main.hl * 0.55
+        const brick = new THREE.Color(pick(CHIMNEYS, hash(fp.seed + 12)))
+        upright(along, main.hw * 0.18, 0.32, 0.27, y1, ridge + 0.75, brick)
+        upright(along, main.hw * 0.18, 0.4, 0.35, ridge + 0.75, ridge + 0.87, brick.clone().multiplyScalar(0.7))
+      }
+      const first = hash(fp.seed + 13) < 0.5 ? -1 : 1
+      const side = open(0, first * (main.hw + 0.8)) ? first : -first
+      const clear = open(0, side * (main.hw + 0.8))
       // a door in the middle of a long side
-      if (fp.minHeight === 0 && rect.hl > 2.5) {
-        const side = hash(fp.seed + 13) < 0.5 ? -1 : 1
+      if (small && fp.minHeight === 0 && main.hl > 2.5 && clear) {
         const door = new THREE.Color(pick(DOORS, hash(fp.seed + 14)))
         // the ground by the door: on a slope, the door is on whichever floor meets it
         const foot = toLocal(outer[0]![0]!, outer[0]![1]!, (low + uphill) / 2).y
-        upright(0, side * rect.hw, 0.6, 0.05, foot - 0.6, foot + 2.16, TRIM)
-        upright(0, side * rect.hw, 0.48, 0.08, foot - 0.6, foot + 2.05, door)
+        upright(0, side * main.hw, 0.6, 0.05, foot - 0.6, foot + 2.16, TRIM)
+        upright(0, side * main.hw, 0.48, 0.08, foot - 0.6, foot + 2.05, door)
       }
-      for (const side of [-1, 1]) {
-        const e0 = at(-L, side * W, y1 - drop)
-        const e1 = at(L, side * W, y1 - drop)
-        const r1 = at(L, 0, ridge)
-        const r0 = at(-L, 0, ridge)
-        const across = (2 * L) / TILES_M
-        const down = Math.hypot(W, ridge - (y1 - drop)) / TILES_M
-        roofs.tri(e0, e1, r1, [0, 0, across, 0, across, down], roof)
-        roofs.tri(e0, r1, r0, [0, 0, across, down, 0, down], roof)
-        // the roof has a thickness: a board along the eaves, and one up each end
-        const deep = v(0, -ROOF_DEEP_M, 0)
-        strip(e0, e1, deep, trim)
-        strip(e0, r0, deep, trim)
-        strip(e1, r1, deep, trim)
-        // the gable: a triangle of wall at each end, under the ridge
-        const end = side * rect.hl
-        const g0 = at(end, -rect.hw, y1)
-        const g1 = at(end, rect.hw, y1)
-        const g2 = at(end, 0, ridge)
-        // plain plaster: the window grid would be cut on the slant by the roof line
-        walls.tri(g0, g1, g2, PLASTER_UV, timber ? wood : wall)
+      // balconies along the same side, one a floor above the ground floor, some with flowers along the rail
+      if (clear && fp.minHeight === 0 && storeys > 1 && main.hl > 3 && hash(fp.seed + 28) < style.balcony) {
+        const half = main.hl * (0.55 + hash(fp.seed + 29) * 0.3)
+        const planks = wood.clone().multiplyScalar(0.85)
+        const flowers = hash(fp.seed + 30) < 0.5
+        const mid = side * (main.hw + BALCONY_M / 2)
+        const edge = side * (main.hw + BALCONY_M)
+        if (open(half, mid) && open(-half, mid))
+          for (let floor = 1; floor < Math.min(storeys, 5); floor++) {
+            const y = yGround + ((y1 - yGround) * floor) / storeys
+            upright(0, mid, half, BALCONY_M / 2, y - 0.12, y + 0.04, planks)
+            upright(0, edge, half, 0.04, y + 0.18, y + BALCONY_RAIL_M, wood)
+            for (const end of [-half, half]) upright(end, mid, 0.04, BALCONY_M / 2, y + 0.18, y + BALCONY_RAIL_M, wood)
+            if (flowers) {
+              upright(0, edge + side * 0.1, half * 0.92, 0.09, y + BALCONY_RAIL_M - 0.2, y + BALCONY_RAIL_M + 0.02, LEAVES)
+              upright(0, edge + side * 0.1, half * 0.88, 0.11, y + BALCONY_RAIL_M + 0.02, y + BALCONY_RAIL_M + 0.14, GERANIUMS)
+            }
+          }
+      }
+      for (const [k, w] of wings.entries()) {
+        // a gable roof along each wing, the ends walled up to the ridge; each a hair lower than the last, so two that
+        // lie in one plane don't flicker
+        const eaves = y1 - k * 0.025
+        const top = eaves + Math.tan(pitch) * w.hw
+        const L = w.hl + overhang
+        const W = w.hw + overhang
+        const drop = Math.tan(pitch) * overhang
+        for (const s of [-1, 1]) {
+          const e0 = at(w, -L, s * W, eaves - drop)
+          const e1 = at(w, L, s * W, eaves - drop)
+          const r1 = at(w, L, 0, top)
+          const r0 = at(w, -L, 0, top)
+          const across = (2 * L) / TILES_M
+          const down = Math.hypot(W, top - (eaves - drop)) / TILES_M
+          roofs.tri(e0, e1, r1, [0, 0, across, 0, across, down], roof)
+          roofs.tri(e0, r1, r0, [0, 0, across, down, 0, down], roof)
+          // the roof has a thickness: a board along the eaves, and one up each end
+          const deep = v(0, -ROOF_DEEP_M, 0)
+          strip(e0, e1, deep, trim)
+          strip(e0, r0, deep, trim)
+          strip(e1, r1, deep, trim)
+          // the gable: a triangle of wall at each end, under the ridge (plain: the window grid would be cut on the slant)
+          const end = s * w.hl
+          byFacade[facade].tri(at(w, end, -w.hw, eaves), at(w, end, w.hw, eaves), at(w, end, 0, top), PLASTER_UV, timberEnds ? wood : wall)
+        }
+      }
+    } else if (tent) {
+      // up from every wall to one point
+      const roof = new THREE.Color(pick(style.roofs, hash(fp.seed + 5))).multiplyScalar(0.92 + hash(fp.seed + 6) * 0.16)
+      const tan = Math.tan(((style.pitch[0] + hash(fp.seed + 3) * style.pitch[1]) * Math.PI) / 180)
+      const top = v(tent.c[0], y1 + Math.min(5, tan * tent.reach), tent.c[1])
+      // the eaves go out from that point, so a sharp far corner goes out the most: over a thin wedge it was metres
+      const far = Math.max(...parts[0]!.local[0]!.map((p) => Math.hypot(p.x - tent.c[0], p.z - tent.c[1])))
+      const out = 1 + Math.min(style.overhangM / tent.reach, TENT_CORNER_M / far)
+      const drop = (top.y - y1) * (out - 1)
+      const ring = parts[0]!.local[0]!
+      const eave = (p: THREE.Vector3) => v(tent.c[0] + (p.x - tent.c[0]) * out, y1 - drop, tent.c[1] + (p.z - tent.c[1]) * out)
+      for (let i = 0; i < ring.length - 1; i++) {
+        const a = eave(ring[i]!)
+        const b = eave(ring[i + 1]!)
+        const across = a.distanceTo(b) / TILES_M
+        roofs.tri(a, b, top, [0, 0, across, 0, across / 2, a.distanceTo(top) / TILES_M], roof)
+        strip(a, b, v(0, -ROOF_DEEP_M, 0), TRIM)
       }
     } else {
       // a flat roof, a touch above the walls (a piece at a time: they meet edge to edge)
       const roof = new THREE.Color(pick(FLAT_ROOFS, hash(fp.seed + 5)))
       const rim = wall.clone().multiplyScalar(0.86)
       const up = v(0, PARAPET_M, 0)
-      for (const { local, rings, cut } of parts) {
+      for (const part of parts) {
+        const { local, rings } = part
         for (const [r, ring] of local.entries())
           for (let i = 0; i < ring.length - 1; i++) {
-            if (cut && alongCut(rings[r]![i]!, rings[r]![i + 1]!, cut)) continue
+            if (insideBuilding(part, rings[r]![i]!, rings[r]![i + 1]!)) continue
             strip(v(ring[i]!.x, y1, ring[i]!.z), v(ring[i + 1]!.x, y1, ring[i + 1]!.z), up, rim)
           }
         const contour = local[0]!.slice(0, -1).map((p) => new THREE.Vector2(p.x, p.z))
