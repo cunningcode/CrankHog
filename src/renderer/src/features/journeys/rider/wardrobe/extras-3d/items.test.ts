@@ -55,6 +55,12 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
 
 const extras = CATALOG.filter((i) => (EXTRA_SLOTS as readonly string[]).includes(i.slot) && !i.id.endsWith('.none'))
 
+/** Every number of a model's shape is one (one check a model, not one a number: a pet has a hundred thousand). */
+function finite(a: ArrayLike<number>): boolean {
+  for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false
+  return true
+}
+
 describe('the extras in 3D', () => {
   it('has a model for every extra on the minutes ladder, and nothing else', () => {
     expect(Object.keys(ITEMS).sort()).toEqual(extras.map((i) => i.id).sort())
@@ -83,19 +89,21 @@ describe('the extras in 3D', () => {
           const m = x as THREE.Mesh
           if (m.geometry) {
             const pos = m.geometry.getAttribute('position')
-            if (pos) for (let i = 0; i < pos.count * pos.itemSize; i++) expect(Number.isFinite(pos.array[i]), `${item.id} ${x.name || x.type}`).toBe(true)
+            if (pos) expect(finite(pos.array), `${item.id} ${x.name || x.type}`).toBe(true)
           }
         })
     }
-  })
+    // the pets take a few seconds between them to sculpt
+  }, 60_000)
 
   it('breathes the dragon’s fire over FTP, and the elder’s on a climb', () => {
     const fireOf = (id: string, ride: Partial<Ride3D>) => {
       const k = kx(ride)
       const built = ITEMS[id]!.build(k)
       built.update?.(0.5, 1 / 30)
-      const points = built.objs.find((o) => (o as THREE.Points).isPoints)
-      return points?.visible
+      let fire: THREE.Object3D | undefined
+      built.objs[0]!.traverse((o) => (fire ??= o.name === 'fire' ? o : undefined))
+      return fire?.visible
     }
     expect(fireOf('pet.dragon', { effort: 1.1 })).toBe(true)
     expect(fireOf('pet.dragon', { effort: 0.8 })).toBe(false)
@@ -131,7 +139,7 @@ describe("the shop's costumes in 3D", () => {
         o.traverse((x) => {
           const m = x as THREE.Mesh
           const pos = m.geometry?.getAttribute('position')
-          if (pos) for (let i = 0; i < pos.count * pos.itemSize; i++) expect(Number.isFinite(pos.array[i]), `${id} ${x.name || x.type}`).toBe(true)
+          if (pos) expect(finite(pos.array), `${id} ${x.name || x.type}`).toBe(true)
         })
     }
   })

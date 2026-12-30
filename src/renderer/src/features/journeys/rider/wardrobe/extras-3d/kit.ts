@@ -235,6 +235,7 @@ export class Particles {
   constructor(
     readonly n: number,
     additive = true,
+    tex: THREE.Texture = soft(),
   ) {
     const g = new THREE.BufferGeometry()
     this.pos = new Float32Array(n * 3)
@@ -245,7 +246,7 @@ export class Particles {
     g.setAttribute('psize', new THREE.BufferAttribute(this.size, 1))
     // sized by projecting a point its size above it, so it works with any projection (the map's is a plain matrix)
     const m = new THREE.ShaderMaterial({
-      uniforms: { uTex: { value: soft() }, uViewH: Particles.viewH },
+      uniforms: { uTex: { value: tex }, uViewH: Particles.viewH },
       vertexShader:
         'attribute vec4 pcolor; attribute float psize; uniform float uViewH; varying vec4 vC; void main(){ vC = pcolor; vec4 mv = modelViewMatrix * vec4(position,1.0); vec4 c = projectionMatrix * mv; vec4 u = projectionMatrix * (mv + vec4(0.0, psize, 0.0, 0.0)); gl_PointSize = c.w > 0.0 && u.w > 0.0 ? abs(u.y / u.w - c.y / c.w) * uViewH * 0.5 : 0.0; gl_Position = c; }',
       fragmentShader: 'uniform sampler2D uTex; varying vec4 vC; void main(){ vec4 t = texture2D(uTex, gl_PointCoord); gl_FragColor = vec4(vC.rgb, vC.a * t.a); }',
@@ -310,133 +311,6 @@ export function strapAcross(k: Kx, m = mat(C.leather, { rough: 0.8 })): THREE.Me
   return new THREE.Mesh(taper([v(-0.16, 0.16, z + 0.02), v(-0.12, 0.2, 0.06), v(0, 0.05, 0.14), v(0.13, -0.2, 0.13), v(0.18, -0.3, z + 0.08), v(0.05, -0.1, z - 0.005), v(-0.16, 0.16, z + 0.02)], 0.012, 0.012, { radial: 4, segs: 60 }), m)
 }
 
-/** A bat-winged, horned, spade-tailed dragon facing +Z, 1 m from snout to the middle of its body at s = 1. */
-export function dragon(p: { body: string; belly: string; wing: string; horn: string; eye: string }, flapSpeed: number, opts: { walk?: boolean; shell?: boolean; wingK?: number } = {}): { g: THREE.Group; update: (t: number) => void; mouth: THREE.Object3D } {
-  const g = new THREE.Group()
-  const body = mat(p.body, { rough: 0.55, flat: true })
-  const bodyC = new THREE.Color(p.body), bellyC = new THREE.Color(p.belly)
-  const spineGeom = taper(
-    [v(0, 0.1, -1.7), v(0, 0.18, -1.2), v(0, 0.05, -0.75), v(0, 0, -0.35), v(0, 0, 0), v(0, 0.06, 0.3), v(0, 0.3, 0.52), v(0, 0.58, 0.66), v(0, 0.72, 0.8)],
-    0, 0,
-    { radial: 12, segs: 70, rf: (u) => (u < 0.55 ? 0.015 + 0.24 * Math.pow(u / 0.55, 1.6) : u < 0.72 ? 0.255 - (u - 0.55) * 0.9 : 0.1), colour: (_u, ny) => (ny < -0.25 ? bellyC : bodyC) },
-  )
-  const spineMesh = new THREE.Mesh(spineGeom, mat('#ffffff', { rough: 0.55, vc: true, flat: true }))
-  g.add(spineMesh)
-  const head = new THREE.Group()
-  head.position.set(0, 0.76, 0.86)
-  head.add(sphere(0.13, body, [0, 0, 0], [1, 0.85, 1.15], 12))
-  head.add(sphere(0.1, body, [0, -0.03, 0.17], [0.85, 0.65, 1.35], 12))
-  head.add(sphere(0.085, mat(p.belly, { rough: 0.6 }), [0, -0.075, 0.15], [0.8, 0.35, 1.3], 10))
-  const hornM = mat(p.horn, { rough: 0.4 })
-  for (const sx of [-1, 1]) {
-    head.add(new THREE.Mesh(taper([v(sx * 0.06, 0.07, -0.03), v(sx * 0.09, 0.13, -0.13), v(sx * 0.1, 0.16, -0.27)], 0.03, 0.004, { radial: 6 }), hornM))
-    head.add(sphere(0.022, mat(p.eye, { emissive: p.eye, ei: 0.8 }), [sx * 0.085, 0.04, 0.09], undefined, 8))
-    head.add(sphere(0.012, mat('#111111'), [sx * 0.035, 0.0, 0.33], undefined, 6))
-  }
-  g.add(head)
-  const mouth = new THREE.Object3D()
-  mouth.position.set(0, -0.05, 0.36)
-  head.add(mouth)
-  // spikes down the back
-  const spikeM = mat(p.horn, { rough: 0.5 })
-  const curve = new THREE.CatmullRomCurve3([v(0, 0.1, -1.7), v(0, 0.18, -1.2), v(0, 0.05, -0.75), v(0, 0, -0.35), v(0, 0, 0), v(0, 0.06, 0.3), v(0, 0.3, 0.52), v(0, 0.58, 0.66)])
-  for (let i = 1; i < 12; i++) {
-    const u = 0.08 + i * 0.07
-    const pt = curve.getPointAt(Math.min(0.98, u))
-    const r = u < 0.55 ? 0.015 + 0.24 * Math.pow(u / 0.55, 1.6) : 0.255 - (u - 0.55) * 0.9
-    g.add(mesh(new THREE.ConeGeometry(0.03 + r * 0.12, 0.07 + r * 0.25, 4), spikeM, [pt.x, pt.y + r * 0.9, pt.z], [-0.35, 0, 0]))
-  }
-  // the tail's spade
-  g.add(mesh(new THREE.ConeGeometry(0.09, 0.22, 4), mat(p.body, { flat: true }), [0, 0.1, -1.78], [-Math.PI / 2, 0, 0], [1, 1, 0.25]))
-  // legs: tucked flying, or standing
-  const legs: THREE.Object3D[] = []
-  for (const [sx, z] of [[-1, 0.18], [1, 0.18], [-1, -0.25], [1, -0.25]] as const) {
-    const leg = new THREE.Group()
-    leg.position.set(sx * 0.15, -0.08, z)
-    leg.add(rod(v(0, 0, 0), v(0, -0.2, opts.walk ? 0.02 : -0.12), 0.05, body, 0.035))
-    leg.add(rod(v(0, -0.2, opts.walk ? 0.02 : -0.12), v(0, -0.36, opts.walk ? 0.06 : -0.26), 0.035, body, 0.025))
-    leg.add(sphere(0.04, mat(p.horn), [0, -0.37, opts.walk ? 0.09 : -0.29], [1, 0.5, 1.4], 8))
-    legs.push(leg)
-    g.add(leg)
-  }
-  // wings: a bone from the shoulder to the wrist, fingers to four tips, a scalloped membrane between
-  const wk = opts.wingK ?? 1
-  const memM = mat(p.wing, { side: THREE.DoubleSide, rough: 0.7, flat: true })
-  const boneM = mat(p.body, { rough: 0.5 })
-  const wings: THREE.Group[] = []
-  for (const sx of [-1, 1]) {
-    const w = new THREE.Group()
-    w.position.set(sx * 0.16, 0.16, 0.16)
-    const P = (x: number, y: number, z: number) => v(sx * x * wk, y * wk, z * wk)
-    const wrist = P(0.75, 0.38, -0.08)
-    const tips = [P(1.55, 0.22, -0.15), P(1.45, 0.02, -0.55), P(1.15, -0.06, -0.85), P(0.72, -0.06, -0.98)]
-    const root = P(0.05, -0.02, -0.62)
-    const pts = [v(), wrist, ...tips, root]
-    const geo = new THREE.BufferGeometry()
-    const verts: number[] = []
-    const tri = (a: V3, b: V3, c: V3) => verts.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
-    tri(pts[0]!, wrist, tips[0]!)
-    const ring = [...tips, root]
-    for (let i = 0; i + 1 < ring.length; i++) {
-      const a = ring[i]!, b = ring[i + 1]!
-      const mid = a.clone().lerp(b, 0.5).lerp(wrist, 0.22)
-      tri(wrist, a, mid)
-      tri(wrist, mid, b)
-    }
-    tri(pts[0]!, wrist, root)
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
-    geo.computeVertexNormals()
-    w.add(new THREE.Mesh(geo, memM))
-    w.add(rod(v(), wrist, 0.035 * wk, boneM, 0.025 * wk))
-    for (const tp of tips) w.add(rod(wrist, tp, 0.016 * wk, boneM, 0.006 * wk))
-    w.add(mesh(new THREE.ConeGeometry(0.03 * wk, 0.1 * wk, 5), mat(p.horn), [wrist.x, wrist.y + 0.05 * wk, wrist.z]))
-    wings.push(w)
-    g.add(w)
-  }
-  if (opts.shell) {
-    const sh = new THREE.Group()
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 6, 0, TAU, 0, Math.PI * 0.42), mat('#f4f1e6', { rough: 0.5, side: THREE.DoubleSide, flat: true }))
-    sh.add(cap)
-    for (let i = 0; i < 8; i++) sh.add(mesh(new THREE.ConeGeometry(0.03, 0.07, 3), mat('#f4f1e6', { flat: true }), [Math.cos((i / 8) * TAU) * 0.12, 0.02, Math.sin((i / 8) * TAU) * 0.12], [Math.PI, 0, 0]))
-    sh.position.set(0, 0.08, -0.03)
-    sh.rotation.x = -0.25
-    head.add(sh)
-  }
-  const tailPts = [v(0, 0.1, -1.7), v(0, 0.18, -1.2), v(0, 0.05, -0.75), v(0, 0, -0.35), v(0, 0, 0), v(0, 0.06, 0.3), v(0, 0.3, 0.52), v(0, 0.58, 0.66), v(0, 0.72, 0.8)]
-  const base = tailPts.map((q) => q.clone())
-  const update = (t: number) => {
-    const f = Math.sin(t * flapSpeed)
-    wings[0]!.rotation.set(0.15 * f, 0, -0.9 * f + 0.1)
-    wings[1]!.rotation.set(0.15 * f, 0, 0.9 * f - 0.1)
-    for (let i = 0; i < 4; i++) tailPts[i]!.set(base[i]!.x + Math.sin(t * 1.3 - i * 0.9) * 0.12 * (4 - i), base[i]!.y + Math.sin(t * 0.9 - i) * 0.05 * (4 - i), base[i]!.z)
-    retaper(spineGeom, tailPts)
-    if (opts.walk) legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 9 + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.55))
-    head.rotation.x = Math.sin(t * 0.8) * 0.06
-  }
-  return { g, update, mouth }
-}
-export function breath(len: number, n = 90): { p: Particles; update: (t: number, from: V3, dir: V3) => void } {
-  const p = new Particles(n, false)
-  return {
-    p,
-    update(t, from, dir) {
-      const cyc = (t % 4.5) / 4.5
-      const on = cyc < 0.45
-      const reach = Math.min(1, cyc / 0.12)
-      const side = v(1, 0, 0), up = v(0, 1, 0)
-      for (let i = 0; i < n; i++) {
-        const q = ((i / n + t * 1.7) % 1) * reach
-        const d = q * len
-        const sp = d * 0.22
-        const x = from.x + dir.x * d + (hash(i, 1) - 0.5) * sp * side.x
-        const y = from.y + dir.y * d + (hash(i, 2) - 0.5) * sp + up.y * 0
-        const z = from.z + dir.z * d + (hash(i, 3) - 0.5) * sp
-        p.set(i, x, y, z, FIRE(q), on ? 0.85 - q * 0.55 : 0, 0.12 + q * len * 0.22)
-      }
-      p.done()
-    },
-  }
-}
 export function textSprite(text: string, colour: string, h = 0.25): THREE.Sprite {
   const tex = canvasTex(256, 96, (g) => { g.font = '900 64px "Saira", "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 12; g.strokeStyle = '#111d36'; g.strokeText(text, 128, 52); g.fillStyle = colour; g.fillText(text, 128, 52) })
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }))
@@ -465,44 +339,6 @@ export function flag(w: number, h: number, m: THREE.Material): { m: THREE.Mesh; 
     },
   }
 }
-/** A simple bird: a body, head, beak, wings and legs. */
-export function bird(o: { body: string; belly?: string; head?: string; neck?: string; beak: string; legs: string; size: number; longNeck?: boolean }): { g: THREE.Group; wings: THREE.Object3D[]; headG: THREE.Group; legs: THREE.Object3D[] } {
-  const g = new THREE.Group()
-  const s = o.size
-  const bm = mat(o.body, { rough: 0.8 })
-  g.add(sphere(s * 0.5, bm, [0, s * 0.62, 0], [0.75, 0.62, 1.1]))
-  if (o.belly) g.add(sphere(s * 0.42, mat(o.belly, { rough: 0.85 }), [0, s * 0.52, s * 0.08], [0.68, 0.55, 0.9]))
-  const headG = new THREE.Group()
-  const neckTop = o.longNeck ? v(0, s * 1.5, s * 0.55) : v(0, s * 0.98, s * 0.42)
-  if (o.longNeck) g.add(new THREE.Mesh(taper([v(0, s * 0.75, s * 0.35), v(0, s * 1.1, s * 0.5), v(0, s * 1.38, s * 0.48), neckTop], s * 0.14, s * 0.1, { radial: 8 }), mat(o.neck ?? o.body, { rough: 0.8 })))
-  else if (o.neck) g.add(sphere(s * 0.24, mat(o.neck, { rough: 0.5, metal: 0.3 }), [0, s * 0.85, s * 0.35], [1, 0.9, 1]))
-  headG.position.copy(neckTop)
-  headG.add(sphere(s * 0.2, mat(o.head ?? o.body, { rough: 0.8 }), [0, 0, 0]))
-  headG.add(mesh(new THREE.ConeGeometry(s * 0.07, s * 0.24, 6), mat(o.beak, { rough: 0.5 }), [0, -s * 0.03, s * 0.26], [Math.PI / 2, 0, 0], [1, 1, 0.6]))
-  for (const sx of [-1, 1]) headG.add(sphere(s * 0.035, mat('#111111'), [sx * s * 0.13, s * 0.05, s * 0.1], undefined, 6))
-  g.add(headG)
-  const wings: THREE.Object3D[] = []
-  for (const sx of [-1, 1]) {
-    const w = new THREE.Group()
-    w.position.set(sx * s * 0.3, s * 0.72, 0)
-    w.add(sphere(s * 0.38, mat(o.body, { rough: 0.8 }), [sx * s * 0.08, 0, -s * 0.12], [0.25, 0.45, 1.1]))
-    wings.push(w)
-    g.add(w)
-  }
-  g.add(mesh(new THREE.ConeGeometry(s * 0.2, s * 0.35, 4), bm, [0, s * 0.68, -s * 0.6], [-Math.PI / 2 - 0.3, 0, 0], [1.2, 1, 0.4]))
-  const legs: THREE.Object3D[] = []
-  for (const sx of [-1, 1]) {
-    const l = new THREE.Group()
-    l.position.set(sx * s * 0.14, s * 0.3, 0)
-    l.add(rod(v(0, 0, 0), v(0, -s * 0.3, s * 0.03), s * 0.03, mat(o.legs)))
-    l.add(box(s * 0.12, s * 0.02, s * 0.16, mat(o.legs), [0, -s * 0.3, s * 0.08]))
-    legs.push(l)
-    g.add(l)
-  }
-  return { g, wings, headG, legs }
-}
-
-
 /** Glasses go under a helmet worn up off the brow, as the rig does for shades (HELMET_UP). */
 export function helmetUp(k: Kx): Pick<Built, 'show' | 'hide'> {
   // (the rig wears it up already for shades and up close: once is enough)

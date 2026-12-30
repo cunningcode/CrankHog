@@ -5,10 +5,12 @@
 // 2026); the costumes are jersey paints (kit-paint.ts).
 import * as THREE from 'three'
 import type { Item3 } from './frame'
+import { PET_ITEMS } from './pets'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
-import { back, bird, helmetUp, box, breath, C, canvasTex, crPoint, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
+import { back, helmetUp, box, C, canvasTex, crPoint, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
 export const ITEMS: Record<string, Item3> = {
+  ...PET_ITEMS,
   // ---- the Hogbucks shop (core/hogbucks/shop.ts) ----
   'hat.googly': { build(k) {
     // two googly eyes stuck on the helmet's front, over the brow; the pupils roll with the bumps and settle when still
@@ -292,57 +294,6 @@ export const ITEMS: Record<string, Item3> = {
         })
       },
     }
-  } },
-  'pet.shark': { build(k) {
-    const g = new THREE.Group()
-    const blue = mat('#3f7fd9', { rough: 0.45 }), belly = mat('#dfe9f2', { rough: 0.5 }), shoe = mat('#2456c9', { rough: 0.5 }), sole = mat('#f4f4f0', { rough: 0.6 })
-    const body = new THREE.Group()
-    body.position.set(0, 0.34, 0)
-    g.add(body)
-    body.add(sphere(0.13, blue, [0, 0, 0], [0.85, 0.75, 2.2]))
-    body.add(sphere(0.12, belly, [0, -0.035, 0.02], [0.78, 0.6, 2.0]))
-    body.add(mesh(new THREE.ConeGeometry(0.06, 0.16, 4), blue, [0, 0.14, -0.02], [-0.5, 0, 0], [0.4, 1, 1.4]))
-    body.add(mesh(new THREE.ConeGeometry(0.05, 0.18, 4), blue, [0, 0.07, -0.32], [-0.9, 0, 0], [0.4, 1, 1]))
-    body.add(mesh(new THREE.ConeGeometry(0.04, 0.12, 4), blue, [0, -0.05, -0.3], [-2.3, 0, 0], [0.4, 1, 1]))
-    for (const sx of [-1, 1]) body.add(sphere(0.016, mat('#111111'), [sx * 0.075, 0.04, 0.2], undefined, 8))
-    body.add(box(0.1, 0.012, 0.02, mat('#f4f4f0'), [0, -0.04, 0.26]))
-    // three legs, each in a trainer
-    const legs = ([[-0.05, 0.1], [0.05, 0.1], [0, -0.12]] as const).map(([x, z]) => {
-      const l = new THREE.Group()
-      l.position.set(x, 0.24, z)
-      l.add(rod(v(), v(0, -0.17, 0), 0.018, blue), box(0.05, 0.035, 0.09, shoe, [0, -0.19, 0.02]), box(0.055, 0.012, 0.095, sole, [0, -0.212, 0.02]))
-      g.add(l)
-      return l
-    })
-    g.position.set(0.1, 0, -1.8)
-    return { head: { obj: body, at: [0, 0.1, 0.18], size: 0.1 }, objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 20 + i * 2.1) * 0.7)); body.rotation.z = Math.sin(t * 10) * 0.06; g.position.y = Math.abs(Math.sin(t * 20)) * 0.02 } }
-  } },
-  'pet.croc': { build(k) {
-    const g = new THREE.Group()
-    const olive = mat('#6b7a3e', { rough: 0.6 }), green = mat('#3f8f3a', { rough: 0.55 }), grey = mat('#8a94a8', { metal: 0.4, rough: 0.4 }), white = mat('#f4f4f0'), dark = mat('#3a3d44', { metal: 0.5, rough: 0.4 })
-    g.add(mesh(new THREE.CapsuleGeometry(0.09, 0.55, 6, 14), olive, [0, 0, -0.05], [Math.PI / 2, 0, 0]))
-    // the crocodile's head at the front: a long snout, the jaws open, teeth
-    const jaws = new THREE.Group()
-    jaws.position.set(0, 0.01, 0.33)
-    g.add(jaws)
-    jaws.add(box(0.14, 0.05, 0.3, green, [0, 0.025, 0.12]), box(0.13, 0.03, 0.26, green, [0, -0.04, 0.1], [-0.18, 0, 0]))
-    for (const sx of [-1, 1]) {
-      jaws.add(sphere(0.03, green, [sx * 0.05, 0.06, -0.02], undefined, 10), sphere(0.013, mat('#111111'), [sx * 0.06, 0.08, 0.003], undefined, 8))
-      for (let i = 0; i < 5; i++) jaws.add(box(0.012, 0.022, 0.012, white, [sx * 0.062, -0.005, 0.02 + i * 0.05]))
-    }
-    g.add(box(1.1, 0.02, 0.2, grey, [0, 0, -0.02]), box(0.02, 0.14, 0.1, olive, [0, 0.08, -0.36]), box(0.32, 0.015, 0.08, grey, [0, 0.02, -0.36]))
-    const props: THREE.Object3D[] = []
-    for (const sx of [-1, 1]) {
-      g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 12), dark, [sx * 0.28, -0.02, 0.04], [Math.PI / 2, 0, 0]))
-      g.add(mesh(new THREE.CircleGeometry(0.09, 20), mat('#c9ccd1', { opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }), [sx * 0.28, -0.02, 0.125]))
-      const p = new THREE.Group()
-      p.position.set(sx * 0.28, -0.02, 0.13)
-      p.add(box(0.18, 0.015, 0.008, dark))
-      props.push(p)
-      g.add(p)
-    }
-    g.position.set(0.9, 1.6, -1.2)
-    return { head: { obj: jaws, at: [0, 0.06, 0.05], size: 0.1 }, objs: world(k, g), update(t) { props.forEach((p) => (p.rotation.z = t * 40)); g.position.y = 1.6 + Math.sin(t * 1.5) * 0.05; g.rotation.z = Math.sin(t * 0.8) * 0.08 } }
   } },
   'aura.farming': { build(k) {
     const p = new Particles(50)
@@ -995,209 +946,6 @@ export const ITEMS: Record<string, Item3> = {
   'trail.afterimage': { build() { return { objs: [], ghosts: true } } },
 
   // ---- pets (the world, behind the rider) ----
-  'pet.pigeon': { build(k) {
-    const b = bird({ body: '#8a94a8', belly: '#a9b2c2', head: '#8a94a8', neck: '#3f8f86', beak: '#2a2f3c', legs: '#c0604a', size: 0.32 })
-    b.g.position.set(0.1, 0, -1.7)
-    return { head: { obj: b.headG, at: [0, 0.064, 0], size: 0.09 }, objs: world(k, b.g), update(t) { const hop = Math.abs(Math.sin(t * 7)); b.g.position.y = hop * 0.08; b.headG.position.z = 0.32 * 0.42 + Math.sin(t * 14) * 0.03; b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (t % 3 < 0.8 ? Math.sin(t * 30) * 0.6 : 0))) } }
-  } },
-  'pet.dog': { build(k) {
-    const g = new THREE.Group()
-    const fur = mat('#8b4a22', { rough: 0.85 }), dark = mat('#5e2f14', { rough: 0.85 })
-    g.add(mesh(new THREE.CapsuleGeometry(0.07, 0.38, 6, 14), fur, [0, 0.15, 0], [Math.PI / 2, 0, 0]))
-    const head = new THREE.Group()
-    head.position.set(0, 0.22, 0.28)
-    head.add(sphere(0.07, fur, [0, 0, 0], [0.9, 0.9, 1]))
-    head.add(sphere(0.045, fur, [0, -0.02, 0.08], [0.8, 0.7, 1.4]))
-    head.add(sphere(0.016, mat('#111111'), [0, -0.01, 0.145], undefined, 8))
-    head.add(box(0.025, 0.006, 0.05, mat('#e0383b'), [0, -0.055, 0.1], [0.3, 0, 0]))
-    const ears = [-1, 1].map((sx) => { const e = sphere(0.05, dark, [sx * 0.06, -0.01, -0.01], [0.3, 1, 0.7], 10); head.add(e); return e })
-    for (const sx of [-1, 1]) head.add(sphere(0.01, mat('#111111'), [sx * 0.035, 0.025, 0.055], undefined, 6))
-    g.add(head)
-    const legs = [[-1, 0.17], [1, 0.17], [-1, -0.17], [1, -0.17]].map(([sx, z]) => { const l = new THREE.Group(); l.position.set(sx! * 0.045, 0.1, z!); l.add(rod(v(), v(0, -0.09, 0), 0.018, fur)); g.add(l); return l })
-    const tail = new THREE.Mesh(taper([v(0, 0.17, -0.25), v(0, 0.22, -0.33), v(0, 0.27, -0.36)], 0.015, 0.006, { radial: 6 }), fur)
-    g.add(tail)
-    g.position.set(0.1, 0, -1.8)
-    return { head: { obj: head, at: [0, 0.062, 0], size: 0.1 }, objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 24 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1.4 : 0)) * 0.9)); ears.forEach((e, i) => (e.rotation.z = (i ? -1 : 1) * (0.4 + Math.sin(t * 24) * 0.4))); tail.rotation.y = Math.sin(t * 16) * 0.5; g.position.y = Math.abs(Math.sin(t * 24)) * 0.02 } }
-  } },
-  'pet.crab': { build(k) {
-    const g = new THREE.Group()
-    const red = mat('#e0383b', { rough: 0.45 }), dred = mat('#a8212b', { rough: 0.5 })
-    g.add(sphere(0.13, red, [0, 0.1, 0], [1.2, 0.45, 0.85]))
-    for (const sx of [-1, 1]) {
-      g.add(rod(v(sx * 0.05, 0.12, 0.07), v(sx * 0.05, 0.2, 0.09), 0.008, dred), sphere(0.018, mat('#111111'), [sx * 0.05, 0.21, 0.09], undefined, 8))
-      g.add(rod(v(sx * 0.12, 0.1, 0.06), v(sx * 0.2, 0.12, 0.16), 0.016, red))
-      g.add(sphere(0.05, red, [sx * 0.21, 0.13, 0.2], [0.8, 0.7, 1.2]))
-      for (let i = 0; i < 3; i++) g.add(rod(v(sx * 0.12, 0.08, -0.05 + i * 0.05), v(sx * 0.24, 0.0, -0.08 + i * 0.06), 0.01, dred))
-    }
-    g.position.set(0.1, 0, -1.7)
-    return { head: { obj: g, at: [0, 0.155, 0.02], size: 0.11 }, objs: world(k, g), update(t) { g.position.x = 0.1 + Math.sin(t * 3) * 0.25; g.rotation.y = Math.PI / 2 * 0 + Math.sin(t * 3) * 0.05; g.position.y = Math.abs(Math.sin(t * 18)) * 0.015 } }
-  } },
-  'pet.goose': { build(k) {
-    const b = bird({ body: '#f4f4f0', belly: '#e2e4e8', head: '#f4f4f0', beak: C.orange, legs: C.orange, size: 0.6, longNeck: true })
-    b.g.position.set(0.15, 0, -1.9)
-    const honk = textSprite('HONK', '#ffffff', 0.22)
-    honk.position.set(0.15, 1.25, -1.7)
-    return { head: { obj: b.headG, at: [0, 0.12, 0], size: 0.14 }, objs: world(k, b.g, honk), update(t) { b.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 14 + i * Math.PI) * 0.6)); b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.35 + Math.sin(t * 10) * 0.25))); b.headG.rotation.x = Math.sin(t * 7) * 0.15; honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 2 < 0.9; b.g.position.y = Math.abs(Math.sin(t * 14)) * 0.03 } }
-  } },
-  'pet.ducks': { build(k) {
-    const mum = bird({ body: '#8a6a4a', belly: '#a8875f', head: '#6b4f33', beak: C.orange, legs: C.orange, size: 0.4 })
-    mum.g.position.set(0.1, 0, -1.7)
-    const kids = [0, 1, 2, 3].map((i) => { const d = bird({ body: '#f5d33a', head: '#f5d33a', beak: C.orange, legs: C.orange, size: 0.17 }); d.g.position.set(0.1 + Math.sin(i) * 0.05, 0, -2.3 - i * 0.38); return d })
-    return { head: { obj: mum.headG, at: [0, 0.08, 0], size: 0.1 }, objs: world(k, mum.g, ...kids.map((d) => d.g)), update(t) { [mum, ...kids].forEach((d, i) => { d.g.rotation.z = Math.sin(t * 9 + i) * 0.12; d.g.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.02; d.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 9 + i + j * Math.PI) * 0.6)) }) } }
-  } },
-  'pet.drone': { build(k) {
-    const g = new THREE.Group()
-    const dark = mat('#2a2f3c', { metal: 0.5, rough: 0.35 })
-    g.add(box(0.14, 0.05, 0.18, dark))
-    const rotors: THREE.Mesh[] = []
-    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      g.add(rod(v(0, 0, 0), v(x * 0.17, 0.02, z * 0.17), 0.009, dark))
-      g.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 10), dark, [x * 0.17, 0.03, z * 0.17]))
-      const r = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.004, 24), mat('#c9d1dc', { opacity: 0.35, depthWrite: false }), [x * 0.17, 0.05, z * 0.17])
-      rotors.push(r)
-      g.add(r)
-    }
-    g.add(sphere(0.035, dark, [0, -0.05, 0.06]))
-    g.add(mesh(new THREE.CircleGeometry(0.02, 16), mat('#77c3ff', { emissive: '#1a4a7a', metal: 0.5, rough: 0.05 }), [0, -0.05, 0.096]))
-    const led = sphere(0.01, mat(C.red, { emissive: C.red, ei: 2 }), [0.06, 0.03, -0.09], undefined, 6)
-    g.add(led)
-    const flash = new THREE.PointLight('#ffffff', 0, 4)
-    flash.position.set(0, -0.05, 0.12)
-    g.add(flash)
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), blending: THREE.AdditiveBlending, depthWrite: false }))
-    glow.position.set(0, -0.05, 0.12)
-    g.add(glow)
-    g.scale.setScalar(1.8)
-    return {
-      head: { obj: g, at: [0, 0.03, 0], size: 0.09 }, objs: world(k, g),
-      update(t) {
-        g.position.set(-0.5 + Math.sin(t * 0.5) * 0.1, 1.5 + Math.sin(t * 1.4) * 0.06, -1.3)
-        g.lookAt(0, 1.2, 0.2)
-        rotors.forEach((r) => (r.rotation.y = t * 60))
-        // a flash now and then off the bike, and one every few seconds in a sprint on it, as on the Pixel Road; never
-        // held on under Reduce Motion (its light stays lit: nothing blinks)
-        const f = !k.ride.still && t > 0 && (k.ride.preview ? t % 2.5 > 1.2 && t % 2.5 < 1.32 : k.ride.effort >= 1.5 && t % 3 < 0.12)
-        flash.intensity = f ? 6 : 0
-        glow.scale.setScalar(f ? 0.8 : 0.001)
-      },
-    }
-  } },
-  'pet.ghost': { build(k) {
-    const pts: THREE.Vector2[] = []
-    for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI * 0.5; pts.push(new THREE.Vector2(Math.sin(a) * 0.22, 0.25 + Math.cos(a) * 0.22)) }
-    pts.push(new THREE.Vector2(0.22, -0.08))
-    const geo = new THREE.LatheGeometry(pts.reverse(), 28)
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute
-    for (let i = 0; i < pos.count; i++) if (pos.getY(i) < -0.07) pos.setY(i, -0.08 + Math.sin(Math.atan2(pos.getX(i), pos.getZ(i)) * 6) * 0.04)
-    geo.computeVertexNormals()
-    const g = new THREE.Group()
-    g.add(mesh(geo, mat('#eef3fa', { emissive: '#9fc6ff', ei: 0.35, opacity: 0.88, side: THREE.DoubleSide, rough: 0.6 })))
-    for (const sx of [-1, 1]) g.add(sphere(0.035, mat('#111111'), [sx * 0.07, 0.3, 0.19], [1, 1.4, 0.6], 8))
-    g.add(sphere(0.03, mat('#111111'), [0, 0.2, 0.205], [1, 1.2, 0.5], 8))
-    const light = new THREE.PointLight('#bfe0ff', 0.8, 2)
-    light.position.set(0, 0.2, 0)
-    g.add(light)
-    return { head: { obj: g, at: [0, 0.46, 0], size: 0.2 }, objs: world(k, g), update(t) { g.position.set(0.25 + Math.sin(t * 0.8) * 0.12, 0.6 + Math.sin(t * 1.6) * 0.08, -1.7); g.rotation.z = Math.sin(t * 1.6) * 0.08 } }
-  } },
-  'pet.ufo': { build(k) {
-    const pts = [new THREE.Vector2(0, -0.05), new THREE.Vector2(0.18, -0.06), new THREE.Vector2(0.45, -0.01), new THREE.Vector2(0.5, 0.02), new THREE.Vector2(0.3, 0.07), new THREE.Vector2(0, 0.08)]
-    const g = new THREE.Group()
-    g.add(mesh(new THREE.LatheGeometry(pts, 40), mat('#c9ccd1', { metal: 0.9, rough: 0.25 })))
-    g.add(mesh(new THREE.SphereGeometry(0.18, 24, 12, 0, TAU, 0, Math.PI / 2), mat('#9fdcff', { opacity: 0.55, metal: 0.2, rough: 0.05, emissive: '#1a4a6a' }), [0, 0.07, 0]))
-    const lights: THREE.Mesh[] = []
-    for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; const l = sphere(0.022, mat(C.gold, { emissive: C.gold, ei: 2 }), [Math.cos(a) * 0.46, 0.0, Math.sin(a) * 0.46], undefined, 8); lights.push(l); g.add(l) }
-    const beam = mesh(new THREE.CylinderGeometry(0.25, 0.85, 1, 32, 1, true), mat('#b7f0ff', { additive: true, opacity: 0.16, side: THREE.DoubleSide }))
-    const pool = mesh(new THREE.CircleGeometry(0.9, 32), mat('#b7f0ff', { additive: true, opacity: 0.25, map: soft() }), [0, 0.012, 0.1], [-Math.PI / 2, 0, 0])
-    const p = new Particles(30)
-    return {
-      head: { obj: g, at: [0, 0.24, 0], size: 0.18 }, objs: world(k, g, beam, pool, p.obj),
-      update(t) {
-        const y = 3.0 + Math.sin(t * 1.2) * 0.06
-        g.position.set(0, y, 0.1)
-        g.rotation.y = t * 1.5
-        // the lights walk round a step a second (nothing blinks)
-        lights.forEach((l, i) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = (i + Math.floor(t)) % 3 === 0 ? 3 : 0.4))
-        beam.scale.set(1, y - 0.05, 1)
-        beam.position.set(0, (y - 0.05) / 2, 0.1)
-        ;(beam.material as THREE.MeshBasicMaterial).opacity = 0.13 + 0.05 * Math.sin(t * 3)
-        for (let i = 0; i < 30; i++) { const age = (t * 0.4 + hash(i, 1)) % 1; const r = 0.15 + hash(i, 2) * 0.55 * (1 - age); const a = hash(i, 3) * TAU + t; p.set(i, Math.cos(a) * r, age * (y - 0.2), 0.1 + Math.sin(a) * r, '#e8fbff', 0.8 * Math.sin(age * Math.PI), 0.05) }
-        p.done()
-      },
-    }
-  } },
-  'pet.geese': { build(k) {
-    const flock = [0, 1, 2].map((i) => { const b = bird({ body: '#f4f4f0', belly: '#e2e4e8', head: '#f4f4f0', beak: C.orange, legs: C.orange, size: 0.6, longNeck: true }); b.g.position.set(-0.25 + i * 0.4, 0, -1.9 - i * 0.7); return b })
-    const honk = textSprite('HONK', '#ffffff', 0.24)
-    honk.position.set(0.15, 1.35, -2.3)
-    return { head: { obj: flock[0]!.headG, at: [0, 0.12, 0], size: 0.14 }, objs: world(k, ...flock.map((b) => b.g), honk), update(t) { flock.forEach((b, i) => { b.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 14 + j * Math.PI + i) * 0.6)); b.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 10 + i) * 0.3))); b.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.03 }); honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 1.4 < 0.7 } }
-  } },
-  'pet.hatchling': { build(k) {
-    const d = dragon(DRAGON, 9, { walk: true, shell: true, wingK: 0.45 })
-    d.g.scale.setScalar(0.3)
-    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g), update(t) { d.update(t); d.g.position.set(0.15, 0.11 + Math.abs(Math.sin(t * 4.5)) * 0.08, -1.6) } }
-  } },
-  'pet.drake': { build(k) {
-    const d = dragon(DRAGON, 5)
-    d.g.scale.setScalar(0.55)
-    const smoke = new Particles(30, false)
-    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, smoke.obj), update(t) { d.update(t); d.g.position.set(1.5, 1.2 + Math.sin(t * 1.5) * 0.08, -0.8); const m = k.toRider(d.mouth, v()); for (let i = 0; i < 30; i++) { const age = (t * 0.8 + hash(i, 1)) % 1; smoke.set(i, m.x + (hash(i, 2) - 0.5) * 0.2 * age, m.y + age * 0.5, m.z + age * 0.4, '#c9ccd1', ((k.ride.preview ? t % 6 < 2.5 : (k.ride.overFtp ?? k.ride.effort >= 1)) ? 0.7 : 0) * (1 - age), 0.08 + age * 0.25) } smoke.done() } }
-  } },
-  'pet.dragon': { build(k) {
-    const d = dragon(DRAGON, 3.2)
-    d.g.scale.setScalar(1.05)
-    const fire = breath(3.2)
-    const light = new THREE.PointLight('#ff8a2a', 0, 8)
-    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 2.6 + Math.sin(t * 1.0) * 0.15, -0.5); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1)); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
-  } },
-  'pet.elder': { build(k) {
-    const d = dragon(ELDER, 2.2)
-    d.g.scale.setScalar(1.7)
-    const fire = breath(7, 140)
-    const light = new THREE.PointLight('#ff9a3a', 0, 14)
-    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
-  } },
-  'pet.phoenix': { build(k) {
-    const g = new THREE.Group()
-    const em = (c: string, e: string, ei = 1) => mat(c, { emissive: e, ei, rough: 0.5, side: THREE.DoubleSide })
-    g.add(sphere(0.22, em('#ff8a2a', '#ff5a00', 0.8), [0, 0, 0], [0.8, 0.75, 1.3]))
-    const hd = new THREE.Group()
-    hd.position.set(0, 0.2, 0.3)
-    hd.add(sphere(0.12, em('#ffb347', '#ff7a00', 0.8)))
-    hd.add(mesh(new THREE.ConeGeometry(0.035, 0.14, 6), em('#ffe27a', '#ffb000'), [0, -0.02, 0.15], [Math.PI / 2, 0, 0]))
-    for (let i = 0; i < 4; i++) hd.add(new THREE.Mesh(taper([v(0, 0.08, -0.02), v(0, 0.2 + i * 0.03, -0.12 - i * 0.04), v(0, 0.24 + i * 0.04, -0.28 - i * 0.05)], 0.02, 0.003, { radial: 5 }), em('#ffe27a', '#ffb000', 1.2)))
-    for (const sx of [-1, 1]) hd.add(sphere(0.018, mat('#111111'), [sx * 0.08, 0.03, 0.07], undefined, 6))
-    g.add(hd)
-    const wings: THREE.Group[] = []
-    for (const sx of [-1, 1]) {
-      const w = new THREE.Group()
-      w.position.set(sx * 0.12, 0.08, 0)
-      for (let i = 0; i < 9; i++) { const u = i / 8; const len = 0.5 + 0.55 * Math.sin(u * 2.6 + 0.3); const f = mesh(new THREE.CircleGeometry(1, 12), em(i % 2 ? '#ffb347' : '#ff7a1a', i % 2 ? '#ff9a00' : '#e04000', 1.1), [sx * (0.15 + u * 0.75), 0.05, -0.1 - u * 0.35], [-Math.PI / 2, 0, sx * (0.3 + u * 0.5)], [0.08, len / 2, 1]); w.add(f) }
-      wings.push(w)
-      g.add(w)
-    }
-    const tails = [0, 1, 2].map((i) => { const geo = taper([v(0, 0, -0.25), v((i - 1) * 0.1, 0.05, -0.9), v((i - 1) * 0.2, -0.05, -1.7)], 0.07, 0.01, { radial: 6 }); g.add(new THREE.Mesh(geo, em(i === 1 ? '#ffe27a' : '#ff5a1a', i === 1 ? '#ffb000' : '#ff3000', 1.2))); return geo })
-    const p = new Particles(120, false)
-    const light = new THREE.PointLight('#ff9a3a', 3, 7)
-    g.add(light)
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: '#ff9a3a', blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.22 }))
-    halo.scale.set(2.0, 2.0, 1)
-    g.add(halo)
-    const w = v()
-    return {
-      head: { obj: hd, at: [0, 0.11, 0.02], size: 0.14 }, objs: world(k, g, p.obj),
-      update(t) {
-        g.position.set(2.0, 2.4 + Math.sin(t * 1.2) * 0.15, -0.6)
-        const f = Math.sin(t * 3.4)
-        wings[0]!.rotation.set(0, 0, -0.8 * f)
-        wings[1]!.rotation.set(0, 0, 0.8 * f)
-        tails.forEach((geo, i) => retaper(geo, [v(0, 0, -0.25), v((i - 1) * 0.1 + Math.sin(t * 3 + i) * 0.08, 0.05, -0.9), v((i - 1) * 0.22 + Math.sin(t * 3 + i + 1) * 0.15, -0.05 + Math.sin(t * 2 + i) * 0.1, -1.7)]))
-        // its embers, out where nothing may burn (the bird flies on)
-        p.obj.visible = !k.ride.noFire
-        for (let i = 0; i < 120; i++) { const age = (t * 0.9 + hash(i, 1)) % 1; w.set((hash(i, 2) - 0.5) * 0.4, (hash(i, 3) - 0.5) * 0.3, -0.4 - age * 3.2); k.toRider(g, w); p.set(i, w.x, w.y - age * 0.4, w.z, FIRE(age), 1 - age, 0.14 * (1 - age) + 0.05) }
-        p.done()
-      },
-    }
-  } },
 
   // ---- auras ----
   'aura.raincloud': { build(k) {
@@ -1234,8 +982,6 @@ export const ITEMS: Record<string, Item3> = {
     return { objs: world(k, col, pool, p.obj, light), aura: true, update(t) { (col.material as THREE.MeshBasicMaterial).opacity = 0.26 + 0.08 * Math.sin(t * 2); for (let i = 0; i < 80; i++) { const age = (t * 0.25 + hash(i, 1)) % 1; const a = hash(i, 2) * TAU, r = hash(i, 3) * 0.8; p.set(i, Math.cos(a) * r, age * 8, 0.1 + Math.sin(a) * r, '#fffbe6', Math.sin(age * Math.PI), 0.06) } p.done() } }
   } },
 }
-const DRAGON = { body: '#2f9e5a', belly: '#f2e27a', wing: '#58c27f', horn: '#f4f1e6', eye: '#f2c230' }
-const ELDER = { body: '#d4a72c', belly: '#fff3cf', wing: '#e8c374', horn: '#fff8e0', eye: '#e0383b' }
 
 /**
  * A handlebar mustache drawn on in marker pen by a friend watching the ride (a Hogbucks prank: `look.mustache`), over

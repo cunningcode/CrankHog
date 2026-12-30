@@ -47,7 +47,7 @@ function kx(): Kx {
 const PETS = CATALOG.filter((i) => i.slot === 'pet' && i.id !== 'pet.none').map((i) => i.id)
 
 describe('pets in 3D', () => {
-  it('each say where their head is, under their own model', () => {
+  it('each say where their head is, under their own model', { timeout: 60_000 }, () => {
     for (const id of PETS) {
       const k = kx()
       const b = ITEMS[id]!.build(k)

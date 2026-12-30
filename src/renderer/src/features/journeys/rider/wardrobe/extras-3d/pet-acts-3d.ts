@@ -69,7 +69,7 @@ export function petHat3d(kind: PetHatKind): THREE.Group {
 }
 
 /** How high a pet's middle is over where its model puts it, m: what a flip turns it about. Flyers' models are their middles. */
-const MIDDLE: Record<string, number> = { 'pet.pigeon': 0.12, 'pet.dog': 0.15, 'pet.crab': 0.1, 'pet.goose': 0.3, 'pet.ducks': 0.12, 'pet.geese': 0.3, 'pet.hatchling': 0.15, 'pet.shark': 0.3 }
+const MIDDLE: Record<string, number> = { 'pet.pigeon': 0.2, 'pet.dog': 0.17, 'pet.crab': 0.09, 'pet.goose': 0.36, 'pet.ducks': 0.18, 'pet.geese': 0.36, 'pet.hatchling': 0.2, 'pet.shark': 0.28 }
 
 /** The fetch's moments, as the Pixel Road has them. */
 const FETCH = { walk: { land: 0.7, go: [0.7, 1.7], pick: 1.85, back: [2.0, 3.0], drop: 4.1 }, fly: { land: 0.7, go: [0.2, 0.7], pick: 0.7, back: [0.9, 1.9], drop: 4.1 } } as const
