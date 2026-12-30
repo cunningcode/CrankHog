@@ -77,6 +77,24 @@ describe('garminSessionWorkout', () => {
     expect(back).toMatchObject({ strokeType: 'BACKSTROKE', durationValue: 200 })
   })
 
+  // the report: a yard plan reached the watch as a 25 m pool, 200y as 175 m
+  it('sends a swim written in yards, with no pool named, as a 25 yd pool, each step the distance it says', () => {
+    const p = parseSession('Swim', ['Warm-up', '- 200y easy', '', 'Drills 4x', '- 50y kick with board', '- 20s rest', '', 'Main set 3x', '- 150y easy steady', '- 30s rest'].join('\n'))
+    const r = ok(garminSessionWorkout({ sport: 'swim', name: 'Drills', sections: p.sections, pool: null, thresholds }))
+    expect(r.workout).toMatchObject({ poolLength: 25, poolLengthUnit: 'YARD', segments: [{ poolLength: 25, poolLengthUnit: 'YARD' }] })
+    const swum = r.workout.segments[0]!.steps.flatMap((s) => (s.type === 'WorkoutRepeatStep' ? s.steps : [s])).filter((s) => s.durationType === 'DISTANCE')
+    expect(swum.map((s) => [s.durationValue, s.durationValueType])).toEqual([[200, 'YARD'], [50, 'YARD'], [150, 'YARD']])
+    // it came out as metres before, so it goes again once
+    expect(r.version).toBe(3)
+  })
+
+  it('leaves a swim that names its pool, or is in metres, as it was', () => {
+    const yards = parseSession('Swim', '- 100y').sections
+    const metres = parseSession('Swim', '- 100mtr').sections
+    expect(ok(garminSessionWorkout({ sport: 'swim', name: 'A', sections: yards, pool: '50m', thresholds }))).toMatchObject({ version: 1, workout: { poolLength: 50, poolLengthUnit: 'METER' } })
+    expect(ok(garminSessionWorkout({ sport: 'swim', name: 'B', sections: metres, thresholds }))).toMatchObject({ version: 1, workout: { poolLength: 25, poolLengthUnit: 'METER' } })
+  })
+
   it('writes a swim’s lengths in the pool’s unit, in whole lengths, whatever the step was written in', () => {
     const p = parseSession('swim.txt', ['- 100mtr', '- 200y'].join('\n'))
     const yards = ok(garminSessionWorkout({ sport: 'swim', name: 'Mixed', sections: p.sections, pool: '25y', thresholds })).workout
@@ -185,7 +203,7 @@ describe('strength, cardio, yoga and pilates by exercise', () => {
     const p = parseSession('gym.txt', ['sport: other', '', 'Circuit 3x', '- 45s Squats', '- 30s rest'].join('\n'))
     const made = garminSessionWorkout({ sport: 'other', name: 'Strength: legs', sections: p.sections, thresholds })
     expect(made).toMatchObject({ ok: true, version: 1 })
-    expect(GARMIN_WORKOUT_VERSION).toBe(2)
+    expect(GARMIN_WORKOUT_VERSION).toBe(3)
     const rep = (made.ok ? made.workout.segments[0]!.steps[0] : null) as GarminRepeatStep
     // no exercise matched, intervals as before
     expect(rep.steps[0]).toMatchObject({ intensity: 'INTERVAL', exerciseName: null, description: 'Squats' })

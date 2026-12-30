@@ -27,6 +27,7 @@
 // Garmin takes at most 100 steps in a workout (250 across a multisport); more is refused here, with words.
 import type { CadenceTarget, PowerTarget, Segment, Workout } from './model'
 import { isSessionKind, KIND_FAMILY, matchExercise, type SessionKind } from './exercises'
+import { yardPool } from '../multisport/pool'
 import type { PoolLength, SessionSection, SessionStep, StepTarget } from '../multisport/model'
 import type { SessionThresholds } from '../multisport/estimate'
 import { PACE_ZONE_FRACTION } from '../multisport/estimate'
@@ -104,10 +105,11 @@ const MAX_SEGMENTS = 25
  * (`version` on the result): bump this, and give that version to what would come out differently, whenever a change
  * makes the same session come out differently, so a newer app sends what an older one sent again (once), and an older
  * app leaves a newer one's alone rather than the two re-sending each other's forever (renderer plan/garmin-push.ts
- * `followGarminEdits`). 2: strength, cardio, yoga and pilates sessions by exercise (a kind, reps or weights); every
- * other session still comes out as in 1, so it isn't sent again.
+ * `followGarminEdits`). 2: strength, cardio, yoga and pilates sessions by exercise (a kind, reps or weights); 3: a swim
+ * written in yards with no pool goes as a 25 yd pool (as 25 m before, so 200 yd went as 175 m). Every other session
+ * still comes out as in 1, so it isn't sent again.
  */
-export const GARMIN_WORKOUT_VERSION = 2
+export const GARMIN_WORKOUT_VERSION = 3
 
 /** Garmin's most steps in a single-sport workout. */
 
@@ -431,7 +433,8 @@ const EFFORT_ZONE: Record<string, number> = { easy: 2, moderate: 3, hard: 4, max
 /**
  * A run, swim or other session (its steps as parsed from intervals.icu text, core/multisport/parse.ts) for a Garmin
  * watch. One with no steps but a length goes as a single step of that length (a run at the effort's heart-rate zone).
- * Swims need their pool: a session with none goes as a 25 m pool.
+ * Swims need their pool: one with none goes as a 25 yd pool when it's
+ * written in yards, else as a 25 m one.
  */
 export function garminSessionWorkout(input: {
   sport: 'run' | 'swim' | 'other'
@@ -451,7 +454,8 @@ export function garminSessionWorkout(input: {
   // a kind this build doesn't know (synced from a newer one) is no kind
   const kind = isSessionKind(input.kind) ? input.kind : null
   const exercises = other && byExercise(input.sections, kind)
-  const pool = swim ? POOL[input.pool ?? '25m'] : null
+  const yards = swim && !input.pool ? yardPool(input.sections) : null
+  const pool = swim ? POOL[input.pool ?? yards ?? '25m'] : null
   const sport: GarminSport = swim ? 'LAP_SWIMMING' : other ? (kind ? KIND_SPORT[kind] : otherSport(input.name)) : 'RUNNING'
   const steps: GarminStep[] = []
   for (const sec of input.sections) {
@@ -475,7 +479,7 @@ export function garminSessionWorkout(input: {
       ...(zone ? { targetType: 'HEART_RATE' as const, targetValue: zone } : {}),
     })
   }
-  return finish(input.name, input.notes ?? null, sport, steps, pool, exercises ? 2 : 1)
+  return finish(input.name, input.notes ?? null, sport, steps, pool, exercises ? 2 : yards ? 3 : 1)
 }
 
 /**
