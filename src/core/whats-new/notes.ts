@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.22.0',
+    title: 'Every sport in Community, if you want it, and a bottom row on the phone you choose.',
+    points: [
+      'Turn on Every sport in Community in Settings and friends see your runs, swims and gym sessions, with kudos and comments.',
+      'On the phone, More → Edit bottom row picks the three tabs around Ride.',
+      'Once you’ve trained today, Home suggests an easy spin or calling it done, not another hard workout.',
+      'A swim written in yards goes to Garmin as a 25 yd pool, at the distances it says.',
+    ],
+  },
+  {
     version: '2.21.6',
     title: 'Each Hogbucks rank has a badge you can tell apart.',
     points: ['The two ranks of each metal no longer look alike: one is a dark boar on a bright coin, the other a bright boar on a dark one, and the top ranks have colours of their own.'],
