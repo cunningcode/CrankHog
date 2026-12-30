@@ -61,3 +61,28 @@ export const NAV: NavItem[] = [
 
 /** A count on a nav item, short enough for its pill: above 9 it shows "9+" (its label still says the whole number). */
 export const badgeText = (n: number): string => (n > 9 ? '9+' : String(n))
+
+type NavTo = NavItem['to']
+
+/** The phone's bottom row: three tabs of the rider's choosing, two left of the Ride button and one right of it, beside More. */
+export const DEFAULT_TABS: readonly NavTo[] = ['/', '/workouts', '/coach']
+
+/** What a tab can be: any page in the nav but the games (never in with the training). */
+export const canBeTab = (n: Pick<NavItem, 'group'>) => n.group !== 'play'
+
+/**
+ * The three tabs to show: the rider's, in their order. One this build hasn't got (Community with no accounts), a page
+ * since removed or a repeat gives its place to the first of the usual tabs not already there.
+ */
+export function shownTabs<T extends Pick<NavItem, 'to' | 'group'>>(chosen: readonly string[], items: readonly T[]): T[] {
+  const can = items.filter(canBeTab)
+  const wanted = DEFAULT_TABS.map((_, i) => can.find((n) => n.to === chosen[i] && !chosen.slice(0, i).includes(n.to)))
+  const spare = [...DEFAULT_TABS.map((to) => can.find((n) => n.to === to)), ...can].filter((n): n is T => !!n && !wanted.includes(n))
+  return wanted.flatMap((n) => n ?? spare.shift() ?? [])
+}
+
+/** The tabs with `to` in place `slot`; when it's already in another, the two change places. */
+export function placeTab(tabs: readonly string[], slot: number, to: string): string[] {
+  const from = tabs.indexOf(to)
+  return tabs.map((t, i) => (i === slot ? to : i === from ? tabs[slot]! : t))
+}

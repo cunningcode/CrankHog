@@ -397,6 +397,7 @@ If pairing doesn't work in Bluefy, report a bug from **Settings → About**: the
 **Good to know**
 
 - The phone app keeps its rides in that phone's browser, separate from the Mac app. Sign in to your account (**Settings → Account**) on both and they sync; or use **Settings → Data & backup** to move a backup zip between them.
+- Choose the three tabs around the Ride button in **More → Edit bottom row**.
 - Google Calendar needs the Mac app, because it keeps its sign-in on the Mac. So do natural voices and Ride with others. Strava, Garmin Connect and intervals.icu work here too, through your CrankHog account (rides upload to intervals.icu from the Mac app). On the phone, the coaches use their built-in lines, and a plan document comes in through the template.
 - It updates itself: the next time it opens online, it loads the latest version.
 
