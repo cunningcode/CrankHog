@@ -12,7 +12,15 @@ import { ExpandedRide } from './ExpandedRide'
 import { canExpand, expandableViews, VIEW_LABELS, type PanelView } from './ride-views'
 import { usePanelView } from './use-panel-view'
 
-const choose = (view: PanelView) => void patchSettings({ journeys: { ...settingsStore.getState().journeys, view } })
+/**
+ * Keeps the rider's pick. On a ride with made-up 3D country (ride-views.ts `panelChoice`) 3D goes in `madeView` alone; the
+ * Pixel Road or the flat map take `madeView` back off 3D and are kept as `view`, as everywhere.
+ */
+const chooser = (made: boolean) => (view: PanelView) => {
+  const journeys = settingsStore.getState().journeys
+  if (made && view === '3d') void patchSettings({ journeys: { ...journeys, madeView: '3d' } })
+  else void patchSettings({ journeys: { ...journeys, view, ...(made ? { madeView: 'road' as const } : {}) } })
+}
 
 /** Whether the whole window is open, kept so the next ride can start the same way (Settings → Full-window view). */
 const keepExpanded = (lastExpanded: boolean) => {
@@ -29,7 +37,8 @@ const keepExpanded = (lastExpanded: boolean) => {
  * way, unless the rider would rather always start on the ride screen.
  */
 export function RideViews() {
-  const { views, shown, tiles } = usePanelView()
+  const { views, shown, tiles, made } = usePanelView()
+  const choose = chooser(made)
   const rideId = useRide((s) => s.rideId)
   const startIn = useSettings((s) => s.hud.cockpit.startIn)
   const lastExpanded = useSettings((s) => s.hud.cockpit.lastExpanded)

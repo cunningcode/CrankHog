@@ -32,17 +32,23 @@ function routeRide(route: Route): RouteTick {
   return tick
 }
 
-function viewsWith(realMap: AppSettings['journeys']['realMap'], rideAlong: AppSettings['coach']['rideAlong'] = 'open') {
-  settingsStore.setState({ coach: { ...SETTINGS.coach, rideAlong }, journeys: { ...SETTINGS.journeys, realMap, view: '3d' } })
+function viewsWith(
+  realMap: AppSettings['journeys']['realMap'],
+  rideAlong: AppSettings['coach']['rideAlong'] = 'open',
+  madeView: AppSettings['journeys']['madeView'] = 'road',
+) {
+  settingsStore.setState({ coach: { ...SETTINGS.coach, rideAlong }, journeys: { ...SETTINGS.journeys, realMap, view: '3d', madeView } })
   return renderHook(() => usePanelView()).result.current
 }
 
 describe('the views of a route ride', () => {
   it('offers every view on an imported course, on the real map only where that’s allowed (All)', () => {
     routeRide(gpx)
-    expect(viewsWith('famous')).toEqual({ views: ['3d', 'map', 'road'], shown: '3d', tiles: false })
-    expect(viewsWith('all')).toEqual({ views: ['3d', 'map', 'road'], shown: '3d', tiles: true })
-    expect(viewsWith('off')).toEqual({ views: ['3d', 'map', 'road'], shown: '3d', tiles: false })
+    // without the real map its 3D is made up, so it starts on the flat map it had before, until 3D is picked
+    expect(viewsWith('famous')).toEqual({ views: ['3d', 'map', 'road'], shown: 'map', tiles: false, made: true })
+    expect(viewsWith('famous', 'open', '3d').shown).toBe('3d')
+    expect(viewsWith('all')).toEqual({ views: ['3d', 'map', 'road'], shown: '3d', tiles: true, made: false })
+    expect(viewsWith('off')).toEqual({ views: ['3d', 'map', 'road'], shown: 'map', tiles: false, made: true })
     // the ride-along turned off: the map views alone
     expect(viewsWith('all', 'off').views).toEqual(['3d', 'map'])
   })
@@ -51,15 +57,15 @@ describe('the views of a route ride', () => {
     routeRide({ ...gpx, public: true })
     expect(viewsWith('famous').tiles).toBe(true)
     // off is off, public or not
-    expect(viewsWith('off')).toEqual({ views: ['3d', 'map', 'road'], shown: '3d', tiles: false })
+    expect(viewsWith('off')).toEqual({ views: ['3d', 'map', 'road'], shown: 'map', tiles: false, made: true })
   })
 
   it('gives demo routes and the shared tracks 3D, and never a map: they’re nowhere', () => {
     const tick = routeRide(demoRoutes()[0]!)
     const s = rideStore.getState()
     expect(s.journeyCourse).toBeNull()
-    expect(viewsWith('all')).toEqual({ views: ['3d', 'road'], shown: '3d', tiles: false })
-    expect(viewsWith('off').shown).toBe('3d')
+    expect(viewsWith('all')).toEqual({ views: ['3d', 'road'], shown: 'road', tiles: false, made: true })
+    expect(viewsWith('off', 'open', '3d').shown).toBe('3d')
     // only the 3D view knows of its road
     expect(courseTickOf(s)).toBeNull()
     expect(viewCourseOf(s)?.madeUp).toBe(true)
@@ -69,12 +75,15 @@ describe('the views of a route ride', () => {
 
   it('gives a Flat ride 3D too, from its first tick', () => {
     rideStore.setState({ active: true, rideId: 'r2', journeyCourse: null, viewCourse: flatViewCourse(flatCourse('oval')!), plan: null })
-    expect(viewsWith('famous')).toEqual({ views: ['road'], shown: 'road', tiles: false })
+    expect(viewsWith('famous')).toEqual({ views: ['road'], shown: 'road', tiles: false, made: true })
     rideStore.setState({ plan: { ...IDLE_TICK, speed: 9, flatRoad: { distM: 120, speedMps: 9 } } })
-    expect(viewsWith('famous')).toEqual({ views: ['3d', 'road'], shown: '3d', tiles: false })
+    // the Pixel Road first, as Flat rides always started, and 3D once the rider picks it
+    expect(viewsWith('famous')).toEqual({ views: ['3d', 'road'], shown: 'road', tiles: false, made: true })
+    expect(viewsWith('famous', 'open', '3d').shown).toBe('3d')
     expect(viewTickOf(rideStore.getState())).toMatchObject({ rideM: 120, speedMps: 9, ele: 0, gradePct: 0 })
-    // the ride-along turned off in Settings leaves 3D
-    expect(viewsWith('off', 'off')).toEqual({ views: ['3d'], shown: '3d', tiles: false })
+    // the ride-along turned off in Settings: no panel, as before, until the rider has picked 3D
+    expect(viewsWith('off', 'off')).toEqual({ views: [], shown: null, tiles: false, made: true })
+    expect(viewsWith('off', 'off', '3d')).toEqual({ views: ['3d'], shown: '3d', tiles: false, made: true })
   })
 
   it('shows the rider where the route ride has them, the same reading each time for the same tick', () => {

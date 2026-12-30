@@ -205,6 +205,8 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
       const [one, two, three] = DEFAULT_TABS.map((to, i) => (s.tabBar[i] ?? to).replace(/^\//, '') || 'home')
       tracker.track('nav.tabs', { one, two, three })
     }
+    // on a ride whose 3D is made up on the device (no real map), picking 3D or back to the Pixel Road
+    if (s.journeys.madeView !== prev.journeys.madeView && byRider()) tracker.track('ride.view', { view: s.journeys.madeView, made: true })
   })
 
   // only the rider ever puts it up; it comes down by itself as a ride ends

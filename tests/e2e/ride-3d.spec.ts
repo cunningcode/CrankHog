@@ -39,6 +39,8 @@ for (const { name, where, tabs } of [
     await page.getByTestId('start-ride').click()
     const views = page.getByRole('radiogroup', { name: 'Ride view' }).getByRole('radio')
     await expect(views).toHaveText(tabs)
+    // these rides start where they did before they had 3D; picking it once keeps it
+    await views.first().click()
     await expect(views.first()).toBeChecked()
     await page.waitForTimeout(2000) // the cover says nothing for its first moment
     await drawn(page, 'journey-map')

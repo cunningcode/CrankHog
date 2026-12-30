@@ -48,6 +48,28 @@ export function shownView(chosen: PanelView, views: readonly PanelView[]): Panel
 }
 
 /**
+ * The views a ride offers and the one it starts on, from the rider's choices. Where 3D is the real map (`tiles`) that's
+ * `view`, as it always was. Elsewhere 3D stands on country made up on the device, new on those rides, so they keep to
+ * the Pixel Road until the rider picks 3D on one (`madeView`), and with the Pixel Road hidden (ride-along off) they
+ * offer no 3D panel until then; until 3D is picked they show what they did before it, a journey's flat map unless the
+ * Pixel Road was picked as `view`.
+ */
+export function panelChoice(o: {
+  views: readonly PanelView[]
+  tiles: boolean
+  view: PanelView
+  madeView: AppSettings['journeys']['madeView']
+  rideAlong: boolean
+}): { views: PanelView[]; shown: PanelView | null; made: boolean } {
+  if (o.tiles) return { views: [...o.views], shown: shownView(o.view, o.views), made: false }
+  const views = !o.rideAlong && o.madeView !== '3d' ? o.views.filter((v) => v !== '3d') : [...o.views]
+  // what these rides showed before they had 3D: a journey's flat map unless the Pixel Road was picked, else the Pixel Road
+  const before: PanelView = o.view !== 'road' && views.includes('map') ? 'map' : 'road'
+  const chosen = o.madeView === '3d' ? '3d' : before
+  return { views, shown: shownView(chosen, views), made: true }
+}
+
+/**
  * Whether the view on screen can open to the whole window. 3D can on any ride. The map can only where the real map is
  * allowed (`tiles`: with it off, or for a route kept offline, the map is a line drawn on its own). The Pixel Road needs nothing downloaded, so it opens on any ride, while it's riding and open on the ride
  * screen (`roadReady`): folded, there's no picture to blow up.

@@ -167,6 +167,12 @@ export const JourneyPrefsSchema = z.object({
   /** What the ride screen's panel shows on a journey: the 2D view ('road', the Pixel Road since it replaced the old flat ride-along), the map, or the map in 3D. */
   view: z.enum(['road', 'map', '3d']).default('3d'),
   /**
+   * The same choice on a ride whose 3D is made up on the device (no real map: a Flat ride, a demo route, a shared track,
+   * a route of the rider's own, Real map off). It starts on the Pixel Road, the view these rides always had, until the
+   * rider picks 3D on one; a rider with the Pixel Road hidden gets no 3D panel there until they do.
+   */
+  madeView: z.enum(['road', '3d']).default('road'),
+  /**
    * A real map under the journey (OpenFreeMap tiles and AWS terrain, src/shared/map-tiles.ts): for the famous
    * journeys CrankHog ships, for imported routes too, or never (the road drawn offline). Imported routes are
    * the rider's own and can start at their door, so they stay offline unless the rider says otherwise.

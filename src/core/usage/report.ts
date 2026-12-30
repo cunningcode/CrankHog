@@ -329,7 +329,7 @@ const PROPS: { [N in UsageName]: Record<(typeof USAGE_EVENTS)[N][number], string
   },
   'ride.end': { min: 'Minutes' },
   'ride.friends': { n: 'Friends beside them' },
-  'ride.view': { view: 'Changed to' },
+  'ride.view': { view: 'Changed to', made: 'On a ride with no real map' },
   'wardrobe.wear': { slot: 'Wardrobe slots', item: 'Things put on' },
   'shop.look': { item: 'Shop items opened' },
   'coach.chat': { coach: 'Coaches messaged', photo: 'Sent with a picture' },

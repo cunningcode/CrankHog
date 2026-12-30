@@ -53,6 +53,7 @@ export const FEATURES: Readonly<Record<string, Counted>> = {
 export const COUNTED_SETTINGS: Readonly<Record<string, UsageName>> = {
   'coach.personaId': 'app.open',
   'journeys.view': 'ride.start',
+  'journeys.madeView': 'ride.view',
   'journeys.enabled': 'ride.start',
   'journeys.mode': 'ride.start',
   'journeys.activeId': 'ride.start',

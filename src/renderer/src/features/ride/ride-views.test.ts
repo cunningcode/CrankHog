@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canExpand, expandableViews, panelViews, realMapAllowed, shownView, VIEW_LABELS } from './ride-views'
+import { canExpand, expandableViews, panelChoice, panelViews, realMapAllowed, shownView, VIEW_LABELS } from './ride-views'
 
 describe('ride panel views', () => {
   it('gives famous journeys the real map, and imported routes only when asked', () => {
@@ -72,5 +72,31 @@ describe('ride panel views', () => {
     // with the real map off, 3D and the Pixel Road
     expect(expandableViews(['3d', 'map', 'road'], { roadReady: true })).toEqual(['3d', 'road'])
     expect(expandableViews(['road'], { roadReady: true })).toEqual(['road'])
+  })
+
+  describe('panelChoice', () => {
+    const flat = panelViews({ rideAlong: true, journey: false, road: true })
+    const drawn = panelViews({ rideAlong: true, journey: true, road: true })
+
+    it('keeps the rider’s view where 3D is the real map', () => {
+      expect(panelChoice({ views: drawn, tiles: true, view: '3d', madeView: 'road', rideAlong: true })).toEqual({ views: ['3d', 'map', 'road'], shown: '3d', made: false })
+      expect(panelChoice({ views: drawn, tiles: true, view: 'road', madeView: '3d', rideAlong: true }).shown).toBe('road')
+    })
+
+    it('starts made-up 3D rides where they were before 3D, until the rider picks it', () => {
+      expect(panelChoice({ views: flat, tiles: false, view: '3d', madeView: 'road', rideAlong: true })).toEqual({ views: ['3d', 'road'], shown: 'road', made: true })
+      expect(panelChoice({ views: drawn, tiles: false, view: '3d', madeView: 'road', rideAlong: true }).shown).toBe('map')
+      expect(panelChoice({ views: drawn, tiles: false, view: 'road', madeView: 'road', rideAlong: true }).shown).toBe('road')
+      expect(panelChoice({ views: flat, tiles: false, view: 'road', madeView: '3d', rideAlong: true }).shown).toBe('3d')
+      expect(panelChoice({ views: drawn, tiles: false, view: 'map', madeView: '3d', rideAlong: true }).shown).toBe('3d')
+    })
+
+    it('gives a rider with the Pixel Road hidden no 3D panel on those rides until they pick 3D', () => {
+      const hidden = panelViews({ rideAlong: false, journey: false, road: true })
+      expect(panelChoice({ views: hidden, tiles: false, view: '3d', madeView: 'road', rideAlong: false })).toEqual({ views: [], shown: null, made: true })
+      expect(panelChoice({ views: hidden, tiles: false, view: '3d', madeView: '3d', rideAlong: false }).shown).toBe('3d')
+      const journey = panelViews({ rideAlong: false, journey: true, road: true })
+      expect(panelChoice({ views: journey, tiles: false, view: '3d', madeView: 'road', rideAlong: false })).toEqual({ views: ['map'], shown: 'map', made: true })
+    })
   })
 })
