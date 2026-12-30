@@ -18,6 +18,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.21.6',
+    title: 'Each Hogbucks rank has a badge you can tell apart.',
+    points: ['The two ranks of each metal no longer look alike: one is a dark boar on a bright coin, the other a bright boar on a dark one, and the top ranks have colours of their own.'],
+  },
+  {
     version: '2.21.5',
     title: 'Strength sessions from Garmin Connect count their minutes.',
     points: [
