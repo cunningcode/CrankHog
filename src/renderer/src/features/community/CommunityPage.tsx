@@ -34,7 +34,7 @@ export function CommunityPage() {
     void refreshCommunity()
   }, [status.signedIn, current])
 
-  const header = <PageHeader title="Community" subtitle="Your friends’ rides and profiles, the boards, challenges and crews." />
+  const header = <PageHeader title="Community" subtitle="Your friends’ training and profiles, the boards, challenges and crews." />
 
   if (!status.signedIn) {
     return (

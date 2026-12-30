@@ -37,12 +37,18 @@ const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
 ]
 
 const GARMIN_RIDES_HINT =
-  'Everything Garmin Connect sends here (Settings, Connections), each with its page as you see it, under the switches above: rides in the feed like your CrankHog rides, and runs, swims and the rest on your profile. Each is credited to Garmin and your device. They count in your profile’s totals, year, form and awards, and rides on friends’ boards too. Off leaves Garmin out of everything friends see, and takes down what’s up, from every device; turned back on, the last five weeks go up again.'
+  'Everything Garmin Connect sends here (Settings, Connections), each with its page as you see it, under the switches above: rides in the feed like your CrankHog rides, and runs, swims and the rest on your profile (in the feed too with Every sport in Community on). Each is credited to Garmin and your device. They count in your profile’s totals, year, form and awards, and on friends’ leaderboards too (runs, swims and the rest only with Every sport in Community on). Off leaves Garmin out of everything friends see, and takes down what’s up, from every device; turned back on, the last five weeks go up again.'
 
 const GARMIN_ROUTES_HINT =
-  'The GPS track of your Garmin activities, drawn as an outline on your friends’ own devices, never on a map service. Only friends see it: never crew-mates who aren’t friends, anyone watching you ride, your coach or Claude. Off takes the routes already shared down.'
+  'The GPS track of your Garmin activities, drawn as an outline (in the feed and on each one’s page) on your friends’ own devices, never on a map service. Only friends see it: never crew-mates who aren’t friends, anyone watching you ride, your coach or Claude. Off takes the routes already shared down.'
 
 const GARMIN_ENDS_HINT = `Leaves the first and last ${HIDE_ENDS_M} m off every route before it leaves this device, so a ride from your door doesn’t show where you live. A route under ${(HIDE_ENDS_M * 2) / 1000} km doesn’t go at all.`
+
+const EVERY_SPORT_HINT =
+  'Your runs, swims, gym sessions and the rest go in your friends’ feed, with kudos and comments, and on their leaderboards, beside your rides. Off, they stay on your profile alone, as before, and sessions you log yourself don’t go up at all.'
+
+const SESSIONS_HINT =
+  'Gym sessions you log on the Gym page, activities you type in, and runs, swims and others from FIT files: the sport, when, how long and how far, in the feed, on your profile and on friends’ leaderboards, under a plain name like “Strength training” or “Squash”. Never your title, notes, sets, effort or heart rate. The last five weeks go up; one your watch recorded too goes as Garmin’s instead. Off takes them down.'
 
 const SYNCED_RIDES_HINT =
   'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Connections). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review, and each is listed on your profile’s Activities tab unless you turn that off under Your profile. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
@@ -418,6 +424,22 @@ export function CommunitySection() {
             disabled={!prefs.shareRides}
             onChange={(v) => void save({ shareGarminRides: v })}
             label={prefs.shareGarminRides ? 'On' : 'Off'}
+          />
+        </Field>
+        <Field label="Every sport in Community" hint={EVERY_SPORT_HINT}>
+          <Switch
+            checked={prefs.everySport}
+            disabled={!agreed || !prefs.shareRides}
+            onChange={(v) => void save({ everySport: v })}
+            label={prefs.everySport ? 'On' : 'Off'}
+          />
+        </Field>
+        <Field label="Sessions I log myself" hint={SESSIONS_HINT}>
+          <Switch
+            checked={prefs.everySport && prefs.shareSessions}
+            disabled={!agreed || !prefs.shareRides || !prefs.everySport}
+            onChange={(v) => void save({ shareSessions: v })}
+            label={prefs.shareSessions ? 'On' : 'Off'}
           />
         </Field>
         <Field label="Show my routes to friends" hint={GARMIN_ROUTES_HINT}>

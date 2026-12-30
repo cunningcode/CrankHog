@@ -53,6 +53,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.unpublishSynced()
     case 'unpublishGarmin':
       return api.unpublishGarmin()
+    case 'unpublishSessions':
+      return api.unpublishSessions()
     case 'publishSports':
       return api.publishSports(op.rows)
     case 'unpublishSports':
@@ -62,7 +64,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'dropGarminCopies':
       return api.dropGarminCopies(op.shareIds, op.shape, op.noHr)
     case 'sportShares':
-      return api.sportShares(op.from, op.to, op.userId)
+      return api.sportShares(op.from, op.to, op.userId, op.feed ?? false)
     case 'garminShare':
       return api.garminShare(op.id, op.from)
     case 'activities':
@@ -76,9 +78,9 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'rideStreams':
       return api.rideStreams(op.activityId)
     case 'kudos':
-      return api.kudos(op.activityId, op.on)
+      return api.kudos(op.activityId, op.on, op.of)
     case 'comment':
-      return api.comment(op.activityId, op.body)
+      return api.comment(op.activityId, op.body, op.of)
     case 'deleteComment':
       return api.deleteComment(op.id)
     case 'entries':
@@ -292,7 +294,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'feedRide':
       return api.feedRide(op.activityId)
     case 'react':
-      return api.react(op.activityId, op.kind, op.on)
+      return api.react(op.activityId, op.kind, op.on, op.of)
     case 'duels':
       return api.duels()
     case 'startDuel':

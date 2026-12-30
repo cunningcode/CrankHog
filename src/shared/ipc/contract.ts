@@ -366,6 +366,10 @@ const ActivityPushSchema = z.object({
   garminShape: z.number().int().min(0).max(32767).nullable().optional(),
 })
 const Uuid = z.string().uuid()
+/** A sport_shares row's id: a Garmin activity's, or one the rider logged themselves (as the database checks it). */
+const SportShareId = z.string().regex(/^(garmin-[0-9]{1,16}|own-[0-9A-Za-z_-]{1,64})$/)
+/** What kudos, a reaction or a comment is on: a ride, or a run, swim or other session (its sport_shares row). */
+const SocialOnSchema = z.enum(['ride', 'sport']).optional()
 /** Something a rider writes for friends (a status, a cheer, a crew's name): no listed words. */
 const Said = (max: number) => z.string().trim().min(1).max(max).refine((b) => !hasBlockedWords(b), 'Community doesn’t allow one of the words in that.')
 const SocialMetricSchema = z.enum(['distance', 'time', 'climb', 'kj', 'tss', 'rides'])
@@ -459,7 +463,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('kudosCounts'), other: Uuid.optional() }),
   z.object({ op: z.literal('inboxActivity'), since: z.number().min(0).max(8.64e15) }),
   z.object({ op: z.literal('feedRide'), activityId: Uuid }),
-  z.object({ op: z.literal('react'), activityId: Uuid, kind: z.enum(['fire', 'strong', 'chapeau', 'hog']), on: z.boolean() }),
+  z.object({ op: z.literal('react'), activityId: Uuid, kind: z.enum(['fire', 'strong', 'chapeau', 'hog']), on: z.boolean(), of: SocialOnSchema }),
   // duels, cheers and gifts between friends
   z.object({ op: z.literal('duels') }),
   z.object({ op: z.literal('startDuel'), opponent: Uuid, metric: DuelMetricSchema, startsAt: z.number(), endsAt: z.number() }),
@@ -575,13 +579,15 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('unpublish'), rideIds: z.array(z.string().min(1).max(80)).max(500) }),
   z.object({ op: z.literal('unpublishSynced') }),
   z.object({ op: z.literal('unpublishGarmin') }),
+  // the sessions the rider logged themselves (core/community/session-share.ts)
+  z.object({ op: z.literal('unpublishSessions') }),
   // a rider's Garmin runs, swims and the rest (core/community/garmin-share.ts SportSharePush)
   z.object({
     op: z.literal('publishSports'),
     rows: z
       .array(
         z.object({
-          shareId: z.string().regex(/^garmin-[0-9]{1,16}$/),
+          shareId: SportShareId,
           startedAt: z.number(),
           name: z.string().min(1).max(120),
           sport: z.enum(['run', 'swim', 'other']),
@@ -594,10 +600,10 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
       )
       .max(200),
   }),
-  z.object({ op: z.literal('unpublishSports'), shareIds: z.array(z.string().regex(/^garmin-[0-9]{1,16}$/)).max(500) }),
+  z.object({ op: z.literal('unpublishSports'), shareIds: z.array(SportShareId).max(500) }),
   z.object({ op: z.literal('garminRows') }),
   z.object({ op: z.literal('dropGarminCopies'), shareIds: z.array(z.string().regex(/^garmin-[0-9]{1,16}$/)).max(5000), shape: z.number().int().min(0).max(32767), noHr: z.boolean() }),
-  z.object({ op: z.literal('sportShares'), from: z.number(), to: z.number(), userId: Uuid.optional() }),
+  z.object({ op: z.literal('sportShares'), from: z.number(), to: z.number(), userId: Uuid.optional(), feed: z.boolean().optional() }),
   z.object({ op: z.literal('garminShare'), id: Uuid, from: z.enum(['ride', 'sport']) }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),
   z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional() }),
@@ -605,10 +611,11 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('riderActivities'), userId: Uuid, filter: z.enum(ACTIVITY_FILTERS), limit: z.number().int().min(1).max(50), before: z.number().optional(), hide: z.array(z.enum(TOTALS_KINDS)).max(2).optional() }),
   z.object({ op: z.literal('ride'), activityId: Uuid }),
   z.object({ op: z.literal('rideStreams'), activityId: Uuid }),
-  z.object({ op: z.literal('kudos'), activityId: Uuid, on: z.boolean() }),
+  z.object({ op: z.literal('kudos'), activityId: Uuid, on: z.boolean(), of: SocialOnSchema }),
   z.object({
     op: z.literal('comment'),
     activityId: Uuid,
+    of: SocialOnSchema,
     body: z.string().trim().min(1).max(500).refine((b) => !hasBlockedWords(b), 'Community doesn’t allow one of the words in that comment.'),
   }),
   z.object({ op: z.literal('deleteComment'), id: Uuid }),

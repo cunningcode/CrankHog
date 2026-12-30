@@ -174,6 +174,8 @@ export async function myProfile(): Promise<ProfilePush> {
     avatar,
     // found by name only with the terms agreed and sharing not paused, as "On CrankHog"
     findable: prefs.findable && agreedToTerms(prefs) && !prefs.sharingPaused,
+    // their runs, swims and the rest in friends' feed and boards: off until they turn it on (Ray, 30 Dec 2026)
+    everySport: prefs.everySport && agreedToTerms(prefs) && !prefs.sharingPaused,
   }
 }
 
@@ -245,6 +247,7 @@ const publish = () =>
     prefs: () => settingsStore.getState().community.share,
     syncedRides: () => settingsStore.getState().community.shareSyncedRides,
     garminRides: () => settingsStore.getState().community.shareGarminRides,
+    sessions: () => settingsStore.getState().community.everySport && settingsStore.getState().community.shareSessions,
     garminRoutes: () => settingsStore.getState().community.garminShare,
     // the rider's zones now, the app's one model, as their own page shows them (db/hr-zones.ts: their Garmin's first,
     // a max of their own over it); none from their WHOOP's max, which friends never see
