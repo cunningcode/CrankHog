@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.23.0',
+    title: 'Your finish time on the ride screen, and pedaling picks a pause back up.',
+    points: [
+      'Workouts and route rides show when you’ll be done, under the ride’s time.',
+      'After you press Pause, stop and then pedal for a second and the ride carries on, even with auto-pause off.',
+    ],
+  },
+  {
     version: '2.22.0',
     title: 'Every sport in Community, if you want it, and a bottom row on the phone you choose.',
     points: [
