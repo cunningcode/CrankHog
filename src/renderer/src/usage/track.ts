@@ -18,6 +18,7 @@ import { settingsStore } from '../stores/settings'
 import { shieldStore } from '../hogbucks/shield'
 import { wardrobeStore } from '../wardrobe/store'
 import { rideWithFriendsStore } from '../community/ride-with-friends'
+import { DEFAULT_TABS } from '../app/nav'
 import { UsageTracker } from './tracker'
 
 const FLUSH_MS = 30_000
@@ -200,6 +201,10 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
 
   settingsStore.subscribe((s, prev) => {
     if (s.journeys.view !== prev.journeys.view && byRider()) tracker.track('ride.view', { view: s.journeys.view })
+    if (s.tabBar !== prev.tabBar && s.tabBar.join() !== prev.tabBar.join() && byRider()) {
+      const [one, two, three] = DEFAULT_TABS.map((to, i) => (s.tabBar[i] ?? to).replace(/^\//, '') || 'home')
+      tracker.track('nav.tabs', { one, two, three })
+    }
   })
 
   // only the rider ever puts it up; it comes down by itself as a ride ends

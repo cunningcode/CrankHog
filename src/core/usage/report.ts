@@ -303,6 +303,7 @@ const EVENTS: Record<UsageName | 'watch.join' | 'watch.left' | 'watch.cheer', st
   'remote.shift': 'Shifted from the phone remote',
   'minihud.open': 'Opened the mini-HUD',
   'zones.source': 'Picked where zones come from',
+  'nav.tabs': 'Changed the phone’s bottom row',
   ...GAME_EVENT_WORDS,
   'watch.join': 'Joined a watch-along',
   'watch.left': 'Left a watch-along',
@@ -343,6 +344,7 @@ const PROPS: { [N in UsageName]: Record<(typeof USAGE_EVENTS)[N][number], string
   'remote.shift': {},
   'minihud.open': {},
   'zones.source': { source: 'Heart-rate zones from' },
+  'nav.tabs': { one: 'First tab', two: 'Second tab', three: 'Third tab' },
   'ride.shield': {},
   ...GAME_PROP_WORDS,
 }

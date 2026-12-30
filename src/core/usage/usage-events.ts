@@ -58,6 +58,8 @@ export const USAGE_EVENTS = {
   'minihud.open': [],
   /** The rider picked where their heart-rate zones come from: the source (`garmin`, `whoop`…), never a heart rate. */
   'zones.source': ['source'],
+  /** The rider changed the phone's bottom row (More → Edit bottom row): the page in each of its three places, left to right (`home` for Home). */
+  'nav.tabs': ['one', 'two', 'three'],
   /** The rider put their shield up against dares. */
   'ride.shield': [],
 } as const satisfies Record<string, readonly string[]>
