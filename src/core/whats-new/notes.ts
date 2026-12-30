@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.26.0',
+    title: 'A livelier 3D view: real roads and towns, and every ride-along pet remodelled.',
+    points: [
+      'In 3D the road is worn asphalt with gravel edges, kerbs and pavements, and towns have side streets, gardens and proper roofs.',
+      'What grows and lies beside the road fits the country, from heather in the Highlands to Joshua trees in the Mojave.',
+      'All 16 ride-along pets are remodelled in 3D, with their hats, crown and tricks fitted.',
+      'CrankHog uses much less energy when nobody is looking, and the mini-HUD no longer hides the app.',
+    ],
+  },
+  {
     version: '2.25.0',
     title: '3D on every ride, even with Real map off.',
     points: [
