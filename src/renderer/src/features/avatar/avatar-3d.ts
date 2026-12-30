@@ -2,13 +2,13 @@ import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
 import type { CoachFace } from '@core/avatar/coaches'
 import { isShopFrame, petSize, type Look } from '@core/wardrobe'
-import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { placePet3d } from './pet-3d'
 import type { PetAct } from '@core/pixel-road/extras'
 import { bareHeadFor, dressCoach } from './coach-3d'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 /** The most a pet grown by treats grows beside the 3D avatar, times its starting size: its head and crown stay in the picture. */
 const AVATAR_PET_MOST = 2.4
@@ -854,9 +854,9 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   const loop = (now: number) => {
     raf = 0
     if (disposed || paused) return
-    // nothing drawn while the window is minimized or hidden (the Mac app's page can't tell by itself), the loop waiting
-    if ((now - drawn < FRAME_MS && !snap) || currentPace() === 'paused') {
-      raf = requestAnimationFrame(loop)
+    // no frame comes at all while nobody can see the window or nobody is using it (next-frame.ts)
+    if (now - drawn < FRAME_MS && !snap) {
+      raf = nextDecorationFrame(loop, drawn + FRAME_MS - now)
       return
     }
     if ((window.devicePixelRatio || 1) !== dpr) {
@@ -866,13 +866,13 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     drawn = now
     frame(now)
     // under Reduce Motion the picture only moves while something asked for plays, and the camera settles
-    if (!still || now < busyUntil || homing || Math.abs(behind - (behindOn && !riding ? Math.PI : 0)) > 0.002 || Math.abs(bikeT - (bikeOn && behindOn && !riding ? 1 : 0)) > 0.002 || Math.abs(ride - (riding ? 1 : 0)) > 0.002 || Math.abs(zoom - (focus !== 'all' && !riding ? 1 : 0)) > 0.002) raf = requestAnimationFrame(loop)
+    if (!still || now < busyUntil || homing || Math.abs(behind - (behindOn && !riding ? Math.PI : 0)) > 0.002 || Math.abs(bikeT - (bikeOn && behindOn && !riding ? 1 : 0)) > 0.002 || Math.abs(ride - (riding ? 1 : 0)) > 0.002 || Math.abs(zoom - (focus !== 'all' && !riding ? 1 : 0)) > 0.002) raf = nextDecorationFrame(loop)
   }
   /** Draws again: the loop if it's stopped and should run, or one frame under Reduce Motion. */
   function kick(): void {
     if (disposed || paused || raf) return
     last = performance.now()
-    raf = requestAnimationFrame(loop)
+    raf = nextDecorationFrame(loop)
   }
 
   /** Builds the rig for a look; the newest look asked for wins. */
@@ -987,7 +987,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     setPaused(p) {
       paused = p
       if (p && raf) {
-        cancelAnimationFrame(raf)
+        dropFrame(raf)
         raf = 0
       }
       kick()
@@ -995,7 +995,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     dispose() {
       if (disposed) return
       disposed = true
-      if (raf) cancelAnimationFrame(raf)
+      if (raf) dropFrame(raf)
       resize?.disconnect()
       window.removeEventListener('resize', onWindowResize)
       if (figure) mountBike(figure.rig)

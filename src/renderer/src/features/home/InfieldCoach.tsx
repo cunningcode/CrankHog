@@ -5,10 +5,10 @@
 // Under Reduce Motion they stand still with the whole line up.
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { COACH_SCENE } from '@core/avatar/coach-talk'
-import { currentPace } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { CX1, CX2, coachFeetAt, VIEW } from './track'
 import { CoachPainter, HEADROOM, standsPx, type CoachBody, type CoachTalk } from './infield-coach'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 /** SVG units per art px: the coach stands a little shorter than the infield is deep. */
 const SCALE = 1.8
@@ -51,9 +51,10 @@ export function InfieldCoach({
     const draw = (now: number) => {
       raf = 0
       if (!visible || done) return
-      raf = requestAnimationFrame(draw)
-      if (now - last < FRAME_MS - 4 || currentPace() === 'paused') return
-      last = now
+      const due = now - last >= FRAME_MS - 4
+      if (due) last = now
+      raf = nextDecorationFrame(draw, last + FRAME_MS - now)
+      if (!due) return
       const hog = hogX()
       const dx = hog === null ? 0 : hog - feet.x
       const m = talk.clock.at(now, { still: reduced, lookAt: Math.abs(dx) < 70 ? 0 : dx < 0 ? -1 : 1, textLength: talk.text?.length ?? 0 })
@@ -71,7 +72,7 @@ export function InfieldCoach({
       if (reduced && painter.complete) done = true
     }
     const wake = () => {
-      if (!raf && visible && !done) raf = requestAnimationFrame(draw)
+      if (!raf && visible && !done) raf = nextDecorationFrame(draw)
     }
     const io =
       typeof IntersectionObserver === 'undefined'
@@ -88,7 +89,7 @@ export function InfieldCoach({
     })
     wake()
     return () => {
-      cancelAnimationFrame(raf)
+      dropFrame(raf)
       io?.disconnect()
       offText()
     }

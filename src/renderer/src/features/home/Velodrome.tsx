@@ -4,6 +4,7 @@ import { cn } from '../../ui/cn'
 import { InfieldCoach } from './InfieldCoach'
 import type { CoachBody, CoachTalk } from './infield-coach'
 import { CX1, CX2, CY, lanePoint, oval, TAG_H, VIEW, type TrackRider } from './track'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 // The velodrome from above (the brand mark's own geometry and colours), with
 // one rider on the boards for everyone who rode this week: you (with your own
@@ -34,6 +35,10 @@ const COIN_GAP = 5
 const DOT = ' · '
 /** A run of text's width before it's measured (and where text can't be: tests): about a character's width each. */
 const guessW = (text: string) => text.length * 7.6
+/** Drawn about 30 times a second, as the coach on the infield is (ms). */
+const FRAME_MS = 1000 / 30
+/** The most one frame moves anyone on by (s). */
+const MAX_STEP_S = 0.1
 /** A head's radius on the track, before its scale. */
 const HEAD_R = 26
 
@@ -148,17 +153,20 @@ export function Velodrome({
     let raf = 0
     let last: number | null = null
     const step = (now: number) => {
-      const dt = last === null ? 0 : (now - last) / 1000
+      // back from a rest, everyone carries on from where they stood
+      const dt = last === null ? 0 : Math.min(MAX_STEP_S, (now - last) / 1000)
       last = now
+      const cranked = (speed.current?.(now) ?? 1) > 1
       for (const rider of onTrack) {
         const x = rider.id === hogId ? (speed.current?.(now) ?? 1) : 1
         laps.current.set(rider.id, ((laps.current.get(rider.id) ?? 0) + (dt * x) / rider.lapS) % 1)
       }
       place()
-      raf = requestAnimationFrame(step)
+      // every frame only while Sir Loin is being cranked: at their usual pace nobody can tell
+      raf = nextDecorationFrame(step, cranked ? 0 : FRAME_MS)
     }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    raf = nextDecorationFrame(step)
+    return () => dropFrame(raf)
   }, [onTrack, hogId, reduced])
 
   return (

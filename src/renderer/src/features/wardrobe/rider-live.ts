@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import type { Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
-import { currentPace } from '../journeys/frame-pace'
 import { RiderRig, type RiderMotion } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, setParticleViewport, type Ride3D } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { shopFraming, VIEWS } from './rider-still'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 // The Locker's and the Trough's picture of the rider on the bike in 3D, under
 // the avatar: pedalling along at an easy pace, as the Pixel Road's picture
@@ -125,8 +125,8 @@ export async function createRidingView(canvas: HTMLCanvasElement, look: Look, op
   const loop = (now: number) => {
     raf = 0
     if (disposed || paused) return
-    // nothing drawn while the window is minimized or hidden (the Mac app's page can't tell by itself), the loop waiting
-    if (now - drawn >= FRAME_MS && currentPace() !== 'paused') {
+    // no frame comes at all while nobody can see the window or nobody is using it (next-frame.ts)
+    if (now - drawn >= FRAME_MS) {
       // a move to a screen of another pixel density, which the canvas's own size doesn't show
       if ((window.devicePixelRatio || 1) !== dpr) size()
       drawn = now
@@ -134,7 +134,7 @@ export async function createRidingView(canvas: HTMLCanvasElement, look: Look, op
       frame(now)
     }
     // under Reduce Motion the loop runs only until the frame asked for is drawn
-    if (!still || owed) raf = requestAnimationFrame(loop)
+    if (!still || owed) raf = nextDecorationFrame(loop, drawn + FRAME_MS - now)
   }
   /** Draws again: the loop if it's stopped, or the one frame Reduce Motion gets. */
   function kick(): void {
@@ -142,7 +142,7 @@ export async function createRidingView(canvas: HTMLCanvasElement, look: Look, op
     if (disposed || paused || raf) return
     last = performance.now()
     drawn = -Infinity
-    raf = requestAnimationFrame(loop)
+    raf = nextDecorationFrame(loop)
   }
   const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => (size(), kick())) : null
   resize?.observe(canvas)
@@ -198,7 +198,7 @@ export async function createRidingView(canvas: HTMLCanvasElement, look: Look, op
     setPaused(p) {
       paused = p
       if (p && raf) {
-        cancelAnimationFrame(raf)
+        dropFrame(raf)
         raf = 0
       }
       kick()
@@ -206,7 +206,7 @@ export async function createRidingView(canvas: HTMLCanvasElement, look: Look, op
     dispose() {
       if (disposed) return
       disposed = true
-      if (raf) cancelAnimationFrame(raf)
+      if (raf) dropFrame(raf)
       resize?.disconnect()
       window.removeEventListener('resize', onWindowResize)
       extras?.dispose()

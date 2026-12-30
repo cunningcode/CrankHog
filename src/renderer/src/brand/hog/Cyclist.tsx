@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { knee } from '../../coach/toon/motion'
+import { dropFrame, nextDecorationFrame } from '../../features/journeys/next-frame'
 
 // A little cartoon cyclist for Sir Loin's stunts: the same bike as the coach
 // caricatures, with a round head instead of a photo. The legs follow a
@@ -64,10 +65,10 @@ export function Cyclist({ jersey, head, cadence, height, label, testId }: Cyclis
       far?.setAttribute('d', leg(crank + Math.PI))
       const deg = ((crank * 180) / Math.PI) * 2.2
       wheels.forEach((w, i) => w.setAttribute('transform', `rotate(${deg.toFixed(1)} ${pt(i === 0 ? REAR : FRONT)})`))
-      raf = requestAnimationFrame(step)
+      raf = nextDecorationFrame(step)
     }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    raf = nextDecorationFrame(step)
+    return () => dropFrame(raf)
   }, [cadence, reduced])
 
   const width = (height * CYCLIST_VIEW.w) / CYCLIST_VIEW.h

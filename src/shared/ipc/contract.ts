@@ -1217,9 +1217,10 @@ export interface EventMap {
   'power.suspend': { suspended: boolean }
   /**
    * The main window was minimized or hidden (false), or is back (true). The page can't tell for itself: with background
-   * throttling off (so a ride keeps ticking) it always counts as visible. The 3D view stops drawing meanwhile.
+   * throttling off (so a ride keeps ticking) it always counts as visible. Nothing is drawn meanwhile. `covered`: it's
+   * open, with other windows over all of it; drawing rests then too (once a second for a ride's own views).
    */
-  'window.shown': { shown: boolean }
+  'window.shown': { shown: boolean; covered?: boolean }
   'uploads.changed': OutboxItemDto
   /** The Google sign-in or calendar sync changed. */
   'google.calendar.changed': GoogleStatus

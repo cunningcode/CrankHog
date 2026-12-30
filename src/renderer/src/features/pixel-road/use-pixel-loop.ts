@@ -87,6 +87,7 @@ import type { SkySpot } from '../../hogbucks/sky-spot'
 import { hogbucksStore } from '../../hogbucks/store'
 import { noteSeen } from '@core/pixel-road/moments'
 import { statueOn } from '../../hogbucks/big-hog-unlocks'
+import { dropFrame, nextFrame } from '../journeys/next-frame'
 
 /** No friends' boards on the road. */
 const NO_FRIENDS: readonly string[] = []
@@ -533,12 +534,12 @@ export function usePixelLoop(
       }, 1000)
     } else {
       const step = (now: number) => {
-        raf = requestAnimationFrame(step)
+        raf = nextFrame(step)
         if (!pixelFrameDue(currentPace(), now, prev)) return
         prev = now
         draw(now)
       }
-      raf = requestAnimationFrame(step)
+      raf = nextFrame(step)
     }
     // and while it rests, both races go on, so the coach and Sir Loin are where they should be when it's back
     const races = setInterval(() => {
@@ -547,7 +548,7 @@ export function usePixelLoop(
       advanceHogRace(performance.now(), ftpW)
     }, 500)
     return () => {
-      cancelAnimationFrame(raf)
+      dropFrame(raf)
       if (timer) clearInterval(timer)
       clearInterval(races)
       overlay?.hide()

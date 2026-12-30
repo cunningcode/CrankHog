@@ -22,6 +22,7 @@ import { WavingAvatar } from '../avatar/AvatarStage'
 import { Sticker } from '../community/crew/Sticker'
 import { coachBody, CoachPainter, HEADROOM, PAINT_SCALE } from '../home/infield-coach'
 import { FrameRing } from './Flair'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 // The shop's coach and profile shelves (core/hogbucks/coach-shop.ts, flair.ts): how each item looks on its card and
 // in its dialog, drawn the way it shows (the rider's own coach in the outfit or on the ride, as on Home's infield; the
@@ -56,20 +57,20 @@ function CoachPreview({ outfit, ride, gesture, big }: { outfit: CoachOutfit | nu
         painted = true
         return
       }
-      if (!still || !painted) raf = requestAnimationFrame(draw)
+      if (!still || !painted) raf = nextDecorationFrame(draw)
     }
     if (gesture && !still) {
       // a new shout every few seconds while the dialog is open
       const id = setInterval(() => clock.say('Come on, come on, come on, pick it up now.', performance.now(), { gesture, side: 1 }), 4_000)
       clock.say('Come on, come on, come on, pick it up now.', performance.now(), { gesture, side: 1 })
-      raf = requestAnimationFrame(draw)
+      raf = nextDecorationFrame(draw)
       return () => {
         clearInterval(id)
-        cancelAnimationFrame(raf)
+        dropFrame(raf)
       }
     }
-    raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
+    raf = nextDecorationFrame(draw)
+    return () => dropFrame(raf)
   }, [body, gesture, big, reduced])
   return (
     <canvas

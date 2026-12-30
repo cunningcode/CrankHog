@@ -1,6 +1,8 @@
+import { useSyncExternalStore } from 'react'
 import { Link } from '@tanstack/react-router'
 import { chooseRide } from '../features/ride/setup'
 import { useRide } from '../stores/ride'
+import { onWindowShown, windowSeen } from '../stores/window-shown'
 import { cn } from '../ui/cn'
 import { formatDuration } from '../ui/format'
 import { useReducedMotion } from '../ui/use-reduced-motion'
@@ -15,12 +17,15 @@ import { useReducedMotion } from '../ui/use-reduced-motion'
 const OVAL = 'M16 4 H34 A12 12 0 0 1 34 28 H16 A12 12 0 0 1 16 4 Z'
 
 function Track({ riding, moving }: { riding: boolean; moving: boolean }) {
+  // an SVG's own animation isn't the stylesheet's to stop, and has the whole page laid out for every frame of it
+  const seen = useSyncExternalStore(onWindowShown, windowSeen)
+  const lapping = riding && moving && seen
   return (
     <svg viewBox="0 0 50 32" className="h-7 w-11 shrink-0" aria-hidden>
       <path d="M16 9 H34 A7 7 0 0 1 34 23 H16 A7 7 0 0 1 16 9 Z" fill="currentColor" opacity={0.18} />
       <path d={OVAL} fill="none" stroke="currentColor" strokeWidth={3} />
-      <circle r={3.4} fill="currentColor" cx={riding && moving ? 0 : 38} cy={riding && moving ? 0 : 5.5}>
-        {riding && moving && <animateMotion dur="2.8s" repeatCount="indefinite" path={OVAL} />}
+      <circle r={3.4} fill="currentColor" cx={lapping ? 0 : 38} cy={lapping ? 0 : 5.5}>
+        {lapping && <animateMotion dur="2.8s" repeatCount="indefinite" path={OVAL} />}
       </circle>
     </svg>
   )

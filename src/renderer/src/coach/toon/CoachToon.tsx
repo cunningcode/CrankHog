@@ -3,6 +3,7 @@ import { cn } from '../../ui/cn'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import type { ToonHead } from './heads'
 import { STILL_POSE, ToonMotion, headForLine, knee, type ToonPose } from './motion'
+import { dropFrame, nextDecorationFrame } from '../../features/journeys/next-frame'
 
 // A bobblehead on a little bike: the photo head sits on a spring above a
 // cartoon politician in a suit, tie streaming behind. Everything is drawn in
@@ -197,10 +198,10 @@ export function CoachToon({ heads, setKey, tie = DEFAULT_TIE, lineKey, text, spe
     let raf = 0
     const step = (t: number) => {
       apply(els, motion.frame(t, cadence ? cadence() : null), tie)
-      raf = requestAnimationFrame(step)
+      raf = nextDecorationFrame(step)
     }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    raf = nextDecorationFrame(step)
+    return () => dropFrame(raf)
   }, [motion, reduced, cadence, tie])
 
   const width = (height * VB.w) / VB.h

@@ -6,7 +6,7 @@ import { emit } from '../ipc/register'
 import { firstLoad, loadEvents, LOAD_FAILED_PAGE, type LoadEvents } from './first-load'
 import { APP_ORIGIN, isAllowedNavigation } from './navigation'
 import { followTheme, windowBackground } from './theme'
-import { windowShownReporter } from './window-shown'
+import { windowSightReporter } from './window-shown'
 
 export function createMainWindow(appearance: () => AppSettings['appearance']): BrowserWindow {
   const win = new BrowserWindow({
@@ -34,17 +34,19 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
   const stopFollowing = followTheme(win, appearance)
   win.on('closed', stopFollowing)
 
-  // the page always counts as visible (backgroundThrottling), so it's told when nobody can see it: the 3D view rests.
+  // the page always counts as visible (backgroundThrottling), so it's told when nobody can see it (minimized, hidden or
+  // covered by other windows) and stops drawing: window-shown.ts.
   // Where a change never comes (Linux with no window manager can't minimize), the page goes on as it was told last
-  const shown = windowShownReporter(
+  const sight = windowSightReporter(
     () => (win.isDestroyed() ? null : win.isVisible() && !win.isMinimized()),
-    (s) => emit(win.webContents, 'window.shown', { shown: s }),
+    (s) => emit(win.webContents, 'window.shown', s),
   )
-  win.on('minimize', shown.changed)
-  win.on('restore', shown.changed)
-  win.on('hide', shown.changed)
-  win.on('show', shown.changed)
-  win.webContents.on('did-finish-load', shown.loaded)
+  win.on('minimize', sight.changed)
+  win.on('hide', sight.hidden)
+  win.on('restore', sight.seen)
+  win.on('show', sight.seen)
+  win.on('focus', sight.seen)
+  win.webContents.on('did-finish-load', sight.loaded)
 
   const showWindow = () => {
     if (!win.isDestroyed() && !win.isVisible() && (!env.isTest || process.env.CRANKHOG_SHOW === '1')) win.show()
@@ -53,7 +55,7 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
     showWindow()
     // a page that loaded before the window first showed was told it can't be seen: it hears otherwise now, even
     // where showing a window says nothing of it
-    shown.changed()
+    sight.changed()
   })
 
   // No in-app navigation away from the app; external links open in the browser.

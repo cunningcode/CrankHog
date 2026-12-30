@@ -31,6 +31,8 @@ test.afterAll(async () => {
 
 test('Settings: Bibi is a caricature that swaps photos with every sample', async () => {
   const { page } = ctx
+  // the specs' window starts hidden, and the caricature stands still while nobody can see it
+  await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('minihud'))!.show())
   await silenceVoice(page)
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Coach' }).click()

@@ -444,3 +444,11 @@
     opacity: 0;
   }
 }
+
+/* Nobody can see the window (minimized, hidden or behind others: stores/window-shown.ts): whatever moves by the
+   stylesheet stands still, as the Mac app's page always counts as visible and would go on drawing it. */
+html[data-unseen] *,
+html[data-unseen] *::before,
+html[data-unseen] *::after {
+  animation-play-state: paused !important;
+}

@@ -2,6 +2,7 @@
 // toward the horizon, dodging cones and picking up 67s. Its own drawing; one frame and no loop when held still.
 import { useEffect, useRef } from 'react'
 import { randomCast } from './art'
+import { dropFrame, nextFrame } from '../features/journeys/next-frame'
 
 const W = 156
 const H = 100
@@ -120,10 +121,10 @@ export function Runner({ still }: { still: boolean }) {
         return t.z > -0.1
       })
       draw()
-      raf = requestAnimationFrame(loop)
+      raf = nextFrame(loop)
     }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+    raf = nextFrame(loop)
+    return () => dropFrame(raf)
   }, [still])
   return (
     <div className="rot-runner">

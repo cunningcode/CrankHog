@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { bigHogSize } from '@core/hogbucks/big-hog'
 import { blobTexture } from '../avatar/avatar-3d'
-import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { buildHogMesh, poseHog, type HogMesh } from './hog-mesh'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 // The Big Hog in 3D, for the shop's Silly shelf: the community's hog standing
 // on a little patch of shadow, turned three-quarters to the camera, as big as
@@ -93,18 +93,18 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
   const loop = (now: number) => {
     raf = 0
     if (disposed || paused) return
-    if (now - drawn < FRAME_MS || currentPace() === 'paused') {
-      raf = requestAnimationFrame(loop)
+    if (now - drawn < FRAME_MS) {
+      raf = nextDecorationFrame(loop, drawn + FRAME_MS - now)
       return
     }
     drawn = now
     frame(now)
-    if (!still) raf = requestAnimationFrame(loop)
+    if (!still) raf = nextDecorationFrame(loop, FRAME_MS)
   }
   const kick = () => {
     if (disposed || paused || raf) return
     drawn = -Infinity
-    raf = requestAnimationFrame(loop)
+    raf = nextDecorationFrame(loop)
   }
   const resize =
     typeof ResizeObserver !== 'undefined'
@@ -132,7 +132,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     setPaused(p) {
       paused = p
       if (p && raf) {
-        cancelAnimationFrame(raf)
+        dropFrame(raf)
         raf = 0
       }
       kick()
@@ -140,7 +140,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     dispose() {
       if (disposed) return
       disposed = true
-      if (raf) cancelAnimationFrame(raf)
+      if (raf) dropFrame(raf)
       resize?.disconnect()
       disposeTree(scene)
       blob.dispose()

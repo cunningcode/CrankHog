@@ -8,6 +8,7 @@ import { useSkyHere } from '../../hogbucks/sky'
 import { cn } from '../../ui/cn'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { useWardrobe } from '../../wardrobe/store'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 // Your cloud in the shop (core/hogbucks/sky-preview.ts): the rider in a ride,
 // or arriving by an entrance on a loop (on the ride they have on), in a little
@@ -45,13 +46,14 @@ export function SkyPreview({ id, animate = false, scale = 1, className }: { id: 
     let raf = 0
     let prev = 0
     const step = (now: number) => {
-      raf = requestAnimationFrame(step)
-      if (now - prev < 1000 / FPS - 1) return
-      prev = now
+      const due = now - prev >= 1000 / FPS - 1
+      if (due) prev = now
+      raf = nextDecorationFrame(step, prev + 1000 / FPS - now)
+      if (!due) return
       draw((now - start) / 1000)
     }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    raf = nextDecorationFrame(step)
+    return () => dropFrame(raf)
   }, [id, look, displayName, mine.ride, still])
   return (
     <canvas

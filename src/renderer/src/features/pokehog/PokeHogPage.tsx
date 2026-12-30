@@ -5,6 +5,7 @@ import { Dialog } from '../../ui/Dialog'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { ART_H, ART_W, titleMotion } from './title-motion'
 import title from './title.jpg'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 /**
  * Hoggeymon: the title screen of the Hogfather's Debt campaign (Ray's own art), up while the game is built on the
@@ -121,7 +122,7 @@ function useLiveTitle(
     let last = performance.now()
     let start = last
     const tick = (now: number): void => {
-      raf = requestAnimationFrame(tick)
+      raf = nextDecorationFrame(tick)
       const dt = now - last
       if (dt < 1000 / 31) return
       last = now
@@ -138,9 +139,9 @@ function useLiveTitle(
         pic.style.transform = `translate(${(drift.x / ART_W) * 100}%, ${(drift.y / ART_H) * 100}%) scale(${drift.scale})`
       war.current?.style.setProperty('--war', String(0.45 + 0.35 * Math.sin((now - start) / 1400)))
     }
-    raf = requestAnimationFrame(tick)
+    raf = nextDecorationFrame(tick)
     return () => {
-      cancelAnimationFrame(raf)
+      dropFrame(raf)
       if (pic) pic.style.transform = ''
     }
   }, [art, canvas, war, reduced])

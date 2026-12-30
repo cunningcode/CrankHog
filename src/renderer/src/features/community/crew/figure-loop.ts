@@ -2,7 +2,7 @@
 // line-up, the podiums, the heads), at the Pixel Road's pace rather than the
 // screen's, and nothing at all while the window is hidden.
 import type { Art } from '@core/avatar/art'
-import { currentPace } from '../../journeys/frame-pace'
+import { dropFrame, nextDecorationFrame } from '../../journeys/next-frame'
 
 /** Pixel art moves at the Pixel Road's pace, not the screen's. */
 export const FRAME_MS = 80
@@ -13,20 +13,21 @@ let raf = 0
 let last = 0
 
 function loop(t: number) {
-  raf = requestAnimationFrame(loop)
-  if (t - last < FRAME_MS || currentPace() === 'paused') return
-  last = t
+  const due = t - last >= FRAME_MS
+  if (due) last = t
+  raf = nextDecorationFrame(loop, last + FRAME_MS - t)
+  if (!due) return
   for (const d of drawers) d(t)
 }
 
 /** Calls `draw` each frame until the returned function is called. */
 export function onFrame(draw: Draw): () => void {
   drawers.add(draw)
-  if (!raf) raf = requestAnimationFrame(loop)
+  if (!raf) raf = nextDecorationFrame(loop)
   return () => {
     drawers.delete(draw)
     if (drawers.size === 0 && raf) {
-      cancelAnimationFrame(raf)
+      dropFrame(raf)
       raf = 0
       // a loop started afresh keeps its own time
       last = 0

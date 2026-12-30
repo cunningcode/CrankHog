@@ -20,6 +20,7 @@ import { Sticker } from '../community/crew/Sticker'
 import { SafetyMenu } from '../community/safety'
 import { openReport } from '../../community/safety'
 import { bubbleUnder } from './bubble-side'
+import { dropFrame, nextFrame } from '../journeys/next-frame'
 
 // The sky over a watched ride: each friend watching on a cloud
 // (core/community/watch-cloud.ts), their cheer in a speech bubble over it and
@@ -319,10 +320,10 @@ function Cloud({
       // only what's over the band's top: a polygon reaching well past the cloud's box, so the name and a cheer's bubble
       // under it (or beside it) still show as it comes in, as an inset() would cut them to the box
       div.style.clipPath = cut > 0 ? `polygon(-${CLIP_REACH}px ${Math.ceil(cut)}px, ${CLIP_REACH}px ${Math.ceil(cut)}px, ${CLIP_REACH}px ${CLIP_REACH}px, -${CLIP_REACH}px ${CLIP_REACH}px)` : ''
-      raf = requestAnimationFrame(step)
+      raf = nextFrame(step)
     }
     step()
-    return () => cancelAnimationFrame(raf)
+    return () => dropFrame(raf)
   }, [arrivedAt, geoKey, reduced, entrance])
 
   useEffect(() => () => clearTimeout(hideMenu.current), [])
@@ -769,15 +770,15 @@ function SkyProps({ sky, clouds, scale, w, h, band, box }: { sky: SkyState; clou
       ctx.putImageData(image, 0, 0)
     }
     const step = (t: number) => {
-      raf = requestAnimationFrame(step)
+      raf = nextFrame(step)
       // under Reduce Motion nothing moves: a picture a second is plenty
       if (currentPace() === 'paused' || t - prev < (reduced ? 1000 : PROPS_MS) - 1) return
       prev = t
       draw()
     }
     draw()
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    raf = nextFrame(step)
+    return () => dropFrame(raf)
   }, [artW, artH, scale, w, reduced, spot, box])
   return (
     <canvas

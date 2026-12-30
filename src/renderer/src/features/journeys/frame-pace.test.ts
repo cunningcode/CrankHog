@@ -25,6 +25,10 @@ describe('framePace', () => {
     expect(framePace({ shown: true, hidden: false, focused: false })).toBe('reduced')
     expect(framePace({ shown: false, hidden: false, focused: false })).toBe('paused')
     expect(framePace({ shown: true, hidden: true, focused: true })).toBe('paused')
+    // covered by other windows: none, or a glimpse now and then with a ride under way (its moments are pictures of it)
+    expect(framePace({ shown: true, covered: true, hidden: false, focused: false })).toBe('paused')
+    expect(framePace({ shown: true, covered: true, hidden: false, focused: false, riding: true })).toBe('glimpse')
+    expect(framePace({ shown: false, covered: true, hidden: false, focused: false, riding: true })).toBe('paused')
   })
 
   it('draws every frame, every other frame, or none', () => {

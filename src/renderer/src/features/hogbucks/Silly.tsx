@@ -33,6 +33,7 @@ import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { HogCoin } from './HogCoin'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 // The shop's pets and silly shelves (core/hogbucks/shop.ts): their pictures,
 // what each does once it's the rider's (a treat to give, a hat to pick, a
@@ -70,13 +71,14 @@ export function PixelArt({ paint, animate = false, className, label }: { paint: 
     let raf = 0
     let last = 0
     const loop = (now: number) => {
-      raf = requestAnimationFrame(loop)
-      if (now - last < 80) return
-      last = now
+      const due = now - last >= 80
+      if (due) last = now
+      raf = nextDecorationFrame(loop, last + 80 - now)
+      if (!due) return
       put(now)
     }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+    raf = nextDecorationFrame(loop)
+    return () => dropFrame(raf)
   }, [animate, reduced, paint])
   return <canvas ref={canvas} className={cn('block', className)} style={{ imageRendering: 'pixelated' }} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
 }

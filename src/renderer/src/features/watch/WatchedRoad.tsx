@@ -43,6 +43,7 @@ import { drawnCoachId } from './watched-coach'
 import { waveStyleOf } from '../../hogbucks/flair'
 import { statueOn } from '../../hogbucks/big-hog-unlocks'
 import { CrownBanner } from '../wardrobe/CrownBanner'
+import { dropFrame, nextFrame } from '../journeys/next-frame'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
@@ -282,15 +283,15 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
       box.style.background = `rgb(${top & 255}, ${(top >>> 8) & 255}, ${(top >>> 16) & 255})`
     }
     const step = (now: number) => {
-      raf = requestAnimationFrame(step)
+      raf = nextFrame(step)
       const pace = currentPace()
       if (reduced ? pace === 'paused' || now - prev < 999 : !pixelFrameDue(pace, now, prev)) return
       prev = now
       draw(now)
     }
-    raf = requestAnimationFrame(step)
+    raf = nextFrame(step)
     return () => {
-      cancelAnimationFrame(raf)
+      dropFrame(raf)
       caches.sprites.clear()
       caches.sky.clear()
       overlay?.hide()

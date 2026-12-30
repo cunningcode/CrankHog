@@ -13,6 +13,7 @@ import { addAura, useAura } from './aura'
 import { Quiz } from './Quiz'
 import { Runner } from './Runner'
 import * as sfx from './sfx'
+import { dropFrame, nextFrame } from '../features/journeys/next-frame'
 
 export type Phase = 'enter' | 'on' | 'exit'
 
@@ -273,10 +274,10 @@ function Bouncers({ still, riding, talk }: { still: boolean; riding: boolean; ta
         }
       })
       place()
-      raf = requestAnimationFrame(loop)
+      raf = nextFrame(loop)
     }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+    raf = nextFrame(loop)
+    return () => dropFrame(raf)
   }, [still, size])
 
   useEvery(

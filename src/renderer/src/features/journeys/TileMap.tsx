@@ -57,6 +57,7 @@ import { rideCoachId, useRideCoachId } from '../../hogbucks/coach-swap'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
 import { coachOutfitNow } from '../../hogbucks/coach'
 import { hogbucksStore } from '../../hogbucks/store'
+import { dropFrame, nextFrame } from './next-frame'
 
 // The journey on a real map (MapLibre): OpenFreeMap's streets, towns and
 // water, hill shading from the AWS terrain tiles, and in 3D the terrain
@@ -140,10 +141,10 @@ function easeLens(map: MapLibre, to: number, ms: number): () => void {
   const step = (now: number) => {
     const p = Math.min(1, (now - start) / ms)
     map.setVerticalFieldOfView(mix(from, to, easeInOut(p)))
-    if (p < 1) raf = requestAnimationFrame(step)
+    if (p < 1) raf = nextFrame(step)
   }
-  raf = requestAnimationFrame(step)
-  return () => cancelAnimationFrame(raf)
+  raf = nextFrame(step)
+  return () => dropFrame(raf)
 }
 /** The road's real width, m, drawn to scale once the camera is close enough to see it. */
 const ROAD_M = 5
@@ -880,15 +881,15 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
   useEffect(() => {
     if (!chase) return
     const watch = (drawWatch.current = new DrawWatch())
-    let raf = requestAnimationFrame(function look(now) {
-      if (watch.stuck(now, currentPace() !== 'paused')) {
+    let raf = nextFrame(function look(now) {
+      if (watch.stuck(now, currentPace() === 'full' || currentPace() === 'reduced')) {
         console.error('The 3D view stopped drawing')
         failRef.current()
         return
       }
-      raf = requestAnimationFrame(look)
+      raf = nextFrame(look)
     })
-    return () => cancelAnimationFrame(raf)
+    return () => dropFrame(raf)
   }, [chase, theme, made])
 
   // third person: the rider (and coach) on the road, and the camera just behind, every frame
@@ -1046,7 +1047,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     map.on('render', onRender)
     let failedOnce = false
     const loop = (now: number) => {
-      raf = requestAnimationFrame(loop)
+      raf = nextFrame(loop)
       try {
         frame(now)
       } catch (e) {
@@ -1259,9 +1260,9 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       placedOnce = true
       if (import.meta.env.DEV) Object.assign(window, { __chaseMs: Math.round(performance.now() - perf0) })
     }
-    raf = requestAnimationFrame(loop)
+    raf = nextFrame(loop)
     return () => {
-      cancelAnimationFrame(raf)
+      dropFrame(raf)
       map.off('render', onRender)
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointermove', onMove)

@@ -5,11 +5,11 @@ import { bannerPet, bannerPetX, blankPetState, type BannerPetState } from '@core
 import { petFlies, type PetAct } from '@core/pixel-road/extras'
 import { resolveLook, type Look, type PetKind } from '@core/wardrobe'
 import { blobTexture, Figure, kitOf, StandMotion } from '../../avatar/avatar-3d'
-import { currentPace } from '../../journeys/frame-pace'
 import { disposeTree } from '../../journeys/rider/dispose'
 import { RiderRig } from '../../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
 import { buildHogMesh, poseHog, type HogMesh } from '../../hogbucks/hog-mesh'
+import { dropFrame, nextDecorationFrame } from '../../journeys/next-frame'
 
 // The crew's banner in 3D: everyone in their kit under a start arch, as the
 // pixel banner has them (scenes.ts), with the 3D avatar's bodies and faces
@@ -753,21 +753,21 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
   const loop = (now: number) => {
     raf = 0
     if (disposed || paused) return
-    // nothing drawn while the window is minimized or hidden (frame-pace.ts), the loop waiting
-    if (now - drawn < FRAME_MS || currentPace() === 'paused') {
-      raf = requestAnimationFrame(loop)
+    // no frame comes at all while nobody can see the window or nobody is using it (next-frame.ts)
+    if (now - drawn < FRAME_MS) {
+      raf = nextDecorationFrame(loop, drawn + FRAME_MS - now)
       return
     }
     drawn = now
     frame(now)
     // under Reduce Motion the riders stand still, but for a wave asked for
-    if (!still || now < busyUntil) raf = requestAnimationFrame(loop)
+    if (!still || now < busyUntil) raf = nextDecorationFrame(loop, FRAME_MS)
   }
   function kick(): void {
     if (disposed || paused || raf) return
     last = performance.now()
     drawn = -Infinity
-    raf = requestAnimationFrame(loop)
+    raf = nextDecorationFrame(loop)
   }
 
   const resize =
@@ -912,7 +912,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     setPaused(p) {
       paused = p
       if (p && raf) {
-        cancelAnimationFrame(raf)
+        dropFrame(raf)
         raf = 0
       }
       kick()
@@ -920,7 +920,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     dispose() {
       if (disposed) return
       disposed = true
-      if (raf) cancelAnimationFrame(raf)
+      if (raf) dropFrame(raf)
       resize?.disconnect()
       window.removeEventListener('resize', onWindowResize)
       for (const r of [...riders.values()]) drop(r)

@@ -10,7 +10,6 @@ import { cn } from '../../ui/cn'
 import { heldIn, HOME, pinched, viewTransform, zoomed, type UserView } from './view-transform'
 import { Segmented } from '../../ui/Segmented'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
-import { currentPace } from '../journeys/frame-pace'
 import type { AvatarScene } from './avatar-3d'
 import { quietly } from '../../app/stale-build'
 import { paintArtWithPhotos, PhotoHeadOverlay, usePhotoHead } from '../../wardrobe/photo-head'
@@ -18,6 +17,7 @@ import { FrameRing } from '../hogbucks/Flair'
 import { avatarTrick, type PetAct } from '@core/pixel-road/extras'
 import { avatarPetAct, ownsTricks } from '../../hogbucks/pets'
 import { CrownBanner } from '../wardrobe/CrownBanner'
+import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
 // (core/avatar). In pixels or in 3D, as this device last chose. The mouse
@@ -33,7 +33,7 @@ const FRAME_MS = 80
 /** Whether this device has a mouse (or pen) to hover with. */
 const canHover = () => typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches
 
-/** Runs `frame` on animation frames while the element is on screen and the window shown. */
+/** Runs `frame` every FRAME_MS or so while the element is on screen and the window seen and in use. */
 function useLiveLoop(el: React.RefObject<HTMLElement | null>, frame: (now: number) => void, on: boolean): void {
   const cb = useRef(frame)
   useLayoutEffect(() => {
@@ -46,15 +46,14 @@ function useLiveLoop(el: React.RefObject<HTMLElement | null>, frame: (now: numbe
     let raf = 0
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
     io?.observe(node)
-    // the Mac app never lets the page see it's hidden (background throttling is off), so main's word is asked
-    // (frame-pace.ts): nothing is drawn while the window is minimized or hidden, and the loop waits for it
+    // no frame comes at all while nobody can see the window or nobody is using it (next-frame.ts)
     const loop = (t: number) => {
-      if (visible && currentPace() !== 'paused') cb.current(t)
-      raf = requestAnimationFrame(loop)
+      if (visible) cb.current(t)
+      raf = nextDecorationFrame(loop, FRAME_MS)
     }
-    raf = requestAnimationFrame(loop)
+    raf = nextDecorationFrame(loop)
     return () => {
-      cancelAnimationFrame(raf)
+      dropFrame(raf)
       io?.disconnect()
     }
   }, [el, on])
