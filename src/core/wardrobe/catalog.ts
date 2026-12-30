@@ -284,6 +284,11 @@ const auras: WardrobeItem<'aura'>[] = [
   extra('aura', 'ascended', 'Ascended', 200_000, 'The very top: a column of light from the sky that follows you down the road. 3,333 hours. Frame it.'),
 ]
 
+// The Roman set's shield, for the back: secret like the rest of it, and strapped over the breastplate's cape.
+const romanExtras: AnyItem[] = [
+  { ...item('back', 'shield', 'Round shield', { kind: 'shield' }, SPQR), blurb: 'Bronze, dented, and slung across your back. Come home with it or on it.' },
+]
+
 // ---------- the brainrot set ----------
 // Behind the second secret: the word typed anywhere turns the whole app into a brainrot one for a while, and whoever
 // comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
@@ -403,7 +408,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...brainrot,
+  ...romanExtras, ...brainrot,
   ...shop,
 ]
 

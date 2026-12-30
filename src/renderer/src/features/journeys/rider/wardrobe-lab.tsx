@@ -111,7 +111,7 @@ const OUTFITS: { title: string; outfit: Outfit }[] = [
   { title: 'Trail', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.trail', jersey: 'jersey.halves', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-blue' } },
   { title: 'Weekend', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.cap', jersey: 'jersey.stripes', pants: 'pants.jeans', bike: 'bike.steel-green', eyewear: 'eyewear.round' } },
   { title: 'Show-off', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.propeller', jersey: 'jersey.flames', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-gold' } },
-  { title: 'The Roman set', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot', eyewear: 'eyewear.none' } },
+  { title: 'The Roman set', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot', eyewear: 'eyewear.none', back: 'back.shield' } },
 ]
 
 /** `?with=<outfit JSON>` wears each item with those (a pet riding a shop bike, a hat on a recumbent's rider). */

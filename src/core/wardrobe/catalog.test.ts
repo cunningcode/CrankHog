@@ -29,10 +29,10 @@ describe('the wardrobe catalogue', () => {
     for (const s of SLOTS) expect(itemsFor(s).some((i) => i.unlock.kind === 'free')).toBe(true)
   })
 
-  it('has exactly one Roman item in each of the four first slots (the Romans wore no shades), all behind the one secret', () => {
+  it('has exactly one Roman item in each of the four first slots (the Romans wore no shades) and a shield for the back, all behind the one secret', () => {
     const roman = CATALOG.filter((i) => i.unlock.kind === 'secret' && i.unlock.id === 'spqr')
-    expect(roman.map((i) => i.id).sort()).toEqual(['bike.chariot', 'helmet.crested', 'jersey.cuirass', 'pants.greaves'])
-    for (const s of SLOTS) expect(roman.filter((i) => i.slot === s)).toHaveLength(s === 'eyewear' || (EXTRA_SLOTS as readonly string[]).includes(s) ? 0 : 1)
+    expect(roman.map((i) => i.id).sort()).toEqual(['back.shield', 'bike.chariot', 'helmet.crested', 'jersey.cuirass', 'pants.greaves'])
+    for (const s of SLOTS) expect(roman.filter((i) => i.slot === s)).toHaveLength(s !== 'back' && (s === 'eyewear' || (EXTRA_SLOTS as readonly string[]).includes(s)) ? 0 : 1)
   })
 
   it('keeps every other secret item in the brainrot set, each with a line for its card', () => {

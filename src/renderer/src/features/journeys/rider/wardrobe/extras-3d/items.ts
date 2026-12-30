@@ -5,6 +5,7 @@
 // 2026); the costumes are jersey paints (kit-paint.ts).
 import * as THREE from 'three'
 import type { Item3 } from './frame'
+import { SHIELD_REACH, spartanShield } from '../spartan/shield'
 import { back, bird, helmetUp, box, breath, C, canvasTex, crPoint, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
 export const ITEMS: Record<string, Item3> = {
@@ -247,6 +248,23 @@ export const ITEMS: Record<string, Item3> = {
     lay(g, v(0.2, -0.3, z), v(-0.18, 0.32, z))
     g.position.lerp(v(0.01, 0.01, z), 0.5)
     return { objs: back(k, g, strapAcross(k)) }
+  } },
+  'back.shield': { build(k) {
+    // the Spartan's round shield, its rim just off his back and its face to the road behind, over the breastplate's cape
+    const g = new THREE.Group()
+    const disc = spartanShield()
+    disc.position.set(0, -0.1, k.backZ - 0.07)
+    disc.rotation.set(0.05, Math.PI, 0, 'YXZ')
+    g.add(disc)
+    const { cape } = k.rig
+    // its strap goes higher over the shoulder than the others': there's a breastplate under it
+    const z = k.backZ
+    const strap = new THREE.Mesh(taper([v(-0.15, 0.1, z - 0.02), v(-0.135, 0.235, -0.02), v(-0.115, 0.2, 0.09), v(0, 0.05, 0.145), v(0.13, -0.2, 0.135), v(0.185, -0.3, z + 0.08), v(0.1, -0.2, z - 0.03)], 0.012, 0.012, { radial: 4, segs: 60 }), mat(C.leather, { rough: 0.8 }))
+    return {
+      objs: back(k, g, strap),
+      show: () => { if (cape) cape.over = { disc, r: SHIELD_REACH } },
+      hide: () => { if (cape) cape.over = null },
+    }
   } },
   'bits.plate67': { build(k) {
     const tex = canvasTex(128, 96, (g) => { g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 128, 96); g.strokeStyle = '#1b1d22'; g.lineWidth = 6; g.strokeRect(3, 3, 122, 90); g.fillStyle = '#1b1d22'; g.font = '900 64px "Saira", "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('67', 64, 52) })

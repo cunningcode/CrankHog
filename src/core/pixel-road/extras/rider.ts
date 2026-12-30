@@ -286,6 +286,9 @@ const CRACK: readonly Vec[] = [
   [3, 2],
 ]
 
+/** The round shield's colours, here and on the avatar: aged bronze, its shade and its shine, and the worn red lambda. */
+export const SHIELD = { bronze: '#a8752f', dark: '#5e3f1a', lit: '#e3b765', red: '#a01c1c', inside: '#4a2f1c' } as const
+
 /** The shop's superhero cape: purple, its folds deeper, the gold of its collar and emblem, the emblem's bolt. */
 export const HERO_CAPE = { cloth: '#5b2fa8', fold: '#3d1d78', gold: '#f2c230', bolt: '#c8102e' } as const
 
@@ -405,6 +408,30 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     for (let i = 0; i <= 12; i++) {
       const b = backAt(-0.1 + (i / 12) * 1.1, 1.2)
       g.dot(b[0], b[1], '#c9b37a')
+    }
+  },
+  shield(g) {
+    // the Spartan's round shield edge on: a shallow bronze bowl, its rim against the back, the red lambda just in sight
+    const at = (i: number, h: number): Vec => {
+      const b = backAt(-0.2 + (i / 12) * 1.4, 2)
+      return [b[0] + BACK_N[0] * h, b[1] + BACK_N[1] * h]
+    }
+    const bowl = (i: number) => Math.sin((i / 12) * Math.PI) ** 0.6 * 4.5
+    const along = (h: (i: number) => number) => Array.from({ length: 13 }, (_, i) => at(i, h(i)))
+    g.use('front')
+    g.poly([...along(bowl), at(12, -0.5), at(0, -0.5)], SHIELD.bronze)
+    g.use('fx')
+    for (let i = 0; i < 12; i++) {
+      const [a, b] = [at(i, 0), at(i + 1, 0)]
+      g.line(a[0], a[1], b[0], b[1], SHIELD.dark, 1)
+    }
+    for (const i of [4, 5, 7, 8]) {
+      const p = at(i, 2.4)
+      g.dot(p[0], p[1], SHIELD.red)
+    }
+    for (const i of [8, 9, 10]) {
+      const p = at(i, bowl(i) - 0.8)
+      g.dot(p[0], p[1], SHIELD.lit)
     }
   },
   'sword-wood'(g) {

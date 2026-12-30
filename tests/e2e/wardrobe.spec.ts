@@ -99,6 +99,11 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await expect(tab('Shades')).toHaveAccessibleName(/^Shades \(new\)$/)
   await tab('Shades').click()
   await expect(tab('Shades')).toHaveAccessibleName(/^Shades$/)
+  // the word brings a shield for the back too
+  await expect(tab('Back')).toHaveAccessibleName(/^Back \(new\)$/)
+  await tab('Back').click()
+  await expect(page.locator('[data-item="back.shield"]')).toBeEnabled()
+  await expect(tab('Back')).toHaveAccessibleName(/^Back$/)
   // the minutes ladder: four hours on the bike earn a party hat, which goes on over the helmet
   for (const t of ['Face', 'Bits', 'Trail', 'Hat']) {
     await expect(tab(t)).toHaveAccessibleName(new RegExp(`^${t} \\(new\\)$`))

@@ -610,6 +610,7 @@ export function riderLayer(
     // a fishtail on a peel swings the bike and rider about, under the road's own heading
     const yaw = Math.PI - (p.heading * Math.PI) / 180
     rig.root.rotation.set(-pitch, yaw + (own?.fish.yaw ?? 0), (p.lean * Math.PI) / 180 + (own?.fish.roll ?? 0), 'YXZ')
+    if (rig.cape) rig.cape.light = shadowPace.px < MAX_SHADOW_PX
     rig.update(dt, { cadence: p.cadence, speedMps: p.speedMps, standing: dev.stand ?? p.standing, grip: dev.grip ?? p.grip, effort: p.effort, gradePct: p.gradePct, still: reducedMotion(), ...own?.motion })
     if (own) moments.place(rig.root.position, -pitch, yaw)
   }

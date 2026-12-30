@@ -12,6 +12,8 @@ import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buil
 import { buildBottle, buildChainring, buildComputer, buildDrivetrain, buildHoods, buildSaddle } from './wardrobe/bike-parts'
 import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
+import type { Cape } from './wardrobe/spartan/cape'
+import { wearSpartan } from './wardrobe/spartan'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
 import { goldMaterial, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
 import { SHOP_RIGS } from './wardrobe/shop-rigs'
@@ -506,7 +508,7 @@ export class RiderRig {
     // the shop's riders have no hair of their own: a skull, a hog, a photo head (core/wardrobe/riders.ts)
     const hairless = bare === 'none' || isRider(wear.jersey)
     const hair = hairless ? null : { colour: wear.body.hair, eyes, long: sex === 'female', bald: bare === 'bald' }
-    paintLook(skinned, wear, wear.body.skin, { frame: paintFrame(landmarks), hair, eyes })
+    const spartan = paintLook(skinned, wear, wear.body.skin, { frame: paintFrame(landmarks), hair, eyes })
 
     // the shoes, over the feet
     if (wearsShoes(wear))
@@ -551,7 +553,8 @@ export class RiderRig {
       head.attach(glasses)
     }
     // her ponytail, out from under the back of the helmet (none on a bald or hairless head)
-    if (sex === 'female' && bare !== 'bald' && !hairless) {
+    // (nor out of a closed helm)
+    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || wear.helmet.shape !== 'crested')) {
       const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
       tie.z = backOfHead(skinned, tie.y) - 0.006
       const tail = buildPonytail(wear.body.hair)
@@ -565,7 +568,8 @@ export class RiderRig {
     const joints: Joints | undefined =
       paintFrame(landmarks) === null
         ? undefined
-        : { knee: at(bone('calf_l')), ankle: at(bone('foot_l')).add(new THREE.Vector3(0, 0.1 - MALE_LANDMARKS.ankle, 0)), shoulder: at(bone('upperarm_l')) }
+        : { knee: at(bone('calf_l')), ankle: at(bone('foot_l')).add(new THREE.Vector3(0, 0.1 - MALE_LANDMARKS.ankle, 0)) }
+    if (spartan) rig.cape = wearSpartan(spartan, skinned, rig.root, bone)
     for (const piece of buildArmour(wear, joints)) {
       rig.root.add(piece.mesh)
       bone(piece.bone).attach(piece.mesh)
@@ -933,6 +937,7 @@ export class RiderRig {
 
   /** The ponytail hanging with gravity and streaming back with speed (`sway` swings it side to side), and the propeller turning. */
   animateExtras(dt: number, speedMps: number, sway = 0): void {
+    this.cape?.step(dt, speedMps, this.calm)
     if (this.propeller) this.propeller.rotation.y = (this.propeller.rotation.y + (PROP_IDLE + PROP_PER_MPS * speedMps) * dt) % TAU
     const tail = this.ponytail
     if (!tail?.parent) return
@@ -947,6 +952,10 @@ export class RiderRig {
     tail.quaternion.copy(parent.invert().multiply(rig).multiply(inRig))
     tail.updateMatrixWorld(true)
   }
+
+  /** The Spartan's cape, a cloth of its own; `calm` (Reduce Motion) lets it hang with nothing fluttering. */
+  cape: Cape | null = null
+  private calm = false
 
   /** Whether the helmet is worn up off the brow already (HELMET_UP: shades, or up close). */
   helmetLifted = false
@@ -1337,6 +1346,7 @@ export class RiderRig {
     this.root.position.copy(p)
     this.root.quaternion.copy(q)
     this.root.updateMatrixWorld(true)
+    this.calm = m.still === true
     this.animateExtras(dt, m.speedMps, push * (0.5 + this.stand))
     if (this.face) this.root.worldToLocal(this.bones('Head').getWorldPosition(this.face.position)).add(FACE_FROM_HEAD)
   }

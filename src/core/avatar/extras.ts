@@ -11,6 +11,7 @@
 import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
+import { SHIELD } from '../pixel-road/extras/rider'
 import type { Art } from './art'
 import { costumeTorso } from './costumes'
 
@@ -99,6 +100,17 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
       a.dot(cx - s * 12, U(24), C.woodD)
       a.line(cx + s * 9, U(60), cx + s * 4, U(52), P('#d9a46a'), 1)
       return
+    case 'shield': {
+      // round and as wide as the shoulders: its leather inside from the front, its face and the red lambda from behind
+      const [y, r] = [U(38), 19]
+      a.ellipse(cx, y, r, r, P(SHIELD.bronze))
+      a.ellipse(cx, y, r - 2, r - 2, P(SHIELD.dark))
+      a.ellipse(cx, y, r - 3, r - 3, P(back ? SHIELD.bronze : SHIELD.inside))
+      if (!back) return
+      for (const d of [-1, 1]) a.line(cx, y - 10, cx + d * 7, y + 10, P(SHIELD.red), 3)
+      a.line(cx - 11, y - 9, cx - 7, y - 13, P(SHIELD.lit), 1)
+      return
+    }
     case 'baguette':
       a.line(cx + s * 10, U(60), cx - s * 12, U(24), P('#d9a050'), 4)
       for (let i = 0; i < 4; i++) a.rect(cx + s * (8 - i * 5), U(56 - i * 9), 2, 1, P('#f2d29b'))

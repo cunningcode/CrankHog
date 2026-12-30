@@ -104,8 +104,8 @@ describe('computeUnlocks', () => {
 
   it('opens the whole Roman set with the secret, and nothing else', () => {
     const u = computeUnlocks(input({ secrets: ['spqr'] }))
-    for (const id of ['helmet.crested', 'jersey.cuirass', 'pants.greaves', 'bike.chariot']) expect(u.unlocked.has(id)).toBe(true)
-    expect(u.unlocked.size).toBe(free.length + 4)
+    for (const id of ['helmet.crested', 'jersey.cuirass', 'pants.greaves', 'bike.chariot', 'back.shield']) expect(u.unlocked.has(id)).toBe(true)
+    expect(u.unlocked.size).toBe(free.length + 5)
     expect(computeUnlocks(input()).unlocked.has('bike.chariot')).toBe(false)
   })
 })
