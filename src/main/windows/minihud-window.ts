@@ -40,7 +40,10 @@ export function createMiniHudWindow(): BrowserWindow {
   })
   // Float above fullscreen apps and follow the user across Spaces.
   win.setAlwaysOnTop(true, 'screen-saver')
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  // Without skipTransformProcessType, Electron makes the whole app a Dock-less one here: CrankHog's Dock icon goes, its
+  // main window drops out of sight, and turning the HUD off brings neither back, so it looks like the app quit. A
+  // panel floats over fullscreen apps without that.
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
   win.once('ready-to-show', () => {
     if (!env.isTest || process.env.CRANKHOG_SHOW === '1') win.showInactive()
   })
