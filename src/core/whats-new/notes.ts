@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.25.0',
+    title: '3D on every ride, even with Real map off.',
+    points: [
+      'Flat rides, demo routes, shared tracks and your own routes now have the 3D view.',
+      'Where the real map isn’t allowed, 3D rides over countryside made on your device from the road, with nothing downloaded.',
+      'Those rides still start on the Pixel Road. Pick 3D once and they start in 3D after that.',
+    ],
+  },
+  {
     version: '2.24.0',
     title: 'A new calendar: an open week, a week drawn day by day, and your whole plan at a glance.',
     points: [
