@@ -7,6 +7,7 @@
 // A workout of the rider's own in a plan is filed there (folder 'plan' and the
 // plan's id), for the library's "In a plan" badge and the builder's Folder.
 import { isBlocking, isSessionItem, layOutPlan, layoutStart, nextMonday, parseDatedFileName, type PlanItem, type TrainingPlan } from '@core/workout/plan'
+import { tidyBlocks, type PlanBlock } from '@core/workout/plan-blocks'
 import { sessionFromFile } from '@core/multisport/build'
 import type { SessionThresholds } from '@core/multisport/estimate'
 import { isSessionFile } from '@core/multisport/parse'
@@ -67,6 +68,15 @@ export async function updatePlan(id: string, patch: Partial<Omit<TrainingPlan, '
   await db().plans.put(next)
   if (next.onCalendar) await relay(next)
   return next
+}
+
+/** Names a plan's blocks, or with null leaves them to be worked out again. The calendar's days don't change, so nothing is laid out again. */
+export async function setPlanBlocks(id: string, blocks: readonly PlanBlock[] | null): Promise<void> {
+  const plan = await db().plans.get(id)
+  if (!plan) throw new Error('That plan no longer exists.')
+  const { blocks: _old, ...rest } = plan
+  const tidy = blocks ? tidyBlocks(blocks) : []
+  await db().plans.put({ ...rest, ...(tidy.length > 0 ? { blocks: tidy } : {}), updatedAt: Date.now() })
 }
 
 /** Deletes a plan. Its workouts stay in the library, filed in another plan that has them or back in Custom workouts. */

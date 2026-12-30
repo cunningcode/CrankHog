@@ -3,6 +3,7 @@
 // workouts with a date of their own (from a "YYYY-MM-DD_" file name, the plan
 // builder, or a move on the calendar) keep it, and the rest fill the ride days
 // in order. Days off and the event apply to both.
+import type { PlanBlock } from './plan-blocks'
 import { addDays, dateKey, dateKeyToMs, isDateKey, type DateKey } from './schedule'
 
 export interface PlanItem {
@@ -54,6 +55,8 @@ export interface TrainingPlan {
    */
   anchor?: 'start' | 'race'
   survey?: PlanSurvey
+  /** Its training blocks (Base, Build, Taper), as written or as the rider set them. None: the overview works them out (deriveBlocks). */
+  blocks?: PlanBlock[]
   source: 'files' | 'ai' | 'builtin' | 'manual'
   createdAt: number
   updatedAt: number

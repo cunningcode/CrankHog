@@ -116,6 +116,9 @@ Each theme has its own steps, checked with the dataviz validator: colour-blind s
   - Night: `#cf8020 #dc374f #348dd7 #2f9e71 #8c69c5`.
   - Track day: `#c3760a #c23246 #1274bd #0c8a5e #7347af`.
   - One metric per chart, except the workout chart while riding: your power, and over it your heart rate on a scale of its own, in its zones' colours, with a key.
+- **Sport colours (the Calendar, and the plan overview's stacked bars):** the series steps again: ride in cadence's blue, run in power's orange, swim in speed's green, strength in W′bal's purple, anything else in the Z1 grey (`DISCIPLINE_COLOR` in `features/calendar/discipline-color.ts`). Always beside the sport's icon or its name.
+  - Filled means done, a wash of the same colour means planned. A missed session loses its colour: grey, struck through, with a dash. Never red, as a missed session is no emergency.
+  - Workout shapes keep their zone colours; they're drawn in a box of their own on the card.
 - **Route grade:** a single-hue ramp in six classes, always with a legend and the grade as a number. Steeper is brighter at night and darker by day.
 
 ## Typography

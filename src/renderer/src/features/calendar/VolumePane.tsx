@@ -2,7 +2,7 @@ import type { ProjectedPmcRow } from '@core/metrics/pmc'
 import { formatSportDistance } from '@core/sport/format'
 import { SPORT_GROUP_LABEL } from '@core/sport/group'
 import type { UnitSystem } from '@core/units'
-import { sportsIn, type SportVolume, type VolumeSide, type VolumeTotals } from '@core/workout/volume'
+import { sportsIn, type SportVolume, type VolumeTotals } from '@core/workout/volume'
 import { useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 import { formatDurationShort } from '../../ui/format'
@@ -26,24 +26,13 @@ const swimTime = (s: number) => (s < 3600 ? `${Math.round(s / 60)} min` : format
 const swimSide = (s: SportVolume, units: UnitSystem) =>
   [s.distanceM > 0 || s.timeOnlyS === 0 ? formatSportDistance(s.distanceM, 'swim', units) : null, s.timeOnlyS > 0 ? swimTime(s.timeOnlyS) : null].filter(Boolean).join(' + ')
 
-function Row({ label, side }: { label: string; side: VolumeSide }) {
-  return (
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="eyebrow text-ink-faint">{label}</span>
-      <span className="font-display tabular text-sm">
-        {time(side.durationS)} <span className="text-ink-dim">· {load(side.load)} TSS</span>
-      </span>
-    </div>
-  )
-}
-
 /**
  * Ride, Run, Swim and Other, one line each for the sports with anything
  * planned or done: time done against time planned, and the distance done.
  * A swim is counted in distance instead, since swims are often planned with
  * no time, and a swim with no distance adds its time: "1,800 m + 45 min".
  */
-function SportRows({ v }: { v: VolumeTotals }) {
+function SportRows({ v, narrow = false }: { v: VolumeTotals; narrow?: boolean }) {
   const units = useSettings((s) => s.units)
   const sports = sportsIn(v)
   if (sports.length === 0) return null
@@ -53,16 +42,16 @@ function SportRows({ v }: { v: VolumeTotals }) {
         const done = v.completed.bySport[g]
         const planned = v.planned.bySport[g]
         return (
-          <li key={g} className="flex items-center gap-1.5" data-sport={g}>
+          <li key={g} className={cn('gap-1.5', narrow ? 'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-y-0 py-0.5' : 'flex items-center')} data-sport={g}>
             <SportIcon sport={g} className="size-3 shrink-0 text-ink-dim" aria-hidden />
-            <span className="w-10 shrink-0 text-ink-dim">{SPORT_GROUP_LABEL[g]}</span>
+            <span className={narrow ? 'sr-only' : 'w-10 shrink-0 text-ink-dim'}>{SPORT_GROUP_LABEL[g]}</span>
             {g === 'swim' ? (
               <>
                 <span className="tabular">
                   {swimSide(done, units)}
                   {planned.sessions > 0 && <span className="text-ink-faint"> / {swimSide(planned, units)}</span>}
                 </span>
-                {done.distanceM > 0 && done.durationS > 0 && <span className="ml-auto tabular text-ink-faint">{swimTime(done.durationS)}</span>}
+                {done.distanceM > 0 && done.durationS > 0 && <span className={cn('tabular text-ink-faint', narrow ? 'col-start-2' : 'ml-auto')}>{swimTime(done.durationS)}</span>}
               </>
             ) : (
               <>
@@ -70,7 +59,7 @@ function SportRows({ v }: { v: VolumeTotals }) {
                   {time(done.durationS)}
                   {planned.sessions > 0 && <span className="text-ink-faint"> / {time(planned.durationS)}</span>}
                 </span>
-                {done.distanceM > 0 && g !== 'other' && <span className="ml-auto tabular text-ink-faint">{formatSportDistance(done.distanceM, g, units)}</span>}
+                {done.distanceM > 0 && g !== 'other' && <span className={cn('tabular text-ink-faint', narrow ? 'col-start-2' : 'ml-auto')}>{formatSportDistance(done.distanceM, g, units)}</span>}
               </>
             )}
           </li>
@@ -103,33 +92,21 @@ function Fitness({ row }: { row: ProjectedPmcRow }) {
   )
 }
 
-/** One week of the volume pane: planned against completed time, load and sessions, then fitness and form. */
-export function WeekVolume({ v, fitness, testId }: { v: VolumeTotals; fitness?: ProjectedPmcRow; testId?: string }) {
-  const nothing = v.planned.sessions === 0 && v.completed.sessions === 0
+/** What an open week adds: its sports, how many sessions are done, then fitness and form. */
+export function VolumeDetails({ v, fitness }: { v: VolumeTotals; fitness?: ProjectedPmcRow }) {
   return (
-    <div className="space-y-1.5 text-xs" data-testid={testId}>
-      {nothing ? (
-        <div className="text-ink-faint">Nothing planned or done</div>
-      ) : (
-        <>
-          <Row label="Planned" side={v.planned} />
-          <Row label="Done" side={v.completed} />
-          <Bar done={v.completed.load} planned={v.planned.load} label={`${load(v.completed.load)} of ${load(v.planned.load)} TSS planned`} />
-          <SportRows v={v} />
-          <div className="flex justify-between text-ink-dim">
-            <span>
-              {v.completed.sessions} done · {v.planned.sessions} planned
-            </span>
-            {v.compliance !== null && <span className="tabular">{Math.round(v.compliance * 100)} % on plan</span>}
-          </div>
-        </>
-      )}
+    <>
+      <SportRows v={v} narrow />
+      <div className="text-ink-dim">
+        {v.completed.sessions} done · {v.planned.sessions} planned
+      </div>
+      {v.compliance !== null && <div className="tabular text-ink-dim">{Math.round(v.compliance * 100)} % on plan</div>}
       {fitness && <Fitness row={fitness} />}
-    </div>
+    </>
   )
 }
 
-/** The month or the week at the top of the calendar; a week adds fitness and form at its end. */
+/** The month's or the week's totals, under it; a week adds fitness and form at its end. */
 export function PeriodVolume({ v, fitness, testId = 'month-volume' }: { v: VolumeTotals; fitness?: ProjectedPmcRow; testId?: string }) {
   return (
     <div className="space-y-2" data-testid={testId}>

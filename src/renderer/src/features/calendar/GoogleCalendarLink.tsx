@@ -11,7 +11,7 @@ import { Button } from '../../ui/Button'
  * or see that the plan is going across. Settings keeps the full section (the
  * rider's own app, the switch, signing out). Mac app only.
  */
-export function GoogleCalendarLink({ onNotice }: { onNotice: (n: { tone: 'good' | 'bad'; text: string }) => void }) {
+export function GoogleCalendarLink({ onNotice, onTrouble }: { onNotice: (n: { tone: 'good' | 'bad'; text: string }) => void; onTrouble?: (trouble: boolean) => void }) {
   const enabled = useSettings((s) => s.googleCalendar.enabled)
   const navigate = useNavigate()
   const [status, setStatus] = useState<GoogleStatus | null>(null)
@@ -28,12 +28,14 @@ export function GoogleCalendarLink({ onNotice }: { onNotice: (n: { tone: 'good' 
       off()
     }
   }, [])
+  const trouble = !!status?.connected && (!enabled || !!status.lastError)
+  useEffect(() => onTrouble?.(trouble), [onTrouble, trouble])
   if (!status) return null
   const toSettings = () => void navigate({ to: '/settings', search: { tab: 'connections' } })
 
   if (status.connected) {
     const account = status.email ? `Signed in as ${status.email}. ` : ''
-    if (!enabled || status.lastError) {
+    if (trouble) {
       return (
         <Button size="sm" variant="ghost" onClick={toSettings} title={`${account}${status.lastError ?? 'Sending planned training is switched off.'} Opens Settings.`} data-testid="google-calendar-link">
           <CircleAlert className="size-3.5 text-warn" /> {enabled ? 'Google Calendar isn’t updating' : 'Google Calendar is off'}

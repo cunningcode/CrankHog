@@ -53,6 +53,7 @@ test('a squash game logged by hand counts under Other, and planned run and swim 
   await page.keyboard.press('Escape')
 
   // the format guide opens from the calendar
+  await page.getByTestId('calendar-sync-toggle').click()
   await page.getByTestId('format-guide-link').first().click()
   await expect(page.getByTestId('format-guide')).toContainText('m always means minutes')
   await page.keyboard.press('Escape')

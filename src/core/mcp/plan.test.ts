@@ -24,6 +24,11 @@ describe('a plan Claude writes', () => {
     expect(r.doc.race).toEqual({ name: 'Ironman Barcelona', date: '2027-07-25' })
   })
 
+  it("refuses a training block that starts on a day that isn't one", () => {
+    const r = planDoc({ name: 'IM', blocks: [{ name: 'Base', start: '2026-11-23' }, { name: 'Build', start: '2026-13-01' }], sessions: [bike('2026-11-30')] }, TODAY)
+    expect(r.problems).toEqual([expect.stringMatching(/block Build starts on "2026-13-01"/)])
+  })
+
   it("refuses days that aren't days, have passed, and sessions with nothing in them", () => {
     const r = planDoc(
       {

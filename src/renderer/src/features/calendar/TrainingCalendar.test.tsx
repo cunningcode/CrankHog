@@ -49,6 +49,14 @@ const inMonth = (offset: number) => {
   return key.slice(0, 7) === today.slice(0, 7) ? key : null
 }
 
+/** Opens the month's week with `key` in it: only the open week shows whole cards and its volume by sport. */
+const openWeekOf = async (key: string) => {
+  const week = `[data-week="${weekStart(key)}"]`
+  const row = await appears(week)
+  if (!row.hasAttribute('data-open')) fireEvent.click(row.querySelector('[data-testid="week-volume"] button')!)
+  await appears(`${week}[data-open]`)
+}
+
 describe('TrainingCalendar', () => {
   it('highlights today and greys the days before it', async () => {
     render(<TrainingCalendar />)
@@ -61,7 +69,7 @@ describe('TrainingCalendar', () => {
     if (tomorrow) expect(tomorrow.getAttribute('data-past')).toBeNull()
   })
 
-  it('turns a done workout green and a missed one red', async () => {
+  it('ticks a done workout and strikes out a missed one', async () => {
     const past = inMonth(-1) ?? inMonth(1)
     // pick two days this month: one ridden as planned, one missed (needs a day before today)
     const missedDay = inMonth(-2)
@@ -84,8 +92,9 @@ describe('TrainingCalendar', () => {
     const day = inMonth(1) ?? inMonth(-1)!
     await db().schedule.put({ id: 'p', date: day, workoutId: 'builtin:sweet-spot-3x12', workout: null, name: 'Sweet spot', source: 'manual', createdAt: 1 })
     render(<TrainingCalendar />)
-    await waitFor(() => expect(screen.getAllByTestId('week-volume').some((w) => /Planned/.test(w.textContent ?? ''))).toBe(true), { timeout: 5000 })
-    const week = screen.getAllByTestId('week-volume').find((w) => /Planned/.test(w.textContent ?? ''))!
+    await openWeekOf(day)
+    await waitFor(() => expect(screen.getAllByTestId('week-volume').some((w) => /1h \d\dm\s*planned/.test(w.textContent ?? ''))).toBe(true), { timeout: 5000 })
+    const week = screen.getAllByTestId('week-volume').find((w) => /1h \d\dm\s*planned/.test(w.textContent ?? ''))!
     // Sweet spot 3×12 is about an hour at the default FTP
     expect(within(week).getByText(/0 done · 1 planned/)).toBeTruthy()
     expect(screen.getByTestId('month-volume').textContent).toMatch(/1 session(?!s)/)
@@ -99,6 +108,7 @@ describe('TrainingCalendar', () => {
       { id: 'sq', startedAt: dayMs(day, 20), sport: 'racket', subSport: 'squash', name: 'Evening squash', movingS: 3600, distanceM: null, avgHr: 160, maxHr: 185, hrLoad: 70, trainingEffect: null, garminLoad: null, device: null, fileName: 'squash.fit' },
     ])
     render(<TrainingCalendar />)
+    await openWeekOf(day)
     // the planned ride's length comes once the library has loaded
     await waitFor(
       () => {
@@ -122,6 +132,7 @@ describe('TrainingCalendar', () => {
     await db().schedule.put({ id: 'ps', date: day, workoutId: null, workout: null, name: 'CSS 10x100', source: 'manual', sport: 'swim', session: { distanceM: 1800 }, createdAt: 1 })
     await db().activities.put({ id: 'sw', startedAt: dayMs(day, 7), sport: 'swimming', subSport: 'lap_swimming', name: 'Morning swim', movingS: 2400, distanceM: 2000, avgHr: null, maxHr: null, hrLoad: 40, trainingEffect: null, garminLoad: null, device: null, fileName: 'swim.fit', source: 'fit', group: 'swim' })
     render(<TrainingCalendar />)
+    await openWeekOf(day)
     await waitFor(
       () => {
         const row = screen.getAllByTestId('week-volume').map((w) => w.querySelector('[data-sport="swim"]')).find(Boolean)
@@ -136,6 +147,7 @@ describe('TrainingCalendar', () => {
     await db().schedule.put({ id: 'ps', date: day, workoutId: null, workout: null, name: 'CSS 10x100', source: 'manual', sport: 'swim', session: { distanceM: 1800 }, createdAt: 1 })
     await db().schedule.put({ id: 'pt', date: day, workoutId: null, workout: null, name: 'Easy swim', source: 'manual', sport: 'swim', session: { durationS: 2700 }, createdAt: 2 })
     render(<TrainingCalendar />)
+    await openWeekOf(day)
     await waitFor(
       () => {
         const row = screen.getAllByTestId('week-volume').map((w) => w.querySelector('[data-sport="swim"]')).find(Boolean)
@@ -172,22 +184,25 @@ describe('TrainingCalendar', () => {
     if (doneDay) await db().rides.put(ride('r1', doneDay, 'builtin:sweet-spot-3x12', 60))
     const ss = workoutPreview(BUILTINS.find((w) => w.id === 'builtin:sweet-spot-3x12')!, DEFAULT_FTP_W)
     render(<TrainingCalendar />)
+    await openWeekOf(ahead)
 
     // the card shows first; its numbers and shape follow once the library has loaded
     const card = `[data-date="${ahead}"] [data-testid="calendar-planned"][aria-label^="Sweet spot"]`
-    expect((await appears(`${card} [data-testid="calendar-card-stats"]`)).textContent).toBe(`${hoursMinutes(ss.plannedS)}·${ss.avgW} W`)
+    expect((await appears(`${card} [data-testid="calendar-card-stats"]`)).textContent).toMatch(new RegExp(`^${hoursMinutes(ss.plannedS)}· ${ss.avgW} W· \\d+ TSS$`))
     await appears(`${card} [data-testid="calendar-card-shape"] svg path`)
     // a ramp test: its usual length, and no average
-    expect((await appears(`[data-date="${ahead}"] [data-testid="calendar-planned"][aria-label^="Ramp test"] [data-testid="calendar-card-stats"]`)).textContent).toBe('0:25ramp')
+    expect((await appears(`[data-date="${ahead}"] [data-testid="calendar-planned"][aria-label^="Ramp test"] [data-testid="calendar-card-stats"]`)).textContent).toMatch(/^0:25· ramp/)
 
     if (missedDay) {
+      await openWeekOf(missedDay)
       const shape = await appears(`[data-date="${missedDay}"] [data-testid="calendar-planned"] [data-testid="calendar-card-shape"]`)
       expect(shape.className).toMatch(/opacity-45/)
     }
     if (doneDay) {
-      // done as planned: green, with the planned workout's card
+      await openWeekOf(doneDay)
+      // done as planned: what was ridden, over the planned workout's shape
       const done = `[data-date="${doneDay}"] [data-testid="calendar-ride"][data-done]`
-      expect((await appears(`${done} [data-testid="calendar-card-stats"]`)).textContent).toContain(`${ss.avgW} W`)
+      expect((await appears(`${done} [data-testid="calendar-card-stats"]`)).textContent).toMatch(/^1h 00m.*60 TSS$/)
       expect((await appears(`${done} [data-testid="calendar-card-shape"]`)).className).not.toMatch(/opacity-45/)
     }
   })
@@ -240,7 +255,7 @@ describe('TrainingCalendar: a week at a time', () => {
     expect(rideCard.querySelector('.truncate')).toBeNull()
     expect(rideCard.querySelector('[data-testid="calendar-card-stats"]')!.textContent).toBe('1h 00m· 18.6 mi· 60 TSS')
     expect(cell.querySelector('[data-testid="calendar-activity"] [data-testid="calendar-card-stats"]')!.textContent).toBe('40m· 5 mi· 45 TSS')
-    expect(cell.querySelector('[data-testid="calendar-planned"][data-sport="swim"] [data-testid="calendar-card-stats"]')!.textContent).toBe('45m · 2,187 yd· 40 TSS')
+    expect(cell.querySelector('[data-testid="calendar-planned"][data-sport="swim"] [data-testid="calendar-card-stats"]')!.textContent).toBe('45m· 2,187 yd· 40 TSS')
     // a bike workout: length, watts and planned load, and its shape even on a phone
     const ss = workoutPreview(BUILTINS.find((w) => w.id === 'builtin:sweet-spot-3x12')!, DEFAULT_FTP_W)
     const bike = `[data-date="${today}"] [data-testid="calendar-planned"][data-sport="ride"]`

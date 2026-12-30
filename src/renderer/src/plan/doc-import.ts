@@ -13,6 +13,7 @@ import { readTemplate, type TemplateOptions } from '@core/plan-import/template'
 import { contentId } from '@core/workout/ids'
 import type { Workout } from '@core/workout/model'
 import { weekdayOf, type DayMark, type PlanItem, type TrainingPlan } from '@core/workout/plan'
+import { tidyBlocks, type PlanBlock } from '@core/workout/plan-blocks'
 import { dateKey, type DateKey } from '@core/workout/schedule'
 import { workoutIssues } from '@core/workout/validate'
 import { db } from '../db/db'
@@ -223,6 +224,8 @@ export interface SaveImport {
   start: DateKey
   /** The event the plan builds to: put on the calendar with the plan, or the event already there that day. */
   event?: { name: string; date: DateKey; priority: NonNullable<DayMark['priority']> }
+  /** The training blocks it was written in, where whoever wrote it said. */
+  blocks?: readonly PlanBlock[]
   ftpW: number
 }
 
@@ -267,7 +270,7 @@ export async function saveImport(ready: readonly ReadyItem[], opts: SaveImport, 
   const madeSessions: string[] = []
   try {
     const rideDays = [...new Set(ready.filter((r) => r.date).map((r) => weekdayOf(r.date!)))].sort()
-    plan = await createPlan({ name: opts.name, source: 'files', startDate: opts.start, eventId: event?.id, ...(event ? { anchor: 'race' as const } : {}), ...(rideDays.length > 0 ? { rideDays } : {}) })
+    plan = await createPlan({ name: opts.name, source: 'files', startDate: opts.start, eventId: event?.id, ...(event ? { anchor: 'race' as const } : {}), ...(opts.blocks?.length ? { blocks: tidyBlocks(opts.blocks) } : {}), ...(rideDays.length > 0 ? { rideDays } : {}) })
     const saved = new Set<string>()
     for (const r of ready) {
       if (saved.has(r.workout.id)) continue

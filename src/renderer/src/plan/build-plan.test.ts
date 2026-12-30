@@ -33,6 +33,9 @@ describe('draftBuiltinPlan and savePlanDraft', () => {
     const marks = await db().dayMarks.toArray()
     expect(marks).toEqual([expect.objectContaining({ kind: 'event', name: 'Gran fondo', date: event })])
     expect(plan.eventId).toBe(marks[0]!.id)
+    // the outline's phases are kept as the plan's blocks, for the Calendar's plan overview
+    expect(plan.blocks![0]!.start).toBe(monday)
+    expect(plan.blocks!.at(-1)!.name).toMatch(/Taper|Race/)
     const entries = await db().schedule.toArray()
     // ten weeks of four rides, less the Sunday long ride that would fall on race day
     expect(draft.picks.flat()).toHaveLength(40)

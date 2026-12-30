@@ -219,7 +219,7 @@ async function plan(p: McpPlan, save: boolean, now: number): Promise<ToolAnswer>
   if (prepared.failed.length > 0) return no(`Nothing was saved: CrankHog couldn't read ${prepared.failed.length} of the sessions. Fix them and save again. ${JSON.stringify(report.cantRead)}`)
   if (prepared.ready.length === 0) return no('Nothing was saved: there are no sessions before race day.')
   const race = p.race && raceDate ? { name: p.race.name, date: raceDate, priority: 'A' as const } : undefined
-  const { plan: saved, made } = await saveImportUndoable(prepared.ready, { name: p.name, start, ...(race ? { event: race } : {}), ftpW })
+  const { plan: saved, made } = await saveImportUndoable(prepared.ready, { name: p.name, start, ...(race ? { event: race } : {}), ...(p.blocks ? { blocks: p.blocks } : {}), ftpW })
   const change = await recordChange({
     kind: 'plan',
     summary: `Saved the plan ${saved.name}: ${prepared.ready.length} sessions${race ? `, to ${race.name} on ${day(race.date)}` : ''}`,

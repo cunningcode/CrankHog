@@ -17,6 +17,7 @@ import {
   removeItem,
   resetPlanWorkout,
   saveAndFile,
+  setPlanBlocks,
   takeOffCalendar,
   takeOutOfPlan,
   updatePlan,
@@ -61,6 +62,24 @@ describe('plans', () => {
     await putOnCalendar(p.id)
     await updatePlan(p.id, { rideDays: [5] })
     expect(await planned()).toEqual([[addDays(nextMonday, 5), 'builtin:endurance-60']])
+  })
+
+  it('keeps the plan’s training blocks in order, on Mondays, without moving a workout, and forgets them', async () => {
+    const p = await createPlan({ name: 'Base 1', rideDays: [1, 3], startDate: nextMonday })
+    await addToPlan(p.id, 'builtin:endurance-60')
+    await putOnCalendar(p.id)
+    const before = await planned()
+    await setPlanBlocks(p.id, [
+      { name: 'Build', start: addDays(nextMonday, 28) },
+      { name: ' Base ', start: addDays(nextMonday, 2) },
+    ])
+    expect((await getPlan(p.id))!.blocks).toEqual([
+      { name: 'Base', start: nextMonday },
+      { name: 'Build', start: addDays(nextMonday, 28) },
+    ])
+    expect(await planned()).toEqual(before)
+    await setPlanBlocks(p.id, null)
+    expect((await getPlan(p.id))!.blocks).toBeUndefined()
   })
 
   it('reorders and removes workouts', async () => {

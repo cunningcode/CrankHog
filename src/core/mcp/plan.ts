@@ -5,6 +5,7 @@
 // before anything is saved.
 import { z } from 'zod'
 import { MAX_IMPORT_WEEKS, mondayOf, type ImportDoc, type ImportItem } from '../plan-import/model'
+import { BLOCK_NAME_MAX, MAX_BLOCKS } from '../workout/plan-blocks'
 import { isRealDay } from '../workout/plan'
 import { addDays, type DateKey } from '../workout/schedule'
 
@@ -19,6 +20,11 @@ export const McpPlanSchema = z.object({
     .object({ name: z.string().min(1).max(80), date: day })
     .nullish()
     .describe('The race the plan builds to. It goes on the calendar as an A event (or the event already there that day is used), and the plan follows it if it moves. Leave out for a plan without one.'),
+  blocks: z
+    .array(z.object({ name: z.string().min(1).max(BLOCK_NAME_MAX), start: day }))
+    .max(MAX_BLOCKS)
+    .nullish()
+    .describe('The plan\'s training blocks in order, each with the Monday it starts: Base 1, Build 1, Taper. The Calendar\'s plan overview groups the weeks by them. A recovery week belongs to the block it closes.'),
   sessions: z
     .array(
       z.object({
@@ -53,6 +59,7 @@ export function planDoc(plan: McpPlan, today: DateKey): McpPlanDoc {
   const race = plan.race ?? undefined
   if (race && !isRealDay(race.date)) problems.push(`The race date "${race.date}" isn't a day: write it YYYY-MM-DD.`)
   else if (race && race.date <= today) problems.push(`The race is on ${race.date}, which isn't after today (${today}).`)
+  for (const b of plan.blocks ?? []) if (!isRealDay(b.start)) problems.push(`The block ${b.name} starts on "${b.start}", which isn't a day: write it YYYY-MM-DD.`)
   const items: ImportItem[] = []
   for (const s of plan.sessions) {
     const where = `${s.date}, ${s.name}`

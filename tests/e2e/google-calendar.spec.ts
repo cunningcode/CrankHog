@@ -45,6 +45,7 @@ test('Calendar: Google Calendar can be connected from the calendar page too', as
   const { page } = ctx
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Calendar', exact: true }).click()
   // signed out, with an app (built in, or the one the test above saved): it signs in from here
+  await page.getByTestId('calendar-sync-toggle').click()
   const link = page.getByTestId('google-calendar-link')
   await expect(link).toHaveText('Connect Google Calendar')
   await expect(link).toBeEnabled()

@@ -14,6 +14,7 @@ import { PlanOutlineSchema, PlanWeeksSchema } from '@core/ai/schemas'
 import { checkBrief, PlanRevisionSchema, reshapes, type PlanBrief, type PlanSpan } from '@core/coach-plan/brief'
 import { blocksOf, changedWeeks, draftFacts, fromOutline, fromWeeks, MAX_REPAIR, outlineInput, repairInput, replaceWeeks, weeksInput, type PlanDraft, type PlanOutline } from '@core/coach-plan/draft'
 import type { ImportItem } from '@core/plan-import/model'
+import { blocksFromPhases } from '@core/workout/plan-blocks'
 import { dateKey, type DateKey } from '@core/workout/schedule'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -336,6 +337,7 @@ export async function acceptDraft(id: string): Promise<DraftRecord> {
     name: d.brief.name,
     start: d.span.start,
     ...(d.brief.race ? { event: { name: d.brief.race.name, date: d.brief.race.date, priority: 'A' as const } } : {}),
+    blocks: blocksFromPhases(d.span.start, d.outline.weeks.map((w) => w.phase)),
     ftpW,
   })
   const days = prepared.ready.flatMap((x) => (x.date ? [x.date] : []))

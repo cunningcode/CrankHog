@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { CalendarPlus, FileUp } from 'lucide-react'
+import { CalendarPlus, ChevronDown, CircleAlert, FileUp, RefreshCw } from 'lucide-react'
 import { describeImport, importFitFiles } from '../../db/fit-import'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
@@ -25,6 +25,9 @@ export function CalendarPage() {
   const [day, setDay] = useState<{ day: CalendarDay; mode?: DayMode } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const sessionInput = useRef<HTMLInputElement>(null)
+  // the ways in and out of the calendar, behind one button; always mounted, so a sync under way carries on
+  const [syncOpen, setSyncOpen] = useState(false)
+  const [googleTrouble, setGoogleTrouble] = useState(false)
   const [report, setReport] = useState<ImportLine[] | null>(null)
 
   /** Session and workout files: each goes on the day its name or "date:" line gives. */
@@ -73,35 +76,43 @@ export function CalendarPage() {
     >
       <PageHeader
         title="Calendar"
-        subtitle="Planned workouts, rides, runs, swims and everything else, a month or a week at a time. Click a day to put a workout on it, plan a session, log an activity, or add an event or a day off. Drag a planned workout to move it."
+        subtitle="What’s planned and what you’ve done. Click a day to add to it, and drag a planned workout to move it."
         actions={
-          <>
-            {!__CRANKHOG_WEB__ && <GoogleCalendarLink onNotice={setNotice} />}
-            <ActivitySync onNotice={setNotice} />
-            <IntervalsImport onNotice={setNotice} />
-            <input ref={input} type="file" accept=".fit" multiple className="hidden" onChange={(e) => e.target.files && void importFiles(e.target.files)} data-testid="activities-file" />
-            <Button size="sm" disabled={!!busy} onClick={() => input.current?.click()} title="Runs, swims and strength sessions from your Garmin as .fit files (or drop them here)" data-testid="import-activities">
-              <FileUp className="size-3.5" /> {busy ?? 'Import activities'}
-            </Button>
-            <input
-              ref={sessionInput}
-              type="file"
-              accept={SESSION_IMPORT_EXTENSIONS.join(',')}
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files) void importSessions(e.target.files)
-                e.target.value = ''
-              }}
-              data-testid="sessions-file"
-            />
-            <Button size="sm" onClick={() => sessionInput.current?.click()} title="Planned runs, swims and other sessions as .txt files named YYYY-MM-DD_Name.txt (bike workouts too). See the Format guide." data-testid="import-sessions">
-              <CalendarPlus className="size-3.5" /> Import sessions
-            </Button>
-            <FormatGuideLink />
-          </>
+          <Button size="sm" onClick={() => setSyncOpen(!syncOpen)} aria-expanded={syncOpen} aria-controls="calendar-sync" data-testid="calendar-sync-toggle">
+            {googleTrouble && !busy ? <CircleAlert className="size-3.5 text-warn" aria-label="Google Calendar needs a look" /> : <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} aria-hidden />}
+            {busy ?? 'Sync and import'}
+            <ChevronDown className={cn('size-3.5', syncOpen && 'rotate-180')} aria-hidden />
+          </Button>
         }
       />
+      <div id="calendar-sync" hidden={!syncOpen} className="mb-4 rounded-lg border border-line bg-panel-2 p-3" data-testid="calendar-sync">
+        <div className="flex flex-wrap items-center gap-2">
+        {!__CRANKHOG_WEB__ && <GoogleCalendarLink onNotice={setNotice} onTrouble={setGoogleTrouble} />}
+        <ActivitySync onNotice={setNotice} />
+        <IntervalsImport onNotice={setNotice} />
+        <input ref={input} type="file" accept=".fit" multiple className="hidden" onChange={(e) => e.target.files && void importFiles(e.target.files)} data-testid="activities-file" />
+        <Button size="sm" disabled={!!busy} onClick={() => input.current?.click()} title="Runs, swims and strength sessions from your Garmin as .fit files (or drop them here)" data-testid="import-activities">
+          <FileUp className="size-3.5" /> {busy ?? 'Import activities'}
+        </Button>
+        <input
+          ref={sessionInput}
+          type="file"
+          accept={SESSION_IMPORT_EXTENSIONS.join(',')}
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files) void importSessions(e.target.files)
+            e.target.value = ''
+          }}
+          data-testid="sessions-file"
+        />
+        <Button size="sm" onClick={() => sessionInput.current?.click()} title="Planned runs, swims and other sessions as .txt files named YYYY-MM-DD_Name.txt (bike workouts too). See the Format guide." data-testid="import-sessions">
+          <CalendarPlus className="size-3.5" /> Import sessions
+        </Button>
+          <FormatGuideLink />
+        </div>
+        <p className="mt-2 text-xs text-ink-dim">You can also drop files anywhere on this page: .fit for something you did, .txt or a bike workout for something to plan.</p>
+      </div>
       <GarminCredit />
       {notice && (
         <div className={cn('mb-4 rounded-xl border px-4 py-2 text-sm', notice.tone === 'good' ? 'border-good/40 bg-good/5' : 'border-bad/40 bg-bad/10')} role="status">

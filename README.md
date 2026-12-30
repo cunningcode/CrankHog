@@ -67,9 +67,10 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 <p align="center"><img src="docs/screenshots/coach-plan.png" alt="A draft plan in the coach chat: twelve weeks to an Olympic triathlon, a bar for each week's hours, base, build, peak and taper with their key sessions, hours of each sport, and week one's sessions" width="900"></p>
 
-**A calendar for the whole week, not just the rides.** Every planned workout shows its length, load and shape; done turns green and missed turns red. Runs, swims and squash come in from Garmin Connect, intervals.icu or your watch's FIT files, or you log them by hand, and each week adds up your ride, run, swim and other time against the plan. Drag a session to another day, mark your races and days off, and Google Calendar follows along. Open any session for its steps, and mark it done yourself when nothing recorded it: a recording that turns up later takes over, so it counts once.
+**A calendar for the whole week, not just the rides.** The month opens one week into full cards and keeps the rest short; the week stands every session as tall as it is long, so a big day looks big; done sessions get a green tick and missed ones go a quiet grey. **Plan** shows the whole training plan, a bar for every week, stacked by sport and split into its training blocks. Runs, swims and squash come in from Garmin Connect, intervals.icu or your watch's FIT files, or you log them by hand, and each week adds up your ride, run, swim and other time against the plan. Drag a session to another day, mark your races and days off, and Google Calendar follows along. Open any session for its steps, and mark it done yourself when nothing recorded it: a recording that turns up later takes over, so it counts once.
 
-<p align="center"><img src="docs/screenshots/calendar.png" alt="The Calendar a month ahead: the triathlon plan's swims, rides and runs on their days, each with its length and load, and beside every week its planned time by sport and the fitness, fatigue and form it leads to" width="900"></p>
+<p align="center"><img src="docs/screenshots/calendar.png" alt="The Calendar's month: every week a row with its hours and load, done against planned, and this week open with whole cards for its rides, runs, swim and strength" width="900"></p>
+<p align="center"><img src="docs/screenshots/calendar-plan.png" alt="The training plan overview: a bar of hours for each of 20 weeks, stacked by ride, run, swim and strength and grouped under Base, Build 1, Build 2, Peak and Taper, over each block's totals" width="900"></p>
 
 **Garmin Connect, both ways.** Connect your Garmin account and what you record on your watch lands on the calendar a minute or so after it syncs to Garmin Connect, and counts in your fitness and fatigue. If you allow Health on Garmin's page, a readiness card on Home reads last night's sleep, HRV and resting heart rate against your own baseline, and one tap makes today's hard session easier. Going the other way, send a planned ride, run, swim or gym session to your watch (a brick day goes as one multisport workout) or a route to your bike computer as a course. Or turn on **Send my week** and the coming week goes by itself.
 
@@ -282,7 +283,10 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 **Your history**
 - **History.** Every ride newest first.
-- **The Calendar** (its own page in the sidebar). The whole month: today highlighted, past days greyed, done workouts green and missed ones red.
+- **The Calendar** (its own page in the sidebar). A month, a week or the whole plan: today highlighted, past days greyed, done workouts ticked and missed ones struck out.
+  - **Month:** each week starts with its hours and load, done against planned. This week is open, with whole cards; click another week's name to open that one.
+  - **Week:** a column a day, each session as tall as it is long, over the next session in full and the weeks either side.
+  - **Plan:** hours a week by sport under the plan's training blocks, then each block's totals. Plans the coach, Claude or CrankHog writes come with their blocks; for any other plan CrankHog splits it at the lighter weeks, and **Edit blocks** names and moves them.
   - **Moving and planning:** click a day to pick a bike workout, run or swim for it from the same tabs and filters as the Workouts page, drag a planned workout to another day, or bring in what's planned on your intervals.icu calendar.
   - **Google Calendar:** sign in with Google and your planned training shows up as all-day events in a calendar named CrankHog. Move or remove a workout here and Google follows within seconds.
   - **Events and days off:** click a day to mark an event (A, B or C) or a rest, sick or travel day. Plans skip days off and stop before their event, and Home counts down to every race ahead, nearest first, always including your next A race.

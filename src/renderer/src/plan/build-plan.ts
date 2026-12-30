@@ -3,6 +3,7 @@
 // library. AI writes only the sessions nothing in the library fits. The AI
 // sees the survey and rides recorded in CrankHog, never anything from Strava.
 import type { DayMark, PlanSurvey, TrainingPlan } from '@core/workout/plan'
+import { blocksFromPhases } from '@core/workout/plan-blocks'
 import { baseSkeleton, builtinSkeleton, closestAnyLength, fillSkeleton, fromStart, MAX_AI_WEEKS, skeletonDates, type LibraryCandidate, type PlanSkeleton, type SkeletonSession } from '@core/workout/plan-builder'
 import type { Workout } from '@core/workout/model'
 import { GeneratedWorkoutSchema, PlanSkeletonSchema } from '@core/ai/schemas'
@@ -132,7 +133,7 @@ export async function savePlanDraft(draft: PlanDraft, opts: { name: string; surv
   const event = opts.event ? await addMark({ date: opts.event.date, kind: 'event', name: opts.event.name, priority: opts.event.priority }) : undefined
   let plan: TrainingPlan | undefined
   try {
-    plan = await createPlan({ name: opts.name, survey: opts.survey, rideDays: opts.survey.rideDays, startDate: opts.survey.startDate, source: draft.source, eventId: event?.id })
+    plan = await createPlan({ name: opts.name, survey: opts.survey, rideDays: opts.survey.rideDays, startDate: opts.survey.startDate, source: draft.source, eventId: event?.id, blocks: blocksFromPhases(opts.survey.startDate, draft.skeleton.weeks.map((w) => w.phase)) })
     for (const w of draft.written) await saveWorkout({ ...w, folder: 'plan', planId: plan.id }, draft.ftpW)
     const items = skeletonDates(draft.skeleton, opts.survey.startDate)
       .map(({ date, week, session }) => ({ date, workoutId: draft.picks[week]?.[session] ?? null }))
