@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.24.0',
+    title: 'A new calendar: an open week, a week drawn day by day, and your whole plan at a glance.',
+    points: [
+      'In Month, this week opens into full cards and every week shows its hours and load against the plan.',
+      'Week puts a column on each day, with every session as tall as it is long.',
+      'Plan shows your hours a week by sport under the plan’s training blocks, which you can rename and move.',
+      'Missed sessions are grey now, and import and Google Calendar share one Sync and import button.',
+    ],
+  },
+  {
     version: '2.23.0',
     title: 'Your finish time on the ride screen, and pedaling picks a pause back up.',
     points: [
