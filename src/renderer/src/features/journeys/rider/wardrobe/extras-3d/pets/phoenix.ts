@@ -1,4 +1,5 @@
 // The phoenix, feathered in embers, its tail trailing fire.
+import { lite } from './mould'
 import * as THREE from 'three'
 import { Particles } from '../kit'
 import { RGB, TAU, add, clamp, lerp, mix3, rng, ss, type P3 } from './math'
@@ -75,6 +76,7 @@ export function phoenix(): Pet {
   const body = S.mesh(0.0088, { ao: 0.04, boneK: 0.012, paint: (p) => mix3(mix3(c1, c2, ss(-0.02, -0.08, p[1])), p[1] > 0.12 ? c2 : c0, 0.4) })
   rig.skin(body, hide({ rough: 0.7 }))
   const F = new Part()
+  F.strewn = lite()
   body.scatter(1700, 5, (p, n, _c, b, r, ao) => {
     if (p[2] > 0.262) return
     const hd = ss(0.08, 0.19, p[1]) * ss(0.12, 0.17, p[2])
@@ -88,6 +90,7 @@ export function phoenix(): Pet {
       e = mix3(mix3(c1, c2, 0.5), c3, 0.1 + 0.4 * r() + bl * 0.35)
     F.feather(p, dir, n, l, l * 0.34, a, e, b, { lift: 0.14, segs: 8, tip: 0.42, ao: lerp(0.6, 1, ao) })
   })
+  F.strewn = false
   for (const s of [1, -1]) {
     const q = s > 0 ? 'l' : 'r'
     const up: P3 = [0, 1, 0]

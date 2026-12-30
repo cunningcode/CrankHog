@@ -4,7 +4,7 @@ import type { CoachFace } from '@core/avatar/coaches'
 import { isShopFrame, petSize, type Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
-import { Extras3D, needsExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { placePet3d } from './pet-3d'
 import type { PetAct } from '@core/pixel-road/extras'
 import { bareHeadFor, dressCoach } from './coach-3d'
@@ -883,6 +883,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const wear: Look = coach ? { ...l, eyewear: { ...l.eyewear, shape: 'none' } } : l
     // the pet stays beside the avatar, as in its pixel picture, never in a shop bike's basket or on its back seat
     const rig = await RiderRig.create(kitOf(wear), wear, { closeUp: true, bareHead: coach ? bareHeadFor(coach) : undefined, petAside: true })
+    if (!coach) await prepareExtras(wear)
     if (disposed || ticket !== wanted) {
       rig.dispose()
       return

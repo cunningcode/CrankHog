@@ -1,4 +1,5 @@
 // The birds on foot: the pigeon, the goose and the mother duck, one body feathered three ways, and her ducklings.
+import { lite } from './mould'
 import * as THREE from 'three'
 import { feathers } from './feathers'
 import { RGB, TAU, add, clamp, lerp, mix3, ss, type P3 } from './math'
@@ -101,6 +102,7 @@ export function bird(o: BirdO, skipT = 0, same: Part[] = []): Pet {
   const plumage = (): Part[] => {
     const body = S.mesh(0.02 * s, { paint: (p, n) => o.col([p[0] / s, (p[1] - Y) / s, p[2] / s], n, hgt(p)), ao: 0.12 * s, boneK: 0.03 * s })
     const F = new Part()
+    F.strewn = lite()
     body.scatter(o.feathers ?? 2600, 3, (p, n, c, b, r, ao) => {
       const onHead = Math.hypot(p[0] - H[0], p[1] - H[1], p[2] - H[2]) / s
       if (onHead < o.hr[2] * 1.5 && p[2] > H[2] + o.hr[2] * s * 0.86) return
@@ -124,6 +126,7 @@ export function bird(o: BirdO, skipT = 0, same: Part[] = []): Pet {
       const [c0, c1] = o.edge ? o.edge(c, r) : [mix3(c, [0, 0, 0], 0.1), mix3(c, [1, 1, 1], 0.06 * r())]
       F.feather(add(p, n, 0.0015 * s), dir, n, l, l * 0.4, c0, c1, b, { lift: 0.13, curl: -0.05, segs: 5, tip: 0.66, ao: lerp(0.55, 1, ao) })
     })
+    F.strewn = false
     for (const x of [1, -1]) {
       const w: Bind = [['w' + (x > 0 ? 'l' : 'r'), 1]],
         put = (a: P3, dir: P3, up: P3, l: number, wd: number, row: number, i: number) => {

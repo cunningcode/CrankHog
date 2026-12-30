@@ -7,7 +7,7 @@ import { resolveLook, type Look, type PetKind } from '@core/wardrobe'
 import { blobTexture, Figure, kitOf, StandMotion } from '../../avatar/avatar-3d'
 import { disposeTree } from '../../journeys/rider/dispose'
 import { RiderRig } from '../../journeys/rider/rider-rig'
-import { Extras3D, needsExtras, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
 import { buildHogMesh, poseHog, type HogMesh } from '../../hogbucks/hog-mesh'
 import { dropFrame, nextDecorationFrame } from '../../journeys/next-frame'
 
@@ -674,7 +674,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     if (!native || !base) return null
     let extras: Extras3D | null = null
     try {
-      extras = new Extras3D(rig)
+      extras = new Extras3D(rig, { lite: true })
       extras.wear(petOnly(look))
       dropItemLights(extras.group)
       const g = extras.group
@@ -813,6 +813,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     const ticket = ++r.ticket
     // close up, as the avatar's: hair under the helmet, its strap, and the helmet sitting above the eyes
     const rig = await RiderRig.create(kitOf(look), look, { closeUp: true })
+    await prepareExtras(look, { lite: true })
     if (disposed || ticket !== r.ticket) {
       rig.dispose()
       return

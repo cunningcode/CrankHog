@@ -5,21 +5,12 @@
 import * as THREE from 'three'
 import type { Item3, Kx } from './frame'
 import { soft, textSprite, world } from './kit'
-import { crab } from './pets/crab'
-import { croc } from './pets/croc'
-import { dog } from './pets/dog'
-import { adult, drake, elder, hatchling } from './pets/dragon'
-import { drone } from './pets/drone'
-import { ducks, geese, goose1, pigeon } from './pets/birds'
-import { ghost } from './pets/ghost'
+import type { PetId } from './pets/makers'
 import type { Pet } from './pets/pet'
-import { phoenix } from './pets/phoenix'
-import { shark } from './pets/shark'
-import { ufo } from './pets/ufo'
+import { pourPet } from './pets/pour'
 
 type At = readonly [number, number, number]
 interface Along {
-  make: () => Pet
   /** Its size next to the rider, times how it was modelled. */
   size?: number
   at: (t: number) => At
@@ -29,12 +20,10 @@ interface Along {
   more?: (k: Kx, holder: THREE.Group, pet: Pet) => { objs?: THREE.Object3D[]; update: (t: number, breath: number) => void }
 }
 
-function along(o: Along): Item3 {
-  // the last one taken off, for whichever view wears it next (the Locker, then the ride): sculpting one takes a moment
-  const spare: Pet[] = []
+function along(id: PetId, o: Along): Item3 {
   return {
     build(k) {
-      const pet = spare.pop() ?? o.make()
+      const pet = pourPet(id, !!k.lite)
       const holder = new THREE.Group()
       // its size on a group of its own, as a bike's seat sets the holder's
       const sized = new THREE.Group()
@@ -56,9 +45,6 @@ function along(o: Along): Item3 {
           const breath = o.breath?.(k, t) ?? 0
           pet.update(t, breath)
           more?.update(t, breath)
-        },
-        dispose() {
-          if (!spare.length) spare.push(pet)
         },
       }
     },
@@ -92,16 +78,15 @@ const honks =
   }
 
 export const PET_ITEMS: Record<string, Item3> = {
-  'pet.shark': along({ make: shark, at: () => [0.1, 0, -1.8] }),
-  'pet.croc': along({ make: croc, at: (t) => [0.9, 1.6 + Math.sin(t * 1.3) * 0.1, -1.2] }),
-  'pet.pigeon': along({ make: pigeon, size: 1.3, at: () => [0.1, 0, -1.7] }),
-  'pet.dog': along({ make: dog, at: () => [0.1, 0, -1.8] }),
-  'pet.crab': along({ make: crab, at: (t) => [0.1 + Math.sin(t * 3) * 0.25, 0, -1.7] }),
-  'pet.goose': along({ make: goose1, size: 1.4, at: () => [0.15, 0, -1.9], more: honks(0.22, [0.15, 1.35, -1.7], 2, 0.9) }),
-  'pet.geese': along({ make: geese, size: 1.35, at: () => [0.15, 0, -2.03], more: honks(0.24, [0.15, 1.45, -2.3], 1.4, 0.7) }),
-  'pet.ducks': along({ make: ducks, size: 1.2, at: () => [0.1, 0, -1.69] }),
-  'pet.drone': along({
-    make: drone,
+  'pet.shark': along('pet.shark', { at: () => [0.1, 0, -1.8] }),
+  'pet.croc': along('pet.croc', { at: (t) => [0.9, 1.6 + Math.sin(t * 1.3) * 0.1, -1.2] }),
+  'pet.pigeon': along('pet.pigeon', { size: 1.3, at: () => [0.1, 0, -1.7] }),
+  'pet.dog': along('pet.dog', { at: () => [0.1, 0, -1.8] }),
+  'pet.crab': along('pet.crab', { at: (t) => [0.1 + Math.sin(t * 3) * 0.25, 0, -1.7] }),
+  'pet.goose': along('pet.goose', { size: 1.4, at: () => [0.15, 0, -1.9], more: honks(0.22, [0.15, 1.35, -1.7], 2, 0.9) }),
+  'pet.geese': along('pet.geese', { size: 1.35, at: () => [0.15, 0, -2.03], more: honks(0.24, [0.15, 1.45, -2.3], 1.4, 0.7) }),
+  'pet.ducks': along('pet.ducks', { size: 1.2, at: () => [0.1, 0, -1.69] }),
+  'pet.drone': along('pet.drone', {
     size: 1.5,
     at: (t) => [-0.5 + Math.sin(t * 0.5) * 0.1, 1.5 + Math.sin(t * 1.4) * 0.06, -1.3],
     more(k, holder) {
@@ -124,8 +109,7 @@ export const PET_ITEMS: Record<string, Item3> = {
       }
     },
   }),
-  'pet.ghost': along({
-    make: ghost,
+  'pet.ghost': along('pet.ghost', {
     size: 1.2,
     at: (t) => [0.25 + Math.sin(t * 0.8) * 0.12, 0.6 + Math.sin(t * 1.6) * 0.08, -1.7],
     more(_k, holder) {
@@ -134,8 +118,7 @@ export const PET_ITEMS: Record<string, Item3> = {
       return { update: () => undefined }
     },
   }),
-  'pet.ufo': along({
-    make: ufo,
+  'pet.ufo': along('pet.ufo', {
     at: (t) => [0, 3.0 + Math.sin(t * 1.2) * 0.06, 0.1],
     more(k, holder, pet) {
       const pool = new THREE.Mesh(
@@ -159,30 +142,26 @@ export const PET_ITEMS: Record<string, Item3> = {
       return { objs: [pool], update: () => pet.drop?.(holder.position.y) }
     },
   }),
-  'pet.hatchling': along({ make: hatchling, size: 1.6, at: () => [0.15, 0, -1.6] }),
+  'pet.hatchling': along('pet.hatchling', { size: 1.6, at: () => [0.15, 0, -1.6] }),
   // smoke over FTP; the grown ones breathe fire, the elder on a climb
-  'pet.drake': along({
-    make: drake,
+  'pet.drake': along('pet.drake', {
     size: 1.12,
     at: (t) => [1.5, 1.2 + Math.sin(t * 1.5) * 0.08, -0.8],
     breath: (k, t) => (overFtp(k) && (!k.ride.preview || t % 6 < 2.5) ? 1 : 0),
   }),
-  'pet.dragon': along({
-    make: adult,
+  'pet.dragon': along('pet.dragon', {
     size: 1.15,
     at: (t) => [2.2, 2.6 + Math.sin(t) * 0.15, -0.5],
     breath: (k, t) => (!k.ride.noFire && overFtp(k) ? inBreaths(t) : 0),
     more: fireLight('#ff8a2a', 8, 4, 0.8),
   }),
-  'pet.elder': along({
-    make: elder,
+  'pet.elder': along('pet.elder', {
     size: 1.12,
     at: (t) => [1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5],
     breath: (k, t) => (!k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3) ? inBreaths(t) : 0),
     more: fireLight('#ff9a3a', 14, 8, 0.9),
   }),
-  'pet.phoenix': along({
-    make: phoenix,
+  'pet.phoenix': along('pet.phoenix', {
     at: (t) => [2.0, 2.4 + Math.sin(t * 1.2) * 0.15, -0.6],
     // its embers, out where nothing may burn (the bird flies on)
     breath: (k) => (k.ride.noFire ? 0 : 1),

@@ -1,4 +1,5 @@
 // Bodies made of simple shapes melted into one skin, each point knowing which bones carry it.
+import { lite, pouring } from './mould'
 import * as THREE from 'three'
 import { RGB, clamp, lerp, prof, v3, type P3 } from './math'
 import { Part } from './part'
@@ -176,6 +177,8 @@ export class Sculpt {
     return [x, y, z]
   }
   mesh(cell: number, o: { paint?: (p: P3, n: P3, c: P3) => P3; boneK?: number; colK?: number; ao?: number; crease?: number } = {}): Part {
+    if (pouring()) return new Part()
+    if (lite()) cell *= 1.4
     const lo: P3 = [1e3, 1e3, 1e3],
       hi: P3 = [-1e3, -1e3, -1e3]
     for (const p of this.prims)

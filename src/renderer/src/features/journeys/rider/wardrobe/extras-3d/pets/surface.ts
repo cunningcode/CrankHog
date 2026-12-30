@@ -1,4 +1,5 @@
 // What the pets are covered in: hide, scales, feathers, fur and wet eyes, all worked out in code.
+import { lite, shape } from './mould'
 import * as THREE from 'three'
 import { TAU, h3, v3, type P3 } from './math'
 import type { Part } from './part'
@@ -177,23 +178,26 @@ reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * 
  * how long the hair is at a point, as a share of `len`.
  */
 export function fur(rig: Rig, part: Part, o: { len: number; layers?: number; freq?: number; lay?: P3; mask?: (p: P3) => number }): THREE.SkinnedMesh {
-  const layers = o.layers ?? 7
-  const skin = part.geometry(rig)
-  // one skin drawn once a layer, not copied for each
-  const g = new THREE.InstancedBufferGeometry()
-  for (const [name, a] of Object.entries(skin.attributes)) g.setAttribute(name, a)
-  g.setIndex(skin.index)
-  g.instanceCount = layers
-  g.setAttribute(
-    'shell',
-    new THREE.InstancedBufferAttribute(
-      Float32Array.from({ length: layers }, (_, i) => (i + 1) / layers),
-      1,
-    ),
-  )
-  const long = new Float32Array(part.n)
-  for (let q = 0; q < part.n; q++) long[q] = o.mask ? o.mask([part.pos[q * 3]!, part.pos[q * 3 + 1]!, part.pos[q * 3 + 2]!]) : 1
-  g.setAttribute('hairLong', new THREE.BufferAttribute(long, 1))
+  const g = shape(() => {
+    const layers = lite() ? Math.ceil((o.layers ?? 7) * 0.6) : (o.layers ?? 7)
+    const skin = part.geometry(rig)
+    // one skin drawn once a layer, not copied for each
+    const g = new THREE.InstancedBufferGeometry()
+    for (const [name, a] of Object.entries(skin.attributes)) g.setAttribute(name, a)
+    g.setIndex(skin.index)
+    g.instanceCount = layers
+    g.setAttribute(
+      'shell',
+      new THREE.InstancedBufferAttribute(
+        Float32Array.from({ length: layers }, (_, i) => (i + 1) / layers),
+        1,
+      ),
+    )
+    const long = new Float32Array(part.n)
+    for (let q = 0; q < part.n; q++) long[q] = o.mask ? o.mask([part.pos[q * 3]!, part.pos[q * 3 + 1]!, part.pos[q * 3 + 2]!]) : 1
+    g.setAttribute('hairLong', new THREE.BufferAttribute(long, 1))
+    return g
+  })
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, envMap: skyEnv(), envMapIntensity: 0.25 })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uLay: { value: v3(o.lay ?? [0, -0.3, -1]) }, uLen: { value: o.len }, uHairs: { value: o.freq ?? 260 } })

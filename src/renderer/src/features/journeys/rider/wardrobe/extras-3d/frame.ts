@@ -15,6 +15,7 @@ import { Particles } from './kit'
 import { RIDERS } from './riders'
 import { RoadBehind } from './road-behind'
 import { PetActs3D } from './pet-acts-3d'
+import { preparePet } from './pets/pour'
 import type { PetAct } from '@core/pixel-road/extras'
 
 type V3 = THREE.Vector3
@@ -80,6 +81,8 @@ export interface Kx {
    * behind as they really rode it, its dips, rises and bends (in place): what the trails stream along.
    */
   onRoad: (p: V3) => V3
+  /** Someone else's rider (a friend alongside, a crew on its banner): their pet is a lighter one. */
+  lite?: boolean
   /** The look being worn, as of the last `wear` (a shop bike's own effects take its colours). */
   look?: Look
 }
@@ -157,6 +160,13 @@ const itemFor = (id: string): Item3 | undefined => (id === MARKER ? MARKER_MUSTA
 
 /** Whether a look needs any extras built: something in the extra slots, or a mustache drawn on. */
 export const needsExtras = (look: Look): boolean => !!look.mustache || extraIds(look).length > 0
+
+/**
+ * Settles once `look`'s pet can be built without holding up a frame: await it before `wear`. Sculpting one takes up to
+ * most of a second, done in a worker (pets/pour.ts). `lite` as the Extras3D it's for.
+ */
+export const prepareExtras = (look: Look, o: { lite?: boolean } = {}): Promise<void> => preparePet(`pet.${look.pet.kind}`, o.lite ?? false)
+
 /** Where a bike ends behind, m along it from its origin (its frame's own, wherever it's been put). */
 function tailOf(bike: THREE.Object3D): number {
   bike.updateWorldMatrix(true, true)
@@ -190,7 +200,7 @@ export class Extras3D {
   /** How far back `onRoad` lays a point while a trail is laid (the trail's shift), else 0. */
   private trailNow = 0
 
-  constructor(rig: RiderRig) {
+  constructor(rig: RiderRig, o: { lite?: boolean } = {}) {
     const follow = new THREE.Group()
     const headF = new THREE.Group()
     const backF = new THREE.Group()
@@ -277,6 +287,7 @@ export class Extras3D {
       wheelSpots,
       trailShift: tail < -0.8 ? tail + 0.45 : 0,
       ride: { ...STILL_RIDE },
+      lite: o.lite ?? false,
       toRider: (obj, p) => follow.worldToLocal(obj.localToWorld(p)),
       onRoad: (p) => {
         p.z += this.trailNow

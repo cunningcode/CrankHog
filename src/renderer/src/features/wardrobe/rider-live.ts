@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { RiderRig, type RiderMotion } from '../journeys/rider/rider-rig'
-import { Extras3D, needsExtras, setParticleViewport, type Ride3D } from '../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, prepareExtras, setParticleViewport, type Ride3D } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { shopFraming, VIEWS } from './rider-still'
 import { dropFrame, nextDecorationFrame } from '../journeys/next-frame'
 
@@ -158,6 +158,7 @@ export async function createRidingView(canvas: HTMLCanvasElement, look: Look, op
   const build = async (l: Look) => {
     const ticket = ++wanted
     const next = await RiderRig.create({ jersey: l.jersey.base, shorts: l.pants.base, skin: l.body.skin, helmet: l.helmet.shell, frame: l.bike.colour }, l)
+    await prepareExtras(l)
     if (disposed || ticket !== wanted) {
       next.dispose()
       return

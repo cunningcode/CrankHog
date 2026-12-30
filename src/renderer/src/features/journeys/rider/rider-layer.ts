@@ -30,7 +30,7 @@ import { OverFtp } from '@core/pixel-road/extras'
 import type { Burst } from '@core/pixel-road/packs'
 import { anyPack, NO_PACKS, type RoadPacks } from '@core/hogbucks/road'
 import { mustacheDrawn, riderGesture, type Moment } from '@core/hogbucks/moments'
-import { Extras3D, needsExtras, setParticleViewport } from './wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from './wardrobe/extras-3d/frame'
 import { RoadPacks3D, type PacksFrame, type PacksRoad } from './road-packs-3d'
 import { GoldenStatues3D } from './golden-statue-3d'
 import { statueOn } from '../../../hogbucks/big-hog-unlocks'
@@ -310,14 +310,17 @@ export function riderLayer(
       const entry: FriendRig = { look: f.look, rig: null, extras: null }
       friendRigs.set(f.id, entry)
       RiderRig.create(f.kit, f.look)
-        .then((r) => {
+        .then(async (r) => {
           if (removed || friendRigs.get(f.id) !== entry) return r.dispose()
           r.root.visible = false
           shadows(r.root)
           scene.add(r.root)
           entry.rig = r
           if (needsExtras(f.look)) {
-            entry.extras = new Extras3D(r)
+            // the friend is out at once, their pet a moment after (let go of in between, the rig is dropped already)
+            await prepareExtras(f.look, { lite: true })
+            if (removed || friendRigs.get(f.id) !== entry) return
+            entry.extras = new Extras3D(r, { lite: true })
             scene.add(entry.extras.group)
             entry.extras.wear(f.look)
             shadows(entry.extras.group)
@@ -596,12 +599,14 @@ export function riderLayer(
   // taken off the map: a rig still being built is freed as soon as it's done
   let removed = false
   RiderRig.create(kits.rider, kits.look)
-    .then((r) => {
+    .then(async (r) => {
       if (removed) return r.dispose()
       rider = r
       shadows(r.root)
       scene.add(r.root)
-      wearExtras()
+      // the rider is out at once, their pet a moment after
+      if (riderLook) await prepareExtras(riderLook)
+      if (!removed) wearExtras()
     })
     .catch((e: unknown) => console.error('[riders] the rider could not be built', e))
   /** The rider's extras for the look they wear now, made the first time there's anything to wear. */

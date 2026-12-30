@@ -1,6 +1,7 @@
 // Meshes built a point at a time: sheets, tubes, fins, feathers, and feathers strewn over a body.
 import * as THREE from 'three'
 import { TAU, add, lerp, mix3, prof, rng, v3, type P3 } from './math'
+import { lite, pouring, shape } from './mould'
 import type { Bind, BindFn, Rig } from './rig'
 
 export class Part {
@@ -45,6 +46,7 @@ export class Part {
     bind: BindFn | string,
     o: { flip?: boolean; ao?: (u: number, v: number) => number } = {},
   ) {
+    if (pouring()) return this
     const k = this.n,
       e = 1e-3
     for (let j = 0; j <= nv; j++)
@@ -79,6 +81,7 @@ export class Part {
     bind: BindFn | string,
     o: { seg?: number; radial?: number; flat?: number } = {},
   ) {
+    if (pouring()) return this
     const c = new THREE.CatmullRomCurve3(pts.map(v3)),
       n = o.seg ?? pts.length * 5,
       R = o.radial ?? 8,
@@ -156,11 +159,17 @@ export class Part {
     b: Bind,
     o: { lift?: number; curl?: number; segs?: number; tip?: number; sweep?: number; ao?: number } = {},
   ) {
+    if (pouring()) return this
+    // fewer feathers strewn over a lighter pet, each a bit bigger to cover it
+    if (this.strewn) {
+      len *= 1.2
+      wid *= 1.35
+    }
     const d = v3(dir).normalize(),
       n = v3(up).addScaledVector(d, -v3(up).dot(d)).normalize(),
       s = d.clone().cross(n),
       k = this.n,
-      m = o.segs ?? 4,
+      m = lite() ? Math.max(2, Math.ceil((o.segs ?? 4) * 0.6)) : (o.segs ?? 4),
       tip = o.tip ?? 0.72
     for (let i = 0; i <= m; i++) {
       const q0 = i / m,
@@ -188,7 +197,9 @@ export class Part {
     return this
   }
   /** Places spread evenly over the surface: `fn` gets each one's point, normal, colour and bones. */
-  scatter(n: number, seed: number, fn: (p: P3, nn: P3, c: P3, b: Bind, r: () => number, ao: number) => void) {
+  scatter(count: number, seed: number, fn: (p: P3, nn: P3, c: P3, b: Bind, r: () => number, ao: number) => void) {
+    if (pouring()) return
+    const n = lite() ? Math.round(count * 0.55) : count
     const R = rng(seed),
       cum: number[] = []
     let sum = 0
@@ -222,7 +233,18 @@ export class Part {
       )
     }
   }
-  geometry(rig?: Rig) {
+  /** Its feathers are strewn thinner than drawn for, on a lighter pet. */
+  strewn = false
+  private made: { key: string; g: THREE.BufferGeometry } | null = null
+  /** Its mesh. The same one again for another rig with the same bones (three geese). */
+  geometry(rig?: Rig): THREE.BufferGeometry {
+    return shape(() => {
+      const key = rig?.names.join() ?? ''
+      if (this.made?.key !== key) this.made = { key, g: this.build(rig) }
+      return this.made.g
+    })
+  }
+  private build(rig?: Rig): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3))

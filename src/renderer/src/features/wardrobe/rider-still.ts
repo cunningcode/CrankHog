@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { isShopFrame, type Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { RiderRig } from '../journeys/rider/rider-rig'
-import { Extras3D, needsExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 
 // Stills of the 3D rider in a look, for the wardrobe lab (the Locker's and the
 // Trough's picture of the rider on the bike is live, rider-live.ts, from the
@@ -62,6 +62,7 @@ export function riderStills<V extends StillView>(look: Look, views: readonly V[]
     const { renderer, scene, camera } = setUp()
     const rig = await RiderRig.create({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour }, look)
     // the wardrobe's extras, hung on the rig in its rest pose before it's posed for the picture
+    await prepareExtras(look)
     const extras = needsExtras(look) ? new Extras3D(rig) : null
     try {
       scene.add(rig.root)
