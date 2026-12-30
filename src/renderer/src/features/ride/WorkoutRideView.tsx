@@ -19,6 +19,7 @@ import { useHrBottoms } from '../../db/use-athlete'
 import { profileBlocks } from '../../workouts/profile'
 import { HudGrid } from '../../hud/HudGrid'
 import { RideViews } from './RideViews'
+import { FinishTime } from './FinishTime'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
 import { HeartRateTile } from './HeartRateTile'
@@ -106,6 +107,7 @@ function Progress() {
   return (
     <div className="tabular text-sm text-ink-dim" data-testid="workout-progress">
       {formatDuration(elapsed)} elapsed{remaining !== null && ` · ${formatDuration(remaining)} to go`}
+      <FinishTime />
     </div>
   )
 }

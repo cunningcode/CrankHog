@@ -56,13 +56,13 @@ const tellAll = () => act(() => observers.forEach((o) => o.tell()))
 
 /**
  * Where things sit, as the browser lays them out. Sizes measured in the web build in Chrome, on a workout across a
- * journey: inside the window's 12 px edge, the title and the ride's time (58 px, or 31 compact, on one line), the interval (85, or COMPACT without its last line) and
+ * journey: inside the window's 12 px edge, the title and the ride's time (74 px, or 31 compact, on one line), the interval (85, or COMPACT without its last line) and
  * the controls (82) along the top, the road ahead under the controls (8 px down, 95 tall), and the cue banner (50, or
  * 74 on two lines) wherever the markup puts it. The picture is the window over the bar: 1100 × 484 in a 1100 × 700
  * window (@2) by default.
  */
 const EDGE = 12
-const SIZE = { title: 58, titleCompact: 31, interval: 85, compact: 60, controls: 82, roadAhead: 95 }
+const SIZE = { title: 74, titleCompact: 31, interval: 85, compact: 60, controls: 82, roadAhead: 95 }
 /** The bar under the picture in that window. */
 const BAR_H = 216
 let scene = { w: 1100, h: 700 - BAR_H, dpr: 2 }
@@ -101,7 +101,7 @@ const wide = () => window.innerWidth >= 640
 /** The interval's row: the first, across; upright, under the title's and the controls' (gap-2). */
 const intervalTop = () => (wide() ? EDGE : EDGE + Math.max(titleH(), SIZE.controls) + 8)
 
-/** The title's height: two lines, or one when compact. */
+/** The title's height: three lines, or one when compact. */
 const titleH = () => (screen.getByTestId('expanded-elapsed').classList.contains('sm:text-3xl') ? SIZE.title : SIZE.titleCompact)
 
 /** The interval card's height: none without one, shorter without its last line. */
@@ -517,7 +517,18 @@ describe('the title and the ride’s time', () => {
     const elapsed = screen.getByTestId('expanded-elapsed')
     expect(elapsed.textContent).toBe('1:02:05')
     expect(elapsed.className).toMatch(/\bsm:text-3xl\b/)
-    expect(screen.getByTestId('expanded-title').textContent).toBe('Threshold1:02:0510:00 to go')
+    expect(screen.getByTestId('expanded-title').textContent).toMatch(/^Threshold1:02:0510:00 to goFinish Est\. finish \d{1,2}:\d\d/)
+  })
+
+  it('says over the picture that pedaling resumes a paused ride, inside it, and not while it rides', () => {
+    rideStore.setState({ active: true, snapshot: { state: 'riding', elapsedS: 60, name: 'Threshold' } as never })
+    open()
+    expect(screen.queryByTestId('paused-sign')).toBeNull()
+    act(() => rideStore.setState({ snapshot: { state: 'paused', elapsedS: 61, name: 'Threshold' } as never }))
+    const sign = screen.getByTestId('paused-sign')
+    expect(sign.textContent).toBe('PausedStart pedaling to resume')
+    expect(parseFloat(sign.style.top)).toBeGreaterThan(0)
+    expect(parseFloat(sign.style.top)).toBeLessThan(scene.h)
   })
 
   it('settles where only its full height has no room (no interval card): smaller, and no flipping back', () => {

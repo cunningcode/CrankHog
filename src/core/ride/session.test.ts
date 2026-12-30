@@ -368,6 +368,51 @@ describe('RideSession', () => {
     expect(session.currentState).toBe('riding')
   })
 
+  it.each([true, false])('resumes a pause the rider pressed once they stop and pedal again, with auto-pause %s', async (autoPause) => {
+    const { session, ride } = setup({ autoPause })
+    session.start()
+    await ride(20, 200)
+    session.command({ type: 'togglePause' })
+    await ride(20, 150) // legs still turning: the press stands
+    expect(session.currentState).toBe('paused')
+    await ride(5, 0)
+    await ride(0.5, 150) // a knocked pedal
+    await ride(5, 0)
+    expect(session.currentState).toBe('paused')
+    await ride(1.5, 150)
+    expect(session.currentState).toBe('riding')
+  })
+
+  it('takes a single zero reading for no stop, and silent sensors for one, in a pause the rider pressed', async () => {
+    const { session, ride } = setup()
+    session.start()
+    await ride(20, 200)
+    session.pause('user')
+    await ride(3, 150)
+    await ride(0.25, 0)
+    await ride(10, 150)
+    expect(session.currentState).toBe('paused')
+    await ride(10, null) // pedals that sleep with the cranks
+    await ride(2, 150)
+    expect(session.currentState).toBe('riding')
+  })
+
+  it('resumes a pressed pause by the wheel alone, and one from the Mac sleeping', async () => {
+    const { session, ride } = setup()
+    session.start()
+    await ride(10, null, null, 140, 8)
+    session.pause('user')
+    await ride(3, null, null, 140, 8)
+    expect(session.currentState).toBe('paused')
+    await ride(3, null, null, 140, 0)
+    await ride(2, null, null, 140, 8)
+    expect(session.currentState).toBe('riding')
+    session.pause('system')
+    await ride(3, null, null, 140, 0)
+    await ride(2, null, null, 140, 8)
+    expect(session.currentState).toBe('riding')
+  })
+
   it('pauses with sensor-lost after 30 s of total silence', async () => {
     const { session, ride, events } = setup()
     session.start()

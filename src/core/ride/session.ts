@@ -74,6 +74,9 @@ const SENSOR_LOST_MS = 30_000
 const SENSOR_LOST_ROLLING_MS = 180_000
 /** While waiting, a stroke has to last this long to start the clock: a foot on a pedal or trainer noise doesn't. */
 const START_HOLD_MS = 2000
+/** After a pause the rider pressed, how long they have to have stopped, and then to have pedaled again, for it to resume. */
+const RESUME_STOPPED_MS = 1000
+const RESUME_HOLD_MS = 1000
 /** Less than this is noise from the trainer, not someone pedaling. */
 const START_POWER_W = 20
 /** A bike without power or cadence starts on its wheel: about 7 km/h. */
@@ -93,6 +96,9 @@ export class RideSession {
   private silentSince: number | null = null
   /** While waiting: when the stroke that may start the ride began (by its samples). */
   private strokeSince: number | null = null
+  /** In a pause the rider pressed: since when they've been still, and whether that's been long enough for pedaling to resume it. */
+  private stillSince: number | null = null
+  private stopped = false
   /** Events logged while waiting, journaled with the first stroke's time once the ride begins. */
   private waitingEvents: JournalEvent[] = []
   private lastTick: PlanTick = IDLE_TICK
@@ -226,6 +232,9 @@ export class RideSession {
     this.recorder.requestPause()
     this.state = 'paused'
     this.pausedBy = reason
+    this.strokeSince = null
+    this.stillSince = null
+    this.stopped = false
     this.deps.setPaused(true)
     this.logEvent('pause', { reason })
     this.emit({ type: 'state', state: 'paused', reason })
@@ -316,7 +325,8 @@ export class RideSession {
       if (since === null) return
       this.beginRiding(since)
     }
-    if (this.options.autoPause) this.autoPause(now, power, cadence, speed)
+    if (this.state === 'paused' && (this.pausedBy === 'user' || this.pausedBy === 'system')) this.resumeByPedaling(now)
+    else if (this.options.autoPause) this.autoPause(now, power, cadence, speed)
     if (this.state === 'riding') this.applyPlan(now, 0.25)
     this.collect(now)
   }
@@ -454,6 +464,18 @@ export class RideSession {
     }
   }
 
+  /**
+   * A pause the rider pressed (or the Mac's sleep made), auto-pause on or off: pedaling again resumes it, but only once
+   * they've stopped, so legs still turning at the press, or a knocked pedal, don't undo it. Sensors gone quiet count as
+   * stopped, as many sleep with the cranks.
+   */
+  private resumeByPedaling(now: number): void {
+    if (!this.stopped) {
+      this.stillSince = this.strokeAt(now) === null ? (this.stillSince ?? now) : null
+      this.stopped = this.stillSince !== null && now - this.stillSince >= RESUME_STOPPED_MS
+    } else if (this.firstStroke(now, RESUME_HOLD_MS) !== null) this.resume()
+  }
+
   private autoPause(now: number, power: number | null, cadence: number | null, speed: number | null): void {
     // a bike with no power or cadence (a classic trainer's speed sensor) goes by its wheel
     const cranks = power !== null || cadence !== null
@@ -477,14 +499,14 @@ export class RideSession {
    * for START_HOLD_MS. Measured on the samples' own times, so a value the hub
    * is only holding (the trainer went quiet) can't run the hold out.
    */
-  private firstStroke(now: number): number | null {
+  private firstStroke(now: number, holdMs = START_HOLD_MS): number | null {
     const at = this.strokeAt(now)
     if (at === null) {
       this.strokeSince = null
       return null
     }
     this.strokeSince ??= at
-    return at - this.strokeSince >= START_HOLD_MS ? this.strokeSince : null
+    return at - this.strokeSince >= holdMs ? this.strokeSince : null
   }
 
   /**

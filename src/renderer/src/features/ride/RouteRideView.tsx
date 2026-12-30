@@ -33,6 +33,7 @@ import { useGroupRide } from '../../group-ride/runtime'
 import { useNow } from '../../ui/useNow'
 import { CueBanner } from './CueBanner'
 import { HeartRateTile } from './HeartRateTile'
+import { FinishTime } from './FinishTime'
 import { GuardBanner } from './GuardBanner'
 import { RecordingBar } from './RecordingBar'
 
@@ -94,6 +95,7 @@ export function RouteRideView() {
             {tick.segmentLabel}
             {r.laps > 1 && tick.segmentKind !== 'lap' ? ` · ${r.laps} laps` : ''} · {formatDuration(r.elapsedS)} ridden
             {r.etaS !== null && !r.finished && ` · about ${formatDuration(r.etaS)} to go`}
+            {!r.finished && <FinishTime />}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">

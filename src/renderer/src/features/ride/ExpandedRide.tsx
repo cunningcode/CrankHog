@@ -1,17 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Minimize2 } from 'lucide-react'
+import { Minimize2, Pause } from 'lucide-react'
 import { castTopCss, pixelFillLayout } from '@core/pixel-road'
 import { ergOffEffort } from '@core/ride/plan'
 import { isShortcut } from '../../app/hotkeys'
 import { pulledPorkOnPage } from '../../brand/hog/pulled-pork-on-page'
-import { courseTickOf, useRide } from '../../stores/ride'
+import { courseTickOf, usePaused, useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { formatDuration } from '../../ui/format'
 import { CueBanner } from './CueBanner'
+import { FinishTime } from './FinishTime'
 import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
 import { LiveChip } from '../hogbucks/LiveChip'
@@ -75,7 +76,8 @@ export function ExpandedRide({
   const idle = useIdle(3_000)
   const [controls, controlsH] = useHeight()
   const road = view === 'road'
-  const { layer, scene, floor, snap, roomy, compact } = useSky(road || (course !== null && tick !== null), road, `${view} ${prefs.roadAhead}`)
+  const paused = usePaused()
+  const { layer, scene, floor, snap, sign, roomy, compact } = useSky(road || (course !== null && tick !== null), road, `${view} ${prefs.roadAhead} ${paused}`)
   const hold = useRide((s) => s.workout !== null && ((s.plan?.segmentRemainingS ?? Infinity) <= HOLD_LAST_S || ergOffEffort(s.plan) !== null))
   // where the 3D view draws the rider, for what friends watching throw from their clouds to land on
   const spot = useMemo(() => createSkySpot(), [])
@@ -146,6 +148,22 @@ export function ExpandedRide({
               </SkySpotContext.Provider>
             </BubbleFloor.Provider>
           </>
+        )}
+        {/* placed by useSky, under the banner */}
+        {paused && (
+          <div
+            ref={sign}
+            className="pointer-events-none absolute left-1/2 top-1/4 z-10 -translate-x-1/2 whitespace-nowrap rounded-2xl bg-pause px-6 py-3 text-center text-night shadow-lg"
+            role="status"
+            data-testid="paused-sign"
+            data-snap-hide
+          >
+            <div className="flex items-center justify-center gap-2 font-display text-2xl font-bold leading-tight">
+              <Pause className="size-5 fill-current" aria-hidden />
+              Paused
+            </div>
+            <div className="text-sm">Start pedaling to resume</div>
+          </div>
         )}
         {/* how many are watching, and the door to anyone new: in the corner, fading with the controls (over the Pixel
             Road's place tag, and clear of the map's credits button on the map and in 3D) */}
@@ -307,6 +325,7 @@ const reach = (el: HTMLElement): number => (el.offsetHeight > 0 ? el.offsetTop +
  * ahead sliding up as the controls fade changes nothing; never in the ride tick, and state only for what changes the page.
  * - `floor`: how far down the controls and the banner reach, which the coach's bubble stays under;
  * - `snap`'s top: where a ride moment's picture of the road starts, under the road ahead too (`data-clear`);
+ * - `sign`'s top: the paused sign, over the picture's middle but under the controls and the banner, and always inside it;
  * - `roomy`: a bubble fits between the controls and the riders; if not, the coach says their lines in the banner;
  * - `compact`: no room for a one-line banner under the first rows at full size, so the banner and the ride's time are
  *   smaller and the interval card drops its last line (worked out from their full heights, so going compact can't undo
@@ -324,6 +343,7 @@ function useSky(showing: boolean, road: boolean, shape: string) {
   // a ref the bubble reads each frame, which the friends' clouds also hear move
   const floor = useMemo(() => liveFloor(), [])
   const snap = useRef<HTMLDivElement>(null)
+  const sign = useRef<HTMLDivElement>(null)
   // the title's and the interval card's heights at full size, as last seen so
   const full = useRef({ compact: false, title: 0, interval: 0 })
   useLayoutEffect(() => {
@@ -375,6 +395,10 @@ function useSky(showing: boolean, road: boolean, shape: string) {
       }
       const under = Math.max(0, ...bands.map(reach))
       floor.set(under)
+      if (sign.current) {
+        const top = Math.max(h * (wide ? 0.24 : 0.33), under + 8)
+        sign.current.style.top = `${Math.max(0, Math.min(top, h - sign.current.offsetHeight - 8))}px`
+      }
       if (snap.current) snap.current.style.top = `${Math.max(under, ...clear.map(reach))}px`
     }
     measure()
@@ -382,12 +406,12 @@ function useSky(showing: boolean, road: boolean, shape: string) {
     for (const el of [layer, scene, ...bands, ...clear]) watch.observe(el)
     return () => watch.disconnect()
   }, [showing, road, shape])
-  return { layer: layerRef, scene: sceneRef, floor, snap, roomy, compact }
+  return { layer: layerRef, scene: sceneRef, floor, snap, sign, roomy, compact }
 }
 
 /**
  * What's being ridden, and under it how long the ride has gone on, as large as the interval's time left, with what's
- * left of the workout beside it. `compact` is all on one line, the time smaller, for a picture with little sky (a phone
+ * left of the workout beside it and the time of day it ends under them. `compact` is all on one line, the time smaller, for a picture with little sky (a phone
  * held upright keeps the lines: it has no width for one).
  */
 function TitleChip({ compact }: { compact: boolean }) {
@@ -406,7 +430,8 @@ function TitleChip({ compact }: { compact: boolean }) {
             title={state === 'waiting' ? 'Start pedaling to begin' : state === 'paused' ? 'Paused' : 'Recording'}
           />
         )}
-        {active && state === 'paused' && <span className="shrink-0 font-semibold text-warn">Paused ·</span>}
+        {/* on one line the name needs the room, and the sign over the picture says it */}
+        {active && state === 'paused' && <span className={cn('shrink-0 font-semibold text-warn', compact && 'sm:hidden')}>Paused ·</span>}
         <span className="truncate font-semibold">{name}</span>
       </div>
       <div className={cn('tabular flex flex-wrap items-baseline gap-x-2', compact && 'sm:shrink-0 sm:flex-nowrap')}>
@@ -415,6 +440,7 @@ function TitleChip({ compact }: { compact: boolean }) {
         </span>
         {remaining !== null && <span className="truncate text-[11px] text-ink-dim sm:text-xs">{formatDuration(remaining)} to go</span>}
       </div>
+      <FinishTime short={compact ? 'always' : 'narrow'} className={cn('text-[11px] sm:text-xs', compact && 'sm:shrink-0')} />
     </div>
   )
 }

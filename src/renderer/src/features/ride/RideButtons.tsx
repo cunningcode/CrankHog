@@ -55,7 +55,7 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
       <Button size="sm" className={look} disabled={waiting} onClick={() => rt.rides.command({ type: 'lap' })} title="Lap (L)" data-testid={overlay ? id('lap') : undefined}>
         <Flag className="size-3.5" /> {words('Lap')}
       </Button>
-      <Button size="sm" className={look} onClick={() => rt.rides.command({ type: 'togglePause' })} title={waiting ? 'Start the clock without pedaling (Space)' : 'Pause/resume (Space)'} data-testid={id('pause-ride')}>
+      <Button size="sm" className={look} onClick={() => rt.rides.command({ type: 'togglePause' })} title={waiting ? 'Start the clock without pedaling (Space)' : state === 'paused' ? 'Resume (Space, or start pedaling)' : 'Pause (Space)'} data-testid={id('pause-ride')}>
         {state === 'paused' || waiting ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {words(pauseWord)}
       </Button>

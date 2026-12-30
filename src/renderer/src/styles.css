@@ -64,6 +64,8 @@
      themes, like Sir Loin. Only the coin and amounts of Hogbucks use them, never a UI state. */
   --color-gold: #f2c23a;
   --color-gold-edge: #a8770f;
+  /* The paused sign, with night text on it, the same in both themes. Nothing else wears it. */
+  --color-pause: #ffd94a;
 }
 
 /* Data colours are read from JavaScript (charts, zone fills) as var(--color-…),

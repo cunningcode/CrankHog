@@ -96,6 +96,7 @@ There are two themes: **Night** (the default) and **Track day** (light). Every t
 - **The accent means "you can act here".** Never use it for decoration or emphasis in running text.
 - **Status colours always come with an icon and a word.** Green and red are never the only difference.
 - **Text wears text tokens.** A value, label or legend is `ink`, `ink-dim` or `ink-faint`, never a series or zone colour. The colour goes on a mark beside it, like the short tick before a HUD label.
+- **The paused sign is yellow** (`--color-pause`, `#ffd94a`) with Night text, in both themes, always with the pause icon and the word. Nothing else uses it: gold is Hogbucks, and the zone yellow is power Z4.
 - **The mini-HUD always uses Night,** whatever the app's theme, because it floats over video.
 
 ### Data colours
