@@ -1,18 +1,14 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowDown, ChevronDown, Pencil, RotateCcw, SquarePen } from 'lucide-react'
-import { CONTEXT_BUDGET } from '@core/ai/athlete-context'
-import { CARD_NUDGE, claimsCard } from '@core/ai/card-claims'
 import { MAX_IMAGES } from '@core/ai/images'
-import type { AiMessage } from '@core/ai/types'
 import { PROFESSIONAL } from '@core/persona'
 import { asksForPulledPork } from '@core/pixel-road'
-import { coachContext, coachVoiceNow, streamAi, type StreamHandle } from '../../ai/client'
-import { trimChat, type ChatMessage } from '../../ai/chat-history'
-import { DATA_PREFIX, contextFor, forAi } from '../../ai/chat-messages'
-import { chatPhoto, photosOf, picturesIn, prunePhotos, withPhotos } from '../../ai/chat-photos'
-import { cardsFor, clearCards, loadCards, type ChatCard } from '../../ai/coach-cards'
-import { clearDrafts, draftForCoach, loadDrafts } from '../../ai/coach-plan'
+import type { ChatMessage } from '../../ai/chat-history'
+import { DATA_PREFIX } from '../../ai/chat-messages'
+import { askCoach, chatSession, clearChat, openChat, stopCoach, useChatSession } from '../../ai/chat-session'
+import { chatPhoto, photosOf, picturesIn } from '../../ai/chat-photos'
+import type { ChatCard } from '../../ai/coach-cards'
 import { handoffMessage, takeHandoff, type ChatHandoff } from '../../ai/handoff'
 import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { PersonaAvatar } from '../../coach/PersonaAvatar'
@@ -29,20 +25,14 @@ import { ChatPhotos } from './ChatPhotos'
 import { Composer } from './Composer'
 import { PlanDraftCard } from './PlanDraftCard'
 import { ShareHealthCard } from './ShareHealthCard'
-import { GARMIN_COACH_KEY, garminConsent } from '../../plan/garmin-consent'
 import { coachForStats, track } from '../../usage/track'
 
-const KV_KEY = 'coach.chat'
 const SUGGESTIONS = [
   'Am I getting fitter? Be honest.',
   'What should I do tomorrow?',
   'Make me a 45-minute workout that hurts.',
   'Build me a training plan for my next race.',
 ]
-/** What the context may hold (the IPC contract allows 60,000 characters), less a margin. */
-const CONTEXT_ROOM = 56_000
-/** The least training data a message carries, however long the coach's master prompt and notes. */
-const MIN_CONTEXT = 15_000
 const SPICE = ['gentle', 'cheeky', 'snarky', 'savage', 'feral']
 /** What the rider sees for their own message. Older chats stored the training data with it. */
 function shownText(m: ChatMessage): string {
@@ -52,31 +42,19 @@ function shownText(m: ChatMessage): string {
 
 /** Chat with the coach about your training (everything kept in CrankHog), in the persona picked in Settings. */
 export function CoachChatPage() {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  // the chat itself goes on without the page: ai/chat-session.ts
+  const { messages, loaded, asking, running, fixing, error } = useChatSession()
   const [draft, setDraft] = useState('')
   /** Pictures waiting to go with the next message, and what went wrong adding one. */
   const [photos, setPhotos] = useState<ChatPhotoRow[]>([])
   const [photoError, setPhotoError] = useState<string | null>(null)
   const pork = usePulledPork()
-  const [running, setRunning] = useState<StreamHandle | null>(null)
-  /** A question on its way, from reading the training data to the reply's last word. */
-  const [asking, setAsking] = useState(false)
-  /** Asking the coach for the call its reply described but didn't make. */
-  const [fixing, setFixing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   /** The last message is in the box to change: sending replaces it and its reply. */
   const [editing, setEditing] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   /** Whether the end of the chat is in view: a reply being written pulls the page along only then, so the rider can read back. */
   const [atEnd, setAtEnd] = useState(true)
   const follow = useRef(true)
-  /** The rider pressed Stop (leaving the page stops a reply too, and keeps nothing of it). */
-  const stopped = useRef(false)
-  // set synchronously, so a double click (or a click while a handoff loads) can't start a second request
-  const busy = useRef(false)
-  /** The kept chat is read in: nothing is sent before then, or the chat read in would take the place of what was sent. */
-  const [loaded, setLoaded] = useState(false)
-  const stream = useRef<StreamHandle | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const coach = useSettings((s) => s.coach)
   const persona = useCoachPack(coach.personaId).meta
@@ -95,130 +73,45 @@ export function CoachChatPage() {
     if (follow.current) toEnd()
   }, [messages, error, toEnd])
 
-  const ask = async (prior: readonly ChatMessage[], turn: ChatMessage) => {
-    if (busy.current) return
-    busy.current = true
-    setAsking(true)
-    try {
-      await askOnce(prior, turn)
-    } finally {
-      busy.current = false
-      stream.current = null
-      setAsking(false)
-    }
-  }
-
-  /** The cards for a reply that said there was one and made no call: the coach is told so and makes the call; its words are dropped, the rider has the reply. */
-  const missingCards = async (sent: readonly AiMessage[], context: string, said: string): Promise<ChatCard[]> => {
-    setFixing(true)
-    const h = streamAi('chat', [...sent, { role: 'assistant', content: said }, { role: 'user', content: CARD_NUDGE }], () => {}, { context })
-    stream.current = h
-    setRunning(h)
-    const res = await h.done
-    setRunning(null)
-    setFixing(false)
-    // stopped, failed or still no call: the reply stands alone, and the next message tells the coach
-    return !res.error && res.toolCalls?.length ? cardsFor(res.toolCalls) : []
-  }
-
-  const askOnce = async (prior: readonly ChatMessage[], turn: ChatMessage) => {
-    setError(null)
-    stopped.current = false
+  const ask = useCallback((prior: readonly ChatMessage[], turn: ChatMessage) => {
     // a question of theirs is always brought into view
     follow.current = true
-    const history = [...prior, { ...turn, at: Date.now() }]
-    setMessages([...history, { role: 'assistant', content: '' }])
-    // read for every message, so a ride, a plan or a calendar change since the last one is in it
-    let data: string
-    try {
-      // a long master prompt or notes leave less room, so the data drops detail (far days, laps) rather than overfill the context
-      const room = CONTEXT_ROOM - coachVoiceNow().length
-      data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)), { garmin: await garminConsent(GARMIN_COACH_KEY), whoop: true, calendar: true, hogbucks: true, health: true })
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-      setMessages([...prior])
-      return
-    }
-    let acc = ''
-    const sent = await withPhotos(history, forAi(history))
-    const context = contextFor(data)
-    const h = streamAi(
-      'chat',
-      sent,
-      (d) => {
-        acc += d
-        setMessages([...history, { role: 'assistant', content: acc }])
-      },
-      { context },
-    )
-    stream.current = h
-    setRunning(h)
-    const res = await h.done
-    setRunning(null)
-    if (res.error && stopped.current && acc.trim()) {
-      // stopped part way: what had come is the rider's to keep
-      const kept = trimChat([...history, { role: 'assistant', content: acc, stopped: true, at: Date.now() }])
-      setMessages(kept)
-      await db().kv.put({ key: KV_KEY, value: kept })
-      input.current?.focus()
-      return
-    }
-    if (res.error && stopped.current) {
-      setMessages(history)
-      input.current?.focus()
-      return
-    }
-    if (res.error) {
-      setError(res.code === 'not-configured' ? 'not-configured' : res.error)
-      setMessages(history)
-      // ready to ask again
-      input.current?.focus()
-      return
-    }
-    const said = res.text ?? acc
-    // what the coach proposed becomes cards: checked here, nothing changed until the rider says so
-    let cards = res.toolCalls?.length ? cardsFor(res.toolCalls) : []
-    // a reply that talks of a card it never made gets asked, once, for the call it described
-    if (cards.length === 0 && claimsCard(said)) {
-      setMessages([...history, { role: 'assistant', content: said }])
-      cards = await missingCards(sent, context, said)
-    }
-    const final = trimChat([...history, { role: 'assistant', content: said, at: Date.now(), ...(cards.length > 0 ? { cards } : {}), ...(res.cutOff ? { cutShort: true as const } : {}) }])
-    setMessages(final)
-    await db().kv.put({ key: KV_KEY, value: final })
-    input.current?.focus()
-  }
-
-  useEffect(() => {
-    let live = true
-    void Promise.all([loadCards(), loadDrafts()])
-      .then(() => db().kv.get(KV_KEY))
-      .then(async (row) => {
-        const stored = Array.isArray(row?.value) ? (row.value as ChatMessage[]) : []
-        // only here, before anything can be sent: later it could take a picture on its way into the chat
-        await prunePhotos(stored).catch(() => {})
-        if (!live) return
-        setMessages(stored)
-        setLoaded(true)
-        // Something handed over from another page (the Fitness overview): share it, and let the coach say it's ready.
-        const h = takeHandoff()
-        if (h) void ask(stored, { role: 'user', content: handoffMessage(h), shared: h })
-      })
-      // the kept chat couldn't be read: a new one can still be had
-      .catch(() => live && setLoaded(true))
-    return () => {
-      live = false
-      // leaving the page stops the answer, so a stale stream can't overwrite a newer chat later
-      stream.current?.cancel()
-    }
-    // once, on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return askCoach(prior, turn)
   }, [])
+
+  // leaving the page stops nothing: the reply is here, or still coming, when the rider's back
+  useEffect(() => {
+    const open = () => {
+      if (document.visibilityState === 'visible') void openChat()
+    }
+    void openChat()
+    // back from another app: the chat may have grown on another device
+    document.addEventListener('visibilitychange', open)
+    return () => document.removeEventListener('visibilitychange', open)
+  }, [])
+
+  // Something handed over from another page (the Fitness overview): share it, and let the coach say it's ready. One
+  // waits for a reply still on its way.
+  useEffect(() => {
+    // read afresh as the page opened, not as it stood when it was left
+    if (!loaded || asking || !chatSession.getState().loaded) return
+    const h = takeHandoff()
+    if (h) void ask(chatSession.getState().messages, { role: 'user', content: handoffMessage(h), shared: h })
+  }, [loaded, asking, ask])
+
+  // the reply is in, or it failed: ready for the next question
+  const wasAsking = useRef(false)
+  useEffect(() => {
+    if (wasAsking.current && !asking) input.current?.focus()
+    wasAsking.current = asking
+  }, [asking])
 
   /** The rider's latest message, and the reply under it, when it can be asked again or changed. */
   const lastAsk = messages.findLastIndex((m) => m.role === 'user')
   // a reply with a card has one that may be applied, and its Undo: never taken away by asking again
   const canRedo = !asking && lastAsk >= 0 && !messages[lastAsk]!.shared && !messages.slice(lastAsk).some((m) => m.cards?.length)
+
+  const unanswered = canRedo && lastAsk === messages.length - 1
 
   const addPhotos = async (files: File[]) => {
     setPhotoError(null)
@@ -235,7 +128,7 @@ export function CoachChatPage() {
   }
 
   const send = async (text: string, pictures: readonly ChatPhotoRow[] = []) => {
-    if ((!text.trim() && pictures.length === 0) || busy.current || !loaded) return
+    if ((!text.trim() && pictures.length === 0) || chatSession.getState().asking || !loaded) return
     // asked its own question, the pulled pork answers, and it never goes to the coach
     if (pictures.length === 0 && pork.allowed && asksForPulledPork(text, 'chat')) {
       setDraft('')
@@ -247,7 +140,7 @@ export function CoachChatPage() {
       return setPhotoError('CrankHog couldn’t keep that picture: this device may be out of room.')
     }
     // a second press while that was being kept
-    if (busy.current) return
+    if (chatSession.getState().asking) return
     setDraft('')
     setPhotos([])
     setPhotoError(null)
@@ -260,9 +153,7 @@ export function CoachChatPage() {
 
   const clear = async () => {
     setEditing(false)
-    setError(null)
-    setMessages([])
-    await Promise.all([db().chatPhotos.clear(), db().kv.delete(KV_KEY), clearCards(), clearDrafts()])
+    await clearChat()
   }
 
   const askAgain = () => canRedo && void ask(messages.slice(0, lastAsk), messages[lastAsk]!)
@@ -278,10 +169,6 @@ export function CoachChatPage() {
     setEditing(false)
     setDraft('')
     setPhotos([])
-  }
-  const stop = () => {
-    stopped.current = true
-    running?.cancel()
   }
 
   const language = persona.id === PROFESSIONAL.meta.id ? 'clean' : coach.profanity
@@ -385,6 +272,7 @@ export function CoachChatPage() {
                       </div>
                     )}
                     {m.stopped && <div className="text-xs text-ink-faint">You stopped this one.</div>}
+                    {m.broken && <div className="text-xs text-ink-faint">The connection dropped part way. Ask again for the whole of it.</div>}
                     {m.cards?.map((c, k) => <Card key={k} card={c} />)}
                     {fixing && i === messages.length - 1 && (
                       <div className="text-xs text-ink-faint" data-testid="coach-card-fixing">
@@ -425,6 +313,15 @@ export function CoachChatPage() {
               )}
             </div>
           )}
+          {/* asked, and no reply ever came: the app was closed too long, or it's still being answered on another device */}
+          {!asking && !error && loaded && unanswered && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-panel px-4 py-2.5 text-sm text-ink-dim" data-testid="chat-unanswered">
+              <span className="min-w-0 flex-1">No reply to this one yet.</span>
+              <Button size="sm" onClick={askAgain}>
+                <RotateCcw className="size-3.5" /> Ask again
+              </Button>
+            </div>
+          )}
         </div>
         {!atEnd && (
           <Button size="icon" onClick={() => toEnd('smooth')} aria-label="To the latest" title="To the latest" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-lg" data-testid="chat-latest">
@@ -446,7 +343,7 @@ export function CoachChatPage() {
           {photoError}
         </div>
       )}
-      <Composer ref={input} value={draft} onChange={setDraft} onSend={() => void send(draft, photos)} photos={photos} onAddPhotos={(f) => void addPhotos(f)} onRemovePhoto={(id) => setPhotos((now) => now.filter((p) => p.id !== id))} onStop={stop} onEditLast={canRedo ? editLast : undefined} running={!!running} placeholder={`Ask ${persona.name}…`} />
+      <Composer ref={input} value={draft} onChange={setDraft} onSend={() => void send(draft, photos)} photos={photos} onAddPhotos={(f) => void addPhotos(f)} onRemovePhoto={(id) => setPhotos((now) => now.filter((p) => p.id !== id))} onStop={stopCoach} onEditLast={canRedo ? editLast : undefined} running={running} placeholder={`Ask ${persona.name}…`} />
       <div className="mt-2 px-2 text-center text-[11px] leading-snug text-ink-faint">Your CrankHog data and the pictures you send go to your AI provider. Strava data never does.</div>
       {pork.reveal}
     </div>

@@ -63,7 +63,12 @@ export interface AiCall {
   timeoutMs: number
   tools?: { name: string; description: string; schema: Record<string, unknown> }[]
   format?: { name: string; anthropic?: Record<string, unknown>; openai?: Record<string, unknown> }
+  /** Finish the reply even if this app goes away, and keep it under this name until it's fetched (`reply`): the coach chat's. */
+  keep?: string
 }
+
+/** Where a kept reply has got to. `none`: never started, stopped, had already, or a server that doesn't keep them. */
+export type KeptReply = { state: 'running' | 'none' } | { state: 'done'; result: AiResult } | { state: 'failed'; error: AiAccountError }
 
 /** A refusal from the server or the provider, as the Mac's AiError, with what the app needs to decide. */
 export class AiAccountError extends AiError {
@@ -126,7 +131,7 @@ export class AiAccountApi {
           }
           if (event === 'delta' && typeof d.t === 'string') onDelta?.(d.t)
           else if (event === 'end') end = resultOf(d)
-          else if (event === 'error') failed = new AiAccountError(typeof d.message === 'string' ? d.message : 'The AI provider refused that.', codeOf(d.code, 'provider'), 200)
+          else if (event === 'error') failed = providerError(d)
         },
         signal,
       )
@@ -139,6 +144,27 @@ export class AiAccountApi {
     throw signal?.aborted ? cancelled() : new AiAccountError('The answer from CrankHog’s server broke off. Ask again.', 'network', 0)
   }
 
+  /** A reply asked for with `keep`, after the line it was coming down broke. Throws only when the server can't be reached. */
+  async reply(id: string): Promise<KeptReply> {
+    let r: Record<string, unknown>
+    try {
+      r = await this.ask({ op: 'reply', id })
+    } catch (e) {
+      // a server from before replies were kept calls it a bad request
+      if (e instanceof AiAccountError && e.status === 400) return { state: 'none' }
+      throw e
+    }
+    const d = (r.data && typeof r.data === 'object' ? r.data : {}) as Record<string, unknown>
+    if (r.state === 'done' && r.event === 'end') return { state: 'done', result: resultOf(d) }
+    if (r.state === 'done') return { state: 'failed', error: providerError(d) }
+    return { state: r.state === 'running' ? 'running' : 'none' }
+  }
+
+  /** The app has the reply, or the rider stopped it: the server lets go of it. */
+  async drop(id: string): Promise<void> {
+    await this.ask({ op: 'drop', id })
+  }
+
   private async ask(body: Record<string, unknown>): Promise<Record<string, unknown>> {
     const { data, error } = await this.client.functions.invoke(FUNCTION, { body, timeout: QUICK_MS })
     if (error) throw await refusal(error)
@@ -146,6 +172,8 @@ export class AiAccountApi {
   }
 }
 
+/** What went wrong once a call was under way, in the server's words. */
+const providerError = (d: Record<string, unknown>) => new AiAccountError(typeof d.message === 'string' ? d.message : 'The AI provider refused that.', codeOf(d.code, 'provider'), 200)
 const cancelled = () => new AiAccountError('Cancelled', 'cancelled', 0)
 
 function statusOf(r: Record<string, unknown>): AiAccountStatus {

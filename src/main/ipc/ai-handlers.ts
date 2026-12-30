@@ -11,6 +11,7 @@ import { HostedProvider, SIGN_IN_FOR_HOSTED } from '../ai/providers/hosted'
 import { OllamaProvider } from '../ai/providers/ollama'
 import { GROK, OpenAiProvider } from '../ai/providers/openai'
 import { AiService, type AiConfig, type AiConfigStore } from '../ai/service'
+import type { EventMap } from '@shared/ipc/contract'
 import { emit, handle } from './register'
 
 function configStore(secrets: SecretStore): AiConfigStore {
@@ -22,6 +23,8 @@ function configStore(secrets: SecretStore): AiConfigStore {
   }
 }
 
+/** Finished coach replies main holds for a window that comes back for one. */
+const KEPT_REPLIES = 5
 const describe = (e: unknown) => (e instanceof AiError ? { error: e.message, code: e.code } : { error: e instanceof Error ? e.message : String(e), code: 'provider' })
 
 /** How long the account's word on the rider's plan is good for, here, before it's asked again. */
@@ -100,18 +103,31 @@ export function registerAiHandlers(deps: { secrets: SecretStore; cloud: CloudSer
       return { ok: false, ...describe(e) }
     }
   })
+  // a reply goes to the window that last asked for it, and the last few finished ones are kept, in memory only, for a
+  // window that reloaded or was closed while one was on its way (the coach chat, renderer/src/ai/chat-session.ts)
+  const readers = new Map<string, WebContents>()
+  const finished = new Map<string, EventMap['ai.stream.end']>()
+  const end = (e: EventMap['ai.stream.end'], kept: boolean) => {
+    if (kept) {
+      finished.set(e.streamId, e)
+      if (finished.size > KEPT_REPLIES) finished.delete(finished.keys().next().value!)
+    }
+    const to = readers.get(e.streamId)
+    readers.delete(e.streamId)
+    if (to) emit(to, 'ai.stream.end', e)
+  }
   handle('ai.stream.start', ({ streamId, purpose, messages, context }, event) => {
-    const sender: WebContents = event.sender
+    readers.set(streamId, event.sender)
     streams.get(streamId)?.abort()
     const ctrl = new AbortController()
     streams.set(streamId, ctrl)
     void service
       // the coach chat may propose changes and plans; the renderer checks every call before showing it
-      .stream(purpose, { system: SYSTEM[purpose], ...(context ? { context } : {}), messages, ...(purpose === 'chat' ? { tools: COACH_TOOLS } : {}) }, (text) => emit(sender, 'ai.stream.delta', { streamId, text }), ctrl.signal)
-      .then((r) => emit(sender, 'ai.stream.end', { streamId, text: r.text, error: null, code: null, model: r.model, ...(r.toolCalls ? { toolCalls: r.toolCalls } : {}), ...(r.cutOff ? { cutOff: true } : {}) }))
+      .stream(purpose, { system: SYSTEM[purpose], ...(context ? { context } : {}), messages, ...(purpose === 'chat' ? { tools: COACH_TOOLS } : {}) }, (text) => emit(readers.get(streamId)!, 'ai.stream.delta', { streamId, text }), ctrl.signal)
+      .then((r) => end({ streamId, text: r.text, error: null, code: null, model: r.model, ...(r.toolCalls ? { toolCalls: r.toolCalls } : {}), ...(r.cutOff ? { cutOff: true } : {}) }, purpose === 'chat'))
       .catch((e: unknown) => {
         const d = describe(e)
-        emit(sender, 'ai.stream.end', { streamId, text: null, error: d.error, code: d.code, model: null })
+        end({ streamId, text: null, error: d.error, code: d.code, model: null }, purpose === 'chat')
       })
       .finally(() => streams.delete(streamId))
     return { ok: true }
@@ -119,6 +135,11 @@ export function registerAiHandlers(deps: { secrets: SecretStore; cloud: CloudSer
   handle('ai.stream.cancel', ({ streamId }) => {
     streams.get(streamId)?.abort()
     streams.delete(streamId)
+    return { ok: true }
+  })
+  handle('ai.stream.resume', ({ streamId }, event) => {
+    if (streams.has(streamId)) readers.set(streamId, event.sender)
+    else emit(event.sender, 'ai.stream.end', finished.get(streamId) ?? { streamId, text: null, error: 'That reply is gone.', code: 'lost', model: null })
     return { ok: true }
   })
   // paying for AI set up for you: the plans' prices, and a Paddle page for the renderer to open (files.openUrl)

@@ -113,6 +113,8 @@ export interface Deps {
   hosted?: Hosted
   /** Keeps the worker alive until a call's own work is done, even once the app has gone (EdgeRuntime.waitUntil). */
   waitUntil?: (work: Promise<unknown>) => void
+  /** How often a kept reply whose app has gone looks whether the rider stopped it. */
+  stopCheckMs?: number
 }
 
 /** CrankHog's own Claude key. What a rider's month of AI comes to is their plan's (planMicro). */
@@ -123,6 +125,9 @@ export interface Hosted {
 export const DAILY_CALLS = 300
 export const MAX_CALL_MS = 140_000
 const PING_MS = 15_000
+const STOP_CHECK_MS = 2_000
+/** A kept reply still under way this long past the longest call: the worker died, and it never comes. */
+const LOST_AFTER_MS = 30_000
 /** The whole request. The coach chat's longest is the app's limit of 60 messages of 60,000 characters. */
 export const MAX_BODY = 4_000_000
 const MAX_MESSAGES = 64
@@ -153,6 +158,8 @@ const LIST_MS = 15_000
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,119}$/
 /** An API key: printable, no spaces, as the providers make them. */
 const API_KEY = /^[\x21-\x7e]{8,300}$/
+/** The name the app gives a reply it may come back for (its stream's id). */
+const REPLY = /^[A-Za-z0-9_-]{6,64}$/
 const DEVICE = /^[A-Za-z0-9._-]{1,64}$/
 const TOOL_NAME = /^[A-Za-z0-9_-]{1,64}$/
 const FORMAT_NAME = /^[A-Za-z0-9_-]{1,64}$/
@@ -186,7 +193,13 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (body.op === 'status') return json(200, await status(rider, deps))
     if (body.op === 'configure') return await configure(rider, body, deps)
     if (body.op === 'models') return await models(rider, body, deps)
-    if (body.op === 'call') return await call(rider, body, req.signal, arrived, deps)
+    if (body.op === 'call') {
+      const work = call(rider, body, req.signal, arrived, deps)
+      // a reply the app may come back for is started even if the phone locks this second
+      if (keepOf(body)) deps.waitUntil?.(work.catch(() => undefined))
+      return await work
+    }
+    if (body.op === 'reply' || body.op === 'drop') return await kept(rider, body, deps)
     return json(400, { message: 'Bad request' })
   } catch (e) {
     if (e instanceof SessionRefused) return json(401, { message: 'Sign in to CrankHog again', code: 'signed-out' })
@@ -469,6 +482,26 @@ export function readCall(b: Record<string, unknown>): CallRequest | string {
   return { provider: b.provider as CallRequest['provider'], purpose, stream: b.stream === true, system: b.system, context, messages, maxTokens, effort, timeoutMs, tools, format }
 }
 
+/** The name to keep a coach chat reply under, when the app asked for that. */
+const keepOf = (b: Record<string, unknown>): string | null => (b.purpose === 'chat' && typeof b.keep === 'string' && REPLY.test(b.keep) ? b.keep : null)
+
+/**
+ * A kept reply: `reply` says where it's got to, with the event the stream would have ended on once it's done; `drop`
+ * lets go of it (the app has it, or the rider pressed Stop). Only ever the signed-in rider's own.
+ */
+async function kept(rider: Rider, body: Record<string, unknown>, deps: Deps): Promise<Response> {
+  if (typeof body.id !== 'string' || !REPLY.test(body.id)) return json(400, { message: 'Bad request' })
+  const args = { p_user: rider.user, p_id: body.id }
+  if (body.op === 'drop') {
+    await deps.db!.rpc('ai_reply_drop', args)
+    return json(200, { ok: true })
+  }
+  const row = await deps.db!.rpc<{ state?: unknown; reply?: unknown; age?: unknown } | null>('ai_reply_get', args)
+  if (row?.state === 'done' && isPlain(row.reply)) return json(200, { state: 'done', event: row.reply.event, data: row.reply.data })
+  const lost = typeof row?.age === 'number' && row.age * 1000 > (deps.maxCallMs ?? MAX_CALL_MS) + LOST_AFTER_MS
+  return json(200, { state: row?.state === 'running' && !lost ? 'running' : 'none' })
+}
+
 const schemaOk = (v: unknown) => isPlain(v) && JSON.stringify(v).length <= MAX_SCHEMA
 
 async function call(rider: Rider, body: Record<string, unknown>, clientGone: AbortSignal, arrived: number, deps: Deps): Promise<Response> {
@@ -500,7 +533,9 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
     plan = checked
   }
   // the page gave up while this was checked: nothing counted, nothing sent
-  if (clientGone.aborted) return json(400, { message: 'Cancelled', code: 'cancelled' })
+  // (a reply to be kept goes on: the phone may only have locked)
+  const keep = keepOf(body)
+  if (clientGone.aborted && !keep) return json(400, { message: 'Cancelled', code: 'cancelled' })
   const cap = deps.dailyCalls ?? DAILY_CALLS
   let counted: unknown
   try {
@@ -510,11 +545,22 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
     return json(503, { message: 'CrankHog’s server couldn’t check today’s AI allowance. Try again in a minute.' })
   }
   if (typeof counted !== 'number') return json(429, { message: `That’s today’s ${cap} AI requests through your CrankHog account. More from midnight UTC.`, code: 'budget' })
+  // kept from here if it can be: a server without the table yet answers as before, down the line only
+  let keeping = false
+  if (keep) {
+    const started = await db.rpc<boolean>('ai_reply_start', { p_user: rider.user, p_id: keep }).catch(() => null)
+    if (started === false || (started !== true && clientGone.aborted)) return json(400, { message: 'Cancelled', code: 'cancelled' })
+    keeping = started === true
+  }
   // last, the hold: from here every way out settles it (in the stream's finally, below)
   let target: Target
   if (plan) {
     const t = await hostedHold(rider, req, plan, deps)
-    if (t instanceof Response) return t
+    if (t instanceof Response) {
+      // refused after all: an app that comes back for it isn't left waiting
+      if (keeping) await db.rpc('ai_reply_drop', { p_user: rider.user, p_id: keep }).catch(() => undefined)
+      return t
+    }
     target = t
   } else {
     target = { provider: to, key: own!.key, model: own!.model, hosted: null }
@@ -522,7 +568,16 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
 
   const maxMs = deps.maxCallMs ?? MAX_CALL_MS
   const now = deps.now ?? Date.now
-  return events(deps.pingMs ?? PING_MS, clientGone, deps.waitUntil, async (send, gone) => {
+  // a kept reply outlives the line it's coming down: only the rider's Stop, left as a dropped row, ends it early
+  const wanted = keeping
+    ? async () => (await db.rpc<{ state?: unknown } | null>('ai_reply_get', { p_user: rider.user, p_id: keep }).catch(() => ({ state: 'running' })))?.state === 'running'
+    : null
+  return events(deps.pingMs ?? PING_MS, clientGone, deps.waitUntil, wanted ? { wanted, everyMs: deps.stopCheckMs ?? STOP_CHECK_MS } : null, async (say, gone) => {
+    const last: { event: string; data: unknown }[] = []
+    const send = (event: string, data: unknown) => {
+      if (event !== 'delta') last.push({ event, data })
+      say(event, data)
+    }
     const ctl = new AbortController()
     const stop = () => ctl.abort()
     let timedOut = false
@@ -556,6 +611,11 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
       }
     } finally {
       if (timer) clearTimeout(timer)
+      const end = last.at(-1)
+      if (keeping && end) {
+        const store = () => db.rpc('ai_reply_done', { p_user: rider.user, p_id: keep, p_reply: end })
+        await store().catch(store).catch(() => undefined)
+      }
       gone.removeEventListener('abort', stop)
       if (target.hosted) {
         const cost = settledCost(seen, { hold: target.hosted.hold.micro, bytes: inputBytes(req), maxTokens: req.maxTokens, stopped: gone.aborted && !timedOut, aborted: ctl.signal.aborted, seconds: (now() - asked) / 1000 })
@@ -1201,12 +1261,28 @@ const parse = (raw: string): Record<string, unknown> | null => {
   }
 }
 
-/** Answers as server-sent events: whatever `run` sends, with a comment every `pingMs` so a long wait never looks idle. */
-function events(pingMs: number, clientGone: AbortSignal, waitUntil: ((work: Promise<unknown>) => void) | undefined, run: (send: (event: string, data: unknown) => void, gone: AbortSignal) => Promise<void>): Response {
+/**
+ * Answers as server-sent events: whatever `run` sends, with a comment every `pingMs` so a long wait never looks idle.
+ * `gone` is aborted when the app goes, or with `keep` only once the reply isn't wanted, looked up every so often after it went.
+ */
+function events(pingMs: number, clientGone: AbortSignal, waitUntil: ((work: Promise<unknown>) => void) | undefined, keep: { wanted: () => Promise<boolean>; everyMs: number } | null, run: (send: (event: string, data: unknown) => void, gone: AbortSignal) => Promise<void>): Response {
   const enc = new TextEncoder()
   const gone = new AbortController()
-  if (clientGone.aborted) gone.abort()
-  else clientGone.addEventListener('abort', () => gone.abort(), { once: true })
+  let over = false
+  let left = false
+  const leave = () => {
+    if (left) return
+    left = true
+    if (!keep) return gone.abort()
+    const look = async () => {
+      if (over) return
+      if (!(await keep.wanted())) return gone.abort()
+      setTimeout(() => void look(), keep.everyMs)
+    }
+    void look()
+  }
+  if (clientGone.aborted) leave()
+  else clientGone.addEventListener('abort', leave, { once: true })
   let ctrl!: ReadableStreamDefaultController<Uint8Array>
   let open = true
   const write = (s: string) => {
@@ -1223,7 +1299,7 @@ function events(pingMs: number, clientGone: AbortSignal, waitUntil: ((work: Prom
     },
     cancel() {
       open = false
-      gone.abort()
+      leave()
     },
   })
   write(': ok\n\n')
@@ -1231,6 +1307,7 @@ function events(pingMs: number, clientGone: AbortSignal, waitUntil: ((work: Prom
   const work = run((event, data) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`), gone.signal)
     .catch(() => undefined)
     .finally(() => {
+    over = true
     clearInterval(ping)
     if (open) {
       open = false

@@ -1078,3 +1078,111 @@ describe('pictures in the coach chat', () => {
     expect(inputBytes(asked([big, big]) as CallRequest) - inputBytes(asked([]) as CallRequest)).toBe(2 * PICTURE_TOKENS)
   })
 })
+
+describe('ai: a coach reply kept for an app that went away', () => {
+  /** The rider's kept replies, as the migration's functions keep them. */
+  function keeping(over: { table?: boolean } = {}) {
+    const r = anthropicRider()
+    const rows = new Map<string, { state: string; reply: unknown; age: number }>()
+    const rpc = r.db.rpc.bind(r.db)
+    r.db.rpc = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
+      if (!fn.startsWith('ai_reply_')) return rpc<T>(fn, args)
+      if (over.table === false) throw new Error(`${fn}: 404`)
+      const k = `${args.p_user as string}/${args.p_id as string}`
+      const row = rows.get(k)
+      if (fn === 'ai_reply_get') return (row ?? null) as T
+      if (fn === 'ai_reply_drop') rows.set(k, { state: 'dropped', reply: null, age: 0 })
+      else if (fn === 'ai_reply_done') {
+        if (row?.state === 'running') Object.assign(row, { state: 'done', reply: args.p_reply })
+      } else {
+        if (row) return false as T
+        rows.set(k, { state: 'running', reply: null, age: 0 })
+        return true as T
+      }
+      return null as T
+    }
+    return { ...r, rows }
+  }
+  const ask = (d: Deps, op: string, id = 'stream-1', jwt = 'jwt-ray') => handle(post({ op, id }, jwt), d).then((r) => r.json())
+  /** A provider that answers when told to, or fails once its call is aborted. */
+  function slow() {
+    let go!: () => void
+    const ready = new Promise<void>((r) => (go = r))
+    let aborted = false
+    const p = fakeProvider(async (c) => {
+      c.init.signal!.addEventListener('abort', () => (aborted = true))
+      await Promise.race([ready, new Promise((_, no) => c.init.signal!.addEventListener('abort', () => no(new Error('aborted'))))])
+      return claude(['All ', 'of it'])
+    })
+    return { ...p, go, aborted: () => aborted }
+  }
+
+  it('finishes it once the line has gone, hands it over, and lets go of it', async () => {
+    const { db } = keeping()
+    const p = slow()
+    const work: Promise<unknown>[] = []
+    const d = deps(db, { fetch: p.fetchImpl, stopCheckMs: 5, waitUntil: (w) => void work.push(w) })
+    const ctrl = new AbortController()
+    const res = await handle(post(chatCall({ keep: 'stream-1' }), 'jwt-ray', ctrl.signal), d)
+    // the phone locks
+    ctrl.abort()
+    await res.body!.cancel()
+    expect(await ask(d, 'reply')).toEqual({ state: 'running' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(p.aborted()).toBe(false)
+    p.go()
+    await Promise.all(work)
+    expect(await ask(d, 'reply')).toMatchObject({ state: 'done', event: 'end', data: { text: 'All of it' } })
+    // nobody else's to read
+    const other = deps({ ...db, user: async () => 'user-other' }, {})
+    expect(await ask(other, 'reply')).toEqual({ state: 'none' })
+    await ask(d, 'drop')
+    expect(await ask(d, 'reply')).toEqual({ state: 'none' })
+  })
+
+  it('starts one whose phone locked before it began, and stops one the rider stopped', async () => {
+    const { db } = keeping()
+    const early = new AbortController()
+    early.abort()
+    const quick = deps(db, { fetch: fakeProvider(() => claude(['Yes'])).fetchImpl })
+    await (await handle(post(chatCall({ keep: 'locked-1' }), 'jwt-ray', early.signal), quick)).text()
+    expect(await ask(quick, 'reply', 'locked-1')).toMatchObject({ state: 'done', data: { text: 'Yes' } })
+    // stopped: the app's line goes, and it says so
+    const p = slow()
+    const work: Promise<unknown>[] = []
+    const d = deps(db, { fetch: p.fetchImpl, stopCheckMs: 5, waitUntil: (w) => void work.push(w) })
+    const res = await handle(post(chatCall({ keep: 'stream-1' })), d)
+    await ask(d, 'drop')
+    await res.body!.cancel()
+    await Promise.all(work)
+    expect(p.aborted()).toBe(true)
+    // and one whose Stop got here first is never sent
+    await ask(d, 'drop', 'stream-2')
+    const before = p.calls.length
+    expect((await handle(post(chatCall({ keep: 'stream-2' })), d)).status).toBe(400)
+    expect(p.calls).toHaveLength(before)
+  })
+
+  it('keeps why it failed, gives up on one whose worker died, and keeps nothing but the coach chat', async () => {
+    const { db, rows } = keeping()
+    const d = deps(db, { fetch: fakeProvider(() => new Response('{"error":{"message":"no"}}', { status: 401 })).fetchImpl, maxCallMs: 1000 })
+    await (await handle(post(chatCall({ keep: 'stream-1' })), d)).text()
+    expect(await ask(d, 'reply')).toMatchObject({ state: 'done', event: 'error', data: { code: 'auth' } })
+    rows.set('user-ray/stream-9', { state: 'running', reply: null, age: 60 })
+    expect(await ask(d, 'reply', 'stream-9')).toEqual({ state: 'none' })
+    await (await handle(post(chatCall({ purpose: 'debrief', tools: [], keep: 'debrief-1' })), d)).text()
+    expect(rows.has('user-ray/debrief-1')).toBe(false)
+    expect((await handle(post({ op: 'reply', id: '../x' }), d)).status).toBe(400)
+  })
+
+  it('answers as before on a server without the table yet, and stops when the app goes', async () => {
+    const { db } = keeping({ table: false })
+    const evs = await events(await handle(post(chatCall({ keep: 'stream-1' })), deps(db, { fetch: fakeProvider(() => claude(['Hi'])).fetchImpl })))
+    expect(evs.at(-1)).toMatchObject({ event: 'end', data: { text: 'Hi' } })
+    const p = slow()
+    const res = await handle(post(chatCall({ keep: 'stream-1' })), deps(db, { fetch: p.fetchImpl }))
+    await vi.waitFor(() => expect(p.calls).toHaveLength(1))
+    await res.body!.cancel()
+    expect(p.aborted()).toBe(true)
+  })
+})

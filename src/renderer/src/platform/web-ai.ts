@@ -11,7 +11,7 @@
 // Review guideline 5.1.2(i)): the question is put only for what the rider
 // started (ASKS, or a caller's `ask`), and what the app does by itself waits
 // for the answer without asking. Ollama, which runs on a Mac, isn't offered.
-import type { AiAccountApi, AiAccountStatus, AiCall, CallProvider } from '@cloud/ai'
+import type { AiAccountApi, AiAccountStatus, AiCall, CallProvider, KeptReply } from '@cloud/ai'
 import { AiAccountError } from '@cloud/ai'
 import { callFor } from '@cloud/ai-request'
 import { CUT_OFF, EMPTY_REPLY, OUTSIDE_BREAKER, PROVIDER_NAME, aiDestination, repairRequest } from '@core/ai/purposes'
@@ -33,6 +33,12 @@ const BREAKER_COOLDOWN_MS = 5 * 60_000
 const LIVE_LINE_MIN_GAP_MS = 20_000
 /** The page's own limit on a call, over the server's: a server that never answers still lets go. */
 const PAGE_MARGIN_MS = 30_000
+/** Coming back for a coach reply: how often to look, and how many looks in a row may find nothing, or no server, before it's given up. */
+const LOOK_MS = 2_000
+const LOOKS_EMPTY = 3
+const LOOKS_FAILED = 15
+/** Away less than this, the line a reply is coming down is taken to have lived. */
+const AWAY_MS = 3_000
 
 export const NO_CLOUD = 'AI in this app works through a CrankHog account, and this build has none. Use the Mac app.'
 export const SIGNED_OUT = 'AI here works through your CrankHog account: sign in under Settings → Account.'
@@ -64,6 +70,8 @@ export function webAiHandlers(opts: {
   /** The rider's OK for a provider: looked up, and asked once when `ask` (the rider started this). */
   consent?: (p: CallProvider, ask: boolean) => Promise<boolean>
   now?: () => number
+  /** Waits between looks for a kept reply (tests make it instant). */
+  pause?: (ms: number) => Promise<void>
 }): { handlers: AiHandlers; signedInChanged: () => void } {
   const now = opts.now ?? Date.now
   const consent = opts.consent ?? ((p: CallProvider, ask: boolean) => aiConsentFor(p, { ask }))
@@ -142,6 +150,93 @@ export function webAiHandlers(opts: {
     }
   }
 
+  const pause = opts.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+
+  /** Looks for a reply the server finished without this page, until it's there or there's none to have. Null when stopped. */
+  const collect = async (id: string, signal: AbortSignal): Promise<KeptReply | null> => {
+    let empty = 0
+    let failed = 0
+    for (;;) {
+      if (signal.aborted) return null
+      try {
+        const r = await need().reply(id)
+        failed = 0
+        if (r.state === 'done' || r.state === 'failed') return signal.aborted ? null : r
+        // a question sent the second the phone locked may not have been taken down yet
+        empty = r.state === 'none' ? empty + 1 : 0
+        if (empty >= LOOKS_EMPTY) return r
+      } catch {
+        // the network, or the sign-in, isn't back yet
+        if (++failed >= LOOKS_FAILED) return { state: 'none' }
+      }
+      await pause(LOOK_MS)
+    }
+  }
+  const taken = (r: KeptReply): AiResult => {
+    if (r.state === 'done') return r.result
+    throw r.state === 'failed' ? r.error : new AiError('That reply is gone.', 'network')
+  }
+  const letGo = async (id: string) => {
+    try {
+      await need().drop(id)
+    } catch {
+      // it goes by itself in a day
+    }
+  }
+
+  /**
+   * A coach reply that outlives its line. A phone that locks, or a tab put away, breaks the stream: the server finishes
+   * the reply anyway and this fetches it. Coming back also looks at once, since a line cut while the page slept may
+   * never say so.
+   */
+  const kept = async (id: string, signal: AbortSignal, call: (signal: AbortSignal) => Promise<AiResult>): Promise<AiResult> => {
+    const line = new AbortController()
+    const cut = () => line.abort()
+    signal.addEventListener('abort', cut, { once: true })
+    if (signal.aborted) line.abort()
+    // no connection to begin with: said at once, there's nothing to come back for
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    let onShown = () => {}
+    let started = true
+    const back = new Promise<AiResult>((resolve, reject) => {
+      let hiddenAt: number | null = null
+      let looking = false
+      onShown = () => {
+        if (document.visibilityState === 'hidden') {
+          hiddenAt = now()
+          return
+        }
+        const away = hiddenAt === null ? 0 : now() - hiddenAt
+        hiddenAt = null
+        if (away < AWAY_MS || looking) return
+        looking = true
+        void collect(id, line.signal).then((r) => {
+          looking = false
+          if (r?.state === 'done') resolve(r.result)
+          else if (r?.state === 'failed') reject(r.error)
+        })
+      }
+    })
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onShown)
+    const direct = call(line.signal).catch(async (e: unknown) => {
+      // refused before anything was sent: nothing's kept
+      if (e instanceof AiError && (e.code === 'not-configured' || e.code === 'consent' || e.code === 'budget')) started = false
+      if (offline || line.signal.aborted || !lineBroke(e)) throw e
+      const r = await collect(id, line.signal)
+      if (!r || r.state === 'none') throw e
+      return taken(r)
+    })
+    try {
+      return await Promise.race([direct, back])
+    } finally {
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onShown)
+      signal.removeEventListener('abort', cut)
+      line.abort()
+      // had, or stopped: the server lets go of it, and stops writing it
+      if (started) void letGo(id)
+    }
+  }
+
   // as AiService.guard: a provider failing over and over pauses in-ride calls for a while
   const guard = async <T>(purpose: AiPurpose, fn: () => Promise<T>): Promise<T> => {
     const breaker = !OUTSIDE_BREAKER.has(purpose)
@@ -189,6 +284,24 @@ export function webAiHandlers(opts: {
       if (ok2.success) return { value: ok2.data, model: second.model }
       throw new AiError('The AI returned output that did not match the expected format', 'invalid-output')
     })
+  }
+
+  /** Tells the page how a stream ended. Null: a reply come back for that there's none of. */
+  const finish = (streamId: string, ctrl: AbortController, reply: Promise<AiResult | null>) => {
+    void reply
+      .then((r) => {
+        if (!r) return opts.fire('ai.stream.end', { streamId, text: null, error: 'That reply is gone.', code: 'lost', model: null })
+        // no words and no call is no reply: the caller says so rather than keeping an empty answer (never the breaker's business)
+        if (!r.text.trim() && !r.toolCalls?.length) throw new AiError(r.cutOff ? CUT_OFF : EMPTY_REPLY, 'invalid-output')
+        opts.fire('ai.stream.end', { streamId, text: r.text, error: null, code: null, model: r.model, ...(r.toolCalls ? { toolCalls: r.toolCalls } : {}), ...(r.cutOff ? { cutOff: true } : {}) })
+      })
+      .catch((e: unknown) => {
+        const d = describe(e)
+        opts.fire('ai.stream.end', { streamId, text: null, error: d.error, code: d.code, model: null })
+      })
+      .finally(() => {
+        if (streams.get(streamId) === ctrl) streams.delete(streamId)
+      })
   }
 
   const handlers: AiHandlers = {
@@ -249,19 +362,27 @@ export function webAiHandlers(opts: {
       streams.get(streamId)?.abort()
       const ctrl = new AbortController()
       streams.set(streamId, ctrl)
-      void guard(purpose, () => send((p) => callFor(p, purpose, messages, { stream: true, ...(context ? { context } : {}) }), ctrl.signal, ask ?? ASKS.has(purpose), (text) => opts.fire('ai.stream.delta', { streamId, text })))
-        .then((r) => {
-          // no words and no call is no reply: the caller says so rather than keeping an empty answer (never the breaker's business)
-          if (!r.text.trim() && !r.toolCalls?.length) throw new AiError(r.cutOff ? CUT_OFF : EMPTY_REPLY, 'invalid-output')
-          opts.fire('ai.stream.end', { streamId, text: r.text, error: null, code: null, model: r.model, ...(r.toolCalls ? { toolCalls: r.toolCalls } : {}), ...(r.cutOff ? { cutOff: true } : {}) })
-        })
-        .catch((e: unknown) => {
-          const d = describe(e)
-          opts.fire('ai.stream.end', { streamId, text: null, error: d.error, code: d.code, model: null })
-        })
-        .finally(() => {
-          if (streams.get(streamId) === ctrl) streams.delete(streamId)
-        })
+      const go = (signal: AbortSignal) =>
+        send(
+          (p) => ({ ...callFor(p, purpose, messages, { stream: true, ...(context ? { context } : {}) }), ...(purpose === 'chat' ? { keep: streamId } : {}) }),
+          signal,
+          ask ?? ASKS.has(purpose),
+          (text) => !signal.aborted && opts.fire('ai.stream.delta', { streamId, text }),
+        )
+      finish(streamId, ctrl, guard(purpose, () => (purpose === 'chat' ? kept(streamId, ctrl.signal, go) : go(ctrl.signal))))
+      return { ok: true }
+    },
+    'ai.stream.resume': ({ streamId }) => {
+      // still on its way to this page
+      if (streams.has(streamId)) return { ok: true }
+      const ctrl = new AbortController()
+      streams.set(streamId, ctrl)
+      const had = collect(streamId, ctrl.signal).then((r) => {
+        if (r?.state !== 'none') void letGo(streamId)
+        if (!r) throw new AiError('Cancelled', 'cancelled')
+        return r.state === 'none' ? null : taken(r)
+      })
+      finish(streamId, ctrl, had)
       return { ok: true }
     },
     'ai.stream.cancel': ({ streamId }) => {
@@ -281,6 +402,9 @@ export function webAiHandlers(opts: {
     },
   }
 }
+
+/** The line went, not the answer: the network dropped, or the page's own limit ran out while it slept. The server's own words come with a status. */
+const lineBroke = (e: unknown) => (e instanceof AiAccountError ? e.status === 0 && e.code === 'network' : e instanceof AiError && e.code === 'timeout')
 
 /** The answer as JSON, or undefined (which the schema then refuses, so the model gets its repair turn). */
 function jsonOf(text: string): unknown {

@@ -16,6 +16,9 @@ const CUT_SHORT_NOTE = 'Your last reply was cut off at the output limit: the rid
 /** And after one the rider stopped. */
 const STOPPED_NOTE = 'The rider stopped your last reply part way.'
 
+/** And after one the connection cut. */
+const BROKEN_NOTE = 'The connection dropped part way through your last reply: the rider has only what you see of it.'
+
 /** What stands for the words of a message that was only pictures. */
 const NO_WORDS = '[App] The rider sent this with no words.'
 
@@ -48,6 +51,7 @@ export function forAi(history: readonly ChatMessage[]): AiMessage[] {
     if (before?.role === 'assistant' && !before.cards?.length && claimsCard(before.content)) notes.push(NO_CARD_NOTE)
     if (before?.role === 'assistant' && before.cutShort) notes.push(CUT_SHORT_NOTE)
     if (before?.role === 'assistant' && before.stopped) notes.push(STOPPED_NOTE)
+    if (before?.role === 'assistant' && before.broken) notes.push(BROKEN_NOTE)
     const noted = notes.length > 0 ? `${notes.map((n) => `[App] ${n}`).join('\n')}\n\n` : ''
     // no message is empty: pictures can come with no words
     return { role: m.role, content: `${noted}${content.trim() || !m.photos?.length ? content : NO_WORDS}` }

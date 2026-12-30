@@ -1126,6 +1126,8 @@ export const invoke = {
     res: Ok,
   },
   'ai.stream.cancel': { req: z.object({ streamId: z.string().max(64) }), res: Ok },
+  /** The page is back for a stream it lost sight of (a reload, a new window): its `ai.stream.end` fires again, with the code `lost` when there's nothing to have. */
+  'ai.stream.resume': { req: z.object({ streamId: z.string().min(6).max(64) }), res: Ok },
   // AI set up for you (on CrankHog's own key): its plans' prices, Paddle's checkout for a plan or an extra month, and
   // its page for managing the subscription, through the account (supabase/functions/billing). Never asked from the
   // iPhone app, which sells nothing.

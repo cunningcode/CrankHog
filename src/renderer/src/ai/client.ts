@@ -87,8 +87,20 @@ export interface StreamHandle {
  * `context`: what the model should know that changes only with the rider's data (the coach chat's voice and training
  * data). It goes apart from the messages and is cached, so the next turn doesn't pay for it again.
  */
-export function streamAi(purpose: 'debrief' | 'chat' | 'fitness-summary', messages: AiMessage[], onDelta: (text: string) => void, opts: { context?: string } = {}): StreamHandle {
-  const streamId = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+export function streamAi(purpose: 'debrief' | 'chat' | 'fitness-summary', messages: AiMessage[], onDelta: (text: string) => void, opts: { context?: string; id?: string } = {}): StreamHandle {
+  const streamId = opts.id ?? newStreamId()
+  return follow(streamId, onDelta, () => bridge().invoke('ai.stream.start', { streamId, purpose, messages, ...(opts.context ? { context: opts.context } : {}) }))
+}
+
+/** Names a stream, so it can be come back for (`resumeAi`). */
+export const newStreamId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+
+/** A coach reply asked for before this page loaded, by its stream's id: it ends as the stream would have, or with the code `lost`. */
+export function resumeAi(streamId: string, onDelta: (text: string) => void): StreamHandle {
+  return follow(streamId, onDelta, () => bridge().invoke('ai.stream.resume', { streamId }))
+}
+
+function follow(streamId: string, onDelta: (text: string) => void, start: () => Promise<unknown>): StreamHandle {
   let offDelta = () => {}
   let offEnd = () => {}
   const done = new Promise<StreamEnd>((resolve) => {
@@ -101,13 +113,11 @@ export function streamAi(purpose: 'debrief' | 'chat' | 'fitness-summary', messag
       offEnd()
       resolve(e)
     })
-    void bridge()
-      .invoke('ai.stream.start', { streamId, purpose, messages, ...(opts.context ? { context: opts.context } : {}) })
-      .catch((e: unknown) => {
-        offDelta()
-        offEnd()
-        resolve({ text: null, error: e instanceof Error ? e.message : String(e), code: 'provider', model: null })
-      })
+    void start().catch((e: unknown) => {
+      offDelta()
+      offEnd()
+      resolve({ text: null, error: e instanceof Error ? e.message : String(e), code: 'provider', model: null })
+    })
   })
   return {
     done,

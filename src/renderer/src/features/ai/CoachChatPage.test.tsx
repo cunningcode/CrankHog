@@ -7,7 +7,7 @@ import type { ChatMessage } from '../../ai/chat-history'
 import type { StreamEnd } from '../../ai/client'
 import { db } from '../../db/db'
 
-const ai = vi.hoisted(() => ({ calls: [] as { messages: AiMessage[]; delta: (t: string) => void; end: (e: unknown) => void }[] }))
+const ai = vi.hoisted(() => ({ calls: [] as { messages: AiMessage[]; delta: (t: string) => void; end: (e: unknown) => void }[], resumed: [] as { id: string; delta: (t: string) => void; end: (e: unknown) => void }[] }))
 vi.mock('../../ai/client', async (real) => ({
   ...(await real<object>()),
   coachContext: async () => '{}',
@@ -16,6 +16,12 @@ vi.mock('../../ai/client', async (real) => ({
     let end!: (e: unknown) => void
     const done = new Promise((r) => (end = r))
     ai.calls.push({ messages, delta, end })
+    return { done, cancel: () => end({ text: null, error: 'Stopped.', code: 'cancelled', model: null }) }
+  },
+  resumeAi: (id: string, delta: (t: string) => void) => {
+    let end!: (e: unknown) => void
+    const done = new Promise((r) => (end = r))
+    ai.resumed.push({ id, delta, end })
     return { done, cancel: () => end({ text: null, error: 'Stopped.', code: 'cancelled', model: null }) }
   },
 }))
@@ -27,6 +33,7 @@ vi.mock('../../ai/chat-photos', async (real) => ({
     return { id: f.name, data: btoa(f.name) }
   },
 }))
+import { resetChatSession } from '../../ai/chat-session'
 import { CoachChatPage } from './CoachChatPage'
 
 const ok = (text: string): StreamEnd => ({ text, error: null, code: null, model: 'm' })
@@ -53,6 +60,8 @@ const CHAT: ChatMessage[] = [
 
 beforeEach(async () => {
   ai.calls.length = 0
+  ai.resumed.length = 0
+  resetChatSession()
   await db().delete()
   await db().open()
 })
@@ -135,6 +144,111 @@ describe('the coach chat', () => {
     expect(ai.calls[1]!.messages.map((m) => m.content)).toEqual(['Am I fit?'])
     await screen.findByText('Yes.')
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  const ask = async (text: string) => {
+    fireEvent.change(box(), { target: { value: text } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+  }
+  /** The app closed and opened again: nothing in memory, only what was kept. */
+  const reload = async () => {
+    cleanup()
+    resetChatSession()
+    await open()
+  }
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  it('goes on answering when the rider leaves the page, and shows the reply when they’re back', async () => {
+    await open()
+    await ask('Am I fit?')
+    await waitFor(() => expect(ai.calls).toHaveLength(1))
+    act(() => ai.calls[0]!.delta('Fit'))
+    cleanup()
+    ai.calls[0]!.delta(' enough')
+    // back while it's still writing
+    await open()
+    await screen.findByText('Fit enough')
+    cleanup()
+    ai.calls[0]!.end(ok('Fit enough. Now sleep.'))
+    await waitFor(async () => expect((await stored()).map((m) => m.content)).toEqual(['Am I fit?', 'Fit enough. Now sleep.']))
+    await open()
+    await screen.findByText('Fit enough. Now sleep.')
+    expect((await stored())[0]!.waiting).toBeUndefined()
+    expect(ai.calls).toHaveLength(1)
+  })
+
+  it('keeps the question from the moment it’s sent, and goes back for its reply when the app was closed', async () => {
+    await open()
+    await ask('Am I fit?')
+    await waitFor(() => expect(ai.calls).toHaveLength(1))
+    act(() => ai.calls[0]!.delta('Half'))
+    act(() => hide(true))
+    await waitFor(async () => expect(await stored()).toMatchObject([{ content: 'Am I fit?', waiting: { partial: 'Half' } }]))
+    act(() => hide(false))
+    const id = (await stored())[0]!.waiting!.id
+    await reload()
+    await waitFor(() => expect(ai.resumed.map((r) => r.id)).toEqual([id]))
+    // what had come shows meanwhile
+    await screen.findByText('Half')
+    await act(async () => ai.resumed[0]!.end(ok('Half an answer, whole.')))
+    await screen.findByText('Half an answer, whole.')
+    await waitFor(async () => expect(await stored()).toMatchObject([{ content: 'Am I fit?' }, { content: 'Half an answer, whole.' }]))
+    expect((await stored())[0]!.waiting).toBeUndefined()
+  })
+
+  it('offers to ask again when no reply is to be had, and doesn’t look twice', async () => {
+    await open()
+    await ask('Am I fit?')
+    await waitFor(() => expect(ai.calls).toHaveLength(1))
+    await reload()
+    await waitFor(() => expect(ai.resumed).toHaveLength(1))
+    await act(async () => ai.resumed[0]!.end({ text: null, error: 'That reply is gone.', code: 'lost', model: null }))
+    await screen.findByTestId('chat-unanswered')
+    cleanup()
+    await open()
+    await screen.findByTestId('chat-unanswered')
+    expect(ai.resumed).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Ask again' }))
+    await answer(ok('Yes.'), 2)
+    await screen.findByText('Yes.')
+    await waitFor(async () => expect((await stored()).map((m) => m.content)).toEqual(['Am I fit?', 'Yes.']))
+  })
+
+  it('keeps what had come when the connection drops for good, and tells the coach', async () => {
+    await open()
+    await ask('Go on')
+    await waitFor(() => expect(ai.calls).toHaveLength(1))
+    act(() => ai.calls[0]!.delta('Half an ans'))
+    await act(async () => ai.calls[0]!.end({ text: null, error: 'Broke off.', code: 'network', model: null }))
+    await screen.findByText(/The connection dropped part way/)
+    await ask('And?')
+    await waitFor(() => expect(ai.calls).toHaveLength(2))
+    expect(ai.calls[1]!.messages.at(-1)!.content).toMatch(/^\[App\] The connection dropped/)
+  })
+
+  it('never puts a late failure or reply over one that came another way', async () => {
+    await open()
+    await ask('Am I fit?')
+    await waitFor(() => expect(ai.calls).toHaveLength(1))
+    // the rider's laptop fetched the reply first, and it synced here
+    const { waiting: _w, ...q } = (await stored())[0]!
+    await db().kv.put({ key: 'coach.chat', value: [q, { role: 'assistant', content: 'From the laptop' }] })
+    await act(async () => ai.calls[0]!.end({ text: null, error: 'Broke off.', code: 'network', model: null }))
+    await screen.findByText('From the laptop')
+    expect((await stored()).map((m) => m.content)).toEqual(['Am I fit?', 'From the laptop'])
+  })
+
+  it('keeps a reply before asking for the card it left out', async () => {
+    await open()
+    await ask('Move my run')
+    await answer(ok('I moved it. Apply the card below.'), 1)
+    await waitFor(() => expect(ai.calls).toHaveLength(2))
+    expect((await stored()).map((m) => m.content)).toEqual(['Move my run', 'I moved it. Apply the card below.'])
+    await answer({ ...ok(''), toolCalls: [{ name: 'propose_changes', input: { nonsense: true } }] }, 2)
+    await waitFor(async () => expect((await stored())[1]!.cards).toHaveLength(1))
   })
 
   const png = (name: string) => new File(['x'], name, { type: 'image/png' })

@@ -15,6 +15,7 @@ vi.mock('electron', () => ({
 }))
 
 const { registerAiHandlers } = await import('./ai-handlers')
+const { AiService } = await import('../ai/service')
 
 const call = (channel: string, req: unknown = {}) => electron.handlers.get(channel)!({ senderFrame: { url: 'app://freegaz/index.html' } }, req) as Promise<Record<string, unknown>>
 
@@ -96,5 +97,26 @@ describe('AI set up for you on the Mac', () => {
     setUp({ provider: null, models: {} }, { signedIn: false })
     expect((await call('billing.checkout', { plan: 'standard', cycle: 'month' })).url).toBeNull()
     expect((await call('billing.prices')).plans).toEqual([])
+  })
+})
+
+describe('a coach reply whose window reloaded', () => {
+  it('goes to the window that came back, or is kept for it', async () => {
+    let answer!: (r: unknown) => void
+    const stream = vi.spyOn(AiService.prototype, 'stream').mockImplementation(() => new Promise((r) => (answer = r as never)))
+    setUp({ provider: 'anthropic', models: {} })
+    const page = () => ({ isDestroyed: () => false, send: vi.fn() })
+    const from = (sender: object, channel: string, req: unknown) => electron.handlers.get(channel)!({ sender, senderFrame: { url: 'app://freegaz/index.html' } }, req)
+    const [first, second, third] = [page(), page(), page()]
+    await from(first, 'ai.stream.start', { streamId: 'stream-1', purpose: 'chat', messages: [{ role: 'user', content: 'x' }] })
+    await from(second, 'ai.stream.resume', { streamId: 'stream-1' })
+    answer({ text: 'Done', model: 'm' })
+    await vi.waitFor(() => expect(second.send).toHaveBeenCalledWith('ai.stream.end', expect.objectContaining({ text: 'Done' })))
+    expect(first.send).not.toHaveBeenCalled()
+    await from(third, 'ai.stream.resume', { streamId: 'stream-1' })
+    expect(third.send).toHaveBeenCalledWith('ai.stream.end', expect.objectContaining({ text: 'Done' }))
+    await from(third, 'ai.stream.resume', { streamId: 'stream-2' })
+    expect(third.send).toHaveBeenLastCalledWith('ai.stream.end', expect.objectContaining({ code: 'lost' }))
+    stream.mockRestore()
   })
 })

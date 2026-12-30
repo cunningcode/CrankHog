@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AiAccountError, type AiAccountApi, type AiAccountStatus, type AiCall } from '@cloud/ai'
+import { AiAccountError, type AiAccountApi, type AiAccountStatus, type AiCall, type KeptReply } from '@cloud/ai'
 import { CUT_OFF, EMPTY_REPLY, PURPOSE_SYSTEM } from '@core/ai/purposes'
 import type { AiResult } from '@core/ai/types'
 import type { EventChannel, EventMap } from '@shared/ipc/contract'
@@ -17,7 +17,7 @@ const ready = (over: Partial<AiAccountStatus> = {}): AiAccountStatus => ({
 })
 
 /** CrankHog's AI server as the page sees it: `reply` answers each call, every call kept. */
-function server(opts: { status?: () => AiAccountStatus; reply?: (c: AiCall, n: number, o: { signal?: AbortSignal; onDelta?: (t: string) => void }) => AiResult | Promise<AiResult> } = {}) {
+function server(opts: { status?: () => AiAccountStatus; kept?: (id: string) => Promise<KeptReply>; reply?: (c: AiCall, n: number, o: { signal?: AbortSignal; onDelta?: (t: string) => void }) => AiResult | Promise<AiResult> } = {}) {
   const calls: AiCall[] = []
   const api = {
     status: vi.fn(async () => (opts.status ?? ready)()),
@@ -28,7 +28,9 @@ function server(opts: { status?: () => AiAccountStatus; reply?: (c: AiCall, n: n
       return (opts.reply ?? (() => ({ text: ' Hill grind ', model: 'claude-opus-5-5' })))(c, calls.length - 1, o)
     }),
   }
-  return { api: api as unknown as AiAccountApi & typeof api, calls }
+  const more = { reply: vi.fn(opts.kept ?? (async (): Promise<KeptReply> => ({ state: 'none' }))), drop: vi.fn(async () => undefined) }
+  Object.assign(api, more)
+  return { ...more, api: api as unknown as AiAccountApi & typeof api, calls }
 }
 
 function shim(api: AiAccountApi | null, opts: { signedIn?: boolean; consent?: (p: string, ask: boolean) => Promise<boolean>; now?: () => number } = {}) {
@@ -36,7 +38,7 @@ function shim(api: AiAccountApi | null, opts: { signedIn?: boolean; consent?: (p
   const fire = <E extends EventChannel>(event: E, payload: EventMap[E]) => void fired.push({ event, payload })
   let signedIn = opts.signedIn ?? true
   const consent = vi.fn(opts.consent ?? (async () => true))
-  const ai = webAiHandlers({ api: () => api, signedIn: () => signedIn, account: () => (signedIn ? 'user-ray' : null), deviceId: () => 'device-1', fire, consent, ...(opts.now ? { now: opts.now } : {}) })
+  const ai = webAiHandlers({ api: () => api, signedIn: () => signedIn, account: () => (signedIn ? 'user-ray' : null), deviceId: () => 'device-1', fire, consent, pause: async () => undefined, ...(opts.now ? { now: opts.now } : {}) })
   return {
     h: ai.handlers,
     fired,
@@ -416,5 +418,79 @@ describe('AI in the web and iPhone apps: set up for you by CrankHog', () => {
     expect(consent).not.toHaveBeenCalled()
     expect(s2.calls).toEqual([])
     expect(HOSTED_NOT_SET).not.toMatch(/\$|buy|subscribe|Paddle/i)
+  })
+})
+
+describe('a coach reply the page lost sight of', () => {
+  const broke = () => new AiAccountError('The answer from CrankHog’s server broke off. Ask again.', 'network', 0)
+  const done = (text: string): KeptReply => ({ state: 'done', result: { text, model: 'm' } })
+  const start = (h: ReturnType<typeof shim>['h'], purpose: 'chat' | 'debrief' = 'chat') => h['ai.stream.start']({ streamId: 'stream-1', purpose, messages: [{ role: 'user', content: 'x' }] })
+  const show = (hidden: boolean) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  it('is fetched once the server has finished it, through a network that takes a while to come back', async () => {
+    let n = 0
+    const s = server({
+      reply: () => Promise.reject(broke()),
+      kept: async () => {
+        n++
+        if (n < 4) throw broke()
+        return n < 7 ? { state: 'running' } : done('The whole of it')
+      },
+    })
+    const { h, fired } = shim(s.api)
+    start(h)
+    expect(await endOf(fired)).toMatchObject({ text: 'The whole of it', error: null })
+    expect(s.calls[0]).toMatchObject({ keep: 'stream-1' })
+    expect(s.drop).toHaveBeenCalledWith('stream-1')
+  })
+
+  it('says it broke off when the server has none, and never looks for anything but the chat’s', async () => {
+    const s = server({ reply: () => Promise.reject(broke()) })
+    const one = shim(s.api)
+    start(one.h)
+    expect(await endOf(one.fired)).toMatchObject({ text: null, code: 'network' })
+    s.reply.mockClear()
+    const two = shim(s.api)
+    start(two.h, 'debrief')
+    expect(await endOf(two.fired)).toMatchObject({ code: 'network' })
+    expect(s.reply).not.toHaveBeenCalled()
+    expect(s.calls.at(-1)).not.toHaveProperty('keep')
+  })
+
+  it('looks at once on coming back, though the dead line never said so', async () => {
+    let t = 0
+    const s = server({ reply: () => new Promise<AiResult>(() => undefined), kept: async () => done('Here') })
+    const { h, fired } = shim(s.api, { now: () => t })
+    start(h)
+    await vi.waitFor(() => expect(s.calls).toHaveLength(1))
+    show(true)
+    t = 60_000
+    show(false)
+    expect(await endOf(fired)).toMatchObject({ text: 'Here' })
+  })
+
+  it('tells the server when the rider stops it', async () => {
+    const s = server({ reply: (_c, _n, o) => new Promise((_, no) => o.signal!.addEventListener('abort', () => no(new AiAccountError('Cancelled', 'cancelled', 0)))) })
+    const { h, fired } = shim(s.api)
+    start(h)
+    await vi.waitFor(() => expect(s.calls).toHaveLength(1))
+    h['ai.stream.cancel']({ streamId: 'stream-1' })
+    expect(await endOf(fired)).toMatchObject({ code: 'cancelled' })
+    expect(s.drop).toHaveBeenCalledWith('stream-1')
+    expect(s.reply).not.toHaveBeenCalled()
+  })
+
+  it('is come back for after a reload, or said to be lost', async () => {
+    const s = server({ kept: async (id) => (id === 'stream-1' ? done('Still here') : { state: 'none' }) })
+    const one = shim(s.api)
+    one.h['ai.stream.resume']({ streamId: 'stream-1' })
+    expect(await endOf(one.fired)).toMatchObject({ text: 'Still here' })
+    expect(s.drop).toHaveBeenCalledWith('stream-1')
+    const two = shim(s.api)
+    two.h['ai.stream.resume']({ streamId: 'stream-2' })
+    expect(await endOf(two.fired)).toMatchObject({ text: null, code: 'lost' })
   })
 })

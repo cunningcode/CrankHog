@@ -15,6 +15,13 @@ export interface ChatMessage extends Omit<AiMessage, 'images'> {
   cutShort?: true
   /** The rider pressed Stop part way: what had come is kept, and the coach is told. */
   stopped?: true
+  /** The connection went part way and the rest never came: what had come is kept, and the coach is told. */
+  broken?: true
+  /**
+   * The rider's question, until its reply is in: the stream the reply is coming down, so a page that was reloaded (or
+   * another device) can come back for it, and what had come when the page was put away.
+   */
+  waiting?: { id: string; partial?: string }
   /** The rider's pictures with it, by id (chat-photos.ts): kept on the device they were sent from only. */
   photos?: string[]
   /** When it was sent or came, ms; missing on messages from before the chat kept it. */

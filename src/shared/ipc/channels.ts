@@ -78,6 +78,7 @@ export const INVOKE_CHANNELS = [
   'ai.structured',
   'ai.stream.start',
   'ai.stream.cancel',
+  'ai.stream.resume',
   'billing.prices',
   'billing.checkout',
   'billing.extra',
