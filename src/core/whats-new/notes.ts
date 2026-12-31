@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.27.0',
+    title: 'Start the phone remote without leaving the ride.',
+    points: [
+      'A Phone button on the ride screen and in the full window starts the phone remote and shows its QR code over the ride.',
+      'A remote that’s already running shows as it is, so your phone stays connected.',
+      'Settings now says whether a running remote is view-only.',
+    ],
+  },
+  {
     version: '2.26.0',
     title: 'A livelier 3D view: real roads and towns, and every ride-along pet remodelled.',
     points: [
