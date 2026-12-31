@@ -217,7 +217,7 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
   - **Cadence** against its target band.
   - **Also:** calories, kJ and carbs, time, speed, grade and what was sent to the trainer. The default ride, workout and route layouts show Calories with the kJ under it.
 - **Mini-HUD.** An always-on-top panel you can float over Netflix.
-- **Phone remote.** Off by default. When on, you scan a QR code; access needs a token and origin checks.
+- **Phone remote.** Off by default. Start it in **Settings → Remote & mini-HUD**, or during a ride with **Phone** beside Pause. You scan a QR code; access needs a token and origin checks.
 - **Alerts.** Personal-best toasts, and drink and eat reminders.
 - **Music.** Spotify or Apple Music controls: `N` next, `Shift+N` previous, `P` play/pause.
 - **Light or dark.** Pick in **Settings → Appearance**, or follow macOS. Charts and zone colours have their own validated steps for each theme; the mini-HUD stays dark so it reads over video.

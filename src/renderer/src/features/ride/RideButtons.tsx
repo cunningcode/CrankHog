@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Flag, Pause, Play, Square, Trash2, Volume2, VolumeX } from 'lucide-react'
+import { Flag, Pause, Play, Smartphone, Square, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { useGameFinishNote } from '@game/state'
 import { useCoachTalk } from '../../coach/talk'
 import { getRuntime } from '../../runtime/composition'
@@ -9,12 +9,14 @@ import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { cn } from '../../ui/cn'
 import { formatDuration } from '../../ui/format'
+import { PhoneRemoteDialog } from '../settings/PhoneRemote'
 
 /**
  * Mute, lap, pause and finish for the ride being recorded, and the dialog that
  * finishes it: on the ride screen's recording bar, and over the full-window
  * view (`overlay`), where they sit on the picture and drop their words on a
- * narrow window.
+ * narrow window. In the Mac app, Phone opens the phone remote, for a rider who
+ * forgot to start it before the ride (a live bout's footer has no room for it).
  */
 /** `overlay`: the full-window view's copies. `compact`: icons only on a narrow window (a live bout's footer), the words kept for screen readers. */
 /** `compact` 'tight': the narrow look whatever the window's width (a live bout's short side column). */
@@ -26,6 +28,7 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
   const coachOn = useSettings((s) => s.coach.enabled)
   const muted = useCoachTalk((s) => s.muted)
   const [confirm, setConfirm] = useState(false)
+  const [phone, setPhone] = useState(false)
   const game = useGameFinishNote()
   if (!active) return null
   const rt = getRuntime()
@@ -39,6 +42,12 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
 
   return (
     <>
+      {!__CRANKHOG_WEB__ && !compact && (
+        <Button size="sm" className={look} onClick={() => setPhone(true)} title="Use your phone as a remote" data-testid={id('phone-remote')}>
+          <Smartphone className="size-3.5" />
+          {words('Phone')}
+        </Button>
+      )}
       {coachOn && !saving && state !== 'finished' && (
         <Button
           size="sm"
@@ -62,6 +71,7 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
       <Button size="sm" variant="primary" className={fit} disabled={saving} onClick={() => setConfirm(true)} title="Finish the ride" data-testid={id('finish-ride')}>
         <Square className="size-3.5 fill-current" /> {words('Finish')}
       </Button>
+      {!__CRANKHOG_WEB__ && !compact && <PhoneRemoteDialog open={phone} onOpenChange={setPhone} overlay={overlay} />}
       <Dialog
         open={confirm}
         onOpenChange={setConfirm}
