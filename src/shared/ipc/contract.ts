@@ -646,6 +646,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     basis: z.string().regex(/^[a-z][a-z0-9-]{0,23}$/),
     max: z.number().int().min(120).max(230),
   }),
+  z.object({ op: z.literal('hogbucksInvites') }),
   z.object({ op: z.literal('hogbucksFtp'), key: z.string().min(1).max(200) }),
   z.object({ op: z.literal('hogbucksCard'), userId: Uuid }),
   z.object({ op: z.literal('hogbucksPrices') }),

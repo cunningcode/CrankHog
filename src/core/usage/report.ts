@@ -263,6 +263,7 @@ const SCREENS: Record<string, string> = {
   '/community/watch/$userId': 'Watching a ride',
   '/community/crew/$crewId': 'A crew',
   '/community/join/$code': 'Joining a crew',
+  '/community/add/$code': 'Opening a friend’s invite',
   '/community/wrapped': 'Year in review',
   '/admin': 'Admin',
 }
@@ -288,6 +289,7 @@ const EVENTS: Record<UsageName | 'watch.join' | 'watch.left' | 'watch.cheer', st
   'ride.end': 'Saved a ride',
   'ride.view': 'Changed the ride view',
   'ride.friends': 'Rode beside friends',
+  'friends.invite': 'Invited a friend',
   'ride.shield': 'Put their shield up',
   'wardrobe.wear': 'Put something on',
   'shop.look': 'Looked at a shop item',
@@ -329,6 +331,7 @@ const PROPS: { [N in UsageName]: Record<(typeof USAGE_EVENTS)[N][number], string
   },
   'ride.end': { min: 'Minutes' },
   'ride.friends': { n: 'Friends beside them' },
+  'friends.invite': { how: 'Sent by' },
   'ride.view': { view: 'Changed to', made: 'On a ride with no real map' },
   'wardrobe.wear': { slot: 'Wardrobe slots', item: 'Things put on' },
   'shop.look': { item: 'Shop items opened' },

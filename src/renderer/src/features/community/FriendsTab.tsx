@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Check, ChevronRight, Copy, Inbox, UserCircle, UserPlus, X } from 'lucide-react'
-import { formatFriendCode } from '@core/community/boards'
+import { ChevronRight, Inbox, UserCircle, UserPlus, X } from 'lucide-react'
+import { whoToAdd } from '@core/community/friend-invite'
 import type { Rank } from '@core/hogbucks/ranks'
-import type { AddFriendResult, FriendRow } from '@cloud/community'
+import type { FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
 import { refreshCommunity, useCommunity, useWaitingCount } from '../../community/runtime'
 import { useFreshPresence } from '../../community/fresh-presence'
@@ -15,6 +15,8 @@ import { SafetyMenu } from './safety'
 import { WaveButton } from './WaveButton'
 import { WatchButton } from '../watch/WatchButton'
 import { Empty, RiderFace } from './shared'
+import { ADD_FRIEND_SAID } from './add-friend-words'
+import { InviteFriend, WaitingInvite } from './InviteFriend'
 import { CrewmatesSection } from './CrewmateFriends'
 import { RiderSearch } from './RiderSearch'
 import { PresenceDot, PresenceWords } from './Presence'
@@ -22,18 +24,6 @@ import { usePresence } from '../../community/use-presence'
 import { useHogRanks } from '../../hogbucks/social'
 import { GoldName, RiderTitle } from '../hogbucks/Flair'
 import { RankBadge } from '../hogbucks/HogCoin'
-
-const SAID: Record<AddFriendResult, string> = {
-  requested: 'Request sent. They’ll see it in their Community Inbox.',
-  accepted: 'You’re friends now: they had already asked.',
-  pending: 'You’ve already asked them. It’s up to them now.',
-  already: 'You’re already friends.',
-  self: 'That’s you.',
-  not_found: 'No CrankHog rider with that email or code. They need to sign in to the app once first.',
-  no_profile: 'Give it a moment: your profile is still on its way up. Try again shortly.',
-  blocked: 'You blocked them. Unblock them in Settings → Community first.',
-  banned: 'Your Community account was closed for breaking the Community terms.',
-}
 
 function FriendLine({ f, rank, children }: { f: FriendRow; rank?: Rank; children: React.ReactNode }) {
   const live = useCommunity((s) => s.now.find((n) => n.userId === f.userId))
@@ -89,7 +79,7 @@ function FriendLine({ f, rank, children }: { f: FriendRow; rank?: Rank; children
   )
 }
 
-/** Your friend code, finding and adding friends, requests either way, and your friends; a way to the Inbox while anything waits there. */
+/** Inviting a friend, finding and adding ones already here, requests either way, and your friends; a way to the Inbox while anything waits there. */
 export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   const navigate = useNavigate()
   const waiting = useWaitingCount()
@@ -100,7 +90,6 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   const [who, setWho] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
 
   const act = async (fn: () => Promise<unknown>) => {
@@ -116,17 +105,10 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   }
   const add = () =>
     act(async () => {
-      const r = await community.addFriend(who.trim())
-      setMsg(SAID[r])
+      const r = await community.addFriend(whoToAdd(who))
+      setMsg(ADD_FRIEND_SAID[r])
       if (r === 'requested' || r === 'accepted') setWho('')
     })
-  const copy = async () => {
-    if (!profile) return
-    await navigator.clipboard.writeText(formatFriendCode(profile.friendCode)).catch(() => undefined)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
-
   const incoming = friends.filter((f) => f.direction === 'incoming')
   const outgoing = friends.filter((f) => f.direction === 'outgoing')
   const mates = friends.filter((f) => f.direction === 'friend')
@@ -139,16 +121,7 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
 
   return (
     <div className="space-y-6">
-      {profile && (
-        <Link to="/you" className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
-          <RiderFace rider={{ userId: profile.userId, name: profile.displayName, photo: profile.photo }} presence={false} />
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold">Your profile</div>
-            <div className="text-xs text-ink-dim">Your trophy case, totals and passport, as friends see them</div>
-          </div>
-          <UserCircle className="size-4 text-ink-faint" />
-        </Link>
-      )}
+      <WaitingInvite />
       {waiting > 0 && (
         <button type="button" onClick={onInbox} className="flex w-full items-center gap-3 rounded-2xl border border-accent/40 bg-accent/5 px-4 py-3 text-left text-sm hover:border-accent" data-testid="inbox-waiting">
           <Inbox className="size-4 text-accent" />
@@ -168,23 +141,15 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
         </div>
       )}
 
-      <Section title="Add a friend" description="Search for riders by name, or add someone by the email they signed in with or their friend code. They get a request to accept.">
+      <InviteFriend />
+
+      <Section title="Find someone on CrankHog" description="They get a request to accept.">
         <Field label="Search by name" hint="Riders who let others find them, and anyone you already know.">
           <RiderSearch />
         </Field>
-        <Field label="Your friend code" hint="Give it to a friend so they can add you.">
-          <div className="flex items-center gap-2 pt-1">
-            <span className="font-display text-2xl font-bold tracking-widest" data-testid="friend-code">
-              {profile ? formatFriendCode(profile.friendCode) : '…'}
-            </span>
-            <Button size="sm" variant="ghost" disabled={!profile} onClick={() => void copy()}>
-              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? 'Copied' : 'Copy'}
-            </Button>
-          </div>
-        </Field>
         <Field label="Email or friend code">
           <div className="flex flex-wrap gap-2">
-            <Input value={who} onChange={(e) => setWho(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && who.trim() && void add()} placeholder="friend@example.com or ABCD-EFGH" aria-label="Email or friend code" className="max-w-xs" />
+            <Input value={who} onChange={(e) => setWho(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && who.trim() && void add()} placeholder="Email, friend code or invite link" aria-label="Email or friend code" className="max-w-xs" />
             <Button size="md" variant="primary" disabled={busy || !who.trim()} onClick={() => void add()} data-testid="add-friend">
               <UserPlus className="size-4" /> Add
             </Button>
@@ -218,7 +183,7 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
 
       <Section title={mates.length > 0 ? `Friends (${mates.length})` : 'Friends'}>
         {mates.length === 0 && outgoing.length === 0 ? (
-          <Empty title="No friends yet">Add someone above. Once they accept, you see each other’s rides, boards and challenges.</Empty>
+          <Empty title="No friends yet">Invite or find someone above. Once they accept, you see each other’s rides, boards and challenges.</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {mates.map((f) => (
@@ -251,6 +216,16 @@ export function FriendsTab({ onInbox }: { onInbox: () => void }) {
         )}
       </Section>
 
+      {profile && (
+        <Link to="/you" className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
+          <RiderFace rider={{ userId: profile.userId, name: profile.displayName, photo: profile.photo }} presence={false} />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold">Your profile</div>
+            <div className="text-xs text-ink-dim">Your trophy case, totals and passport, as friends see them</div>
+          </div>
+          <UserCircle className="size-4 text-ink-faint" />
+        </Link>
+      )}
       <p className="text-sm text-ink-dim" data-testid="sharing-link">
         {share ? 'Your friends see your rides as you do in History.' : 'Your rides are hidden from your friends.'}{' '}
         <button type="button" className="text-accent underline underline-offset-2" onClick={() => void navigate({ to: '/settings', search: { tab: 'community' } })}>

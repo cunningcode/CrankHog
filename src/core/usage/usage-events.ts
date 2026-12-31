@@ -22,6 +22,8 @@ export const USAGE_EVENTS = {
   'ride.end': ['min'],
   /** A ride first had friends riding beside it (Ride with friends): how many were out then. */
   'ride.friends': ['n'],
+  /** The rider sent their invite link: `share`, `copy` or `qr` (shown to someone with them). Never who to. */
+  'friends.invite': ['how'],
   /** The rider changed the ride view (the Pixel Road, the map or 3D); `made` when it was on a ride whose 3D country is made up on the device. */
   'ride.view': ['view', 'made'],
   /** The rider put something on in the wardrobe: the slot and the item's id. */

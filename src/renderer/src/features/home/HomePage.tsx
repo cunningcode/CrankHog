@@ -23,6 +23,7 @@ import { useNow } from '../../ui/useNow'
 import { HomeHero } from './HomeHero'
 import { HomeProgress } from '../progression/HomeProgress'
 import { HomeCommunity } from '../community/HomeCommunity'
+import { WaitingInvite } from '../community/InviteFriend'
 import { HomeHoggeymon } from '../pokehog/HomeHoggeymon'
 import { GarminCredit } from '../garmin/GarminCredit'
 import { todaySession } from '../../health/today-session'
@@ -106,6 +107,7 @@ export function HomePage() {
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-10">
       {/* clears the Mac window's top strip (the piggy bank and devices sit over the page); a phone has its own top bar */}
       <div className="pt-6 md:pt-12" />
+      <WaitingInvite className="mb-4" />
       <HomeHero rides={data?.rides ?? []} activities={data?.weekActivities} tsb={derived?.tsb ?? null} day={derived?.day} plan={derived?.plan ?? null} reading={reading} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
 
       <GymResume />

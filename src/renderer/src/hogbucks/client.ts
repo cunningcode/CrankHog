@@ -1,6 +1,6 @@
 // The page's Hogbucks calls, over the community channel (src/cloud/hogbucks.ts
 // does the work, in main on the Mac and in the page on the web and iPhone).
-import type { BoarCounts, BoarResult, DareResult, EarnResult, HogbucksCard, HogbucksMe, LedgerRow, MyChase, MyDare, PaidRef, PetFed, SendResult, TossResult, WaitingRoast } from '@cloud/hogbucks'
+import type { BoarCounts, BoarResult, DareResult, EarnResult, HogbucksCard, HogbucksInvites, HogbucksMe, LedgerRow, MyChase, MyDare, PaidRef, PetFed, SendResult, TossResult, WaitingRoast } from '@cloud/hogbucks'
 import type { Flair } from '@core/hogbucks/flair'
 import type { DareMode } from '@core/hogbucks/tray'
 import type { BetMetric, MyBets } from '@core/hogbucks/bets'
@@ -26,6 +26,7 @@ export const hogbucksCloud = {
   ledger: (before?: number, limit?: number) => call<LedgerRow[]>({ op: 'hogbucksLedger', ...(before ? { before } : {}), ...(limit ? { limit } : {}) }),
   paidRefs: (since: number) => call<PaidRef[]>({ op: 'hogbucksPaidRefs', since }),
   earn: (kind: 'db:rides' | 'db:activities' | 'db:garminActivities', key: string, zoneS: number[], basis: string, max: number) => call<EarnResult>({ op: 'hogbucksEarn', kind, key, zoneS, basis, max }),
+  invites: () => call<HogbucksInvites>({ op: 'hogbucksInvites' }),
   ftp: (key: string) => call<{ paid: number; from?: number; to?: number; reason?: string }>({ op: 'hogbucksFtp', key }),
   card: (userId: string) => call<HogbucksCard | null>({ op: 'hogbucksCard', userId }),
   prices: () => call<{ item: string; price: number | null }[]>({ op: 'hogbucksPrices' }),

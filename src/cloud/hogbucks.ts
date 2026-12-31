@@ -77,6 +77,21 @@ export interface TossResult {
   again?: boolean
 }
 
+/** What a rider's invites have come to (hogbucks_invites). */
+export interface HogbucksInvites {
+  /** Friends who joined by the rider's link or code. */
+  joined: number
+  /** Of those, how many have done a first workout. */
+  trained: number
+  /** Hogbucks invites have brought this rider, ever. */
+  earned: number
+  /** What this very call paid. */
+  paid: number
+  /** What one pays the rider who sent it, and the new rider. */
+  invitePays: number
+  invitedPays: number
+}
+
 export type LedgerKind =
   | 'earn'
   | 'clawback'
@@ -323,6 +338,12 @@ export class HogbucksApi {
   async ftp(key: string): Promise<{ paid: number; from?: number; to?: number; reason?: string }> {
     const r = (await this.rpc<Record<string, unknown>>('hogbucks_ftp', { p_key: key })) ?? {}
     return { paid: int(r.paid), ...(r.from != null ? { from: int(r.from) } : {}), ...(r.to != null ? { to: int(r.to) } : {}), ...(typeof r.reason === 'string' ? { reason: r.reason } : {}) }
+  }
+
+  /** Friends who came by this rider's invite, and what's due for them paid (*_friend_invites.sql). */
+  async invites(): Promise<HogbucksInvites> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_invites')) ?? {}
+    return { joined: int(r.joined), trained: int(r.trained), earned: int(r.earned), paid: int(r.paid), invitePays: int(r.invite_pays), invitedPays: int(r.invited_pays) }
   }
 
   /** The shop's price list as the database has it: [{ item, price }]. */

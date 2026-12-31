@@ -20,6 +20,7 @@ import { FriendRidePage } from '../features/community/FriendRidePage'
 import { FriendGarminPage } from '../features/community/FriendGarminPage'
 import { RiderProfilePage } from '../features/community/RiderProfilePage'
 import { CrewPage } from '../features/community/CrewPage'
+import { AddFriendPage } from '../features/community/AddFriendPage'
 import { JoinCrewPage } from '../features/community/JoinCrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
 import { WatchPage } from '../features/watch/WatchPage'
@@ -161,6 +162,8 @@ const crewRoute = createRoute({
 })
 // where a crew's link lands (the site's join page opens it): join, then the crew
 const joinCrewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/join/$code', component: JoinCrewPage })
+// where a rider's invite link lands: sign in, then add them
+const addFriendRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/add/$code', component: AddFriendPage })
 const wrappedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community/wrapped',
@@ -222,6 +225,7 @@ const routeTree = rootRoute.addChildren([
   watchRoute,
   crewRoute,
   joinCrewRoute,
+  addFriendRoute,
   wrappedRoute,
   builderRoute,
   gymRoute,

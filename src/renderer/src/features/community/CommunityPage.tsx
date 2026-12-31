@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Tabs } from 'radix-ui'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Inbox, Medal, Newspaper, Shield, Trophy, Users } from 'lucide-react'
+import { Inbox, Medal, Newspaper, Shield, Trophy, UserPlus, Users } from 'lucide-react'
 import { useCloud } from '../../cloud/runtime'
 import { refreshCommunity, useCommunity, useInboxCount } from '../../community/runtime'
 import { Button } from '../../ui/Button'
@@ -34,7 +34,19 @@ export function CommunityPage() {
     void refreshCommunity()
   }, [status.signedIn, current])
 
-  const header = <PageHeader title="Community" subtitle="Your friends’ training and profiles, the boards, challenges and crews." />
+  const header = (
+    <PageHeader
+      title="Community" subtitle="Your friends’ training and profiles, the boards, challenges and crews."
+      actions={
+        status.signedIn &&
+        current !== 'friends' && (
+          <Button size="md" variant="primary" onClick={() => go('friends')} data-testid="invite-open">
+            <UserPlus className="size-4" /> Invite a friend
+          </Button>
+        )
+      }
+    />
+  )
 
   if (!status.signedIn) {
     return (

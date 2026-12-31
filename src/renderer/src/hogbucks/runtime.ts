@@ -12,6 +12,7 @@ import { startSky } from './sky'
 import { startRoasts } from './roasts'
 import { startPetActs } from './pets'
 import { refreshSilly, startSilly } from './silly'
+import { clearInvites, refreshInvites } from './invites'
 import { EMPTY, hogbucksStore } from './store'
 
 export function startHogbucks(opts: { simulated?: boolean } = {}): void {
@@ -29,6 +30,8 @@ export function startHogbucks(opts: { simulated?: boolean } = {}): void {
     await refreshSilly()
     // bets, crew races and hype trains the database can settle now; the piggy bank again when anything paid
     if (await refreshBets()) await runEarnPass({ fresh: true }).catch(() => undefined)
+    // friends brought to CrankHog, once their first workout is in
+    if (await refreshInvites()) await runEarnPass({ fresh: true }).catch(() => undefined)
     // the Big Hog's sizes: the golden statue on the road, a Hog Day weekend
     await refreshUnlocks()
   })
@@ -36,6 +39,7 @@ export function startHogbucks(opts: { simulated?: boolean } = {}): void {
     if (prev.status.signedIn && !s.status.signedIn) {
       hogbucksStore.setState({ ...EMPTY })
       clearBets()
+      clearInvites()
     }
   })
 }
